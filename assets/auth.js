@@ -8,7 +8,24 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const IDLE_MIN=30;
 const msg=(t,ok)=>{const m=$('#amsg');m.textContent=t||'';m.classList.toggle('ok',!!ok)};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
-const strong=p=>p.length>=8&&/[A-Za-z֐-׿]/.test(p)&&/\d/.test(p);
+// Same rule as Supabase (Letters and digits): English letters only, Hebrew letters do not count.
+const strong=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
+
+/* ---------- show / hide password (eye button on every password field) ---------- */
+const EYE='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+function eyes(root){
+  for(const inp of (root||document).querySelectorAll('input[type=password]:not([data-eye])')){
+    inp.dataset.eye='1';
+    const w=document.createElement('span');w.className='pw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+    const b=document.createElement('button');b.type='button';b.className='pw-eye';b.innerHTML=EYE;
+    b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה';
+    b.addEventListener('click',e=>{e.preventDefault();const show=inp.type==='password';inp.type=show?'text':'password';
+      b.innerHTML=show?EYE_OFF:EYE;const t=show?'הסתרת הסיסמה':'הצגת הסיסמה';b.setAttribute('aria-label',t);b.title=t;inp.focus()});
+    w.appendChild(b);
+  }
+}
+function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה'}}}
 const emailOk=e=>{
   if(typeof e!=='string'||e.length>254)return false;
   const m=/^([A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*)@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})$/.exec(e);
@@ -21,7 +38,7 @@ function heb(e){
   if(c==='email_not_confirmed'||/not confirmed/i.test(m))return 'צריך לאשר את כתובת המייל. חפשו את המייל של סלול בתיבת הדואר.';
   if(s===429||/rate limit|too many/i.test(m+c))return 'יותר מדי ניסיונות. המתינו כמה דקות ונסו שוב.';
   if(c==='otp_expired'||/expired|invalid.*token|token.*invalid/i.test(m))return 'הקוד שגוי או שפג תוקפו.';
-  if(c==='weak_password'||/weak|password should/i.test(m))return 'הסיסמה חלשה מדי. בחרו סיסמה ארוכה יותר, עם אותיות וספרות.';
+  if(c==='weak_password'||/weak|password should/i.test(m))return 'הסיסמה חלשה מדי. בחרו סיסמה ארוכה יותר, עם אותיות באנגלית וספרות.';
   if(c==='captcha_failed'||/captcha/i.test(m))return 'בדיקת האבטחה נכשלה. נסו שוב.';
   if(c==='same_password')return 'הסיסמה החדשה זהה לישנה.';
   if(c==='reauthentication_needed')return 'מטעמי אבטחה צריך להתחבר מחדש לפני שינוי הסיסמה.';
@@ -51,7 +68,7 @@ function show(v){
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.v===v);
   $('#google-wrap').hidden=!tab||!Backend.googleEnabled;
   $('#cap').hidden=!['login','code','signup','forgot'].includes(v);
-  msg('');
+  hidePw();msg('');
   const f=$('#v-'+v+' input:not([type=hidden])');if(f)setTimeout(()=>f.focus(),0);
 }
 function lock(view){
@@ -132,7 +149,7 @@ wire('v-signup',async()=>{
   if(role.length<2)return msg('מלאו את התפקיד בארגון.');
   if(!/^(\+9725\d{8}|05\d{8})$/.test(ph))return msg('מספר הנייד לא תקין (לדוגמה 0501234567).');
   if(!emailOk(em))return msg('כתובת הדוא"ל לא תקינה. בדקו שאין רווחים או תווים בעברית, למשל name@example.com');
-  if(!strong(p1))return msg('הסיסמה צריכה לפחות 8 תווים, עם אותיות וספרות.');
+  if(!strong(p1))return msg('הסיסמה צריכה לפחות 8 תווים, עם אותיות באנגלית וספרות.');
   if(p1!==p2)return msg('הסיסמאות לא זהות.');
   if(!$('#su-ok').checked)return msg('יש לאשר את ההצהרה בתחתית הטופס.');
   if(needCap())return;
@@ -151,7 +168,7 @@ wire('v-forgot',async()=>{
 
 wire('v-newpass',async()=>{
   const p1=$('#np-pass').value,p2=$('#np-pass2').value;
-  if(!strong(p1))return msg('הסיסמה צריכה לפחות 8 תווים, עם אותיות וספרות.');
+  if(!strong(p1))return msg('הסיסמה צריכה לפחות 8 תווים, עם אותיות באנגלית וספרות.');
   if(p1!==p2)return msg('הסיסמאות לא זהות.');
   await Backend.updatePassword(p1);recovery=false;$('#np-pass').value='';$('#np-pass2').value='';toast('הסיסמה עודכנה');evaluate();
 });
@@ -190,11 +207,12 @@ window.CNETAccount=async function(m){
    <section class="panel"><h2>שינוי סיסמה</h2><form id="cp" novalidate>
     <label class="f">סיסמה חדשה<input id="cp1" type="password" autocomplete="new-password" dir="ltr"></label>
     <label class="f">הסיסמה שוב<input id="cp2" type="password" autocomplete="new-password" dir="ltr"></label>
-    <p class="note">לפחות 8 תווים, עם אותיות וספרות. גם מי שנכנס עם Google או קוד יכול להגדיר סיסמה.</p>
+    <p class="note">לפחות 8 תווים, עם אותיות באנגלית וספרות. גם מי שנכנס עם Google או קוד יכול להגדיר סיסמה.</p>
     <button class="btn" type="submit">שמירה</button></form></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת. ללא פעילות במשך ${IDLE_MIN} דקות מתבצע ניתוק אוטומטי.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
    <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים והנושאים שלך. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
+  eyes(m);
   const on=$('#mfa-on'),off=$('#mfa-off');
   if(on)on.onclick=async()=>{try{const e=await Backend.enrollTotp();
     $('#mfa-box').innerHTML=`<div class="enroll"><img alt="קוד QR לסריקה באפליקציית האימות" width="180" height="180"><div><p>1. סרקו את הקוד באפליקציית האימות.<br>אין אפשרות לסרוק? הקלידו את המפתח:</p><code id="sec"></code>
@@ -205,7 +223,7 @@ window.CNETAccount=async function(m){
   if(off){let armed=false;off.onclick=async()=>{if(!armed){armed=true;off.textContent='ללחוץ שוב לאישור הכיבוי';return}
     try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');CNETAccount(m)}catch(er){toast(heb(er))}}}
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
-    if(!strong(p1))return toast('הסיסמה צריכה לפחות 8 תווים, עם אותיות וספרות.');if(p1!==p2)return toast('הסיסמאות לא זהות.');
+    if(!strong(p1))return toast('הסיסמה צריכה לפחות 8 תווים, עם אותיות באנגלית וספרות.');if(p1!==p2)return toast('הסיסמאות לא זהות.');
     try{await Backend.updatePassword(p1);$('#cp1').value='';$('#cp2').value='';toast('הסיסמה עודכנה')}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
   let w=false;$('#wipe').onclick=async()=>{if(!w){w=true;$('#wipe').textContent='ללחוץ שוב למחיקה סופית';return}
@@ -218,7 +236,7 @@ window.CNETAuth={isAdmin:()=>isAdmin,lock,heb,toast};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
-initCaptcha();show(recovery?'newpass':'login');
+initCaptcha();eyes();show(recovery?'newpass':'login');
 Backend.onAuth(ev=>{
   if(ev==='PASSWORD_RECOVERY')recovery=true;
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');
