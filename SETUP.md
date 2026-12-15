@@ -92,7 +92,7 @@
 7. **Authentication → Emails → Templates**. כדי שהכניסה עם קוד תעבוד, צריך שהקוד יופיע במייל:
    - **Magic Link**: מחליפים את גוף המייל ב:
      ```html
-     <div dir="rtl"><h2>הקוד שלך לכניסה לסלול</h2><p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p><p>אם לא ביקשת להיכנס, אפשר להתעלם מהמייל.</p></div>
+     <div dir="rtl"><h2>הקוד שלך לכניסה למערכת סלול</h2><p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p><p>אם לא ביקשת להיכנס, אפשר להתעלם מהמייל.</p></div>
      ```
    - **Confirm signup**:
      ```html
@@ -100,7 +100,7 @@
      ```
    - **Reset Password**:
      ```html
-     <div dir="rtl"><h2>איפוס סיסמה לסלול</h2><p><a href="{{ .ConfirmationURL }}">לחצו כאן לבחירת סיסמה חדשה</a></p><p>אם לא ביקשת, אפשר להתעלם מהמייל.</p></div>
+     <div dir="rtl"><h2>איפוס סיסמה למערכת סלול</h2><p><a href="{{ .ConfirmationURL }}">לחצו כאן לבחירת סיסמה חדשה</a></p><p>אם לא ביקשת, אפשר להתעלם מהמייל.</p></div>
      ```
 
 ## שלב 5: הגדרות אבטחה ב-Supabase
