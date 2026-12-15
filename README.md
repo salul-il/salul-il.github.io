@@ -30,10 +30,10 @@
 - [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
 - [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
 - [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות, קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
+- [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה ידנית #4 (15.12.2026): „SMTP key works.” ו-„API key works.”, המייל החודשי הגיע, ובשני המפתחות ב-Brevo מופיע Last used on: 15.12.2026
 
 נשאר (לפי SETUP.md):
-- [ ] **הבא בתור** – שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (Settings → Secrets → Actions) והרצה ידנית לבדיקה
-- [ ] שלב 6: כניסה עם Google (ואז `googleEnabled: true` ב-`config.js`)
+- [ ] **הבא בתור** – שלב 6: כניסה עם Google (ואז `googleEnabled: true` ב-`config.js`)
 - [ ] שלב 7: ‏Cloudflare Turnstile
 - [x] שם המערכת הוחלף לסלול (Salul) והכתובת ל-salul-il.github.io: באתר, במאגר, ב-Supabase (URL Configuration, שם הפרויקט והארגון) ובמייל ההתראה
 - [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
