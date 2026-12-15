@@ -18,7 +18,7 @@
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (15.12.2026)
+## איפה עצרנו (15.12.2026, 16:00)
 
 בוצע:
 - [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
@@ -30,17 +30,24 @@
 - [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
 - [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
 - [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות, קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
-- [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה ידנית #4 (15.12.2026): „SMTP key works.” ו-„API key works.”, המייל החודשי הגיע, ובשני המפתחות ב-Brevo מופיע Last used on: 15.12.2026
-- [x] שלב 6.1–6.3: פרויקט Google Cloud בשם Salul (`salul-517811`); מסך ההסכמה (External, שם Salul, דף הבית ו-Authorized domain ‏`salul-il.github.io`); OAuth client ‏Salul web (Web application, origin ‏`https://salul-il.github.io`, redirect ל-`/auth/v1/callback` של Supabase). ה-Client ID וה-Client secret שמורים במנהל הסיסמאות של Chrome
-
-נשאר (לפי SETUP.md):
-- [ ] **הבא בתור** – שלב 6.4: ב-Supabase, ‏Authentication → Sign In / Providers → Google: להפעיל ולהדביק את ה-Client ID וה-Client secret; ואז `googleEnabled: true` ב-`config.js`
-- [ ] Publish app ב-Google (Audience): ממתין לדף מדיניות פרטיות (`privacy.html`, טיוטה מוכנה) עם כתובת ליצירת קשר. עד אז רק Test users יכולים להיכנס עם Google
-- [ ] חשבון Google או דומיין נפרד לסלול, כדי שהמיילים (פרטיות, שולח Brevo, התראות) לא יגיעו לתיבה הפרטית. דומיין גם יפתור את אזהרת Brevo על כתובת Gmail כשולח
-- [ ] אחרי שלב 6: מי שנכנס לראשונה עם Google ימלא את פרטי בקשת ההצטרפות (ארגון, תפקיד, נייד והסיבה לבקשה) לפני שהבקשה מגיעה למנהל. כרגע מגיעים ממנו רק השם והמייל מ-Google
-- [ ] שלב 7: ‏Cloudflare Turnstile
-- [x] שם המערכת הוחלף לסלול (Salul) והכתובת ל-salul-il.github.io: באתר, במאגר, ב-Supabase (URL Configuration, שם הפרויקט והארגון) ובמייל ההתראה
 - [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
-- [ ] שלב 9: הרשמה שלי, `make-admin.sql`, ‏`notify-setup.sql`, אימות דו-שלבי
+- [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה #5 (15.12.2026): „SMTP key works.” ו-„API key works.”
+- [x] חשבון Google נפרד לסלול: `salulpost@gmail.com`. הוא Owner בפרויקט Google Cloud, השולח ב-Brevo וב-Custom SMTP של Supabase, ו-`NOTIFY_EMAIL` ב-GitHub
+- [x] שלב 6 (כניסה עם Google): פרויקט Google Cloud ‏Salul (`salul-517811`), OAuth client ‏Salul web, הספק Google מופעל ב-Supabase, `googleEnabled: true` ב-`config.js`. ה-Client ID וה-secret שמורים במנהל הסיסמאות של Chrome
+- [x] דף מדיניות פרטיות: https://salul-il.github.io/privacy.html (יצירת קשר: salulpost@gmail.com)
+- [x] האפליקציה ב-Google פורסמה (Audience: In production). User support email ו-Developer contact: ‏salulpost@gmail.com
+- [x] Google Search Console: הבעלות על https://salul-il.github.io/ אומתה עם הקובץ `google3487139e01c28d9b.html`. **אסור למחוק את הקובץ**
+- [x] שלב 9: ‏salulpost@gmail.com נרשם עם Google, הוא המנהל (`make-admin.sql`), `notify-setup.sql` הורץ (שולח salulpost), אימות דו-שלבי הופעל (Google Authenticator), עמוד הניהול נטען
+- [x] תיקון: כלל האימות הדו-שלבי ב-`schema.sql` קרא ישירות מ-`auth.mfa_factors` וחסם כל טעינת נתונים. הוחלף בפונקציה `public.mfa_ok()` (גם במסד החי). ב-`app.js` התפריט עובד גם אם הטעינה נכשלת
+
+נשאר:
+- [ ] **הבא בתור**: לבדוק שמייל ההתראה על בקשת הצטרפות חדשה מגיע ל-salulpost (הרשמה לניסיון עם מייל אחר, ואחר כך לאשר או לחסום אותה בעמוד הניהול)
+- [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
+- [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. דורש שינוי קטן: היום `notify_admin_new_request` שולח לכל המנהלים
+- [ ] להחליף כל „cnet” / „C-NET” ב-„salul”: ‏`CNET_CONFIG` ו-`CNETAuth`/`CNETAdmin`/`CNETAccount`/`CNETApp` בקוד (לשנות יחד, אחרת האתר נשבר), שמות הסודות `cnet_*` ב-SQL ובכספת של Supabase (להריץ מחדש ולמחוק את הישנים), README ו-SETUP.md. לבדוק גם את שם המשתמש ב-GitHub ‏`cnet-admin`
+- [ ] מי שנכנס לראשונה עם Google ימלא את פרטי בקשת ההצטרפות (ארגון, תפקיד, נייד והסיבה לבקשה) לפני שהבקשה מגיעה למנהל. כרגע מגיעים ממנו רק השם והמייל מ-Google
+- [ ] דומיין משלנו (בעתיד, אם יהיה צורך): יפתור את אזהרת Brevo על כתובת Gmail כשולח
+- [ ] אפשר למחוק את השולח הישן (misrad456) ב-Brevo
+- [ ] שלב 7: ‏Cloudflare Turnstile
 - [ ] שלב 11: בדיקות
 - [ ] להוסיף נושאים וחישובים נוספים
