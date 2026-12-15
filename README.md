@@ -18,7 +18,7 @@
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (15.12.2026, 16:30)
+## איפה עצרנו (15.12.2026, 16:40)
 
 בוצע:
 - [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
@@ -42,9 +42,9 @@
 - [x] שלב 11 (חלק): בקשת הצטרפות לניסיון מ-misrad456@gmail.com (15.12.2026). מייל ההתראה הגיע ל-salulpost לדואר הנכנס (לא לספאם) עם כל השדות, והבקשה אושרה בעמוד הניהול
 - [x] Brevo: ‏Anonymous email tracking = Yes. אי אפשר לכבות לגמרי את מעקב הקליקים (רק ב-Enterprise), ולכן הקישורים במיילים עוברים דרך `sendibt3.com`
 - [x] הנוסח „למערכת סלול” ב-`schema.sql` (נושא וכותרת מייל ההתראה) וב-`SETUP.md` (תבנית Confirm signup)
+- [x] Supabase (אחרי התחזוקה, 15.12.2026): תבנית Confirm signup עם „ברוכים הבאים למערכת סלול”, והפונקציה `notify_admin_new_request` במסד החי עם „בקשת הצטרפות חדשה למערכת סלול” (נושא וכותרת)
 
 נשאר:
-- [ ] **הבא בתור** (כשהתחזוקה ב-Supabase תסתיים): (1) בתבנית Confirm signup: „ברוכים הבאים למערכת סלול”. (2) להריץ ב-SQL Editor את `notify_admin_new_request` מ-`schema.sql` המעודכן, כדי שמייל ההתראה יגיע עם „בקשת הצטרפות חדשה למערכת סלול”
 - [ ] לשקול: גם בתבניות קוד הכניסה ואיפוס הסיסמה לכתוב „מערכת סלול”
 - [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
 - [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. דורש שינוי קטן: היום `notify_admin_new_request` שולח לכל המנהלים
