@@ -18,7 +18,7 @@
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (8.12.2026)
+## איפה עצרנו (15.12.2026)
 
 בוצע:
 - [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
@@ -27,10 +27,12 @@
 - [x] עיצוב מקצועי חדש וטופס הצטרפות מורחב (שם פרטי/משפחה, ארגון, תפקיד, נייד)
 - [x] `add-org-fields.sql` הורץ בהצלחה
 - [x] שלב 3.4: ‏URL Configuration ‏(Site URL ו-Redirect URL)
+- [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
+- [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
 - [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות, קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
 
 נשאר (לפי SETUP.md):
-- [ ] **הבא בתור** – שלב 4: ‏Brevo (שליחת מיילים) + מפתח API להתראות
+- [ ] **הבא בתור** – שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (Settings → Secrets → Actions) והרצה ידנית לבדיקה
 - [ ] שלב 6: כניסה עם Google (ואז `googleEnabled: true` ב-`config.js`)
 - [ ] שלב 7: ‏Cloudflare Turnstile
 - [x] שם המערכת הוחלף לסלול (Salul) והכתובת ל-salul-il.github.io: באתר, במאגר, ב-Supabase (URL Configuration, שם הפרויקט והארגון) ובמייל ההתראה
