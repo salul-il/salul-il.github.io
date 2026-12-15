@@ -33,6 +33,7 @@
 - [ ] **הבא בתור** – שלב 4: ‏Brevo (שליחת מיילים) + מפתח API להתראות
 - [ ] שלב 6: כניסה עם Google (ואז `googleEnabled: true` ב-`config.js`)
 - [ ] שלב 7: ‏Cloudflare Turnstile
+- [x] שם המערכת הוחלף לסלול (Salul) והכתובת ל-salul-il.github.io: באתר, במאגר, ב-Supabase (URL Configuration, שם הפרויקט והארגון) ובמייל ההתראה
 - [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
 - [ ] שלב 9: הרשמה שלי, `make-admin.sql`, ‏`notify-setup.sql`, אימות דו-שלבי
 - [ ] שלב 11: בדיקות
