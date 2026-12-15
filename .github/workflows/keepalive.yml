@@ -1,5 +1,8 @@
 # Calls the Supabase project twice a week so the free plan never pauses it,
 # and re-enables itself so GitHub does not switch it off after 60 quiet days.
+# Early each month it also uses both Brevo keys (SMTP and API), because Brevo
+# expires a key after 90 days without use. Needs four repository secrets:
+# BREVO_SMTP_LOGIN, BREVO_SMTP_KEY, BREVO_API_KEY, NOTIFY_EMAIL (see SETUP.md, step 8).
 name: Keep Supabase awake
 
 on:
@@ -36,3 +39,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"
+
+      - name: Keep Brevo keys active
+        if: ${{ !cancelled() }}
+        env:
+          SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
+          SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
+          API_KEY: ${{ secrets.BREVO_API_KEY }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$SMTP_LOGIN" ] || [ -z "$SMTP_KEY" ] || [ -z "$API_KEY" ] || [ -z "$NOTIFY_EMAIL" ]; then
+            echo "::notice::Brevo secrets are not set yet, skipping"; exit 0
+          fi
+          # Scheduled runs: only on days 1-4 of the month (always at least one Monday or Thursday).
+          if [ "$EVENT" != "workflow_dispatch" ] && [ "$(date -u +%-d)" -gt 4 ]; then
+            echo "Not the start of the month, nothing to do"; exit 0
+          fi
+          b64() { printf '%s' "$1" | base64 -w0; }
+          {
+            printf 'From: =?UTF-8?B?%s?= <%s>\r\n' "$(b64 'סלול')" "$NOTIFY_EMAIL"
+            printf 'To: <%s>\r\n' "$NOTIFY_EMAIL"
+            printf 'Subject: =?UTF-8?B?%s?=\r\n' "$(b64 'בדיקה חודשית של מפתחות Brevo במערכת סלול')"
+            printf 'Date: %s\r\n' "$(date -R)"
+            printf 'MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n'
+            printf '%s\r\n' 'מייל אוטומטי ממערכת סלול (GitHub Actions).' 'הוא שומר על מפתחות Brevo פעילים, כדי שלא יפוגו אחרי 90 יום בלי שימוש. אין צורך לעשות דבר.'
+          } > mail.txt
+          curl -fsS --url "smtp://smtp-relay.brevo.com:587" --ssl-reqd \
+            --user "$SMTP_LOGIN:$SMTP_KEY" \
+            --mail-from "$NOTIFY_EMAIL" --mail-rcpt "$NOTIFY_EMAIL" \
+            --upload-file mail.txt
+          echo "SMTP key works."
+          curl -fsS -o /dev/null "https://api.brevo.com/v3/smtp/statistics/aggregatedReport?days=1" \
+            -H "api-key: $API_KEY" -H "accept: application/json"
+          echo "API key works."
