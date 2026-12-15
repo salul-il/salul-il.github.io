@@ -42,6 +42,7 @@ function heb(e){
   if(c==='captcha_failed'||/captcha/i.test(m))return 'בדיקת האבטחה נכשלה. נסו שוב.';
   if(c==='same_password')return 'הסיסמה החדשה זהה לישנה.';
   if(c==='reauthentication_needed')return 'מטעמי אבטחה צריך להתחבר מחדש לפני שינוי הסיסמה.';
+  if(c==='insufficient_aal'||/AAL2 session is required/i.test(m))return 'צריך קודם להקליד את הקוד מאפליקציית האימות. היכנסו מחדש ונסו שוב.';
   if(/mfa|totp|factor/i.test(c+m))return 'הקוד מהאפליקציה שגוי. נסו את הקוד הנוכחי.';
   if(c==='signup_disabled')return 'ההרשמה סגורה כרגע.';
   if(e instanceof TypeError||/fetch|network/i.test(m))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט.';
@@ -91,8 +92,9 @@ const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return
 async function doEvaluate(){
   const s=await Backend.session();
   if(!s){if(started||$('#auth').hidden)lock('login');return}
-  if(recovery)return lock('newpass');
   const a=await Backend.aal();
+  // Password reset: with two-factor on, Supabase changes the password only after the app code (aal2).
+  if(recovery)return lock(a.nextLevel==='aal2'&&a.currentLevel!=='aal2'?'mfa':'newpass');
   if(a.nextLevel==='aal2'&&a.currentLevel!=='aal2')return lock('mfa');
   const pr=await Backend.myProfile();
   if(pr.status!=='approved'){
