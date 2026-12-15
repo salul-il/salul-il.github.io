@@ -248,8 +248,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(
 /* ---------- entry points used by auth.js ---------- */
 window.CNETApp={
   async start(){S.items=[];$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
-    try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
+    try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
   stop(){S.items=[];$('#main').innerHTML='';$('#nav').innerHTML=''},
   route:()=>route()
