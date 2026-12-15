@@ -1,9 +1,9 @@
-# הקמת C-NET: מדריך צעד אחר צעד
+# הקמת סלול: מדריך צעד אחר צעד
 
 זמן משוער: שעה עד שעה וחצי, פעם אחת. כל השירותים חינמיים.
 
 **איך הגישה עובדת:**
-- מי שרוצה להשתמש ב-C-NET שולח **בקשת הצטרפות**: שם, אימייל, סיסמה ולמה דרושה לו גישה.
+- מי שרוצה להשתמש בסלול שולח **בקשת הצטרפות**: שם, אימייל, סיסמה ולמה דרושה לו גישה.
 - החשבון נוצר במצב **ממתין לאישור**, ואי אפשר לשמור או לראות בו נתונים עד שאתה מאשר אותו.
 - אתה, כמנהל, מאשר, דוחה או חוסם משתמשים בעמוד **ניהול**, ויכול לצפות בנתונים של כל המשתמשים.
 - כל שאר המשתמשים רואים רק את הנתונים של עצמם.
@@ -18,7 +18,7 @@
 | Cloudflare Turnstile | בדיקה נגד בוטים בטופסי הכניסה וההרשמה (מומלץ) |
 
 בכל מקום במדריך:
-- כתובת האתר: `https://cnet-work.github.io/` (מאגר `cnet-work/cnet-work.github.io` בארגון cnet-work)
+- כתובת האתר: `https://salul.github.io/` (מאגר `salul/salul.github.io` בארגון salul)
 - `REF` = מזהה פרויקט ה-Supabase (מופיע בכתובת שלו, למשל `abcdefghijklmnop`)
 
 ---
@@ -41,7 +41,7 @@
    - **Commit changes**.
 5. מפעילים את האתר: **Settings → Pages**.
    - ב-Source בוחרים **Deploy from a branch**, ענף `main`, תיקייה `/ (root)`, ולוחצים **Save**.
-   - אחרי דקה-שתיים האתר זמין בכתובת `https://cnet-work.github.io/`.
+   - אחרי דקה-שתיים האתר זמין בכתובת `https://salul.github.io/`.
 
 ## שלב 2: Supabase, הפרויקט ומסד הנתונים
 
@@ -66,8 +66,8 @@
    - `supabaseAnonKey: "..."` (המפתח מהשלב הקודם)
 3. **Commit changes**.
 4. ב-Supabase, בתפריט **Authentication → URL Configuration**:
-   - **Site URL**: `https://cnet-work.github.io/`
-   - **Redirect URLs** → Add URL: `https://cnet-work.github.io/**`
+   - **Site URL**: `https://salul.github.io/`
+   - **Redirect URLs** → Add URL: `https://salul.github.io/**`
 
 ## שלב 4: שליחת מיילים (Brevo)
 
@@ -80,25 +80,25 @@
    - לוחצים **Generate a new SMTP key**.
    - רושמים את השרת `smtp-relay.brevo.com`, הפורט `587`, את ה-Login ואת המפתח.
 4. ב-Supabase: **Authentication → Emails → SMTP Settings** → **Enable custom SMTP**.
-   - Sender email: הכתובת שאישרת. Sender name: `C-NET`.
+   - Sender email: הכתובת שאישרת. Sender name: `סלול`.
    - Host: `smtp-relay.brevo.com`, Port: `587`, Username: ה-Login, Password: מפתח ה-SMTP.
    - שומרים.
 5. **Authentication → Rate Limits**: מעלים את „emails sent per hour” ל-30.
 6. מפתח נוסף בשביל ההתראה אליך על בקשות חדשות: ב-Brevo, **SMTP & API → API Keys → Generate a new API key**.
-   - שם: `C-NET`.
+   - שם: `סלול`.
    - מעתיקים את המפתח (מתחיל ב-`xkeysib-`) ושומרים אותו. משתמשים בו בשלב 9.
 7. **Authentication → Emails → Templates**. כדי שהכניסה עם קוד תעבוד, צריך שהקוד יופיע במייל:
    - **Magic Link**: מחליפים את גוף המייל ב:
      ```html
-     <div dir="rtl"><h2>הקוד שלך לכניסה ל-C-NET</h2><p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p><p>אם לא ביקשת להיכנס, אפשר להתעלם מהמייל.</p></div>
+     <div dir="rtl"><h2>הקוד שלך לכניסה לסלול</h2><p style="font-size:28px;letter-spacing:4px"><b>{{ .Token }}</b></p><p>אם לא ביקשת להיכנס, אפשר להתעלם מהמייל.</p></div>
      ```
    - **Confirm signup**:
      ```html
-     <div dir="rtl"><h2>ברוכים הבאים ל-C-NET</h2><p><a href="{{ .ConfirmationURL }}">לחצו כאן לאימות כתובת המייל</a></p><p>או הקלידו את הקוד: <b>{{ .Token }}</b></p><p>אחרי האימות, הבקשה שלך תועבר לאישור מנהל המערכת.</p></div>
+     <div dir="rtl"><h2>ברוכים הבאים לסלול</h2><p><a href="{{ .ConfirmationURL }}">לחצו כאן לאימות כתובת המייל</a></p><p>או הקלידו את הקוד: <b>{{ .Token }}</b></p><p>אחרי האימות, הבקשה שלך תועבר לאישור מנהל המערכת.</p></div>
      ```
    - **Reset Password**:
      ```html
-     <div dir="rtl"><h2>איפוס סיסמה ל-C-NET</h2><p><a href="{{ .ConfirmationURL }}">לחצו כאן לבחירת סיסמה חדשה</a></p><p>אם לא ביקשת, אפשר להתעלם מהמייל.</p></div>
+     <div dir="rtl"><h2>איפוס סיסמה לסלול</h2><p><a href="{{ .ConfirmationURL }}">לחצו כאן לבחירת סיסמה חדשה</a></p><p>אם לא ביקשת, אפשר להתעלם מהמייל.</p></div>
      ```
 
 ## שלב 5: הגדרות אבטחה ב-Supabase
@@ -115,13 +115,13 @@
 
 ## שלב 6: כניסה עם Google
 
-1. נכנסים ל-https://console.cloud.google.com ויוצרים פרויקט חדש בשם `C-NET`.
+1. נכנסים ל-https://console.cloud.google.com ויוצרים פרויקט חדש בשם `Salul`.
 2. **APIs & Services → OAuth consent screen**:
-   - סוג **External**, שם האפליקציה `C-NET` ומייל לתמיכה.
+   - סוג **External**, שם האפליקציה `Salul` (או סלול) ומייל לתמיכה.
    - שומרים, ולוחצים **Publish app**.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - סוג **Web application**.
-   - **Authorized JavaScript origins**: `https://cnet-work.github.io`
+   - **Authorized JavaScript origins**: `https://salul.github.io`
    - **Authorized redirect URIs**: `https://REF.supabase.co/auth/v1/callback`
    - לוחצים **Create** ומעתיקים את ה-Client ID ואת ה-Client secret.
 4. ב-Supabase: **Authentication → Sign In / Providers → Google**.
@@ -130,8 +130,8 @@
 ## שלב 7: הגנה מבוטים (Cloudflare Turnstile, מומלץ)
 
 1. נרשמים ב-https://dash.cloudflare.com ונכנסים ל-**Turnstile → Add widget**.
-   - שם: `C-NET`
-   - Hostname: `cnet-work.github.io`
+   - שם: `Salul`
+   - Hostname: `salul.github.io`
    - מצב: **Managed**
 2. מקבלים שני מפתחות:
    - את ה-**Site key** שמים ב-`config.js`: `captchaSiteKey: "..."`.
@@ -186,7 +186,7 @@
 
 ## שלב 11: בדיקה
 
-פותחים את `https://cnet-work.github.io/` ובודקים:
+פותחים את `https://salul.github.io/` ובודקים:
 - [ ] בקשת הצטרפות עם מייל אחר (למשל בחלון גלישה בסתר). מגיע מייל אישור, ואחרי הכניסה מופיע „ממתינה לאישור”.
 - [ ] אחרי שהמשתמש השני אימת את המייל, מגיעה אליך התראה במייל על בקשה חדשה.
 - [ ] בעמוד הניהול מאשרים את הבקשה. אחרי „בדיקה שוב” המשתמש השני נכנס.

@@ -1,4 +1,4 @@
-/* C-NET app: topics, dashboard, calculators. Storage goes through window.Backend. */
+/* סלול app: topics, dashboard, calculators. Storage goes through window.Backend. */
 (function(){
 "use strict";
 

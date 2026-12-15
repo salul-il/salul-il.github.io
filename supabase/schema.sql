@@ -1,4 +1,4 @@
--- C-NET database schema. Run in Supabase: SQL Editor > New query > paste everything > Run.
+-- סלול database schema. Run in Supabase: SQL Editor > New query > paste everything > Run.
 -- Safe to run again after changes.
 --
 -- Rules enforced here, on the server:
@@ -231,7 +231,7 @@ begin
   if admins is null then return; end if;
 
   html := '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px">'
-       || '<h2 style="color:#00804f">בקשת הצטרפות חדשה ל-C-NET</h2>'
+       || '<h2 style="color:#00804f">בקשת הצטרפות חדשה לסלול</h2>'
        || '<p><b>שם:</b> '   || public.html_escape(nullif(p.full_name,'')) || '</p>'
        || '<p><b>ארגון:</b> ' || public.html_escape(nullif(p.org_name,'')) || '</p>'
        || '<p><b>תפקיד:</b> ' || public.html_escape(nullif(p.org_role,'')) || '</p>'
@@ -248,15 +248,15 @@ begin
     url     := 'https://api.brevo.com/v3/smtp/email',
     headers := jsonb_build_object('api-key', api_key, 'Content-Type', 'application/json', 'Accept', 'application/json'),
     body    := jsonb_build_object(
-                 'sender',      jsonb_build_object('name', 'C-NET', 'email', sender),
+                 'sender',      jsonb_build_object('name', 'סלול', 'email', sender),
                  'to',          admins,
-                 'subject',     'בקשת הצטרפות חדשה ל-C-NET: ' || coalesce(nullif(p.full_name,''), p.email),
+                 'subject',     'בקשת הצטרפות חדשה לסלול: ' || coalesce(nullif(p.full_name,''), p.email),
                  'htmlContent', html)
   );
   update public.profiles set notified_at = now() where id = uid;
 exception when others then
   -- never let a notification problem block a sign-up
-  raise warning 'C-NET notification failed: %', sqlerrm;
+  raise warning 'Salul notification failed: %', sqlerrm;
 end $$;
 revoke all on function public.notify_admin_new_request(uuid) from public, anon, authenticated;
 

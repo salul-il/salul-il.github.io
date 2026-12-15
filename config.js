@@ -1,4 +1,4 @@
-/* C-NET settings. Fill in the two values from Supabase: Project Settings > API (or "Connect").
+/* סלול settings. Fill in the two values from Supabase: Project Settings > API (or "Connect").
    The anon/publishable key is meant to be public: the database rules (RLS) are what protect the data.
    NEVER put the service_role / secret key here. */
 window.CNET_CONFIG = {

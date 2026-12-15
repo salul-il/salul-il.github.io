@@ -1,5 +1,5 @@
 /* backend.js: the ONLY file that talks to Supabase.
-   To move C-NET to another provider later, rewrite this file and keep the same window.Backend functions. */
+   To move סלול to another provider later, rewrite this file and keep the same window.Backend functions. */
 (function(){
 "use strict";
 const C=window.CNET_CONFIG||{};
@@ -44,7 +44,7 @@ window.Backend=Object.freeze({
   async factors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return (data.totp||[])},
   async enrollTotp(){
     for(const f of await this.allFactors())if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
-    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'C-NET'});chk(error);
+    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Salul'});chk(error);
     return {id:data.id,qr:data.totp.qr_code,secret:data.totp.secret}},
   async allFactors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return data.all||[]},
   async verifyTotp(factorId,code){
