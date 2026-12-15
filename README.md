@@ -18,7 +18,7 @@
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (15.12.2026, 16:40)
+## איפה עצרנו (15.12.2026, 16:50)
 
 בוצע:
 - [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
@@ -45,7 +45,7 @@
 - [x] Supabase (אחרי התחזוקה, 15.12.2026): תבנית Confirm signup עם „ברוכים הבאים למערכת סלול”, והפונקציה `notify_admin_new_request` במסד החי עם „בקשת הצטרפות חדשה למערכת סלול” (נושא וכותרת)
 
 נשאר:
-- [ ] לשקול: גם בתבניות קוד הכניסה ואיפוס הסיסמה לכתוב „מערכת סלול”
+- [x] גם בתבניות קוד הכניסה ואיפוס הסיסמה (ב-Supabase וב-SETUP.md) כתוב „מערכת סלול”
 - [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
 - [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. דורש שינוי קטן: היום `notify_admin_new_request` שולח לכל המנהלים
 - [ ] להחליף כל „cnet” / „C-NET” ב-„salul”: ‏`CNET_CONFIG` ו-`CNETAuth`/`CNETAdmin`/`CNETAccount`/`CNETApp` בקוד (לשנות יחד, אחרת האתר נשבר), שמות הסודות `cnet_*` ב-SQL ובכספת של Supabase (להריץ מחדש ולמחוק את הישנים), README ו-SETUP.md. לבדוק גם את שם המשתמש ב-GitHub ‏`cnet-admin`
