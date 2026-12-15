@@ -231,7 +231,7 @@ begin
   if admins is null then return; end if;
 
   html := '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px">'
-       || '<h2 style="color:#00804f">בקשת הצטרפות חדשה לסלול</h2>'
+       || '<h2 style="color:#0e1726">בקשת הצטרפות חדשה לסלול</h2>'
        || '<p><b>שם:</b> '   || public.html_escape(nullif(p.full_name,'')) || '</p>'
        || '<p><b>ארגון:</b> ' || public.html_escape(nullif(p.org_name,'')) || '</p>'
        || '<p><b>תפקיד:</b> ' || public.html_escape(nullif(p.org_role,'')) || '</p>'
@@ -240,7 +240,7 @@ begin
        || case when p.request_note <> '' then '<p><b>סיבה:</b> ' || public.html_escape(p.request_note) || '</p>' else '' end
        || '<p><b>נרשם:</b> ' || to_char(p.created_at at time zone 'Asia/Jerusalem', 'DD/MM/YYYY HH24:MI') || '</p>'
        || case when coalesce(site,'') <> '' then
-            '<p><a href="' || public.html_escape(site) || '#admin" style="background:#00a86b;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">לעמוד הניהול</a></p>'
+            '<p><a href="' || public.html_escape(site) || '#admin" style="background:#0f766e;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">לעמוד הניהול</a></p>'
           else '' end
        || '<p style="color:#666;font-size:13px">הבקשה ממתינה לאישור שלך. עד שתאשר, אין לחשבון גישה לנתונים.</p></div>';
 
