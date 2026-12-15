@@ -5,7 +5,7 @@ window.CNET_CONFIG = {
   supabaseUrl: "https://eqobahftwykbnggteyvx.supabase.co",
   supabaseAnonKey: "sb_publishable_NTPHQBqc2XZPB4VsGF3kew_zPPRz2P0",   // publishable key (safe to be public)
   captchaSiteKey: "",     // optional: Cloudflare Turnstile site key (recommended)
-  googleEnabled: false,         // set to true after Google sign-in is set up in Supabase
+  googleEnabled: true,         // set to true after Google sign-in is set up in Supabase
   allowSignupRequests: true     // true: people can ask to join and wait for your approval.
                                 // false: no new accounts at all (you add users yourself in Supabase).
 };
