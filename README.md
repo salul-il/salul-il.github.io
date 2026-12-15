@@ -18,7 +18,7 @@
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (15.12.2026, 16:00)
+## איפה עצרנו (15.12.2026, 16:30)
 
 בוצע:
 - [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
@@ -39,9 +39,13 @@
 - [x] Google Search Console: הבעלות על https://salul-il.github.io/ אומתה עם הקובץ `google3487139e01c28d9b.html`. **אסור למחוק את הקובץ**
 - [x] שלב 9: ‏salulpost@gmail.com נרשם עם Google, הוא המנהל (`make-admin.sql`), `notify-setup.sql` הורץ (שולח salulpost), אימות דו-שלבי הופעל (Google Authenticator), עמוד הניהול נטען
 - [x] תיקון: כלל האימות הדו-שלבי ב-`schema.sql` קרא ישירות מ-`auth.mfa_factors` וחסם כל טעינת נתונים. הוחלף בפונקציה `public.mfa_ok()` (גם במסד החי). ב-`app.js` התפריט עובד גם אם הטעינה נכשלת
+- [x] שלב 11 (חלק): בקשת הצטרפות לניסיון מ-misrad456@gmail.com (15.12.2026). מייל ההתראה הגיע ל-salulpost לדואר הנכנס (לא לספאם) עם כל השדות, והבקשה אושרה בעמוד הניהול
+- [x] Brevo: ‏Anonymous email tracking = Yes. אי אפשר לכבות לגמרי את מעקב הקליקים (רק ב-Enterprise), ולכן הקישורים במיילים עוברים דרך `sendibt3.com`
+- [x] הנוסח „למערכת סלול” ב-`schema.sql` (נושא וכותרת מייל ההתראה) וב-`SETUP.md` (תבנית Confirm signup)
 
 נשאר:
-- [ ] **הבא בתור**: לבדוק שמייל ההתראה על בקשת הצטרפות חדשה מגיע ל-salulpost (הרשמה לניסיון עם מייל אחר, ואחר כך לאשר או לחסום אותה בעמוד הניהול)
+- [ ] **הבא בתור** (כשהתחזוקה ב-Supabase תסתיים): (1) בתבנית Confirm signup: „ברוכים הבאים למערכת סלול”. (2) להריץ ב-SQL Editor את `notify_admin_new_request` מ-`schema.sql` המעודכן, כדי שמייל ההתראה יגיע עם „בקשת הצטרפות חדשה למערכת סלול”
+- [ ] לשקול: גם בתבניות קוד הכניסה ואיפוס הסיסמה לכתוב „מערכת סלול”
 - [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
 - [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. דורש שינוי קטן: היום `notify_admin_new_request` שולח לכל המנהלים
 - [ ] להחליף כל „cnet” / „C-NET” ב-„salul”: ‏`CNET_CONFIG` ו-`CNETAuth`/`CNETAdmin`/`CNETAccount`/`CNETApp` בקוד (לשנות יחד, אחרת האתר נשבר), שמות הסודות `cnet_*` ב-SQL ובכספת של Supabase (להריץ מחדש ולמחוק את הישנים), README ו-SETUP.md. לבדוק גם את שם המשתמש ב-GitHub ‏`cnet-admin`
