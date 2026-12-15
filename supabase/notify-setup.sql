@@ -7,7 +7,7 @@ declare
   vals text[][] := array[
     array['cnet_brevo_api_key', 'xkeysib-PASTE-YOUR-BREVO-API-KEY'],   -- <<< Brevo API key (SMTP & API > API Keys)
     array['cnet_notify_sender', 'sender@example.com'],                 -- <<< the sender address you verified in Brevo
-    array['cnet_site_url',      'https://salul.github.io/']        -- your site address (already filled in)
+    array['cnet_site_url',      'https://salul-il.github.io/']        -- your site address (already filled in)
   ];
   i int; sid uuid;
 begin

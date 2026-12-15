@@ -18,7 +18,7 @@
 | Cloudflare Turnstile | בדיקה נגד בוטים בטופסי הכניסה וההרשמה (מומלץ) |
 
 בכל מקום במדריך:
-- כתובת האתר: `https://salul.github.io/` (מאגר `salul/salul.github.io` בארגון salul)
+- כתובת האתר: `https://salul-il.github.io/` (מאגר `salul-il/salul-il.github.io` בארגון salul-il)
 - `REF` = מזהה פרויקט ה-Supabase (מופיע בכתובת שלו, למשל `abcdefghijklmnop`)
 
 ---
@@ -41,7 +41,7 @@
    - **Commit changes**.
 5. מפעילים את האתר: **Settings → Pages**.
    - ב-Source בוחרים **Deploy from a branch**, ענף `main`, תיקייה `/ (root)`, ולוחצים **Save**.
-   - אחרי דקה-שתיים האתר זמין בכתובת `https://salul.github.io/`.
+   - אחרי דקה-שתיים האתר זמין בכתובת `https://salul-il.github.io/`.
 
 ## שלב 2: Supabase, הפרויקט ומסד הנתונים
 
@@ -66,8 +66,8 @@
    - `supabaseAnonKey: "..."` (המפתח מהשלב הקודם)
 3. **Commit changes**.
 4. ב-Supabase, בתפריט **Authentication → URL Configuration**:
-   - **Site URL**: `https://salul.github.io/`
-   - **Redirect URLs** → Add URL: `https://salul.github.io/**`
+   - **Site URL**: `https://salul-il.github.io/`
+   - **Redirect URLs** → Add URL: `https://salul-il.github.io/**`
 
 ## שלב 4: שליחת מיילים (Brevo)
 
@@ -121,7 +121,7 @@
    - שומרים, ולוחצים **Publish app**.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - סוג **Web application**.
-   - **Authorized JavaScript origins**: `https://salul.github.io`
+   - **Authorized JavaScript origins**: `https://salul-il.github.io`
    - **Authorized redirect URIs**: `https://REF.supabase.co/auth/v1/callback`
    - לוחצים **Create** ומעתיקים את ה-Client ID ואת ה-Client secret.
 4. ב-Supabase: **Authentication → Sign In / Providers → Google**.
@@ -131,7 +131,7 @@
 
 1. נרשמים ב-https://dash.cloudflare.com ונכנסים ל-**Turnstile → Add widget**.
    - שם: `Salul`
-   - Hostname: `salul.github.io`
+   - Hostname: `salul-il.github.io`
    - מצב: **Managed**
 2. מקבלים שני מפתחות:
    - את ה-**Site key** שמים ב-`config.js`: `captchaSiteKey: "..."`.
@@ -186,7 +186,7 @@
 
 ## שלב 11: בדיקה
 
-פותחים את `https://salul.github.io/` ובודקים:
+פותחים את `https://salul-il.github.io/` ובודקים:
 - [ ] בקשת הצטרפות עם מייל אחר (למשל בחלון גלישה בסתר). מגיע מייל אישור, ואחרי הכניסה מופיע „ממתינה לאישור”.
 - [ ] אחרי שהמשתמש השני אימת את המייל, מגיעה אליך התראה במייל על בקשה חדשה.
 - [ ] בעמוד הניהול מאשרים את הבקשה. אחרי „בדיקה שוב” המשתמש השני נכנס.
