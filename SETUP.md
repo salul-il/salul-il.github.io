@@ -77,7 +77,7 @@
 2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**.
    - מוסיפים את כתובת המייל שממנה יישלחו המיילים, ומאשרים אותה דרך המייל שמגיע.
 3. **SMTP & API → SMTP**:
-   - לוחצים **Generate a new SMTP key**.
+   - לוחצים **Generate a new SMTP key**. שם: `Salul`. Expiry: **No expiration**.
    - רושמים את השרת `smtp-relay.brevo.com`, הפורט `587`, את ה-Login ואת המפתח.
 4. ב-Supabase: **Authentication → Emails → SMTP Settings** → **Enable custom SMTP**.
    - Sender email: הכתובת שאישרת. Sender name: `סלול`.
@@ -87,6 +87,8 @@
 6. מפתח נוסף בשביל ההתראה אליך על בקשות חדשות: ב-Brevo, **SMTP & API → API Keys → Generate a new API key**.
    - שם: `סלול`.
    - מעתיקים את המפתח (מתחיל ב-`xkeysib-`) ושומרים אותו. משתמשים בו בשלב 9.
+   - Expiry: **No expiration**. Access: **Restricted**, ורק **Transactional email → All**.
+   - ⚠️ Brevo מבטל מפתח (SMTP או API) שלא השתמשו בו 90 יום. המשימה בשלב 8 משתמשת בשניהם פעם בחודש כדי למנוע את זה.
 7. **Authentication → Emails → Templates**. כדי שהכניסה עם קוד תעבוד, צריך שהקוד יופיע במייל:
    - **Magic Link**: מחליפים את גוף המייל ב:
      ```html
@@ -143,6 +145,13 @@
 1. ב-GitHub: **Actions → Keep Supabase awake → Run workflow**.
 2. אחרי כחצי דקה הריצה צריכה להופיע עם ✓ ירוק.
 3. מעכשיו היא רצה לבד בימי שני וחמישי. אם ריצה תיכשל, GitHub ישלח לך מייל.
+4. כדי שמפתחות Brevo לא יפוגו, אותה משימה משתמשת בהם בתחילת כל חודש (שולחת אליך מייל קצר וקוראת ל-API). מגדירים פעם אחת ארבעה סודות ב-**Settings → Secrets and variables → Actions → New repository secret**:
+   - `BREVO_SMTP_LOGIN`: ה-Login מ-SMTP & API → SMTP (למשל `xxxx@smtp-brevo.com`).
+   - `BREVO_SMTP_KEY`: מפתח ה-SMTP.
+   - `BREVO_API_KEY`: מפתח ה-API (מתחיל ב-`xkeysib-`).
+   - `NOTIFY_EMAIL`: כתובת השולח שאישרת ב-Brevo. אליה יגיע המייל החודשי.
+5. מריצים שוב **Run workflow**. בהרצה ידנית בודקים את המפתחות תמיד: צריך להגיע אליך מייל „בדיקה חודשית של מפתחות Brevo במערכת סלול”, ובריצה מופיעות השורות `SMTP key works.` ו-`API key works.`.
+6. כשמחליפים מפתח ב-Brevo, מעדכנים גם את הסוד המתאים כאן.
 
 ## שלב 9: להפוך את עצמך למנהל
 
