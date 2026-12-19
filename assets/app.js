@@ -47,8 +47,8 @@ const CATS=[
 const T=[
  {id:'loan',cat:'misc',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
  {id:'vat',cat:'misc',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
- {id:'budget',cat:'moe',name:'תקציב חודשי (מוכרים + שכ״ל)',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, כולל עדכון יחסי לשינוי בשעות לתלמיד.'},
- {id:'mitar',cat:'moe',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
+ {id:'budget',cat:'moe',name:'תקציב חודשי ומיתר',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
+ {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
@@ -65,7 +65,7 @@ const logA=(a,d)=>{if(window.Backend&&Backend.log)Backend.log(a,d)};
 function versions(m){const V=window.MOSDIT_VERSIONS||[];
   m.innerHTML=`<h1>גרסאות המערכת</h1><p class="lead">הגרסה הנוכחית: ${esc(VERSION)}. ${V.length} גרסאות, ${V.reduce((s,x)=>s+x.items.length,0)} שינויים. מספר גרסה: ראשי.תוספת.תיקון.</p>`+
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
-const catTopics=id=>allTopics().filter(t=>t.cat===id);
+const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 function renderNav(){
@@ -101,7 +101,7 @@ function histList(list,showTopic){
   if(!list.length)return '<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>';
   return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);return `<li><div class="t">${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span><button class="x" data-del="${esc(c.key)}" aria-label="מחיקה">×</button></li>`}).join('')+'</ul>';
 }
-function topicHead(t){return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
+function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
 function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k)return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
 
@@ -269,7 +269,20 @@ function budget(m,t){
 }
 
 /* ---------- routing ---------- */
-const R={budget,vat,loan,dates};
+/* The monthly budget and מיתר share one screen, in tabs. #mitar opens the same screen on the מיתר tab. */
+const BTABS=[['calc','תקציב חודשי (מוכרים + שכ״ל)'],['mitar','תשלומי מיתר'],['files','דוחות וחיבור למיתר']];
+function budgetFiles(m){m.innerHTML=`<div class="calc"><div class="panel"><h2>חיבור ישיר למיתר</h2><p class="note">בפיתוח. כדי למשוך את הנתונים ישירות ממיתר צריך גישה מורשית ממשרד החינוך. עד אז מורידים את הקובץ ממיתר ומעלים אותו בלשונית „תשלומי מיתר”.</p><button class="btn l" type="button" disabled>חיבור למיתר (בקרוב)</button></div>
+  <div class="panel"><h2>שמירת דוחות לפי חודש</h2><p class="note">בפיתוח: שמירת דוחות מיתר ושמירת ההדפסה של ריכוז התשלומים בכל חודש, עם ארכיון שאפשר לחזור אליו לפי חודש.</p></div></div>`}
+function budgetPage(m,t,tab){
+  tab=BTABS.some(x=>x[0]===tab)?tab:'calc';
+  m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${BTABS.map(([k,n])=>`<button type="button" data-bt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="bbody"></div>`;
+  const draw=k=>{m.querySelectorAll('[data-bt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bt===k));
+    const o=m.querySelector('#bbody'),b=o.cloneNode(false);o.replaceWith(b);
+    if(k==='calc')budget(b,Object.assign({},t,{sub:true}));
+    else if(k==='mitar'&&window.MosditCalcs)window.MosditCalcs.mitar(b,Object.assign({},topicById('mitar'),{sub:true}),H());
+    else budgetFiles(b)};
+  m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
+const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
 const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile});
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
