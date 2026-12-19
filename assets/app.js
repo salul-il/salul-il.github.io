@@ -270,9 +270,35 @@ function budget(m,t){
 
 /* ---------- routing ---------- */
 /* The monthly budget and מיתר share one screen, in tabs. #mitar opens the same screen on the מיתר tab. */
-const BTABS=[['calc','תקציב חודשי (מוכרים + שכ״ל)'],['mitar','תשלומי מיתר'],['files','דוחות וחיבור למיתר']];
-function budgetFiles(m){m.innerHTML=`<div class="calc"><div class="panel"><h2>חיבור ישיר למיתר</h2><p class="note">בפיתוח. כדי למשוך את הנתונים ישירות ממיתר צריך גישה מורשית ממשרד החינוך. עד אז מורידים את הקובץ ממיתר ומעלים אותו בלשונית „תשלומי מיתר”.</p><button class="btn l" type="button" disabled>חיבור למיתר (בקרוב)</button></div>
-  <div class="panel"><h2>שמירת דוחות לפי חודש</h2><p class="note">בפיתוח: שמירת דוחות מיתר ושמירת ההדפסה של ריכוז התשלומים בכל חודש, עם ארכיון שאפשר לחזור אליו לפי חודש.</p></div></div>`}
+const BTABS=[['calc','תקציב חודשי (מוכרים + שכ״ל)'],['mitar','תשלומי מיתר'],['files','דוחות לפי חודש']];
+const FTYPES={mitar:'דוח מיתר',summary:'הדפסת ריכוז תשלומים',other:'מסמך אחר'};
+const monthName=k=>{const [y,mo]=String(k).split('-');return mo?new Date(+y,+mo-1,1).toLocaleDateString('he-IL',{month:'long',year:'numeric'}):k};
+async function budgetFiles(m){
+  const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  m.innerHTML=`<div class="calc"><div class="panel"><h2>שמירת דוחות לפי חודש</h2>
+   <div class="fl"><label class="f">חודש<input id="lfm" type="month" value="${cur}"></label>
+   <label class="f">סוג<select id="lft">${Object.entries(FTYPES).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</select></label>
+   <label class="f">קובץ<input id="lff" type="file" accept=".csv,.xlsx,.xls,.pdf,image/*"></label></div>
+   <div class="row"><button class="btn" id="lfs" type="button">שמירה</button></div>
+   <p class="note">הקבצים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. במכשיר אחר הם לא יופיעו, וניקוי נתוני הגלישה מוחק אותם.</p></div>
+  <div class="panel"><h2>חיבור ישיר למיתר</h2><p class="note">בפיתוח. כדי למשוך את הנתונים ישירות ממיתר צריך גישה מורשית ממשרד החינוך. עד אז מורידים את הקובץ ממיתר ושומרים אותו כאן.</p><button class="btn l" type="button" disabled>חיבור למיתר (בקרוב)</button></div></div>
+  <div class="sec"><h2>הארכיון לפי חודש</h2><div id="lfl"><p class="note">טוען…</p></div></div>`;
+  const q=s=>m.querySelector(s),L=window.LocalFiles;
+  if(!L||!L.available()){q('#lfl').innerHTML='<div class="empty">הדפדפן הזה לא מאפשר שמירת קבצים במכשיר.</div>';q('#lfs').disabled=true;return}
+  let uid;try{uid=await Backend.uid()}catch(e){q('#lfl').innerHTML='<div class="empty">צריך להיות מחובר כדי לשמור קבצים.</div>';q('#lfs').disabled=true;return}
+  const size=b=>b>1048576?nf.format(b/1048576)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+  const draw=async()=>{let fs=[];try{fs=await L.list(uid)}catch(e){q('#lfl').innerHTML='<div class="empty">לא הצלחתי לקרוא את הקבצים השמורים במכשיר.</div>';return}
+    if(!fs.length){q('#lfl').innerHTML='<div class="empty">עדיין לא נשמרו קבצים במכשיר הזה.</div>';return}
+    const months=[...new Set(fs.map(f=>f.month))].sort().reverse();
+    q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`).join('');
+    m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=async()=>{const f=await L.get(uid,b.dataset.lfo);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)});
+    m.querySelectorAll('[data-lfd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}
+      await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()}})};
+  q('#lfs').onclick=async()=>{const f=q('#lff').files[0],mo=q('#lfm').value,ty=q('#lft').value;
+    if(!f)return toast('בחרו קובץ');if(!/^\d{4}-\d{2}$/.test(mo))return toast('בחרו חודש');
+    if(f.size>50*1048576)return toast('הקובץ גדול מ-50 MB');
+    try{await L.add(uid,{month:mo,type:ty,name:f.name},f);q('#lff').value='';toast('נשמר במכשיר: '+FTYPES[ty]+', '+monthName(mo));logA('שמירת קובץ במכשיר',FTYPES[ty]+', '+monthName(mo));draw()}catch(e){toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}};
+  draw()}
 function budgetPage(m,t,tab){
   tab=BTABS.some(x=>x[0]===tab)?tab:'calc';
   m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${BTABS.map(([k,n])=>`<button type="button" data-bt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="bbody"></div>`;

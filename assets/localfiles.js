@@ -1,0 +1,20 @@
+/* localfiles.js: files kept only in this browser on this device (IndexedDB), never sent to the server.
+   Each file is tagged with the signed-in user's id, so another user on the same device does not see it. */
+(function(){
+const DB='mosdit-files',ST='files';
+let dbp=null;
+const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open(DB,1);
+  r.onupgradeneeded=()=>{const s=r.result.createObjectStore(ST,{keyPath:'id'});s.createIndex('uid','uid')};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>{dbp=null;rej(r.error)}}));
+const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction(ST,mode),s=t.objectStore(ST);let out;
+  Promise.resolve(fn(s,v=>{out=v})).catch(rej);t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+window.LocalFiles={
+  available:()=>!!window.indexedDB,
+  async add(uid,meta,blob){const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    const o={id,uid,month:meta.month,type:meta.type,name:meta.name,mime:blob.type||'',size:blob.size,ts:Date.now(),blob};
+    await tx('readwrite',s=>{s.put(o)});return id},
+  async list(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(({blob,...x})=>x))})},
+  async get(uid,id){return tx('readonly',(s,set)=>{const r=s.get(id);r.onsuccess=()=>set(r.result&&r.result.uid===uid?r.result:null)})},
+  async del(uid,id){const o=await this.get(uid,id);if(!o)return;await tx('readwrite',s=>{s.delete(id)})}
+};
+})();
