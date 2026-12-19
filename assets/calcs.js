@@ -1,0 +1,124 @@
+/* Mosdit calculators added Dec 2026: Mitar payments, position overrun,
+   salary gross/net/cost and school cohorts. Every calculator opens EMPTY: no institution's data
+   is stored in the code. app.js calls window.MosditCalcs[id](main, topic, helpers). */
+(function(){
+"use strict";
+
+/* ===================================================================== */
+/* 2. ניתוח תשלומי מיתר                                                    */
+/* ===================================================================== */
+/* Topic -> classification, from the user's sheet. Unknown topics can be classified on screen. */
+const MITAR_CLASS={'אגרת שכפול יסודי':'שירותים','גפן - מוכש"ר':'שירותים','ה.נלוות ח.מיוחד-מוסד':'שירותים','הזנת יוח"א':'שירותים','העשרה ח.מיוחד-מוסד':'שירותים','הפרא רפואי - חרדי':'שירותים','חופש.מוכר.חנ"מ-חרדי':'מוכרים','מ.יובל מ. סגור-חרדי':'מוכרים','מוכר.סגור-ג.טיול-חרד':'מוכרים','מוכרים סגורים - חרדי':'מוכרים','מזכירים':'שירותים','מסיבות כית.וסל תרבות':'שירותים','סייעות כיתתיות':'מוכרים','סיעות כית.ב"ס חריגות':'מוכרים',"ע.סוצ'פרא רפואי-חרדי":'שירותים','רופא פרא רפואי-חרדי':'שירותים','שרותי היקף - ח.מיוחד':'שירותים','שרתים':'שירותים','תשלומי הורים חומרים':'שירותים','סל תלמיד לעולה-עי"ס':'מוכרים'};
+function mitar(m,t,H){
+  const {esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast,readFile}=H;const $=s=>m.querySelector(s);
+  const st={rows:[],cls:Object.assign({},MITAR_CLASS),year:''};
+  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובץ תשלומים ממיתר (CSV)<input id="mf" type="file" accept=".csv,text/csv"></label><label class="f">שנה<select id="my"></select></label></div>
+   <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר. הקובץ נקרא בדפדפן בלבד ולא נשמר. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
+   <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span></div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
+   <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div>`+topicHist(t);
+  const col=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>String(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
+  const yr=s=>{s=String(s||'').trim();let x;if(/^\d{5}(\.\d+)?$/.test(s))return new Date(1899,11,30+Math.floor(+s)).getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
+  let out={};
+  const calc=()=>{const R=st.rows.filter(r=>String(r.y)===String(st.year));const by={};
+    R.forEach(r=>{const k=r.topic;by[k]=by[k]||{due:0,paid:0,exec:0};by[k].due+=r.due;by[k].paid+=r.paid;by[k].exec+=r.exec});
+    const tot={'מוכרים':0,'שירותים':0,'לא מסווג':0};let due=0,paid=0;
+    $('#mt').innerHTML=Object.keys(by).sort().map(k=>{const c=st.cls[k]||'לא מסווג';tot[c]+=by[k].exec;due+=by[k].due;paid+=by[k].paid;
+      return `<tr class="${st.cls[k]?'':'ch'}"><td>${esc(k)}</td><td><select data-k="${esc(k)}" aria-label="סיווג ${esc(k)}">${['לא מסווג','מוכרים','שירותים'].map(o=>`<option ${o===c?'selected':''}>${o}</option>`).join('')}</select></td><td class="n">${ils(by[k].due)}</td><td class="n">${ils(by[k].paid)}</td><td class="n">${ils(by[k].exec)}</td></tr>`}).join('')||'<tr><td colspan="5" class="note">אין נתונים. העלו קובץ.</td></tr>';
+    const all=tot['מוכרים']+tot['שירותים']+tot['לא מסווג'];
+    $('#mft').innerHTML=`<tr><td colspan="2">סה״כ</td><td class="n">${ils(due)}</td><td class="n">${ils(paid)}</td><td class="n">${ils(all)}</td></tr>`;
+    $('#myl').textContent=st.year||'';$('#mbig').textContent=st.rows.length?ils0(all):'—';
+    $('#mdl').innerHTML=st.rows.length?`<dt>מוכרים</dt><dd>${ils0(tot['מוכרים'])}</dd><dt>שירותים</dt><dd>${ils0(tot['שירותים'])}</dd><dt>לא מסווג</dt><dd>${ils0(tot['לא מסווג'])}</dd>`:'';
+    out={all,tot}};
+  const fillYears=()=>{const ys=[...new Set(st.rows.map(r=>r.y))].filter(Boolean).sort();if(!ys.includes(st.year))st.year=ys[ys.length-1]||'';$('#my').innerHTML=ys.map(y=>`<option ${String(y)===String(st.year)?'selected':''}>${y}</option>`).join('');calc()};
+  $('#mf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const rows=await readFile(f);const h=rows[0]||[];
+      const ci={y:col(h,['חודש תחולה']),t:col(h,['תאור נושא','תיאור נושא']),due:col(h,['סך הכל מגיע']),paid:col(h,['שולם']),ex:col(h,['יתרת ביצוע החודש'])};
+      if(ci.y<0||ci.t<0||ci.ex<0){toast('לא נמצאו הכותרות הצפויות בקובץ');return}
+      st.rows=rows.slice(1).map(r=>({y:yr(r[ci.y]),topic:String(r[ci.t]||'').trim(),due:ci.due>=0?num(r[ci.due]):0,paid:ci.paid>=0?num(r[ci.paid]):0,exec:num(r[ci.ex])})).filter(r=>r.topic);
+      $('#msrc').textContent=`נטענו ${st.rows.length} שורות מהקובץ. הנתונים בדפדפן בלבד.`;fillYears();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
+  $('#my').onchange=e=>{st.year=e.target.value;calc()};
+  m.addEventListener('change',e=>{const k=e.target.dataset.k;if(k!=null){if(e.target.value==='לא מסווג')delete st.cls[k];else st.cls[k]=e.target.value;calc()}});
+  $('#msv').onclick=()=>{if(!st.rows.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'ביצוע מיתר '+st.year,ils0(out.all),'מוכרים '+ils0(out.tot['מוכרים'])+' · שירותים '+ils0(out.tot['שירותים']))};
+  calc();
+}
+
+/* ===================================================================== */
+/* 3. היקף משרה וחריגות                                                   */
+/* ===================================================================== */
+const MAXSCOPE=[['ללא רפורמה',1.4],['עוז',1.25],['אופק יסודי',1.17],['אופק חטיבה',1.17],['מוחרג',0]];
+function staff(m,t,H){
+  const {esc,num,nf,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
+  const TB=(window.MOSDIT_REFORMS||[]).map((x,i)=>({...x,name:x.name+(i===4||i===5?' (אימהות)':'')}));
+  const ref=MAXSCOPE.map(r=>`<option>${esc(r[0])}</option>`).join('');
+  const N=6;
+  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>שיבוץ קיים לפי מוסד</h2><p class="note">השורה הראשונה היא המוסד שבו רוצים לבדוק כמה עוד אפשר לשבץ. שאר השורות: מוסדות אחרים שבהם המורה כבר מועסק.</p>
+   <div class="scroll"><table><thead><tr><th>מוסד</th><th class="n">שעות במוסד</th><th class="n">היקף במוסד</th><th>רפורמה</th><th class="n">בסיס משרה</th></tr></thead><tbody>${Array.from({length:N},(_,i)=>`<tr><td><input data-i="${i}" data-c="n" style="width:9em" aria-label="שם מוסד ${i+1}"></td><td class="n"><input type="number" step="0.01" data-i="${i}" data-c="h" aria-label="שעות ${i+1}"></td><td class="n"><input type="number" step="0.00001" data-i="${i}" data-c="s" aria-label="היקף ${i+1}"></td><td><select data-i="${i}" data-c="r" aria-label="רפורמה ${i+1}">${ref}</select></td><td class="n" data-base="${i}"></td></tr>`).join('')}</tbody><tfoot id="sft"></tfoot></table></div></div>
+   <div class="res"><div class="lab">אפשר עוד לשבץ במוסד הראשון</div><div class="big" id="sbig">—</div><dl id="sdl"></dl><div class="row"><button class="btn l" id="ssv">שמור בתיק</button></div></div></div>
+   <div class="sec panel"><h2>הרכב משרה לפי טבלת רפורמה</h2><div class="fl"><label class="f">טבלה<select id="tb">${TB.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">שעות פרונטליות<input id="fh" type="number" step="0.01" inputmode="decimal"></label></div>
+   <div class="scroll" style="margin-top:14px"><table><thead><tr><th></th><th class="n">פרונטלי</th><th class="n">פרטני</th><th class="n">שהייה</th><th class="n">סה״כ</th><th class="n">היקף משרה</th></tr></thead><tbody id="ct"></tbody></table></div>
+   <p class="note">„הרכב מתוקן״ הוא השורה הגבוהה ביותר בטבלה שסך השעות שלה נכנס בשעות שעוד אפשר לשבץ. הנוסחאות לאופק חדש בגיליון המקורי לא הושלמו; כאן הטבלאות של אופק חדש עובדות באותו אופן כמו עוז.</p></div>`+topicHist(t);
+  const R=Array.from({length:N},()=>({n:'',h:'',s:'',r:'ללא רפורמה'}));let out={};
+  const calc=()=>{const base=R.map(r=>num(r.h)>0&&num(r.s)>0?num(r.h)/num(r.s):0);
+    base.forEach((b,i)=>{$(`[data-base="${i}"]`).textContent=b?nf.format(Math.round(b*100)/100):''});
+    const H0=R.reduce((s,r)=>s+num(r.h),0),S0=R.reduce((s,r)=>s+num(r.s),0);
+    const ofek=R.some(r=>/אופק/.test(r.r)&&num(r.s)>0);const key=ofek?R.find(r=>/אופק/.test(r.r)&&num(r.s)>0).r:R[0].r;
+    const max=(MAXSCOPE.find(x=>x[0]===key)||[0,0])[1];
+    $('#sft').innerHTML=`<tr><td>סיכום</td><td class="n">${nf.format(H0)}</td><td class="n">${nf.format(Math.round(S0*100000)/100000)}</td><td>היקף מקסימלי</td><td class="n">${nf.format(max)}</td></tr>`;
+    const others=R.slice(1).reduce((s,r)=>s+num(r.s),0);const scope=Math.max(0,max-others);const hrs=scope*base[0];
+    const has=base[0]>0;
+    $('#sbig').textContent=has?nf.format(Math.round(hrs*100)/100)+' ש״ש':'—';
+    $('#sdl').innerHTML=has?`<dt>היקף משרה לשיבוץ</dt><dd>${nf.format(Math.round(scope*1000)/1000)}</dd><dt>שעות לעובד הוראה (בכל המוסדות)</dt><dd>${nf.format(Math.round((hrs+R.slice(1).reduce((s,r)=>s+num(r.h),0))*100)/100)}</dd><dt>היקף כולל אחרי שיבוץ</dt><dd>${nf.format(Math.round((scope+others)*1000)/1000)}</dd><dt>חריגה כרגע</dt><dd>${S0>max?'כן, '+nf.format(Math.round((S0-max)*1000)/1000):'לא'}</dd>`+(R[0].r==='עוז'?`<dt>פרונטלי מוצע (עוז, לפי הגיליון)</dt><dd>${nf.format(Math.round((base[0]-16)*scope*100)/100)}</dd>`:''):'<dt>ממתין לנתונים</dt><dd>שעות והיקף במוסד הראשון</dd>';
+    /* composition */
+    const T=TB[+$('#tb').value];let rows='';
+    if(T){const fh=num($('#fh').value);const pick=f=>T.rows.find(x=>x[0]===Math.round(f))||[...T.rows].reverse().find(x=>x[0]<=f)||null;
+      const line=(l,x)=>{if(!x)return `<tr><td>${l}</td><td colspan="5" class="note">—</td></tr>`;const tot=x[0]+x[1]+x[2];return `<tr><td>${l}</td><td class="n">${nf.format(x[0])}</td><td class="n">${nf.format(x[1])}</td><td class="n">${nf.format(x[2])}</td><td class="n">${nf.format(tot)}</td><td class="n">${nf.format(Math.round(tot/T.base*10000)/10000)}</td></tr>`};
+      const x1=$('#fh').value!==''?pick(fh):null;rows+=line('הרכב לפי השעות הפרונטליות',x1);
+      if(x1&&has){let fit=null;for(const x of T.rows)if(x[0]+x[1]+x[2]<=hrs+1e-9)fit=x;rows+=line('הרכב מתוקן לפי השעות שעוד אפשר לשבץ',fit)}}
+    $('#ct').innerHTML=rows;
+    out={has,hrs,scope}};
+  m.addEventListener('input',e=>{const i=e.target.dataset.i;if(i!=null){R[i][e.target.dataset.c]=e.target.value}calc()});
+  m.addEventListener('change',calc);
+  $('#ssv').onclick=()=>{if(!out.has){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שיבוץ אפשרי · '+(R[0].n||'מוסד ראשון'),nf.format(Math.round(out.hrs*100)/100)+' ש״ש','היקף '+nf.format(Math.round(out.scope*1000)/1000))};
+  calc();
+}
+
+/* ===================================================================== */
+/* 4. שכר ברוטו, נטו ועלות מעביד                                          */
+/* ===================================================================== */
+function salary(m,t,H){
+  const {esc,num,ils,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
+  const EMP=[['tax','מס הכנסה'],['ni','ביטוח לאומי'],['health','מס בריאות'],['pen','קרן פנסיה'],['edu','קרן השתלמות']];
+  const ER=[['ni','ביטוח לאומי'],['pen','קרן פנסיה'],['sev','פיצויים'],['edu','קרן השתלמות'],['oth','אחר']];
+  const inp=(p,k,l)=>`<label class="f">${esc(l)} %<input type="number" step="0.01" inputmode="decimal" id="${p}-${k}"></label>`;
+  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">סוג עבודה<input id="wk"></label><label class="f">היקף משרה<input id="sc" type="number" step="0.01" inputmode="decimal"></label><label class="f">שכר ברוטו (₪)<input id="gr" type="number" inputmode="decimal"></label></div>
+   <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl">${EMP.map(x=>inp('e',...x)).join('')}</div>
+   <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl">${ER.map(x=>inp('r',...x)).join('')}</div>
+   <p class="note">את האחוזים ממלאים לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
+   <div class="res"><div class="lab">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
+  let out={};
+  const calc=()=>{const g=num($('#gr').value);const p=k=>num($('#'+k).value)/100;
+    const ded=EMP.reduce((s,x)=>s+g*p('e-'+x[0]),0),er=ER.reduce((s,x)=>s+g*p('r-'+x[0]),0);
+    const net=g-ded,cost=g+er;out={g,net,cost};
+    $('#nb').textContent=g?ils(net):'—';
+    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt>סך ניכויים</dt><dd>${ils(ded)}</dd><dt>הפרשות מעביד</dt><dd>${ils(er)}</dd><dt>עלות שכר למעביד</dt><dd>${ils(cost)}</dd>`:''};
+  m.querySelectorAll('input').forEach(i=>i.oninput=calc);
+  $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו','עלות '+ils(out.cost))};
+  calc();
+}
+
+/* ===================================================================== */
+/* 5. שנתונים לפי שכבה                                                    */
+/* ===================================================================== */
+const GRADES=['גן טרום חובה 3','גן טרום חובה 4','גן חובה','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג','יד'];
+const HEB={2011:'תשע״א',2012:'תשע״ב',2013:'תשע״ג',2014:'תשע״ד',2015:'תשע״ה',2016:'תשע״ו',2017:'תשע״ז',2018:'תשע״ח',2019:'תשע״ט',2020:'תש״פ',2021:'תשפ״א',2022:'תשפ״ב',2023:'תשפ״ג',2024:'תשפ״ד',2025:'תשפ״ה',2026:'תשפ״ו',2027:'תשפ״ז',2028:'תשפ״ח',2029:'תשפ״ט',2030:'תש״ץ',2031:'תשצ״א',2032:'תשצ״ב',2033:'תשצ״ג',2034:'תשצ״ד',2035:'תשצ״ה'};
+function cohort(m,t,H){
+  const {esc,topicHead}=H;const $=s=>m.querySelector(s);
+  const d=new Date(),cur=d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
+  m.innerHTML=topicHead(t)+`<div class="panel"><div class="fl"><label class="f">שנת לימודים<select id="sy">${Object.keys(HEB).map(y=>`<option value="${y}" ${+y===cur?'selected':''}>${HEB[y]} - ${y}</option>`).join('')}</select></label></div>
+   <p class="note">שנתון = שנת הלידה הלועזית של רוב תלמידי השכבה. השנה הלועזית של שנת הלימודים היא השנה שבה היא מסתיימת.</p>
+   <div class="scroll" style="margin-top:14px"><table><thead><tr><th>שכבה</th><th class="n">שנתון</th></tr></thead><tbody id="ct"></tbody></table></div></div>`;
+  const calc=()=>{const y=+$('#sy').value;$('#ct').innerHTML=GRADES.map((g,i)=>`<tr><td>${esc(g)}</td><td class="n">${y-4-i}</td></tr>`).join('')};
+  $('#sy').onchange=calc;calc();
+}
+
+window.MosditCalcs={mitar,staff,salary,cohort};
+})();

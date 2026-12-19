@@ -32,48 +32,64 @@ async function saveCalc(topic,label,value,detail){
 }
 
 /* ---------- built-in topics ---------- */
-const T=[
- {id:'budget',name:'תקציב חודשי (מוכרים + שכ״ל)',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, כולל עדכון יחסי לשינוי בשעות לתלמיד.'},
- {id:'vat',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
- {id:'loan',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
- {id:'dates',name:'תאריכים וימי עבודה',c:'#b7791f',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
+/* Categories: each has its own screen (#cat-<id>) listing its topics; each topic has its own screen. */
+const CATS=[
+ {id:'finance',name:'כספים ואיתנות',c:'#0f766e',desc:'הלוואות, אחוזים ומע״מ.'},
+ {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי מקבצי המוכרים ושכר הלימוד, וניתוח תשלומים ממיתר.'},
+ {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
+ {id:'year',name:'תלמידים ולוח שנה',c:'#b7791f',desc:'שנתונים לפי שכבה, תאריכים וימי עבודה.'},
+ {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
-const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,name:t.name,c:'#6b46c1',desc:t.desc||'נושא מותאם אישית',custom:t})));
+const T=[
+ {id:'loan',cat:'finance',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
+ {id:'vat',cat:'finance',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
+ {id:'budget',cat:'moe',name:'תקציב חודשי (מוכרים + שכ״ל)',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, כולל עדכון יחסי לשינוי בשעות לתלמיד.'},
+ {id:'mitar',cat:'moe',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
+ {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
+ {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
+ {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
+ {id:'dates',cat:'year',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
+];
+const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,c:'#6b46c1',desc:t.desc||'נושא מותאם אישית',custom:t})));
+const catTopics=id=>allTopics().filter(t=>t.cat===id);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+'<div class="sep">נושאים</div>'+allTopics().map(t=>a(t.id,t.name,t.c)).join('')+a('new-topic','+ נושא חדש','#9aa');
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('');
 }
 
 /* ---------- dashboard ---------- */
 function dashboard(m){
   const cs=calcs(),tp=allTopics();
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל הנושאים במקום אחד. בכל מגירה מופיע החישוב האחרון ששמרת בה.</p>
+  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>
   <div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
-  <div class="grid">${tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
-    return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}<small>${mine.length} חישובים שמורים</small></a>`}).join('')}
-  <a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a></div>
+  ${CATS.map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(cs.slice(0,12),true)}</div>`;
 }
+function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
+    return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}<small>${mine.length} חישובים שמורים</small></a>`}).join('')}
+function catPage(m,k){const cs=calcs();
+  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
+  <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(cs.filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}).slice(0,12),true)}</div>`}
 function histList(list,showTopic){
   if(!list.length)return '<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>';
   return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);return `<li><div class="t">${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span><button class="x" data-del="${esc(c.key)}" aria-label="מחיקה">×</button></li>`}).join('')+'</ul>';
 }
 function topicHead(t){return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
-function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
+function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k)return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
 
 /* ---------- VAT & percent ---------- */
 function vat(m,t){
   const st={mode:'add'};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>מע״מ</h2>
    <div class="seg" id="vm"><button data-m="add" aria-pressed="true">הוספת מע״מ</button><button data-m="ext" aria-pressed="false">חילוץ מסכום כולל</button></div>
-   <div class="fl" style="margin-top:14px"><label class="f">סכום (₪)<input id="va" type="number" inputmode="decimal" value="12500"></label><label class="f">שיעור מע״מ %<input id="vr" type="number" inputmode="decimal" value="18"></label></div>
-   <h2 class="sec">אחוזים</h2><div class="fl"><label class="f">כמה זה<input id="pp" type="number" value="7.5"></label><label class="f">אחוז מתוך<input id="pb" type="number" value="48000"></label></div>
-   <div class="fl" style="margin-top:14px"><label class="f">ערך ישן<input id="po" type="number" value="4200"></label><label class="f">ערך חדש<input id="pn" type="number" value="4620"></label></div>
+   <div class="fl" style="margin-top:14px"><label class="f">סכום (₪)<input id="va" type="number" inputmode="decimal"></label><label class="f">שיעור מע״מ %<input id="vr" type="number" inputmode="decimal" value="18"></label></div>
+   <h2 class="sec">אחוזים</h2><div class="fl"><label class="f">כמה זה<input id="pp" type="number"></label><label class="f">אחוז מתוך<input id="pb" type="number"></label></div>
+   <div class="fl" style="margin-top:14px"><label class="f">ערך ישן<input id="po" type="number"></label><label class="f">ערך חדש<input id="pn" type="number"></label></div>
    <p class="note">שיעור המע״מ בישראל: 18% (מינואר 2025). ניתן לשנות.</p></div>
    <div class="res"><div class="lab" id="vl"></div><div class="big" id="vb"></div><dl id="vd"></dl><div class="row"><button class="btn l" id="vs">שמור בתיק</button></div></div></div>`+topicHist(t);
   const up=()=>{const a=num($('#va').value),r=num($('#vr').value)/100;
@@ -86,15 +102,15 @@ function vat(m,t){
     st.out={net,v,g};};
   m.querySelectorAll('#vm button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;m.querySelectorAll('#vm button').forEach(x=>x.setAttribute('aria-pressed',x===b));up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#vs').onclick=()=>saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v));
+  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v))};
 }
 
 /* ---------- loan ---------- */
 function loan(m,t){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
-   <label class="f">סכום ההלוואה (₪)<input id="lp" type="number" value="250000"></label>
-   <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01" value="5.2"></label>
-   <label class="f">תקופה (חודשים)<input id="ln" type="number" value="120"></label></div>
+   <label class="f">סכום ההלוואה (₪)<input id="lp" type="number"></label>
+   <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01"></label>
+   <label class="f">תקופה (חודשים)<input id="ln" type="number"></label></div>
    <div class="seg" style="margin-top:14px" id="lq">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
    <div class="scroll sec"><table><thead><tr><th>שנה</th><th class="n">קרן</th><th class="n">ריבית</th><th class="n">יתרה בסוף</th></tr></thead><tbody id="lt"></tbody></table></div></div>
    <div class="res"><div class="lab">החזר חודשי (שפיצר)</div><div class="big" id="lb"></div><dl id="ld"></dl><div class="bar" id="lbar"><span></span></div><div class="note">לבן: קרן · שקוף: ריבית</div><div class="row"><button class="btn l" id="ls">שמור בתיק</button></div></div></div>`+topicHist(t);
@@ -109,7 +125,7 @@ function loan(m,t){
     m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));};
   m.querySelectorAll('#lq button').forEach(b=>b.onclick=()=>{$('#ln').value=b.dataset.n;up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#ls').onclick=()=>saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int));
+  $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int))};
 }
 
 /* ---------- dates ---------- */
@@ -173,7 +189,8 @@ function custom(m,t){
 
 /* ---------- monthly budget (MUCARIM + SACAL) ---------- */
 const AFF=[35,556,557,567,568];
-const B={sacal:null,muc:null,month:'',hours:{},aff:{},sample:true};
+/* Starts empty: the institution's own SACAL and MUCARIM files are loaded in the browser and never stored. */
+const B={sacal:[],muc:[],month:'',hours:{},aff:{}};
 function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i++){const ch=txt[i];
   if(q){if(ch==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
   else if(ch==='"')q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f=''}else f+=ch}
@@ -186,11 +203,6 @@ function mk(s){s=String(s||'').trim();let m;
   if(m=s.match(/^(\d{1,2})[\/.](\d{4})/))return m[1].padStart(2,'0')+'/'+m[2];return s}
 const sacalRows=rows=>rows.slice(1).map(r=>({m:mk(r[10]),cls:(r[11]||'').trim(),trk:(r[12]||'').trim(),st:num(r[15]),h:num(r[16]),cost:num(r[17]),sum:num(r[20])}));
 const mucRows=rows=>rows.slice(1).map(r=>({m:mk(r[1]),code:Math.round(num(r[6])),subj:(r[8]||'').trim(),units:num(r[11]),cost:num(r[13]),sum:num(r[14]),ud:(r[17]||'').trim()}));
-function sampleData(){const m='11/2026';
-  B.sacal=[['1001','1',22,3,1105.2],['1001','9',4,3,1105.2],['1101','1',25,3.05,1105.2],['1201','1',24,3,1105.2],['1201','9',3,3,1105.2],['1301','1',20,2.9,1105.2]].map(([cls,trk,st,h,cost])=>({m,cls,trk,st,h,cost,sum:Math.round(st*h*cost*100)/100}));
-  B.muc=[[35,'קרן השתלמות לשכ״ל','אחוז',1,18420.5],[556,'שעות פרטניות עוז','שעה',42,612.3],[557,'שעות תומכות עוז','שעה',18,598.1],[567,'פרטניות נוספות','שעה',6,612.3],[568,'תומכות נוספות','שעה',4,598.1],[120,'שעות ניהול','שעה',30,640],[210,'שרתים','משרה',1.5,9100],[301,'תגבור מתמטיקה','שעה',12,580]].map(([code,subj,ud,units,cost])=>({m,code,subj,ud,units,cost,sum:Math.round(units*cost*100)/100}));
-  B.month=m;B.sample=true;B.hours={};B.aff={}}
-sampleData();
 function budget(m,t){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
    <label class="f">קובץ SACAL (שכ״ל)<input id="bs" type="file" accept=".csv,text/csv"></label>
@@ -205,7 +217,7 @@ function budget(m,t){
   const fill=()=>{const ms=[...new Set(B.sacal.map(r=>r.m).concat(B.muc.map(r=>r.m)))].filter(Boolean);
     if(!ms.includes(B.month))B.month=ms[ms.length-1]||'';
     $('#bmon').innerHTML=ms.map(x=>`<option ${x===B.month?'selected':''}>${esc(x)}</option>`).join('');
-    $('#bsrc').textContent=B.sample?'מוצגים נתוני דוגמה. העלו את שני קובצי ה-CSV של משרד החינוך כדי לחשב את התקציב שלכם; הקבצים נקראים בדפדפן בלבד.':`נטענו ${B.sacal.length} שורות שכ״ל ו-${B.muc.length} שורות מוכרים. מוצגת תחולת ${B.month} בלבד, ללא רטרו.`;calc()};
+    $('#bsrc').textContent=!B.sacal.length&&!B.muc.length?'העלו את שני קובצי ה-CSV של משרד החינוך (SACAL ו-MUCARIM) של המוסד. הקבצים נקראים בדפדפן בלבד ולא נשמרים.':`נטענו ${B.sacal.length} שורות שכ״ל ו-${B.muc.length} שורות מוכרים. מוצגת תחולת ${B.month} בלבד, ללא רטרו.`;calc()};
   let out={};
   const calc=()=>{const S0=B.sacal.filter(r=>r.m===B.month),M0=B.muc.filter(r=>r.m===B.month);
     let h0=0,h1=0,s0=0,s1=0;
@@ -217,29 +229,32 @@ function budget(m,t){
       return `<tr class="${d?'ch':''}"><td><input type="checkbox" data-a="${esc(k)}" ${a?'checked':''} aria-label="מושפע ${esc(r.subj)}"></td><td class="n">${r.code}</td><td>${esc(r.subj)}</td><td>${esc(r.ud)}</td><td class="n">${nf.format(r.units)}</td><td class="n">${ils(r.cost)}</td><td class="n">${ils(r.sum)}</td><td class="n">${d?ils(d):'-'}</td><td class="n">${ils(r.sum+d)}</td></tr>`}).join('')||'<tr><td colspan="9" class="note">אין שורות מוכרים לתחולה זו</td></tr>';
     $('#bmf').innerHTML=`<tr><td colspan="6">סה״כ מוכרים</td><td class="n">${ils(m0)}</td><td class="n">${ils(md)}</td><td class="n">${ils(m0+md)}</td></tr>`;
     const before=m0+s0,after=m0+md+s1;out={before,after,m0,md,s0,s1,f};
-    $('#bml').textContent=B.month;$('#btot').textContent=ils0(after);
+    $('#bml').textContent=B.month;$('#btot').textContent=B.sacal.length||B.muc.length?ils0(after):'—';
     $('#bdl').innerHTML=`<dt>מוכרים</dt><dd>${ils0(m0+md)}</dd><dt>שכ״ל</dt><dd>${ils0(s1)}</dd><dt>לפני השינוי</dt><dd>${ils0(before)}</dd><dt>הפרש</dt><dd>${after-before>=0?'+':''}${ils0(after-before)}</dd><dt>מקדם שינוי שעות</dt><dd>${f.toFixed(4)}</dd>`;
     const ctl=Math.abs(B.sacal.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-s0)+Math.abs(B.muc.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-m0);
-    $('#bctl').textContent=ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
+    $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};calc()};
   const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f);
-      if(B.sample){B.sacal=[];B.muc=[];B.sample=false}
       if(kind==='s')B.sacal=sacalRows(rows);else B.muc=mucRows(rows);B.hours={};B.aff={};
       const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];fill();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
-  $('#bsv').onclick=()=>saveCalc(t.id,'תקציב כולל לחודש '+B.month+(B.sample?' (דוגמה)':''),ils0(out.after),'לפני '+ils0(out.before));
-  $('#bcp').onclick=async()=>{const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
+  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before))};
+  $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
     try{await navigator.clipboard.writeText(txt);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה')}};
   fill();
 }
 
 /* ---------- routing ---------- */
 const R={budget,vat,loan,dates};
-function route(){const id=location.hash.slice(1)||'dashboard',m=$('#main');renderNav();
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile});
+function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
+  /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
+  const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
   if(id==='dashboard')dashboard(m);else if(id==='account')window.CNETAccount(m);else if(id==='admin')window.CNETAdmin.page(m);else if(id==='new-topic')newTopic(m);
+  else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?catPage(m,k):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
-  else{const t=topicById(id);if(!t)dashboard(m);else if(t.custom)custom(m,t);else R[t.id](m,t)}
+  else{const t=topicById(id);if(!t)dashboard(m);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
   window.scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del)});
 
