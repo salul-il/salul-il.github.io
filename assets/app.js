@@ -71,7 +71,7 @@ const topicById=id=>allTopics().find(t=>t.id===id);
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */

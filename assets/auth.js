@@ -5,7 +5,10 @@ if(window.top!==window.self){document.documentElement.innerHTML='';return} // no
 
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const IDLE_MIN=30;
+/* Inactivity lock: each user picks the minutes in the account page (stored in the user's metadata). Default 30. */
+const IDLE_CHOICES=[5,10,15,30,60,120];
+let IDLE_MIN=30;
+const idleOf=u=>{const v=+(u&&u.user_metadata&&u.user_metadata.idle_min);return IDLE_CHOICES.includes(v)?v:30};
 const msg=(t,ok)=>{const m=$('#amsg');m.textContent=t||'';m.classList.toggle('ok',!!ok)};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
 // Same rule as Supabase (Letters and digits): English letters only, Hebrew letters do not count.
@@ -81,7 +84,7 @@ function lock(view){
 let started=false,recovery=false,isAdmin=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
-  try{const u=await Backend.user();$('#whoName').textContent=u.email||''}catch(e){}
+  try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
   if(!started){started=true;await CNETApp.start()}
   touch();
 }
@@ -211,7 +214,9 @@ window.CNETAccount=async function(m){
     <label class="f">הסיסמה שוב<input id="cp2" type="password" autocomplete="new-password" dir="ltr"></label>
     <p class="note">לפחות 8 תווים, עם אותיות באנגלית וספרות. גם מי שנכנס עם Google או קוד יכול להגדיר סיסמה.</p>
     <button class="btn" type="submit">שמירה</button></form></section>
-   <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת. ללא פעילות במשך ${IDLE_MIN} דקות מתבצע ניתוק אוטומטי.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
+   <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב.</p>
+    <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
+   <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
    <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים והנושאים שלך. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
@@ -227,6 +232,8 @@ window.CNETAccount=async function(m){
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
     if(!strong(p1))return toast('הסיסמה צריכה לפחות 8 תווים, עם אותיות באנגלית וספרות.');if(p1!==p2)return toast('הסיסמאות לא זהות.');
     try{await Backend.updatePassword(p1);$('#cp1').value='';$('#cp2').value='';toast('הסיסמה עודכנה')}catch(er){toast(heb(er))}};
+  $('#idle-min').onchange=async ev=>{const v=+ev.target.value;if(!IDLE_CHOICES.includes(v))return;
+    try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
   let w=false;$('#wipe').onclick=async()=>{if(!w){w=true;$('#wipe').textContent='ללחוץ שוב למחיקה סופית';return}
     try{await Backend.deleteAllData();toast('כל הנתונים נמחקו');location.hash='dashboard';CNETApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};

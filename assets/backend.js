@@ -21,6 +21,7 @@ window.Backend=Object.freeze({
   onAuth(cb){if(!sb)return;sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>cb(ev,session),0))},
   async session(){if(!sb)return null;const {data}=await sb.auth.getSession();return data.session},
   async user(){const {data,error}=await sb.auth.getUser();chk(error);return data.user},
+  async setPrefs(prefs){const {error}=await sb.auth.updateUser({data:prefs});chk(error)},
 
   /* ---- sign in / sign up ---- */
   async signUp(email,password,captchaToken,fullName,note,extra){
