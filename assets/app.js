@@ -31,6 +31,7 @@ async function del(key){
   S.items=S.items.filter(x=>x.key!==key);refresh();
 }
 async function saveCalc(topic,label,value,detail){
+  logA('שמירת חישוב',label);
   if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',ts:Date.now()}))toast('נשמר בתיק');
 }
 
@@ -55,6 +56,12 @@ const T=[
 ];
 const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,c:'#6b46c1',desc:t.desc||'נושא מותאם אישית',custom:t})));
 const VERSION=((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
+async function activity(m){
+  m.innerHTML=`<h1>יומן פעילות</h1><p class="lead">כל מה שהמערכת עשתה בחשבון שלך, עם תאריך ושעה: פעולות שנעשו באתר, ובהמשך גם בדיקות אוטומטיות (מייל, בנק, מערכות משרד החינוך).</p><div id="alog"><p class="note">טוען…</p></div>`;
+  let rows=[];try{rows=await Backend.logList(300)}catch(e){$('#alog').innerHTML='<div class="empty">לא ניתן לטעון את היומן.</div>';return}
+  const el=document.getElementById('alog');if(!el)return;
+  el.innerHTML=rows.length?`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${r.source==='system'?'המערכת':'משתמש'}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד אין פעולות ביומן.</div>'}
+const logA=(a,d)=>{if(window.Backend&&Backend.log)Backend.log(a,d)};
 function versions(m){const V=window.MOSDIT_VERSIONS||[];
   m.innerHTML=`<h1>גרסאות המערכת</h1><p class="lead">הגרסה הנוכחית: ${esc(VERSION)}. ${V.length} גרסאות, ${V.reduce((s,x)=>s+x.items.length,0)} שינויים. מספר גרסה: ראשי.תוספת.תיקון.</p>`+
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
@@ -64,7 +71,7 @@ const topicById=id=>allTopics().find(t=>t.id===id);
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */
@@ -269,6 +276,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
   if(id==='dashboard')dashboard(m);else if(id==='account')window.CNETAccount(m);else if(id==='admin')window.CNETAdmin.page(m);else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
+  else if(id==='activity')activity(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?catPage(m,k):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}

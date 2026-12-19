@@ -74,6 +74,10 @@ window.Backend=Object.freeze({
     const {key,kind,ts,...rest}=o;
     const {error}=await sb.from('items').upsert({key,kind,ts,data:rest},{onConflict:'user_id,key'});chk(error)},
   async del(key){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id).eq('key',key);chk(error)},
+  /* ---- activity log: append-only; the browser writes 'user' rows, the server writes 'system' rows ---- */
+  async logList(limit){const id=await myId();
+    const {data,error}=await sb.from('activity_log').select('at,source,action,detail').eq('user_id',id).order('at',{ascending:false}).limit(limit||300);chk(error);return data||[]},
+  async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
   async deleteAllData(){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id);chk(error)}
 });
 })();
