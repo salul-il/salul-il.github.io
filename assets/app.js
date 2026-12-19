@@ -16,6 +16,9 @@ const fd=d=>d.toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'s
 
 /* ---------- storage: everything goes through Backend (assets/backend.js) ---------- */
 const S={items:[]};
+const tasks=()=>S.items.filter(x=>x.kind==='task');
+/* Recurring tasks of an institution manager. Each user can tick them, and add tasks of their own. */
+const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמידים','ציוד מורים לאופק חדש','קביעת דרגות למורים','סגירת דוחות שנתיים','הכנת מסמכים לביקורת פיננסית'];
 const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
@@ -34,38 +37,53 @@ async function saveCalc(topic,label,value,detail){
 /* ---------- built-in topics ---------- */
 /* Categories: each has its own screen (#cat-<id>) listing its topics; each topic has its own screen. */
 const CATS=[
- {id:'finance',name:'כספים ואיתנות',c:'#0f766e',desc:'הלוואות, אחוזים ומע״מ.'},
- {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי מקבצי המוכרים ושכר הלימוד, וניתוח תשלומים ממיתר.'},
+  {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי מקבצי המוכרים ושכר הלימוד, וניתוח תשלומים ממיתר.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
- {id:'year',name:'תלמידים ולוח שנה',c:'#b7791f',desc:'שנתונים לפי שכבה, תאריכים וימי עבודה.'},
+ {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
+ {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
  {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
 const T=[
- {id:'loan',cat:'finance',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
- {id:'vat',cat:'finance',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
+ {id:'loan',cat:'misc',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
+ {id:'vat',cat:'misc',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
  {id:'budget',cat:'moe',name:'תקציב חודשי (מוכרים + שכ״ל)',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, כולל עדכון יחסי לשינוי בשעות לתלמיד.'},
  {id:'mitar',cat:'moe',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
- {id:'dates',cat:'year',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
+ {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
 ];
 const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,c:'#6b46c1',desc:t.desc||'נושא מותאם אישית',custom:t})));
+const VERSION=((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
+function versions(m){const V=window.MOSDIT_VERSIONS||[];
+  m.innerHTML=`<h1>גרסאות המערכת</h1><p class="lead">הגרסה הנוכחית: ${esc(VERSION)}. ${V.length} גרסאות, ${V.reduce((s,x)=>s+x.items.length,0)} שינויים. מספר גרסה: ראשי.תוספת.תיקון.</p>`+
+  V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
 const catTopics=id=>allTopics().filter(t=>t.cat===id);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('');
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */
+function taskWin(){const T=tasks();const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',std:true}});
+  const own=T.filter(t=>!t.key.startsWith('std-')&&t.src!=='mail').map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||''}));
+  const mail=T.filter(t=>t.src==='mail').map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||''}));
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src||''}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" aria-label="מחיקה">×</button>`}</li>`;
+  const open=std.concat(own).filter(x=>!x.done).length;
+  return `<div class="wins"><section class="panel win"><h2>משימות מהמייל</h2><p class="note">החיבור לתיבת המייל ייבנה בשלב הבא. עד אז אפשר לרשום כאן משימה שהגיעה במייל.</p>
+   <ul class="tlist">${mail.map(x=>li(Object.assign(x,{src:'mail'}))).join('')||'<li class="note">אין משימות מהמייל.</li>'}</ul>
+   <form class="tadd" data-src="mail"><input placeholder="משימה מהמייל" aria-label="משימה מהמייל" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>
+  <section class="panel win"><h2>משימות שוטפות <small class="note">${open} פתוחות</small></h2>
+   <ul class="tlist">${std.concat(own).map(li).join('')}</ul>
+   <form class="tadd" data-src=""><input placeholder="משימה חדשה" aria-label="משימה חדשה" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section></div>`}
 function dashboard(m){
   const cs=calcs(),tp=allTopics();
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
   m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>
-  <div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
+  ${taskWin()}<div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
   ${CATS.map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(cs.slice(0,12),true)}</div>`;
 }
@@ -252,11 +270,18 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
   if(id==='dashboard')dashboard(m);else if(id==='account')window.CNETAccount(m);else if(id==='admin')window.CNETAdmin.page(m);else if(id==='new-topic')newTopic(m);
+  else if(id==='versions')versions(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?catPage(m,k):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
   window.scrollTo(0,0)}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel)});
+const taskOf=k=>tasks().find(x=>x.key===k);
+document.addEventListener('change',e=>{const el=e.target;
+  if(el.dataset.tk){const o=taskOf(el.dataset.tk)||{kind:'task',key:el.dataset.tk,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{done:el.checked}))}
+  else if(el.dataset.td){const o=taskOf(el.dataset.td)||{kind:'task',key:el.dataset.td,name:el.dataset.tn,ts:Date.now()};put(Object.assign({},o,{due:el.value}))}});
+document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;
+  put({kind:'task',key:'k'+Date.now().toString(36),name:v,src:f.dataset.src||'',done:false,due:'',ts:Date.now()})});
 
 
 

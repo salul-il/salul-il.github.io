@@ -90,7 +90,7 @@ create policy "profiles: read own or admin" on public.profiles for select to aut
 create table if not exists public.items (
   user_id    uuid   not null default auth.uid() references auth.users(id) on delete cascade,
   key        text   not null check (char_length(key) between 1 and 80),
-  kind       text   not null check (kind in ('calc','topic')),
+  kind       text   not null check (kind in ('calc','topic','task')),
   data       jsonb  not null default '{}'::jsonb check (pg_column_size(data) < 20000),
   ts         bigint not null,
   updated_at timestamptz not null default now(),
