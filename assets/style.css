@@ -313,3 +313,6 @@ nav a.ver{margin-top:22px;font-size:12px;color:var(--mut);min-height:0;padding:6
 .tlist .due{width:auto;min-height:32px;padding:2px 6px;font-size:13px}
 .tadd{display:flex;gap:8px}
 .tadd input{flex:1}
+/* Hebrew wordmark (מוסדית) */
+.logo span{font-family:"IBM Plex Sans Hebrew",sans-serif;letter-spacing:0;direction:rtl}
+.big-logo span{letter-spacing:0}

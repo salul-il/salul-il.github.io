@@ -1,4 +1,4 @@
-/* סלול app: topics, dashboard, calculators. Storage goes through window.Backend. */
+/* מוסדית app: topics, dashboard, calculators. Storage goes through window.Backend. */
 (function(){
 "use strict";
 

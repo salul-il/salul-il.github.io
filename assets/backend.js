@@ -1,5 +1,5 @@
 /* backend.js: the ONLY file that talks to Supabase.
-   To move סלול to another provider later, rewrite this file and keep the same window.Backend functions. */
+   To move מוסדית to another provider later, rewrite this file and keep the same window.Backend functions. */
 (function(){
 "use strict";
 const C=window.CNET_CONFIG||{};

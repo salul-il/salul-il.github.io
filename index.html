@@ -6,18 +6,17 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://*.supabase.co wss://*.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<title>סלול · Salul</title>
+<title>מוסדית</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@700;800&text=Salul&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=16">
+<link rel="stylesheet" href="assets/style.css?v=17">
 </head>
 <body class="locked">
 
 <!-- ===== login screen ===== -->
-<section id="auth" class="auth" aria-label="כניסה לסלול">
+<section id="auth" class="auth" aria-label="כניסה למוסדית">
   <div class="auth-side">
-    <div class="logo big-logo"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>Salul</span></div>
+    <div class="logo big-logo"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>מוסדית</span></div>
     <div class="auth-copy">
       <div class="eyebrow">פלטפורמה לניהול ארגוני חינוך</div>
       <h2>מערכת ניהול ובקרה<br>לבעלויות ולמוסדות חינוך</h2>
@@ -28,7 +27,7 @@
       <li><span class="ap-n">02</span><span><b>אימות דו-שלבי</b>הגנה נוספת באמצעות אפליקציית אימות</span></li>
       <li><span class="ap-n">03</span><span><b>ניתוק אוטומטי</b>לאחר 30 דקות ללא פעילות</span></li>
     </ul>
-    <div class="auth-foot"><span>סלול · <span dir="ltr">Salul</span></span><span>מערכת סגורה · השימוש מורשה בלבד</span></div>
+    <div class="auth-foot"><span>מוסדית</span><span>מערכת סגורה · השימוש מורשה בלבד</span></div>
   </div>
   <div class="auth-main">
     <div class="card" id="card">
@@ -112,7 +111,7 @@
 
         <div id="v-pending" class="view" hidden>
           <h1 id="pe-title">הבקשה ממתינה לאישור</h1>
-          <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש בסלול.</p>
+          <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
           <button class="btn wide" type="button" id="pe-check">בדיקה שוב</button>
           <button class="link" type="button" id="pe-out">יציאה</button>
         </div>
@@ -131,7 +130,7 @@
 <!-- ===== app (shown only after sign-in) ===== -->
 <div id="app" hidden>
   <header class="top">
-    <a class="logo" href="#dashboard" aria-label="סלול – דשבורד"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>Salul</span></a>
+    <a class="logo" href="#dashboard" aria-label="מוסדית – דשבורד"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>מוסדית</span></a>
     <div class="who"><span class="nm" id="whoName"></span><a class="topbtn" href="#admin" id="adminLink" hidden>ניהול <span class="badge" id="pendBadge" hidden></span></a><a class="topbtn" href="#account">חשבון ואבטחה</a><button class="topbtn" id="logout" type="button">יציאה</button></div>
   </header>
   <div class="wrap">
@@ -141,15 +140,15 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="config.js?v=16"></script>
+<script src="config.js?v=17"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
-<script src="assets/backend.js?v=16"></script>
-<script src="assets/expr.js?v=16"></script>
-<script src="assets/changelog.js?v=16"></script>
-<script src="assets/reforms.js?v=16"></script>
-<script src="assets/calcs.js?v=16"></script>
-<script src="assets/app.js?v=16"></script>
-<script src="assets/admin.js?v=16"></script>
-<script src="assets/auth.js?v=16"></script>
+<script src="assets/backend.js?v=17"></script>
+<script src="assets/expr.js?v=17"></script>
+<script src="assets/changelog.js?v=17"></script>
+<script src="assets/reforms.js?v=17"></script>
+<script src="assets/calcs.js?v=17"></script>
+<script src="assets/app.js?v=17"></script>
+<script src="assets/admin.js?v=17"></script>
+<script src="assets/auth.js?v=17"></script>
 </body>
 </html>

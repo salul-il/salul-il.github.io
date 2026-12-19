@@ -235,7 +235,7 @@ begin
   if admins is null then return; end if;
 
   html := '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px">'
-       || '<h2 style="color:#0e1726">בקשת הצטרפות חדשה למערכת סלול</h2>'
+       || '<h2 style="color:#0e1726">בקשת הצטרפות חדשה למערכת מוסדית</h2>'
        || '<p><b>שם:</b> '   || public.html_escape(nullif(p.full_name,'')) || '</p>'
        || '<p><b>ארגון:</b> ' || public.html_escape(nullif(p.org_name,'')) || '</p>'
        || '<p><b>תפקיד:</b> ' || public.html_escape(nullif(p.org_role,'')) || '</p>'
@@ -252,9 +252,9 @@ begin
     url     := 'https://api.brevo.com/v3/smtp/email',
     headers := jsonb_build_object('api-key', api_key, 'Content-Type', 'application/json', 'Accept', 'application/json'),
     body    := jsonb_build_object(
-                 'sender',      jsonb_build_object('name', 'סלול', 'email', sender),
+                 'sender',      jsonb_build_object('name', 'מוסדית', 'email', sender),
                  'to',          admins,
-                 'subject',     'בקשת הצטרפות חדשה למערכת סלול: ' || coalesce(nullif(p.full_name,''), p.email),
+                 'subject',     'בקשת הצטרפות חדשה למערכת מוסדית: ' || coalesce(nullif(p.full_name,''), p.email),
                  'htmlContent', html)
   );
   update public.profiles set notified_at = now() where id = uid;

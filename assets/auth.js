@@ -35,7 +35,7 @@ const emailOk=e=>{
 function heb(e){
   const c=(e&&(e.code||''))+'',m=(e&&e.message||'')+'',s=e&&e.status;
   if(c==='invalid_credentials'||/Invalid login credentials/i.test(m))return 'האימייל או הסיסמה שגויים.';
-  if(c==='email_not_confirmed'||/not confirmed/i.test(m))return 'צריך לאשר את כתובת המייל. חפשו את המייל של סלול בתיבת הדואר.';
+  if(c==='email_not_confirmed'||/not confirmed/i.test(m))return 'צריך לאשר את כתובת המייל. חפשו את המייל של מוסדית בתיבת הדואר.';
   if(s===429||/rate limit|too many/i.test(m+c))return 'יותר מדי ניסיונות. המתינו כמה דקות ונסו שוב.';
   if(c==='otp_expired'||/expired|invalid.*token|token.*invalid/i.test(m))return 'הקוד שגוי או שפג תוקפו.';
   if(c==='weak_password'||/weak|password should/i.test(m))return 'הסיסמה חלשה מדי. בחרו סיסמה ארוכה יותר, עם אותיות באנגלית וספרות.';
@@ -101,7 +101,7 @@ async function doEvaluate(){
     lock('pending');
     const bl=pr.status==='blocked';
     $('#pe-title').textContent=bl?'הגישה לחשבון חסומה':'הבקשה ממתינה לאישור';
-    $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש בסלול.';
+    $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.';
     return;
   }
   isAdmin=pr.role==='admin';
