@@ -68,17 +68,15 @@ function renderNav(){
 }
 
 /* ---------- dashboard ---------- */
-function taskWin(){const T=tasks();const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',std:true}});
-  const own=T.filter(t=>!t.key.startsWith('std-')&&t.src!=='mail').map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||''}));
-  const mail=T.filter(t=>t.src==='mail').map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||''}));
-  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src||''}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" aria-label="מחיקה">×</button>`}</li>`;
-  const open=std.concat(own).filter(x=>!x.done).length;
-  return `<div class="wins"><section class="panel win"><h2>משימות מהמייל</h2><p class="note">החיבור לתיבת המייל ייבנה בשלב הבא. עד אז אפשר לרשום כאן משימה שהגיעה במייל.</p>
-   <ul class="tlist">${mail.map(x=>li(Object.assign(x,{src:'mail'}))).join('')||'<li class="note">אין משימות מהמייל.</li>'}</ul>
-   <form class="tadd" data-src="mail"><input placeholder="משימה מהמייל" aria-label="משימה מהמייל" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>
-  <section class="panel win"><h2>משימות שוטפות <small class="note">${open} פתוחות</small></h2>
-   <ul class="tlist">${std.concat(own).map(li).join('')}</ul>
-   <form class="tadd" data-src=""><input placeholder="משימה חדשה" aria-label="משימה חדשה" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section></div>`}
+function taskWin(){const T=tasks();
+  const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true}});
+  const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src}));
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" aria-label="מחיקה">×</button>`}</li>`;
+  const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
+    return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${list.map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
+  return `<div class="wins">`+win('מה מחכה לי במייל','החיבור לתיבת המייל ייבנה בשלב הבא. עד אז אפשר לרשום כאן משימה שהגיעה במייל.',pick('mail'),'mail','משימה מהמייל')+
+    win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
+    win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
 function dashboard(m){
   const cs=calcs(),tp=allTopics();
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
@@ -279,9 +277,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(
 const taskOf=k=>tasks().find(x=>x.key===k);
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.tk){const o=taskOf(el.dataset.tk)||{kind:'task',key:el.dataset.tk,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{done:el.checked}))}
-  else if(el.dataset.td){const o=taskOf(el.dataset.td)||{kind:'task',key:el.dataset.td,name:el.dataset.tn,ts:Date.now()};put(Object.assign({},o,{due:el.value}))}});
+  else if(el.dataset.td){const o=taskOf(el.dataset.td)||{kind:'task',key:el.dataset.td,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{due:el.value}))}});
 document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;
-  put({kind:'task',key:'k'+Date.now().toString(36),name:v,src:f.dataset.src||'',done:false,due:'',ts:Date.now()})});
+  put({kind:'task',key:'k'+Date.now().toString(36),name:v,src:f.dataset.src||'self',done:false,due:'',ts:Date.now()})});
 
 
 

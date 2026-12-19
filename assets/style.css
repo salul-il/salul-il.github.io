@@ -304,7 +304,7 @@ table.rt td input{width:8.5em}
 
 nav a.ver{margin-top:22px;font-size:12px;color:var(--mut);min-height:0;padding:6px 12px}
 .vlist{margin:0;padding-inline-start:20px;line-height:1.8}
-.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:26px}
+.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:26px}
 .win h2 small{font-weight:400;margin-inline-start:6px}
 .tlist{list-style:none;margin:0 0 10px;padding:0}
 .tlist li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
