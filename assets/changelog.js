@@ -1,6 +1,9 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.3',date:'20.12.2026',items:[
+  'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר: כל שדה כזה במערכת לא מקבל מספר שגוי',
+  'מסך חדש ב„מחשבונים שונים”: בדיקת מספרי זהות, חברה ועמותה, גם לרשימה שלמה']},
  {v:'1.2',date:'19.12.2026',items:[
   'קטגוריות, ומסך לכל קטגוריה ולכל נושא, בתפריט הצד',
   'מחשבונים חדשים: ניתוח תשלומי מיתר, היקף משרה וחריגות, שכר ברוטו, נטו ועלות, שנתונים לפי שכבה',

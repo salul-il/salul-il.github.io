@@ -120,5 +120,22 @@ function cohort(m,t,H){
   $('#sy').onchange=calc;calc();
 }
 
-window.MosditCalcs={mitar,staff,salary,cohort};
+/* בדיקת מספרי זהות, חברה ועמותה (validate.js) */
+function ids(m,t,H){const {esc,topicHead}=H;const V=window.MosditValidate;const $=s=>m.querySelector(s);
+  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
+   <label class="f">סוג<select id="vk">${Object.entries(V.KINDS).map(([k,o])=>`<option value="${k}">${esc(o.name)}</option>`).join('')}</select></label>
+   <label class="f">מספר<input id="vn" inputmode="numeric" dir="ltr" data-check="id" autocomplete="off"></label></div>
+   <p class="note">אפשר להדביק כמה מספרים, אחד בכל שורה, בתיבה שלמטה.</p>
+   <label class="f">רשימת מספרים<textarea id="vl" rows="5" dir="ltr"></textarea></label></div>
+   <div class="res"><div class="lab">תוצאה</div><div class="big" id="vr">—</div><div class="note" id="vd"></div></div></div>
+   <div class="sec" id="vt"></div>`;
+  const one=()=>{const k=$('#vk').value,v=$('#vn').value;$('#vn').dataset.check=k;V.mark($('#vn'));const r=V.check(k,v);
+    $('#vr').textContent=r.empty?'—':r.ok?'תקין':'לא תקין';$('#vd').textContent=r.empty?'':r.ok?(r.value||''):r.msg};
+  const many=()=>{const k=$('#vk').value,ls=$('#vl').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    if(!ls.length){$('#vt').innerHTML='';return}const rs=ls.map(x=>[x,V.check(k,x)]),bad=rs.filter(x=>!x[1].ok).length;
+    $('#vt').innerHTML=`<h2>${ls.length} מספרים, ${bad} לא תקינים</h2><table class="rt"><tbody>${rs.map(([x,r])=>`<tr><td dir="ltr">${esc(x)}</td><td>${r.ok?'תקין':'לא תקין'}</td></tr>`).join('')}</tbody></table>`};
+  $('#vk').onchange=()=>{one();many()};$('#vn').oninput=one;$('#vl').oninput=many;
+}
+
+window.MosditCalcs={mitar,staff,salary,cohort,ids};
 })();
