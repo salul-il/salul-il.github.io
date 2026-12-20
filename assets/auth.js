@@ -56,8 +56,8 @@ function heb(e){
 let capToken='',capWidget=null;
 function initCaptcha(){
   if(!Backend.captchaSiteKey)return;
-  window.cnetTurnstileReady=()=>{capWidget=window.turnstile.render('#cap',{sitekey:Backend.captchaSiteKey,language:'he',callback:t=>{capToken=t},'expired-callback':()=>{capToken=''},'error-callback':()=>{capToken=''}})};
-  const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=cnetTurnstileReady';s.async=true;document.head.appendChild(s);
+  window.mosditTurnstileReady=()=>{capWidget=window.turnstile.render('#cap',{sitekey:Backend.captchaSiteKey,language:'he',callback:t=>{capToken=t},'expired-callback':()=>{capToken=''},'error-callback':()=>{capToken=''}})};
+  const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=mosditTurnstileReady';s.async=true;document.head.appendChild(s);
 }
 function needCap(){if(Backend.captchaSiteKey&&!capToken){msg('השלימו את בדיקת האבטחה (מתחת לטופס).');return true}return false}
 function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.turnstile.reset(capWidget)}
@@ -77,7 +77,7 @@ function show(v){
 }
 function lock(view){
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
-  if(started){started=false;CNETApp.stop()}
+  if(started){started=false;MosditApp.stop()}
   isAdmin=false;$('#adminLink').hidden=true;
   show(view);
 }
@@ -85,7 +85,7 @@ let started=false,recovery=false,isAdmin=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
-  if(!started){started=true;await CNETApp.start()}
+  if(!started){started=true;await MosditApp.start()}
   touch();
 }
 
@@ -110,7 +110,7 @@ async function doEvaluate(){
   isAdmin=pr.role==='admin';
   $('#adminLink').hidden=!isAdmin;
   await unlock();
-  if(isAdmin)window.CNETAdmin.refreshBadge();
+  if(isAdmin)window.MosditAdmin.refreshBadge();
 }
 
 /* ---------- forms ---------- */
@@ -199,7 +199,7 @@ for(const ev of ['pointerdown','keydown','wheel','touchstart'])addEventListener(
 setInterval(async()=>{if(started&&Date.now()-last>IDLE_MIN*60000){await Backend.signOut();lock('login');msg('נותקת אחרי '+IDLE_MIN+' דקות ללא פעילות.',true)}},30000);
 
 /* ---------- account & security page (route #account) ---------- */
-window.CNETAccount=async function(m){
+window.MosditAccount=async function(m){
   m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';
   let u,fs=[];try{u=await Backend.user();fs=(await Backend.factors()).filter(f=>f.status==='verified')}catch(e){m.innerHTML='<div class="empty">'+esc(heb(e))+'</div>';return}
   const prov=((u.app_metadata&&u.app_metadata.providers)||[]).map(p=>p==='email'?'אימייל':p==='google'?'Google':p).join(', ');
@@ -225,10 +225,10 @@ window.CNETAccount=async function(m){
     $('#mfa-box').innerHTML=`<div class="enroll"><img alt="קוד QR לסריקה באפליקציית האימות" width="180" height="180"><div><p>1. סרקו את הקוד באפליקציית האימות.<br>אין אפשרות לסרוק? הקלידו את המפתח:</p><code id="sec"></code>
       <form id="mfa-v" novalidate><label class="f">2. הקוד שמופיע באפליקציה<input id="mfa-c" inputmode="numeric" maxlength="6" dir="ltr" class="code"></label><button class="btn" type="submit">אישור והפעלה</button></form></div></div>`;
     const img=$('#mfa-box img');if(/^data:image\//.test(e.qr))img.src=e.qr;$('#sec').textContent=e.secret;
-    $('#mfa-v').onsubmit=async ev=>{ev.preventDefault();try{await Backend.verifyTotp(e.id,$('#mfa-c').value.replace(/\D/g,''));toast('אימות דו-שלבי הופעל');CNETAccount(m)}catch(er){toast(heb(er))}};
+    $('#mfa-v').onsubmit=async ev=>{ev.preventDefault();try{await Backend.verifyTotp(e.id,$('#mfa-c').value.replace(/\D/g,''));toast('אימות דו-שלבי הופעל');MosditAccount(m)}catch(er){toast(heb(er))}};
   }catch(er){toast(heb(er))}};
   if(off){let armed=false;off.onclick=async()=>{if(!armed){armed=true;off.textContent='ללחוץ שוב לאישור הכיבוי';return}
-    try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');CNETAccount(m)}catch(er){toast(heb(er))}}}
+    try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');MosditAccount(m)}catch(er){toast(heb(er))}}}
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
     if(!strong(p1))return toast('הסיסמה צריכה לפחות 8 תווים, עם אותיות באנגלית וספרות.');if(p1!==p2)return toast('הסיסמאות לא זהות.');
     try{await Backend.updatePassword(p1);$('#cp1').value='';$('#cp2').value='';toast('הסיסמה עודכנה')}catch(er){toast(heb(er))}};
@@ -236,12 +236,12 @@ window.CNETAccount=async function(m){
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
   let w=false;$('#wipe').onclick=async()=>{if(!w){w=true;$('#wipe').textContent='ללחוץ שוב למחיקה סופית';return}
-    try{await Backend.deleteAllData();toast('כל הנתונים נמחקו');location.hash='dashboard';CNETApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
+    try{await Backend.deleteAllData();toast('כל הנתונים נמחקו');location.hash='dashboard';MosditApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
 };
 
 /* ---------- boot ---------- */
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.CNETAuth={isAdmin:()=>isAdmin,lock,heb,toast};
+window.MosditAuth={isAdmin:()=>isAdmin,lock,heb,toast};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;

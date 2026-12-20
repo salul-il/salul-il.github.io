@@ -58,12 +58,12 @@ jobs:
           fi
           b64() { printf '%s' "$1" | base64 -w0; }
           {
-            printf 'From: =?UTF-8?B?%s?= <%s>\r\n' "$(b64 'סלול')" "$NOTIFY_EMAIL"
+            printf 'From: =?UTF-8?B?%s?= <%s>\r\n' "$(b64 'מוסדית')" "$NOTIFY_EMAIL"
             printf 'To: <%s>\r\n' "$NOTIFY_EMAIL"
-            printf 'Subject: =?UTF-8?B?%s?=\r\n' "$(b64 'בדיקה חודשית של מפתחות Brevo במערכת סלול')"
+            printf 'Subject: =?UTF-8?B?%s?=\r\n' "$(b64 'בדיקה חודשית של מפתחות Brevo במערכת מוסדית')"
             printf 'Date: %s\r\n' "$(date -R)"
             printf 'MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n'
-            printf '%s\r\n' 'מייל אוטומטי ממערכת סלול (GitHub Actions).' 'הוא שומר על מפתחות Brevo פעילים, כדי שלא יפוגו אחרי 90 יום בלי שימוש. אין צורך לעשות דבר.'
+            printf '%s\r\n' 'מייל אוטומטי ממערכת מוסדית (GitHub Actions).' 'הוא שומר על מפתחות Brevo פעילים, כדי שלא יפוגו אחרי 90 יום בלי שימוש. אין צורך לעשות דבר.'
           } > mail.txt
           curl -fsS --url "smtp://smtp-relay.brevo.com:587" --ssl-reqd \
             --user "$SMTP_LOGIN:$SMTP_KEY" \

@@ -1,4 +1,4 @@
-# סלול (Salul)
+# מוסדית (Mosdit)
 
 מרחב עבודה לחישובים לפי נושאים, עם דשבורד, מערכת כניסה (מייל וסיסמה, קוד למייל, Google), אימות דו-שלבי, ואישור מנהל לכל משתמש חדש.
 
@@ -23,7 +23,15 @@
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (15.12.2026, 16:50)
+## איפה עצרנו (20.12.2026)
+
+חדש היום:
+- [ ] **כתובת האתר באנגלית mosdit**: לשנות את שם הארגון ב-GitHub מ-`salul-il` (ואת המאגר ל-`<שם>.github.io`). אחר כך לעדכן את הכתובת ב: `cnet_site_url` בכספת, Supabase URL Configuration, ‏Google OAuth (JavaScript origins), ‏Google Search Console (אימות בעלות מחדש), Turnstile (Hostname), ‏privacy.html, ‏SETUP.md
+- [ ] **אימות דו-שלבי בשתי דרכים**: Google Authenticator (קיים) או SMS לנייד, עם קישור בהודעה שמאשר את הכניסה במחשב. ממתין לבחירת ספק SMS
+- [ ] **המסד החי מקדים את המאגר**: יש ב-Supabase פונקציות רישיונות ומוסדות (`admin_set_license`, ‏`send_license_reminders`, ‏`user_add_institution`, ‏`today_il`) שאין להן קוד במאגר. לא להריץ את `schema.sql` מחדש לפני שהן נכנסות אליו
+- [x] יש כבר שני מנהלים מאושרים במסד
+
+## היסטוריה (עד 15.12.2026, 16:50)
 
 בוצע:
 - [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
@@ -53,7 +61,8 @@
 - [x] גם בתבניות קוד הכניסה ואיפוס הסיסמה (ב-Supabase וב-SETUP.md) כתוב „מערכת סלול”
 - [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
 - [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. דורש שינוי קטן: היום `notify_admin_new_request` שולח לכל המנהלים
-- [ ] להחליף כל „cnet” / „C-NET” ב-„salul”: ‏`CNET_CONFIG` ו-`CNETAuth`/`CNETAdmin`/`CNETAccount`/`CNETApp` בקוד (לשנות יחד, אחרת האתר נשבר), שמות הסודות `cnet_*` ב-SQL ובכספת של Supabase (להריץ מחדש ולמחוק את הישנים), README ו-SETUP.md. לבדוק גם את שם המשתמש ב-GitHub ‏`cnet-admin`
+- [x] השם מוסדית בקוד: `MOSDIT_CONFIG`, ‏`MosditAuth`/`MosditAdmin`/`MosditAccount`/`MosditApp`, שם האימות באפליקציה (Mosdit), מייל הבדיקה החודשי, SETUP.md (20.12.2026)
+- [ ] שמות הסודות `cnet_*` בכספת של Supabase: להחליף ל-`mosdit_*` **רק יחד** עם כל הפונקציות שקוראות אותם (`notify_admin_new_request`, `send_license_reminders`), אחרת המיילים נעצרים
 - [ ] מי שנכנס לראשונה עם Google ימלא את פרטי בקשת ההצטרפות (ארגון, תפקיד, נייד והסיבה לבקשה) לפני שהבקשה מגיעה למנהל. כרגע מגיעים ממנו רק השם והמייל מ-Google
 - [ ] דומיין משלנו (בעתיד, אם יהיה צורך): יפתור את אזהרת Brevo על כתובת Gmail כשולח
 - [ ] אפשר למחוק את השולח הישן (misrad456) ב-Brevo

@@ -1,6 +1,8 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.3.1',date:'20.12.2026',items:[
+  'השם מוסדית גם בקוד המערכת ובמייל הבדיקה החודשי. מי שמפעיל עכשיו אימות דו-שלבי יראה באפליקציית האימות Mosdit']},
  {v:'1.3',date:'20.12.2026',items:[
   'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר: כל שדה כזה במערכת לא מקבל מספר שגוי',
   'מסך חדש ב„מחשבונים שונים”: בדיקת מספרי זהות, חברה ועמותה, גם לרשימה שלמה']},
