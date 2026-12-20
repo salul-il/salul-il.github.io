@@ -1,6 +1,8 @@
 /* Mosdit calculators added Dec 2026: Mitar payments, position overrun,
    salary gross/net/cost and school cohorts. Every calculator opens EMPTY: no institution's data
-   is stored in the code. app.js calls window.MosditCalcs[id](main, topic, helpers). */
+   is stored in the code. app.js calls window.MosditCalcs[id](main, topic, helpers).
+   Before adding a calculator here, read CLAUDE.md: reuse or extend an existing one and the shared
+   helpers in H (num, ils, readFile, csv, xlDate, findCol...) instead of writing new copies. */
 (function(){
 "use strict";
 
@@ -10,14 +12,14 @@
 /* Topic -> classification, from the user's sheet. Unknown topics can be classified on screen. */
 const MITAR_CLASS={'אגרת שכפול יסודי':'שירותים','גפן - מוכש"ר':'שירותים','ה.נלוות ח.מיוחד-מוסד':'שירותים','הזנת יוח"א':'שירותים','העשרה ח.מיוחד-מוסד':'שירותים','הפרא רפואי - חרדי':'שירותים','חופש.מוכר.חנ"מ-חרדי':'מוכרים','מ.יובל מ. סגור-חרדי':'מוכרים','מוכר.סגור-ג.טיול-חרד':'מוכרים','מוכרים סגורים - חרדי':'מוכרים','מזכירים':'שירותים','מסיבות כית.וסל תרבות':'שירותים','סייעות כיתתיות':'מוכרים','סיעות כית.ב"ס חריגות':'מוכרים',"ע.סוצ'פרא רפואי-חרדי":'שירותים','רופא פרא רפואי-חרדי':'שירותים','שרותי היקף - ח.מיוחד':'שירותים','שרתים':'שירותים','תשלומי הורים חומרים':'שירותים','סל תלמיד לעולה-עי"ס':'מוכרים'};
 function mitar(m,t,H){
-  const {esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast,readFile}=H;const $=s=>m.querySelector(s);
+  const {esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast,readFile,xlDate,findCol}=H;const $=s=>m.querySelector(s);
   const st={rows:[],cls:Object.assign({},MITAR_CLASS),year:''};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובץ תשלומים ממיתר (CSV)<input id="mf" type="file" accept=".csv,text/csv"></label><label class="f">שנה<select id="my"></select></label></div>
    <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר. הקובץ נקרא בדפדפן בלבד ולא נשמר. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
    <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span></div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
    <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div>`+topicHist(t);
-  const col=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>String(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
-  const yr=s=>{s=String(s||'').trim();let x;if(/^\d{5}(\.\d+)?$/.test(s))return new Date(1899,11,30+Math.floor(+s)).getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
+  const col=findCol;
+  const yr=s=>{s=String(s||'').trim();let x;const xd=xlDate(s);if(xd)return xd.getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
   let out={};
   const calc=()=>{const R=st.rows.filter(r=>String(r.y)===String(st.year));const by={};
     R.forEach(r=>{const k=r.topic;by[k]=by[k]||{due:0,paid:0,exec:0};by[k].due+=r.due;by[k].paid+=r.paid;by[k].exec+=r.exec});

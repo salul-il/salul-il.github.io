@@ -220,8 +220,13 @@ function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i
   else if(ch==='"')q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f=''}else f+=ch}
   if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(c=>c.trim()))}
 async function readFile(file){const buf=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);return csv(t.replace(/^﻿/,''))}
-function mk(s){s=String(s||'').trim();let m;
-  if(/^\d{5}(\.\d+)?$/.test(s)){const d=new Date(1899,11,30+Math.floor(+s));return String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()}
+/* Shared file helpers, passed to calculators through H(). Reuse these, do not write new copies. */
+/* Excel serial date (e.g. 45658) -> Date, or null when the text is not a serial number. */
+const xlDate=s=>{s=String(s??'').trim();return /^\d{5}(\.\d+)?$/.test(s)?new Date(1899,11,30+Math.floor(+s)):null};
+/* Index of the first header in hdr that matches one of names (spaces normalised), or -1. */
+const findCol=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>String(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
+function mk(s){s=String(s||'').trim();let m;const xd=xlDate(s);
+  if(xd)return String(xd.getMonth()+1).padStart(2,'0')+'/'+xd.getFullYear();
   if(m=s.match(/^(\d{4})-(\d{1,2})/))return m[2].padStart(2,'0')+'/'+m[1];
   if(m=s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})/))return m[2].padStart(2,'0')+'/'+(m[3].length===2?'20'+m[3]:m[3]);
   if(m=s.match(/^(\d{1,2})[\/.](\d{4})/))return m[1].padStart(2,'0')+'/'+m[2];return s}
@@ -310,7 +315,7 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile});
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile,csv,xlDate,findCol});
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
