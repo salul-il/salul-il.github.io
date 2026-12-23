@@ -64,6 +64,7 @@
 1. ב-GitHub פותחים את הקובץ `config.js` ולוחצים על העיפרון (Edit).
 2. ממלאים:
    - `supabaseUrl: "https://REF.supabase.co"`
+   - אותה כתובת גם ב-`index.html`, בשורת ה-Content-Security-Policy, אחרי `connect-src`
    - `supabaseAnonKey: "..."` (המפתח מהשלב הקודם)
 3. **Commit changes**.
 4. ב-Supabase, בתפריט **Authentication → URL Configuration**:

@@ -85,8 +85,7 @@ let started=false,recovery=false,isAdmin=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
-  if(!started){started=true;await MosditApp.start()}
-  touch();
+  if(!started){started=true;seenNow();await MosditApp.start()}
 }
 
 /* one evaluation at a time */
@@ -95,6 +94,8 @@ const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return
 async function doEvaluate(){
   const s=await Backend.session();
   if(!s){if(started||$('#auth').hidden)lock('login');return}
+  // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
+  if(started&&idle(IDLE_MIN))return expire();
   const a=await Backend.aal();
   // Password reset: with two-factor on, Supabase changes the password only after the app code (aal2).
   if(recovery)return lock(a.nextLevel==='aal2'&&a.currentLevel!=='aal2'?'mfa':'newpass');
@@ -124,7 +125,7 @@ wire('v-login',async()=>{
   if(!emailOk(em)||!pw)return msg('מלאו אימייל וסיסמה.');
   if(needCap())return;
   try{await Backend.signIn(em,pw,capToken)}finally{resetCap()}
-  $('#li-pass').value='';evaluate();
+  seenNow();$('#li-pass').value='';evaluate();
 });
 
 let codeEmail='';
@@ -141,7 +142,7 @@ wire('v-code',async()=>{
     msg('אם יש חשבון עם הכתובת '+em+', נשלח אליה קוד. הוא בתוקף לזמן קצר.',true);$('#co-code').focus();
   }else{
     const code=$('#co-code').value.replace(/\D/g,'');if(code.length<6)return msg('הקלידו את הקוד מהמייל.');
-    await Backend.verifyCode(codeEmail,code);resetCodeForm();evaluate();
+    await Backend.verifyCode(codeEmail,code);seenNow();resetCodeForm();evaluate();
   }
 });
 function resetCodeForm(){$('#co-step2').hidden=true;$('#co-again').hidden=true;$('#co-email').disabled=false;$('#co-code').value='';$('#co-btn').textContent='שליחת קוד'}
@@ -162,7 +163,7 @@ wire('v-signup',async()=>{
   if(needCap())return;
   let r;try{r=await Backend.signUp(em,p1,capToken,nm,$('#su-note').value.trim(),{org_name:org,org_role:role,phone:ph,first_name:fn,last_name:ln})}finally{resetCap()}
   $('#su-pass').value='';$('#su-pass2').value='';
-  if(r&&r.session)return evaluate();
+  if(r&&r.session){seenNow();return evaluate()}
   msg('הבקשה נשלחה. שלחנו מייל ל-'+em+': לחצו על הקישור שבו כדי לאמת את הכתובת. אחרי שמנהל המערכת יאשר, תוכלו להיכנס.',true);
 });
 
@@ -195,10 +196,32 @@ $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch
 $('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 
 /* ---------- idle logout ---------- */
-let last=Date.now();
-const touch=()=>{last=Date.now()};
+/* The time of the last activity is kept in localStorage, so all tabs share it and it survives closing the browser. */
+const SEEN='mosdit-seen';
+let last=Date.now(),wrote=0;
+const lastSeen=()=>{let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}return Math.min(Date.now(),Math.max(v,last))};
+const idle=min=>Date.now()-lastSeen()>min*60000;
+function seenNow(){last=Date.now();wrote=last;try{localStorage.setItem(SEEN,String(last))}catch(e){}}
+let expiring=false;
+async function expire(){
+  if(expiring)return;expiring=true;
+  const min=IDLE_MIN;
+  try{await Backend.signOut()}catch(e){}finally{expiring=false}
+  lock('login');msg('נותקת אחרי '+min+' דקות ללא פעילות.',true);
+}
+// The first click after a long break locks the system; it does not extend the session.
+const touch=()=>{if(started&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
+/* On page load: a session left in a closed browser ends once the user's idle time has passed.
+   A return from Google or from a mail link (?code=) is a new sign-in, not an old session. */
+async function endStaleSession(){
+  let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}
+  if(/[?&]code=/.test(bootSearch)){seenNow();return}
+  const s=await Backend.session();if(!s||!v)return;
+  IDLE_MIN=idleOf(s.user);last=v;
+  if(idle(IDLE_MIN))await expire();
+}
 for(const ev of ['pointerdown','keydown','wheel','touchstart'])addEventListener(ev,touch,{passive:true});
-setInterval(async()=>{if(started&&Date.now()-last>IDLE_MIN*60000){await Backend.signOut();lock('login');msg('נותקת אחרי '+IDLE_MIN+' דקות ללא פעילות.',true)}},30000);
+setInterval(()=>{if(started&&idle(IDLE_MIN))expire()},30000);
 
 /* ---------- account & security page (route #account) ---------- */
 window.MosditAccount=async function(m){
@@ -242,12 +265,14 @@ window.MosditAccount=async function(m){
 };
 
 /* ---------- boot ---------- */
+const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
 window.MosditAuth={isAdmin:()=>isAdmin,lock,heb,toast};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
 initCaptcha();eyes();show(recovery?'newpass':'login');
+queue=endStaleSession().catch(()=>{});
 Backend.onAuth(ev=>{
   if(ev==='PASSWORD_RECOVERY')recovery=true;
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');

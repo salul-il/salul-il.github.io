@@ -342,7 +342,8 @@ window.MosditApp={
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
-  stop(){S.items=[];$('#main').innerHTML='';$('#nav').innerHTML=''},
+  stop(){S.items=[];Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+    $('#main').innerHTML='';$('#nav').innerHTML=''},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
