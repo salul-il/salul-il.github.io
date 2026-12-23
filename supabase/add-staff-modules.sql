@@ -1,4 +1,4 @@
--- Lets a license include the timetable and Ofek Hadash topics (version 1.10). Run once; safe to run again.
+-- Lets a license include the timetable and Ofek Hadash topics (version 1.11). Run once; safe to run again.
 -- schema.sql already includes this. Only the module list inside admin_set_license changes: the live function is read
 -- and the two names are added to it, so modules that other updates added to the list stay. No data is touched.
 -- Afterwards, tick the new modules in the license of each user who should be able to save in them.
