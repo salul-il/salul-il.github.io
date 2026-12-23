@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <title>מדיניות פרטיות · מוסדית</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
 <style>
   body{margin:0;background:#f5f6f8;color:#1c2230;font:16px/1.75 "IBM Plex Sans Hebrew",system-ui,sans-serif}
   main{max-width:760px;margin:0 auto;padding:40px 22px 64px}
@@ -33,7 +33,8 @@
   <li><b>פרטי החשבון:</b> שם, כתובת מייל, ובבקשת הצטרפות גם ארגון, תפקיד, מספר נייד והסיבה לבקשה.</li>
   <li><b>כניסה עם Google:</b> מ-Google מתקבלים רק השם, כתובת המייל ומזהה החשבון. מוסדית לא מבקשת גישה לשום מידע אחר בחשבון Google.</li>
   <li><b>סיסמה:</b> נשמרת מוצפנת (bcrypt), ואף אחד לא יכול לקרוא אותה, גם לא מנהל המערכת.</li>
-  <li><b>התוכן שלך:</b> החישובים והנושאים שאתה שומר במערכת.</li>
+  <li><b>התוכן שלך:</b> החישובים והנושאים שאתה שומר במערכת. עם כל חישוב שמור נשמרים גם הערכים שהקלדת בו, כדי שאפשר יהיה לפתוח אותו שוב. קבצים שבחרת לא נשמרים עם החישוב.</li>
+  <li><b>פניות למנהל המערכת:</b> מה שכתבת בפנייה באתר, והתשובה.</li>
   <li><b>נתונים טכניים:</b> מועד הכניסה האחרונה, הגדרת אימות דו-שלבי, ורישומי שרת רגילים (כמו כתובת IP) לצורכי אבטחה.</li>
   <li><b>יומן פעולות:</b> מי שמר, שינה או מחק פריט, או שינה פרטי חשבון, ומתי. נרשמים כתובת המייל, סוג הפעולה ושמות השדות ששונו, בלי תוכן החישובים.</li>
 </ul>
@@ -58,7 +59,7 @@
   <li><b>Supabase:</b> אחסון הנתונים וניהול הכניסה. השרתים נמצאים בפרנקפורט, גרמניה.</li>
   <li><b>Brevo:</b> שליחת המיילים של המערכת.</li>
   <li><b>GitHub Pages:</b> אחסון קבצי האתר.</li>
-  <li><b>Google:</b> כניסה עם חשבון Google, למי שבוחר בה, והגופנים של האתר (Google Fonts).</li>
+  <li><b>Google:</b> כניסה עם חשבון Google, למי שבוחר בה.</li>
   <li><b>Cloudflare Turnstile:</b> בדיקה נגד בוטים בטופסי הכניסה וההרשמה.</li>
 </ul>
 

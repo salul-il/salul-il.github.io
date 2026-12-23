@@ -73,6 +73,13 @@ window.Backend=Object.freeze({
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
 
+  /* ---- messages to the system admin (supabase/support.sql) ---- */
+  async supportList(){const id=await myId();
+    const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
+  async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
+  async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
+  async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
+
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){
     let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);

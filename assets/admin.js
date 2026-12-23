@@ -29,8 +29,8 @@ function render(m){
   const b=$('#pendBadge');b.hidden=!pend;b.textContent=pend;
   m.innerHTML=`<h1>ניהול משתמשים</h1>
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
-  <div class="seg" id="af">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
-   <button id="arf" class="btn g">רענון</button> <button id="aud" class="btn g">יומן פעולות</button></div>
+  <div class="seg" id="af" role="group" aria-label="סינון ופעולות">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
+   <button id="arf" class="btn g">רענון</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asup" class="btn g">פניות</button></div>
   <ul class="ulist">${list.map(u=>`<li class="urow">
     <div class="uinfo"><div><b>${esc(u.full_name||'ללא שם')}</b>${u.role==='admin'?' <span class="pill on">מנהל</span>':''}</div>
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
@@ -47,6 +47,8 @@ function render(m){
   m.querySelectorAll('#af [data-f]').forEach(x=>x.onclick=()=>{filter=x.dataset.f;openId=null;render(m)});
   $('#arf').onclick=()=>page(m);
   $('#aud').onclick=()=>audit(m);
+  $('#asup').onclick=()=>{location.hash='support'};
+  MosditSupport.open().then(n=>{const b=$('#asup');if(b&&n)b.textContent=`פניות (${n})`});
   m.querySelectorAll('[data-s]').forEach(x=>x.onclick=async()=>{
     x.disabled=true;
     try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
@@ -65,7 +67,7 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא רשימה'};
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא רשימה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה'},ROLE={admin:'מנהל',user:'משתמש'};
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
@@ -74,6 +76,7 @@ const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ר�
 function what(r){const d=r.detail||{};
   if(r.action==='account_change')return Object.keys(d).map(k=>`${FIELD[k]||k}: ${val((d[k]||[])[0])} ← ${val((d[k]||[])[1])}`).join(' · ');
   if(r.action==='export')return `${d.what} (${d.rows} שורות)`;
+  if(/^support_/.test(r.action))return MosditSupport.topicName(d.support);
   if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;
   return [KIND[d.kind]||d.kind,d.topic?topicName(d.topic):'',(d.fields||[]).length?'שונו: '+d.fields.map(k=>FIELD[k]||k).join(', '):''].filter(Boolean).join(' · ')}
 const who=(email,id)=>email?`<span dir="ltr">${esc(email)}</span>`:id?`<span dir="ltr">${esc(String(id).slice(0,8))}</span>`:'';

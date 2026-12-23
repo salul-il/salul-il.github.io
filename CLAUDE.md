@@ -34,7 +34,7 @@
 
 ## פונקציות עזר משותפות (מגיעות לכל מחשבון ב-`H`)
 
-`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, readFile, readBook, csv, xlDate, findCol`.
+`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, formState, reopen, readFile, readBook, csv, xlDate, findCol`.
 
 | פונקציה | מה היא עושה |
 |---|---|
@@ -47,11 +47,13 @@
 | `csv(text)` | מפרק טקסט CSV לשורות |
 | `xlDate(s)` | מספר תאריך של אקסל (למשל 45658) ל-`Date`, או `null` |
 | `findCol(hdr, names)` | מוצא עמודה לפי כותרת (אחת מכמה אפשרויות), או ‎-1 |
-| `saveCalc(topic, label, value, detail)` | שמירת תוצאה בתיק המשתמש (דרך `Backend`) |
+| `saveCalc(topic, label, value, detail, inputs)` | שמירת תוצאה בתיק המשתמש (דרך `Backend`). `inputs` הם הערכים שהוקלדו, ובלעדיהם אין כפתור „פתיחה” ליד החישוב |
+| `formState(root)` | הערכים שהוקלדו בשדות שבתוך `root`, בשביל `inputs`. קבצים לא נכללים. מצב שאינו שדה מוסיפים במפתח שמתחיל ב-`_` |
+| `reopen(root, t, after)` | נקרא בסוף כל מחשבון ששומר: אם המשתמש פתח חישוב שמור, ממלא את השדות, ואז קורא ל-`after(inputs)` |
 | `topicHead(t)`, `topicHist(t)` | כותרת המסך ורשימת השמורים בנושא |
 | `toast(msg)` | הודעה קצרה למשתמש |
 
-מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
+מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditSupport` (פניות למנהל המערכת), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
 
 כשמוסיפים פונקציית עזר שעוד מחשבון יכול להשתמש בה: מגדירים אותה פעם אחת ב-`app.js`, מוסיפים אותה ל-`H()` ולטבלה הזו.
 
@@ -70,6 +72,9 @@
 - כל שינוי: שורה ב-`assets/changelog.js` (ראשי.תוספת.תיקון), והעלאת `?v=` של הקבצים ב-`index.html` כשמשנים קובץ JS או CSS.
 - מחשבון חדש ששומר בתיק: להוסיף את המזהה שלו גם לרשימת המודולים ב-`admin_set_license` (`supabase/schema.sql` והמסד החי), אחרת אי אפשר לתת אותו ברישיון והשמירה תיחסם למי שאינו מנהל.
 - **ייצוא או הורדה של רשימת תלמידים או עובדים**: קוראים קודם ל-`Backend.logExport(סוג הרשימה, מספר שורות)`, ואם יש שגיאה לא מוציאים את הקובץ. בלי שמות בתיאור. שאר השינויים נרשמים לבד ביומן הפעולות (`supabase/audit-log.sql`).
+- **פתיחה מחדש של חישוב שמור**: שומרים רק מה שהמשתמש הקליד. לא שומרים שורות מקובץ, שמות עובדים או תלמידים, או תוצאה שאפשר לחשב שוב.
+- **נגישות וטלפון**: לכל שדה תווית, לקבוצת כפתורים `role="group"` עם `aria-label`, טבלה רחבה בתוך `.scroll`, וטקסט לקורא מסך בלבד במחלקה `vh`. שום מסך לא רחב מ-320 פיקסלים.
+- אין משאבים מאתרים אחרים: הגופן ב-`assets/fonts`.
 - אין `eval` או `new Function` (מדיניות האבטחה של האתר אוסרת).
 - ממשק בעברית, מימין לשמאל. הערות בקוד באנגלית.
 - לא להריץ את `supabase/schema.sql` מחדש על המסד החי בלי לבדוק קודם מה יש במסד ואין במאגר.

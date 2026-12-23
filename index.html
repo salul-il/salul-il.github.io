@@ -3,18 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://eqobahftwykbnggteyvx.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src https://eqobahftwykbnggteyvx.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>מוסדית</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=34">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/style.css?v=36">
 </head>
 <body class="locked">
 
 <!-- ===== login screen ===== -->
-<section id="auth" class="auth" aria-label="כניסה למוסדית">
+<section id="auth" class="auth" role="main" aria-label="כניסה למוסדית">
   <div class="auth-side">
     <div class="logo big-logo"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>מוסדית</span></div>
     <div class="auth-copy">
@@ -37,10 +36,10 @@
       </div>
 
       <div id="views">
-        <div class="tabs" role="tablist" id="tabs">
-          <button role="tab" data-v="login" aria-selected="true">כניסה</button>
-          <button role="tab" data-v="code" aria-selected="false">קוד לדוא"ל</button>
-          <button role="tab" data-v="signup" aria-selected="false">בקשת הצטרפות</button>
+        <div class="tabs" role="tablist" id="tabs" aria-label="דרכי כניסה">
+          <button role="tab" data-v="login" id="t-login" aria-controls="v-login" aria-selected="true">כניסה</button>
+          <button role="tab" data-v="code" id="t-code" aria-controls="v-code" aria-selected="false">קוד לדוא"ל</button>
+          <button role="tab" data-v="signup" id="t-signup" aria-controls="v-signup" aria-selected="false">בקשת הצטרפות</button>
         </div>
 
         <form id="v-login" class="view" novalidate>
@@ -139,33 +138,35 @@
 
 <!-- ===== app (shown only after sign-in) ===== -->
 <div id="app" hidden>
+  <button class="skip" id="skip" type="button">דילוג לתוכן</button>
   <header class="top">
     <a class="logo" href="#dashboard" aria-label="מוסדית – דשבורד"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>מוסדית</span></a>
     <div class="who"><span class="nm" id="whoName"></span><a class="topbtn" href="#admin" id="adminLink" hidden>ניהול <span class="badge" id="pendBadge" hidden></span></a><a class="topbtn" href="#account">חשבון ואבטחה</a><button class="topbtn" id="logout" type="button">יציאה</button></div>
   </header>
   <div class="wrap">
     <nav id="nav" aria-label="נושאים"></nav>
-    <main id="main"></main>
+    <main id="main" tabindex="-1"></main>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="config.js?v=34"></script>
+<script src="config.js?v=36"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
-<script src="assets/backend.js?v=34"></script>
-<script src="assets/expr.js?v=34"></script>
-<script src="assets/changelog.js?v=34"></script>
-<script src="assets/reforms.js?v=34"></script>
-<script src="assets/readers.js?v=34"></script>
-<script src="assets/ocr.js?v=34"></script>
-<script src="assets/trialbalance.js?v=34"></script>
-<script src="assets/finreport.js?v=34"></script>
-<script src="assets/strength-import.js?v=34"></script>
-<script src="assets/calcs.js?v=34"></script>
-<script src="assets/validate.js?v=34"></script>
-<script src="assets/localfiles.js?v=34"></script>
-<script src="assets/app.js?v=34"></script>
-<script src="assets/admin.js?v=34"></script>
-<script src="assets/auth.js?v=34"></script>
+<script src="assets/backend.js?v=36"></script>
+<script src="assets/expr.js?v=36"></script>
+<script src="assets/changelog.js?v=36"></script>
+<script src="assets/reforms.js?v=36"></script>
+<script src="assets/readers.js?v=36"></script>
+<script src="assets/ocr.js?v=36"></script>
+<script src="assets/trialbalance.js?v=36"></script>
+<script src="assets/finreport.js?v=36"></script>
+<script src="assets/strength-import.js?v=36"></script>
+<script src="assets/calcs.js?v=36"></script>
+<script src="assets/validate.js?v=36"></script>
+<script src="assets/localfiles.js?v=36"></script>
+<script src="assets/support.js?v=36"></script>
+<script src="assets/app.js?v=36"></script>
+<script src="assets/admin.js?v=36"></script>
+<script src="assets/auth.js?v=36"></script>
 </body>
 </html>
