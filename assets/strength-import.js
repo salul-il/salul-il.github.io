@@ -1,0 +1,161 @@
+/* strength-import.js: fills the strength form from files, in the browser only: a trial balance, and then
+   amounts it lacks from an audited report, a split of one account, or a split of Ministry income by Mitar files.
+   Only field totals reach the server. Any amount that is not simply a trial balance account is marked next to its field. */
+(function(){
+"use strict";
+const SKIP=['skip','לא לכלול (הון ויתרות פתיחה)'];
+const COLUMNS=[['','—'],['code','מספר חשבון'],['name','שם חשבון'],['debit','חובה'],['credit','זכות'],['bal','יתרה'],['open','יתרת פתיחה']];
+const html=Y=>`<div class="panel tbi"><h2>קליטת מאזן בוחן</h2><div class="fl"><label class="f">לאיזו שנה<select id="ty">${Y.map(y=>`<option value="${y[0]}">${y[1]}</option>`).join('')}</select></label><label class="f">קובץ מאזן בוחן (PDF, אקסל או CSV)<input id="tf" type="file" accept=".pdf,.xlsx,.xls,.csv"></label></div>
+   <p class="note">השדות למטה מתמלאים לבד. הקובץ ושמות החשבונות נשארים בדפדפן, ולא נשלחים לשרת. הסעיפים שתבחרו לחשבונות נזכרים בדפדפן הזה בלבד, לפעם הבאה. קליטה מחליפה את מה שהוזן באותה שנה. <button class="btn g" id="tdel" type="button" hidden>מחיקת הבחירות השמורות</button></p><p id="ts" role="status"></p><div id="tr"></div>
+   <details><summary>השלמת סעיפים חסרים מתוך דוח כספי מבוקר</summary><p class="note">לסעיפים שלרוב אין במאזן בוחן, כמו פחת, התחייבות לפיצויים ושכר מינהלה. הסכומים מוצגים לבחירה, ורק מה שתסמנו ייכנס לטופס. גם דוח סרוק נקרא, וזה לוקח בערך חצי דקה לעשרה עמודים.</p><label class="f">קובץ הדוח הכספי (PDF)<input id="rf" type="file" accept=".pdf"></label><p id="rs" role="status"></p><div id="rr"></div></details>
+   <details><summary>פיצול משרד החינוך לפי קובצי מיתר</summary><p class="note">מפריד בין מוכרים לבין שירותים וקולות קוראים. בחרו את קובצי התשלומים ממיתר (CHESHBONIT) של כל חודשי השנה, כולם יחד.</p><label class="f">קובצי מיתר (CSV)<input id="gf" type="file" accept=".csv,text/csv" multiple></label><p id="gs" role="status"></p><div id="gr"></div></details></div>`;
+
+/* the user's choices for accounts, kept in this browser only (they hold account names) */
+const memory=()=>{let uid=null,data={org:{},any:{}};const L=window.LocalFiles;
+  const ready=(async()=>{try{if(!L||!L.available())return;uid=await window.Backend.uid();const d=await L.getNote(uid,'strength-accounts');if(d&&d.org&&d.any)data={org:{...d.org,...data.org},any:{...d.any,...data.any}}}catch(e){uid=null}})();
+  const save=()=>{if(uid)L.setNote(uid,'strength-accounts',data).catch(()=>{})};
+  const key=(d,a)=>[d.name,a.code,a.name].join('|'),gen=a=>a.sec+'|'+a.name;
+  return{ready,has:()=>!!Object.keys(data.org).length,
+    get:(d,a)=>data.org[key(d,a)]?{k:data.org[key(d,a)],why:'לפי הבחירה שלכם בפעם הקודמת'}:!a.k&&data.any[gen(a)]?{k:data.any[gen(a)],why:'לפי הבחירה שלכם במאזן של גוף אחר. לוודא'}:null,
+    set(d,a){if(a.code==='?')return;data.org[key(d,a)]=a.k;if(a.sec!=='supp'&&a.sec!=='staff')data.any[gen(a)]=a.k;ready.then(save)},
+    async clear(){await ready;data={org:{},any:{}};if(uid)await L.delNote(uid,'strength-accounts')}}};
+
+function mount({m,H,fields,Y,changed}){
+  const {esc,num,ils,readBook,readFile,findCol,toast}=H,$=s=>m.querySelector(s),TB=window.TrialBalance,mem=memory();
+  const imp={},mark={cur:{},prev:{}},FORM=fields.filter(g=>!g[1].some(f=>f[0].startsWith('mv_'))),ALL=FORM.flatMap(g=>g[1]),label=k=>k==='skip'?SKIP[1]:ALL.find(f=>f[0]===k)[1];
+  const field=(y,k)=>m.querySelector(`[data-y="${y}"][data-k="${k}"]`),yname=y=>Y.find(x=>x[0]===y)[1],year=()=>$('#ty').value,r2=n=>Math.round(n*100)/100;
+  const live=()=>m.isConnected,parts=a=>a.parts||[{k:a.k,net:a.net}];
+  const setMark=(y,k,src)=>{const e=field(y,k);let s=e.parentElement.querySelector('.src');if(src){mark[y][k]=src;if(!s){s=document.createElement('small');s.className='src';e.after(s)}s.textContent=src}else{delete mark[y][k];if(s)s.remove()}};
+  const add=(y,a,s)=>parts(a).forEach(p=>{const v=TB.amount(p.k,p.net);if(v){const e=field(y,p.k);e.value=r2(num(e.value)+s*v)}});
+  /* change an account: only the fields involved move, so amounts typed by hand are kept */
+  const change=(y,a,fn)=>{add(y,a,-1);const was=parts(a).map(p=>p.k);fn(a);add(y,a,1);
+    const split=new Set(imp[y].accounts.filter(x=>x.parts).flatMap(x=>x.parts.map(p=>p.k)));
+    [...was,...parts(a).map(p=>p.k)].forEach(k=>{if(!k||k==='skip')return;if(split.has(k))setMark(y,k,a.parts?a.by:mark[y][k]||'פיצול ידני');else if(/^פיצול/.test(mark[y][k]||''))setMark(y,k,'')});
+    changed('הנתונים השתנו. לחצו שוב על חישוב.')};
+  const options=(cur,empty)=>`${empty?'<option value="">בחרו סעיף</option>':''}${FORM.map(g=>`<optgroup label="${esc(g[0])}">${g[1].map(f=>`<option value="${f[0]}"${f[0]===cur?' selected':''}>${esc(f[1])}</option>`).join('')}</optgroup>`).join('')}<option value="skip"${cur==='skip'?' selected':''}>${SKIP[1]}</option>`;
+
+  /* ---- the accounts of one year ---- */
+  let sp=null; // the account whose split form is open
+  const trow=(y,i,why)=>{const d=imp[y],a=d.accounts[i],side=a.net>0?'חובה':'זכות';
+    return `<tr class="${a.k?'':'ch'}"><td>${esc(a.code)}</td><td>${esc(a.name)}</td><td class="n">${d.scanned?`<input type="number" step="any" min="0" data-tn="${i}" value="${Math.abs(a.net)}" aria-label="סכום לחשבון ${esc(a.name)}">`:ils(Math.abs(a.net))} ${side}</td>
+     <td>${a.parts?a.parts.map(p=>`${esc(label(p.k))}: ${ils(Math.abs(p.net))}`).join('<br>'):`<select data-ti="${i}" aria-label="סעיף לחשבון ${esc(a.name)}">${options(a.k,!a.k)}</select>`} ${a.parts?`<button class="btn g" type="button" data-tu="${i}">ביטול פיצול</button>`:a.k&&a.k!=='skip'?`<button class="btn g" type="button" data-tp="${i}">פיצול</button>`:''}</td>${why?`<td>${esc(a.why)}${a.low?' הסכום בסריקה לא ברור.':''}</td>`:''}</tr>`
+     +(sp===i?`<tr><td colspan="${why?5:4}"><div class="fl"><label class="f">כמה להעביר (סכום או אחוז, למשל 15%)<input id="tpa" inputmode="decimal"></label><label class="f">לאיזה סעיף<select id="tpk">${options('',true)}</select></label></div><div class="row"><button class="btn" type="button" id="tpg">העברה</button><button class="btn g" type="button" id="tpx">ביטול</button></div></td></tr>`:'')};
+  const ttable=(rows,why)=>`<div class="scroll"><table><thead><tr><th>חשבון</th><th>שם</th><th class="n">יתרה</th><th>סעיף</th>${why?'<th>למה לבדוק</th>':''}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const show=()=>{const y=year(),d=imp[y];if(!d){$('#ts').textContent='';$('#tr').innerHTML='';return}
+    const op=[...m.querySelectorAll('#tr details')].map(x=>x.open);
+    const ix=d.accounts.map((a,i)=>i),un=ix.filter(i=>!d.accounts[i].k),ck=ix.filter(i=>d.accounts[i].k&&(d.accounts[i].why||d.accounts[i].low));
+    $('#ts').innerHTML=`<b>${esc(yname(y))}: נקלטו ${d.accounts.length} חשבונות${d.name?' של '+esc(d.name):''}.</b> `+(un.length?`${un.length===1?'חשבון אחד לא זוהה':un.length+' חשבונות לא זוהו'}. בחרו להם סעיף לפני החישוב.`:'כל החשבונות שויכו לסעיפים.');
+    const none=[['ex_dep','פחת'],['longterm','התחייבות לפיצויים והלוואות לזמן ארוך'],['grants','הקצבות לקבל'],['restricted','נכסים בהגבלה'],['ga_salary','שכר מינהלה']].filter(x=>!num(field(y,x[0]).value)).map(x=>x[1]);
+    const off=TB.review(d),notes=(d.scanned&&!off.length&&d.printed.length?[`המאזן מאוזן, וכל ${d.printed.length} הסכומים המודפסים שנבדקו שווים לסכומי החשבונות.`]:off).concat(d.warn,d.year?[]:['שנת הדוח לא מופיעה בקובץ. מלאו אותה בטופס.'],d.months?[]:['תקופת הדוח לא מופיעה בקובץ. בדקו את חודשי הפעילות בטופס.'],none.length?['לא נמצאו במאזן ונשארו ריקים: '+none.join(', ')+'. אפשר להשלים אותם מתוך הדוח הכספי (למטה), לפצל חשבון שבו הם כלולים, או להזין בטופס.']:[]);
+    const by={};ix.forEach(i=>parts(d.accounts[i]).forEach(p=>{if(p.k)(by[p.k]=by[p.k]||[]).push([i,p.net])}));
+    $('#tr').innerHTML=(d.confirm.length?`<h3>לאשר לפני החישוב</h3>${d.confirm.map((c,i)=>`<label class="ok"><input type="checkbox" data-tc="${i}"${d.ok[i]?' checked':''}> ${esc(c)}</label>`).join('')}${d.flip?'<button class="btn g" type="button" id="tflip">החלפה בין חובה לזכות</button>':''}`:'')
+      +(un.length?`<h3>חשבונות שלא זוהו</h3>${ttable(un.map(i=>trow(y,i,true)),true)}`:'')
+      +(notes.length?`<h3>לתשומת לב</h3><ul class="vlist">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'')
+      +(ck.length?`<details${un.length?'':' open'}><summary>שויכו, וכדאי לבדוק (${ck.length})</summary>${ttable(ck.map(i=>trow(y,i,true)),true)}</details>`:'')
+      +`<details><summary>כל החשבונות לפי סעיף (${d.accounts.length})</summary>${[...ALL.map(f=>f[0]),'skip'].filter(k=>by[k]).map(k=>`<h3>${esc(label(k))}${k==='skip'?'':' · '+ils(by[k].reduce((s,x)=>s+TB.amount(k,x[1]),0))}</h3>${ttable(by[k].map(x=>trow(y,x[0])))}`).join('')}</details>`;
+    const dd=[...m.querySelectorAll('#tr details')];if(dd.length===op.length)dd.forEach((x,i)=>{x.open=op[i]});
+    /* the same account can appear in two lists; the split form is needed once */
+    [...m.querySelectorAll('#tpa')].slice(1).forEach(e=>e.closest('tr').remove())};
+  const accept=(y,d)=>{sp=null;d.ok=d.confirm.map(()=>false);d.accounts.forEach(a=>{const c=mem.get(d,a);if(c)Object.assign(a,c)});
+    imp[y]=d;m.querySelectorAll(`[data-y="${y}"][data-a]`).forEach(x=>{x.value='';setMark(y,x.dataset.k,'')});
+    d.accounts.forEach(a=>add(y,a,1));
+    field(y,'year').value=d.year||'';field(y,'months').value=d.months>=1&&d.months<=12?d.months:12;field(y,'source').value='מאזן בוחן';
+    if(d.months>12)d.months=0;
+    if(d.name&&y==='cur')$('#fn').value=d.name.slice(0,80);
+    $('#ty').value=y;$('#tr').innerHTML='';show();$('#tdel').hidden=!mem.has();changed('השדות מולאו מהמאזן. בדקו אותם ולחצו על חישוב.')};
+  let load=0;
+  $('#ty').onchange=()=>{sp=null;show()};
+  $('#tf').onchange=async e=>{const f=e.target.files[0],y=year(),id=++load;e.target.value='';if(!f)return;
+    $('#ts').textContent='קורא את הקובץ…';$('#tr').innerHTML='';
+    try{await mem.ready;const d=await TB.read(f,{readBook,findCol,progress:(i,n)=>{if(id===load&&live())$('#ts').textContent=`הקובץ סרוק. קורא את הטקסט מתוך התמונה: עמוד ${i} מתוך ${n}…`}});if(id!==load||!live())return;accept(y,d)
+    }catch(er){if(id!==load||!live())return;show();$('#ts').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ. נסו לשמור אותו כאקסל (xlsx) ולקלוט שוב.';if(er&&er.sheets&&er.sheets.length)columns(y,er.sheets)}};
+
+  /* ---- headings not recognised: the user says what each column is ---- */
+  const columns=(y,sheets)=>{const s=sheets.slice().sort((a,b)=>b.rows.length-a.rows.length)[0],full=s.rows.filter(r=>r.filter(c=>String(c??'').trim()).length>2),n=Math.min(12,Math.max(0,...full.map(r=>r.length)));
+    if(full.length<2||n<3)return;
+    $('#ts').textContent='לא זיהיתי את העמודות בקובץ. סמנו מעל כל עמודה מה יש בה: שם חשבון, ואז חובה וזכות, או יתרה.';
+    $('#tr').innerHTML=`<div class="scroll"><table><thead><tr>${Array.from({length:n},(_,i)=>`<th><select data-cm="${i}" aria-label="סוג עמודה ${i+1}">${COLUMNS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${full.slice(0,8).map(r=>`<tr>${Array.from({length:n},(_,i)=>`<td>${esc(String(r[i]??'').slice(0,40))}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="row"><button class="btn" type="button" id="cmg">קליטה לפי הסימון</button></div>`;
+    $('#cmg').onclick=()=>{const map={};let twice=false;m.querySelectorAll('[data-cm]').forEach(e=>{if(e.value){if(e.value in map)twice=true;map[e.value]=+e.dataset.cm}});
+      if(twice||!('name' in map)||!('bal' in map||'debit' in map&&'credit' in map)){$('#ts').textContent=twice?'סימנתם את אותו סוג בשתי עמודות.':'צריך לסמן שם חשבון, ובנוסף חובה וזכות או יתרה.';return}
+      const d=TB.parse(s.rows,findCol,map);if(!d||!d.accounts.length){$('#ts').textContent='לא נמצאו חשבונות עם סכומים בעמודות שסימנתם.';return}
+      d.confirm.unshift('העמודות סומנו ידנית. בדקתי שהסכומים והחשבונות נקלטו נכון');accept(y,d)}};
+
+  /* ---- changes to accounts ---- */
+  $('#tr').addEventListener('change',e=>{const t=e.target,y=year(),d=imp[y];if(!d)return;
+    if(t.dataset.ti!=null&&t.value){change(y,d.accounts[+t.dataset.ti],a=>{a.k=t.value;a.why=''});mem.set(d,d.accounts[+t.dataset.ti]);$('#tdel').hidden=false;show()}
+    else if(t.dataset.tn!=null){const v=num(t.value);change(y,d.accounts[+t.dataset.tn],a=>{a.net=a.net<0?-v:v;delete a.parts;delete a.low});show()}
+    else if(t.dataset.tc!=null){d.ok[+t.dataset.tc]=t.checked}});
+  $('#tr').addEventListener('click',e=>{const t=e.target,y=year(),d=imp[y];if(!d||t.tagName!=='BUTTON')return;
+    if(t.dataset.tp!=null){sp=+t.dataset.tp;show();const f=$('#tpa');if(f)f.focus()}
+    else if(t.id==='tpx'){sp=null;show()}
+    else if(t.dataset.tu!=null){change(y,d.accounts[+t.dataset.tu],a=>{delete a.parts});show()}
+    else if(t.id==='tflip'){d.accounts.forEach(a=>add(y,a,-1));TB.flipAll(d);d.accounts.forEach(a=>{const c=mem.get(d,a);if(c)Object.assign(a,c);add(y,a,1)});changed('הנתונים השתנו. לחצו שוב על חישוב.');show()}
+    else if(t.id==='tpg'){const a=d.accounts[sp],s=$('#tpa').value.trim(),k=$('#tpk').value,all=Math.abs(a.net),v=r2(/%$/.test(s)?all*num(s.slice(0,-1))/100:num(s));
+      if(!k||k===a.k)return toast('בחרו סעיף אחר');if(!(v>0&&v<all))return toast('הסכום צריך להיות גדול מ-0 וקטן מהיתרה של החשבון');
+      const g=a.net<0?-1:1;change(y,a,()=>{a.by='פיצול ידני';a.parts=[{k:a.k,net:r2(a.net-g*v)},{k,net:g*v}]});sp=null;show()}});
+  $('#tdel').onclick=async()=>{await mem.clear();$('#tdel').hidden=true;toast('הבחירות השמורות נמחקו')};
+  m.addEventListener('input',e=>{const t=e.target;if(t.dataset.a!=null&&mark[t.dataset.y][t.dataset.k])setMark(t.dataset.y,t.dataset.k,'')});
+
+  /* ---- amounts from the audited report ---- */
+  let rep=null,rload=0;
+  const PAIR={ex_dep:['fixed','הפחת מקטין גם את הרכוש הקבוע'],longterm:['bank','הלוואות לזמן ארוך עלולות להיות כלולות גם בשורת האשראי'],ga_salary:['ex_teach','שכר המינהלה עלול להיות כלול גם בשכר עובדי ההוראה']};
+  const showRep=()=>{const y=year();if(!rep)return;const yr=num(field(y,'year').value),f=rep.found[yr];
+    if(!f){$('#rs').textContent=(yr?`בדוח אין סכומים לשנת ${yr}. `:`מלאו בטופס את שנת הדוח של ${yname(y)}. `)+`השנים שנמצאו בדוח: ${rep.years.join(', ')}.`;$('#rr').innerHTML='';return}
+    $('#rs').textContent=`נמצאו בדוח סכומים לשנת ${yr}. סמנו מה להעביר לטופס.`+(rep.scanned?' הדוח סרוק והמספרים זוהו מתמונה: השוו אותם לדוח לפני הסימון.':'');
+    const ks=ALL.map(a=>a[0]).filter(k=>f[k]),empty=k=>!num(field(y,k).value);ks.sort((a,b)=>empty(b)-empty(a));
+    $('#rr').innerHTML=`<div class="scroll"><table><thead><tr><th>להעביר</th><th>סעיף</th><th class="n">בטופס</th><th class="n">בדוח</th><th>מקור בדוח</th></tr></thead><tbody>${ks.map(k=>`<tr class="${empty(k)?'ch':''}"><td><input type="checkbox" data-rk="${k}" aria-label="להעביר ${esc(label(k))}"></td><td>${esc(label(k))}</td><td class="n">${empty(k)?'חסר':ils(num(field(y,k).value))}</td><td class="n">${ils(f[k].sum)}</td><td>${f[k].src.map(s=>`${esc(s.name)} (עמוד ${s.page})`).join('<br>')}</td></tr>`).join('')}</tbody></table></div><p class="note">הסכום מהדוח מחליף את הסכום שבטופס. סעיף שבו זוהו רק חלק מהשורות עלול להיות חלקי, ולכן כדאי להעביר בעיקר את מה שחסר.</p><p class="note" id="rn" role="status"></p><div class="row"><button class="btn" type="button" id="rg">העברת המסומנים לטופס</button></div>`;
+    $('#rg').onclick=()=>{const s=[...m.querySelectorAll('[data-rk]:checked')].map(e=>e.dataset.rk);if(!s.length)return toast('לא סומן אף סעיף');
+      s.forEach(k=>{field(y,k).value=r2(f[k].sum);setMark(y,k,rep.scanned?'מהדוח הכספי (סרוק)':'מהדוח הכספי')});changed('הטופס השתנה. לחצו שוב על חישוב.');show();showRep();toast('הסכומים הועברו לטופס')}};
+  $('#rr').addEventListener('change',e=>{const k=e.target.dataset.rk;if(!k)return;const n=[...m.querySelectorAll('[data-rk]:checked')].map(x=>x.dataset.rk).filter(x=>PAIR[x]&&num(field(year(),PAIR[x][0]).value)&&!m.querySelector(`[data-rk="${PAIR[x][0]}"]:checked`));
+    $('#rn').textContent=n.map(x=>`${PAIR[x][1]}. כדי שלא ייספר פעמיים, בדקו גם את „${label(PAIR[x][0])}”.`).join(' ')});
+  $('#rf').onchange=async e=>{const f=e.target.files[0],id=++rload;e.target.value='';if(!f)return;rep=null;$('#rr').innerHTML='';$('#rs').textContent='קורא את הדוח…';
+    try{const r=await window.FinReport.read(f,(i,n)=>{if(id===rload&&live())$('#rs').textContent=`הדוח סרוק. קורא את הטקסט מתוך התמונה: עמוד ${i} מתוך ${n}…`});if(id!==rload||!live())return;rep=r;showRep()}
+    catch(er){if(id===rload&&live())$('#rs').textContent=er&&er.user||'לא הצלחתי לקרוא את הדוח.'}};
+
+  /* ---- Ministry of Education income by Mitar files ---- */
+  let mit=null,gload=0;
+  const MOE=['inc_moe','inc_services'];
+  const showMit=()=>{const y=year(),d=imp[y];if(!mit)return;const yr=num(field(y,'year').value),R=mit.rows.filter(r=>r.cy===yr);
+    if(!d||!R.length){$('#gs').textContent=!d?`קלטו קודם מאזן בוחן ל${yname(y)}.`:`בקבצים אין תשלומים לשנת ${yr||'(חסרה שנה בטופס)'}.`;$('#gr').innerHTML='';return}
+    const by={},T={'מוכרים':0,'שירותים':0};R.forEach(r=>{by[r.topic]=(by[r.topic]||0)+r.exec});const un=Object.keys(by).filter(t=>!mit.cls[t]);
+    Object.keys(by).forEach(t=>{if(mit.cls[t])T[mit.cls[t]]+=by[t]});
+    const months=new Set(R.map(r=>r.cm)).size,need=+field(y,'months').value,moe=T['מוכרים'],ser=T['שירותים'];
+    const sum=k=>d.accounts.reduce((s,a)=>s+parts(a).reduce((q,p)=>q+(p.k===k?-p.net:0),0),0),A=sum('inc_moe'),B=sum('inc_services'),all=A+B,gap=all-moe-ser;
+    /* an unrecognised income account that explains the gap */
+    const cand=d.accounts.map((a,i)=>[a,i]).filter(([a])=>!a.k&&a.sec==='inc'&&Math.abs(gap-a.net)<Math.abs(gap)*.5)[0];
+    const pcg=moe+ser?Math.abs(gap)/(moe+ser):1,fits=Math.abs(A-moe)<=moe*.03;
+    $('#gs').textContent=`נקראו ${mit.files} קבצים, ${months} חודשים של ${yr}.`+(mit.dup?` ${mit.dup} קבצים כפולים לא נספרו.`:'');
+    $('#gr').innerHTML=`<div class="scroll"><table><thead><tr><th></th><th class="n">לפי מיתר</th><th class="n">לפי המאזן</th></tr></thead><tbody><tr><td>מוכרים (שכל״ם או תקצוב שוטף)</td><td class="n">${ils(moe)}</td><td class="n">${ils(A)}</td></tr><tr><td>שירותים וקולות קוראים</td><td class="n">${ils(ser)}</td><td class="n">${ils(B)}</td></tr><tr><td>סה״כ</td><td class="n">${ils(moe+ser)}</td><td class="n">${ils(all)}</td></tr></tbody></table></div>`
+      +(un.length?`<h3>נושאים שלא סווגו</h3><p class="note">בחרו סיווג, והם ייכנסו לחישוב.</p><div class="scroll"><table><tbody>${un.map(t=>`<tr class="ch"><td>${esc(t)}</td><td class="n">${ils(by[t])}</td><td><select data-gt="${esc(t)}" aria-label="סיווג ${esc(t)}"><option value="">לא מסווג</option><option>מוכרים</option><option>שירותים</option></select></td></tr>`).join('')}</tbody></table></div>`:'')
+      +`<ul class="vlist">${[months<need?`חסרים קבצים: יש ${months} חודשים מתוך ${need}. בלי כל החודשים הפיצול לא יהיה נכון.`:'',
+        cand?`החשבון „${cand[0].name}” שלא זוהה (${ils(-cand[0].net)}) מסביר את רוב ההפרש. כנראה הוא שייך לשירותים וקולות קוראים.`:'',
+        un.length?'יש נושאים שלא סווגו. בחרו להם סיווג לפני הפיצול.':'',
+        !cand&&pcg>.05?`הפרש של ${ils(Math.abs(gap))} בין המאזן למיתר. בדקו אותו לפני הפיצול.`:'',
+        fits?'סכום המוכרים במאזן מתאים למיתר, ולכן אין צורך לפצל אותו.':''].filter(Boolean).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`
+      +`<div class="row">${cand?`<button class="btn" type="button" id="gc">שיוך „${esc(cand[0].name)}” לשירותים</button>`:''}${!cand&&!fits&&!un.length&&months>=need&&ser>0&&ser<all?'<button class="btn" type="button" id="gg">פיצול לפי מיתר</button>':''}</div>`;
+    if(cand)$('#gc').onclick=()=>{change(y,cand[0],a=>{a.k='inc_services';a.why='לפי ההשוואה למיתר. לוודא'});mem.set(d,cand[0]);show();showMit()};
+    /* services get the Mitar amount; the rest of the trial balance total stays as regular funding */
+    if($('#gg'))$('#gg').onclick=()=>{let left=r2(ser-B);const from=left>0?'inc_moe':'inc_services',to=left>0?'inc_services':'inc_moe';left=Math.abs(left);
+      d.accounts.filter(a=>!a.parts&&a.k===from&&a.net<0).sort((a,b)=>a.net-b.net).forEach(a=>{if(left<=0)return;const v=Math.min(left,-a.net);left=r2(left-v);change(y,a,()=>{if(v===-a.net)a.k=to;else{a.by='פיצול לפי מיתר';a.parts=[{k:from,net:r2(a.net+v)},{k:to,net:-v}]}})});
+      MOE.forEach(k=>setMark(y,k,'פיצול לפי מיתר'));show();showMit();toast('ההכנסות פוצלו לפי מיתר')}};
+  $('#gr').addEventListener('change',e=>{const t=e.target.dataset.gt;if(t!=null&&e.target.value){mit.cls[t]=e.target.value;showMit()}});
+  $('#gf').onchange=async e=>{const fs=[...e.target.files],id=++gload;e.target.value='';if(!fs.length)return;mit=null;$('#gr').innerHTML='';$('#gs').textContent='קורא את הקבצים…';
+    const D=window.MitarData,o={rows:[],files:0,dup:0,cls:{...D.CLASS}},seen=new Set(),bad=[];
+    for(const f of fs){let rows=null;try{rows=D.rows(await readFile(f),H)}catch(er){}
+      if(!rows||!rows.length||!rows[0].cy){bad.push(f.name);continue}
+      const ks=[...new Set(rows.map(r=>[r.cy,r.cm,r.sym].join('|')))];if(ks.every(k=>seen.has(k))){o.dup++;continue}
+      const fresh=rows.filter(r=>!seen.has([r.cy,r.cm,r.sym].join('|')));ks.forEach(k=>seen.add(k));o.rows.push(...fresh);o.files++}
+    if(id!==gload||!live())return;if(!o.files){$('#gs').textContent='אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV.';return}
+    mit=o;showMit();if(bad.length)$('#gs').textContent+=` לא נקראו: ${bad.join(', ')}.`};
+  /* the other two sections follow the chosen year */
+  $('#ty').addEventListener('change',()=>{showRep();showMit()});
+
+  return{
+    /* why the score cannot be computed yet, or null */
+    blocked(){for(const [y] of Y){const d=imp[y];if(!d)continue;const open=d.accounts.some(a=>!a.k),ok=d.ok.every(Boolean);if(open||!ok){$('#ty').value=y;show();const e=$(open?'#tr tr.ch select':'#tr [data-tc]:not(:checked)');if(e)e.focus();
+      return open?'יש חשבונות במאזן הבוחן שלא שויכו לסעיף. בחרו להם סעיף למעלה.':'צריך לאשר למעלה את הבדיקה של המאזן שנקלט.'}}return null},
+    /* fields whose amount did not come straight from the trial balance */
+    derived:()=>Y.flatMap(([y,n])=>Object.keys(mark[y]).map(k=>`${n}, ${label(k)}: ${mark[y][k]}`))};
+}
+window.StrengthImport={html,mount};
+})();

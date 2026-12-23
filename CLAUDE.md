@@ -23,7 +23,7 @@
 | `staff` | היקף משרה וחריגות | `calcs.js`: `staff()`, `MAXSCOPE`; `assets/reforms.js`: `MOSDIT_REFORMS` | כמה עוד אפשר לשבץ מורה בלי חריגה, והרכב משרה (פרונטלי, פרטני, שהייה) לפי רפורמה | „חישוב חריגות משרה”, לשונית רפורמות |
 | `salary` | שכר ברוטו, נטו ועלות | `calcs.js`: `salary()` | מברוטו לנטו ולעלות מעביד לפי אחוזי ניכויים והפרשות | „חישוב שכר ברוטו נטו עלות” |
 | `cohort` | שנתונים לפי שכבה | `calcs.js`: `cohort()`, `GRADES`, `HEB` | שנת הלידה של כל שכבה לפי שנת הלימודים | „חישוב שנתונים” |
-| `strength` | מודל איתנות | `calcs.js`: `strength()`, `STRENGTH_FIELDS`, `STRENGTH_KINDS`; `assets/trialbalance.js`: `TrialBalance`; `backend.js`: `strengthCalc()` | טופס והצגה בלבד. קליטת מאזן בוחן (PDF, xlsx, CSV) ממלאת את השדות: כללי השיוך של חשבון לסעיף הם ב-`trialbalance.js`, וחשבון שלא זוהה חוסם את החישוב עד שהמשתמש בוחר לו סעיף. הציון מחושב בשרת, בפונקציה `strength_calc` ב-Supabase. מנהל עם אימות דו-שלבי מקבל פירוט, ומוסד מקבל ציון, רמה וסיכומים | „בדיקת איתנות פיננסית ומדדים נוספים בעמותה” |
+| `strength` | מודל איתנות | `calcs.js`: `strength()`, `STRENGTH_FIELDS`, `STRENGTH_KINDS`; `assets/trialbalance.js`: `TrialBalance`; `assets/strength-import.js`: `StrengthImport`; `assets/finreport.js`: `FinReport`; `backend.js`: `strengthCalc()` | טופס והצגה בלבד. קליטת מאזן בוחן (PDF, גם סרוק, xlsx, CSV) ממלאת את השדות: כללי השיוך של חשבון לסעיף הם ב-`trialbalance.js`, וחשבון שלא זוהה חוסם את החישוב עד שהמשתמש בוחר לו סעיף. המסך של הקליטה הוא ב-`strength-import.js`: זכירת הבחירות בדפדפן, פיצול חשבון, השלמה מדוח כספי מבוקר (`finreport.js`) ופיצול משרד החינוך לפי קובצי מיתר (`MitarData`). סכום שהושלם או פוצל מסומן ליד השדה ומופיע ליד הציון, ולא נכנס לבד. הציון מחושב בשרת, בפונקציה `strength_calc` ב-Supabase. מנהל עם אימות דו-שלבי מקבל פירוט, ומוסד מקבל ציון, רמה וסיכומים | „בדיקת איתנות פיננסית ומדדים נוספים בעמותה” |
 | `ids` | בדיקת מספרי זהות, חברה ועמותה | `calcs.js`: `ids()`; `assets/validate.js`: `MosditValidate` | ספרת ביקורת לת״ז, ח״פ וע״ר. כל שדה עם `data-check` נבדק אוטומטית | — |
 | `vat` | אחוזים ומע״מ | `app.js`: `vat()` | הוספה וחילוץ מע״מ, אחוז מסכום, שינוי באחוזים | — |
 | `loan` | הלוואה | `app.js`: `loan()` | החזר חודשי בשיטת שפיצר ולוח סילוקין שנתי | — |
@@ -51,7 +51,7 @@
 | `topicHead(t)`, `topicHist(t)` | כותרת המסך ורשימת השמורים בנושא |
 | `toast(msg)` | הודעה קצרה למשתמש |
 
-מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.LocalFiles` (קבצים בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
+מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
 
 כשמוסיפים פונקציית עזר שעוד מחשבון יכול להשתמש בה: מגדירים אותה פעם אחת ב-`app.js`, מוסיפים אותה ל-`H()` ולטבלה הזו.
 
