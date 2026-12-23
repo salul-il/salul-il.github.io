@@ -156,11 +156,13 @@ const STRENGTH_FIELDS=[
 ];
 const STRENGTH_TOTALS=[['income','סך ההכנסות'],['expenses','סך ההוצאות'],['surplus','עודף או גירעון'],['current_assets','רכוש שוטף'],['assets','סך הנכסים'],['current_liabilities','התחייבויות שוטפות'],['liabilities','סך ההתחייבויות'],['op','נכסים נטו לפעילות'],['net_assets','סך הנכסים נטו']];
 function strength(m,t,H){
-  const {esc,num,nf,ils0,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
+  const {esc,num,nf,ils,ils0,saveCalc,topicHead,topicHist,toast,readBook,findCol}=H;const $=s=>m.querySelector(s);
   const Y=[['cur','שנה אחרונה'],['prev','שנה קודמת']];
   const one=v=>Number(v).toLocaleString('he-IL',{minimumFractionDigits:1,maximumFractionDigits:1}),pc=v=>one(v*100)+'%';
   const head=(k,o)=>Y.map(([y,n])=>`<td class="n">${o(y,n)}</td>`).join('');
-  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">שם הגוף (לשמירה בתיק)<input id="fn" maxlength="80"></label><label class="f">סוג המוסד<select id="fk">${STRENGTH_KINDS.map(k=>`<option value="${k[0]}">${esc(k[1])}</option>`).join('')}</select></label></div>
+  m.innerHTML=topicHead(t)+`<div class="panel tbi"><h2>קליטת מאזן בוחן</h2><div class="fl"><label class="f">לאיזו שנה<select id="ty">${Y.map(y=>`<option value="${y[0]}">${y[1]}</option>`).join('')}</select></label><label class="f">קובץ מאזן בוחן (PDF, אקסל או CSV)<input id="tf" type="file" accept=".pdf,.xlsx,.xls,.csv"></label></div>
+   <p class="note">השדות למטה מתמלאים לבד. הקובץ ושמות החשבונות נשארים בדפדפן, ולא נשלחים לשרת ולא נשמרים. קליטה מחליפה את מה שהוזן באותה שנה.</p><p id="ts" role="status"></p><div id="tr"></div></div>
+  <div class="calc"><div class="panel"><div class="fl"><label class="f">שם הגוף (לשמירה בתיק)<input id="fn" maxlength="80"></label><label class="f">סוג המוסד<select id="fk">${STRENGTH_KINDS.map(k=>`<option value="${k[0]}">${esc(k[1])}</option>`).join('')}</select></label></div>
    <p class="note">סכומים בש״ח. שדה ריק נחשב 0. השנה הקודמת לא חובה, והיא משמשת להשוואה. הנתונים נשלחים לשרת לחישוב ולא נשמרים בו.</p>
    <div class="scroll"><table class="rt"><thead><tr><th></th>${Y.map(y=>`<th class="n">${y[1]}</th>`).join('')}</tr></thead><tbody>
    <tr><td>שנת הדוח</td>${head('year',(y,n)=>`<input type="number" min="2000" max="2100" data-y="${y}" data-k="year" aria-label="שנת הדוח, ${n}">`)}</tr>
@@ -193,7 +195,46 @@ function strength(m,t,H){
       if(d.split.length)h+=table('חלוקת תקציב משרד החינוך לפי סוג המוסד (למנהל בלבד)',['רכיב','חלק','סכום מיועד','בפועל','הפרש'],d.split.map(x=>tr([esc(x.name),pc(x.share),ils0(x.budget)].concat(x.actual==null?['—','—']:[ils0(x.actual),ils0(x.budget-x.actual)]))))}
     else if(adminNote)h+='<p class="note sec">פירוט הציון והתובנות מוצגים למנהל רק אחרי כניסה עם אימות דו-שלבי.</p>';
     $('#fr').innerHTML=h;$('#fst').textContent=p||!r.prevSent?'':'השנה הקודמת לא חושבה: חסרים בה נתונים.'};
-  const go=async()=>{const cur=collect('cur'),prev=collect('prev'),b=$('#fgo'),id=++run;
+  /* ---- trial balance import: accounts are matched in the browser (trialbalance.js), only field totals go to the server ---- */
+  const TB=window.TrialBalance,imp={},fixes={},SKIP=['skip','לא לכלול (הון ויתרות פתיחה)'];
+  const FORM=STRENGTH_FIELDS.filter(g=>!g[1].some(f=>f[0].startsWith('mv_'))),label=k=>k==='skip'?SKIP[1]:FORM.flatMap(g=>g[1]).find(f=>f[0]===k)[1];
+  const field=(y,k)=>m.querySelector(`[data-y="${y}"][data-k="${k}"]`),yname=y=>Y.find(x=>x[0]===y)[1],open=y=>imp[y]?imp[y].accounts.filter(a=>!a.k):[];
+  const add=(y,a,s)=>{const v=TB.amount(a.k,a.net);if(v){const e=field(y,a.k);e.value=Math.round((num(e.value)+s*v)*100)/100}};
+  const key=a=>a.code+'|'+a.name;
+  const pick=(y,i)=>{const a=imp[y].accounts[i];return `<select data-ti="${i}" aria-label="סעיף לחשבון ${esc(a.name)}">${a.k?'':'<option value="">בחרו סעיף</option>'}${FORM.map(g=>`<optgroup label="${esc(g[0])}">${g[1].map(f=>`<option value="${f[0]}"${f[0]===a.k?' selected':''}>${esc(f[1])}</option>`).join('')}</optgroup>`).join('')}<option value="skip"${a.k==='skip'?' selected':''}>${SKIP[1]}</option></select>`};
+  const trow=(y,i,why)=>{const a=imp[y].accounts[i];return `<tr class="${a.k?'':'ch'}"><td>${esc(a.code)}</td><td>${esc(a.name)}</td><td class="n">${ils(Math.abs(a.net))} ${a.net>0?'חובה':'זכות'}</td><td>${pick(y,i)}</td>${why?`<td>${esc(a.why)}</td>`:''}</tr>`};
+  const ttable=(rows,why)=>`<div class="scroll"><table><thead><tr><th>חשבון</th><th>שם</th><th class="n">יתרה</th><th>סעיף</th>${why?'<th>למה לבדוק</th>':''}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const showImp=()=>{const y=$('#ty').value,d=imp[y];if(!d){$('#ts').textContent='';$('#tr').innerHTML='';return}
+    const ix=d.accounts.map((a,i)=>i),un=ix.filter(i=>!d.accounts[i].k),ck=ix.filter(i=>d.accounts[i].k&&d.accounts[i].why);
+    $('#ts').innerHTML=`<b>${esc(yname(y))}: נקלטו ${d.accounts.length} חשבונות${d.name?' של '+esc(d.name):''}.</b> `+(un.length?`${un.length===1?'חשבון אחד לא זוהה':un.length+' חשבונות לא זוהו'}. בחרו להם סעיף לפני החישוב.`:'כל החשבונות שויכו לסעיפים.');
+    const none=[['ex_dep','פחת'],['longterm','התחייבות לפיצויים והלוואות לזמן ארוך'],['grants','הקצבות לקבל'],['restricted','נכסים בהגבלה'],['ga_salary','שכר מינהלה']].filter(x=>!d.accounts.some(a=>a.k===x[0])).map(x=>x[1]);
+    const notes=d.warn.concat(d.year?[]:['שנת הדוח לא מופיעה בקובץ. מלאו אותה בטופס.'],d.months?[]:['תקופת הדוח לא מופיעה בקובץ. בדקו את חודשי הפעילות בטופס.'],none.length?['לא נמצאו במאזן ונשארו ריקים: '+none.join(', ')+'. אם יש סכומים כאלה, הזינו אותם בטופס.']:[]);
+    const by={};ix.forEach(i=>{const k=d.accounts[i].k;if(k)(by[k]=by[k]||[]).push(i)});
+    $('#tr').innerHTML=(un.length?`<h3>חשבונות שלא זוהו</h3>${ttable(un.map(i=>trow(y,i,true)),true)}`:'')
+      +(notes.length?`<h3>לתשומת לב</h3><ul class="vlist">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'')
+      +(ck.length?`<details${un.length?'':' open'}><summary>שויכו, וכדאי לבדוק (${ck.length})</summary>${ttable(ck.map(i=>trow(y,i,true)),true)}</details>`:'')
+      +`<details><summary>כל החשבונות לפי סעיף (${d.accounts.length})</summary>${[...FORM.flatMap(g=>g[1].map(f=>f[0])),'skip'].filter(k=>by[k]).map(k=>`<h3>${esc(label(k))}${k==='skip'?'':' · '+ils(by[k].reduce((s,i)=>s+TB.amount(k,d.accounts[i].net),0))}</h3>${ttable(by[k].map(i=>trow(y,i)))}`).join('')}</details>`};
+  $('#ty').onchange=showImp;
+  let load=0;
+  $('#tf').onchange=async e=>{const f=e.target.files[0],y=$('#ty').value,id=++load;e.target.value='';if(!f)return;
+    $('#ts').textContent='קורא את הקובץ…';$('#tr').innerHTML='';
+    try{const d=await TB.read(f,{readBook,findCol});if(id!==load||!m.isConnected)return;
+      d.accounts.forEach(a=>{const k=fixes[key(a)];if(k){a.k=k;a.why=''}});
+      imp[y]=d;run++;m.querySelectorAll(`[data-y="${y}"][data-a]`).forEach(x=>{x.value=''});
+      d.accounts.forEach(a=>add(y,a,1));
+      field(y,'year').value=d.year||'';field(y,'months').value=d.months>=1&&d.months<=12?d.months:12;field(y,'source').value='מאזן בוחן';
+      if(d.months>12)d.months=0;
+      if(d.name&&y==='cur')$('#fn').value=d.name.slice(0,80);
+      $('#ty').value=y;showImp();clear('השדות מולאו מהמאזן. בדקו אותם ולחצו על חישוב.')
+    }catch(er){if(id!==load||!m.isConnected)return;showImp();$('#ts').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ. נסו לשמור אותו כאקסל (xlsx) ולקלוט שוב.'}};
+  /* moving an account changes only the two fields involved, so amounts typed by hand are kept */
+  $('#tr').addEventListener('change',e=>{const s=e.target.closest('[data-ti]');if(!s||!s.value)return;const y=$('#ty').value,a=imp[y].accounts[+s.dataset.ti];
+    add(y,a,-1);a.k=s.value;a.why='';add(y,a,1);fixes[key(a)]=a.k;run++;
+    const op=[...m.querySelectorAll('#tr details')].map(x=>x.open);showImp();const dd=[...m.querySelectorAll('#tr details')];if(dd.length===op.length)dd.forEach((x,i)=>{x.open=op[i]});
+    clear('הנתונים השתנו. לחצו שוב על חישוב.')});
+  const go=async()=>{const miss=Y.find(y=>open(y[0]).length);
+    if(miss){clear('יש חשבונות במאזן הבוחן שלא שויכו לסעיף. בחרו להם סעיף למעלה.');$('#ty').value=miss[0];showImp();$('#tr select').focus();return}
+    const cur=collect('cur'),prev=collect('prev'),b=$('#fgo'),id=++run;
     const bad=[...m.querySelectorAll('[data-a]')].find(e=>!e.checkValidity());
     if(bad){clear('יש שדה עם ערך לא תקין: '+bad.getAttribute('aria-label'));bad.focus();return}
     const hasPrev=filled(prev);b.disabled=true;clear('מחשב…');

@@ -50,7 +50,7 @@ const T=[
  {id:'vat',cat:'misc',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
  {id:'budget',cat:'moe',name:'תקציב חודשי ומיתר',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
  {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
- {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. התוצאה היא אומדן.'},
+ {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
@@ -217,11 +217,21 @@ function custom(m,t){
 const AFF=[35,556,557,567,568];
 /* Starts empty: the institution's own SACAL and MUCARIM files are loaded in the browser and never stored. */
 const B={sacal:[],muc:[],month:'',hours:{},aff:{}};
+/* A quote opens a quoted field only at its start, so Hebrew abbreviations with an inner quote mark stay as they are. */
 function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i++){const ch=txt[i];
   if(q){if(ch==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
-  else if(ch==='"')q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f=''}else f+=ch}
+  else if(ch==='"'&&!f)q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f=''}else f+=ch}
   if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(c=>c.trim()))}
-async function readFile(file){const buf=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);return csv(t.replace(/^﻿/,''))}
+/* First sheet of an Excel file, or the rows of a CSV file. */
+async function readFile(file){return (await readBook(file))[0].rows}
+/* Every sheet of a file: [{name, rows}]. Excel (xlsx), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
+async function readBook(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
+  if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
+  if(k==='xls')throw R.fail('xls','קובץ אקסל בפורמט ישן (xls). פתחו אותו ושמרו בשם כ-xlsx.');
+  if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
+  let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
+  if(/<table[\s>]/i.test(t))return [...new DOMParser().parseFromString(t,'text/html').querySelectorAll('table')].map(x=>({name:'',rows:[...x.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()))}));
+  return [{name:'',rows:csv(t.replace(/^\uFEFF/,''))}]}
 /* Shared file helpers, passed to calculators through H(). Reuse these, do not write new copies. */
 /* Excel serial date (e.g. 45658) -> Date, or null when the text is not a serial number. */
 const xlDate=s=>{s=String(s??'').trim();return /^\d{5}(\.\d+)?$/.test(s)?new Date(1899,11,30+Math.floor(+s)):null};
@@ -317,7 +327,7 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile,csv,xlDate,findCol});
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile,readBook,csv,xlDate,findCol});
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
