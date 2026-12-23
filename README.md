@@ -25,6 +25,7 @@
 | `supabase/notify-selected-admins.sql` | ההתראה נשלחת רק למנהלים עם `notify_requests` (מריצים פעם אחת על מסד קיים) |
 | `supabase/harden-permissions.sql` | הידוק הרשאות על מסד קיים: הרשאות מינימום ל-`items`, ואימות דו-שלבי גם לקריאת הפרופיל (מריצים פעם אחת) |
 | `supabase/audit-log.sql` | יומן פעולות: המסד רושם בעצמו מי שינה מה ומתי, ואי אפשר למחוק (מריצים פעם אחת, אחרי `schema.sql`) |
+| `supabase/privacy.sql` | פרטיות: „מחיקת כל הנתונים שלי” מוחקת גם את יומן הפעילות, ותמונת הפרופיל מ-Google לא נשמרת (מריצים פעם אחת, אחרי `audit-log.sql` ולפני פרסום גרסה 1.3.7) |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
 ## איפה עצרנו (20.12.2026)

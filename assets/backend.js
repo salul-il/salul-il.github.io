@@ -88,6 +88,7 @@ window.Backend=Object.freeze({
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
-  async deleteAllData(){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id);chk(error)}
+  /* saved items and the activity log together, in the database (supabase/privacy.sql) */
+  async deleteAllData(){const {error}=await sb.rpc('delete_my_data');chk(error)}
 });
 })();

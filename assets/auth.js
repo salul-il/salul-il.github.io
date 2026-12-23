@@ -219,7 +219,7 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב.</p>
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
-   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים והנושאים שלך. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
+   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
   const on=$('#mfa-on'),off=$('#mfa-off');
@@ -238,7 +238,9 @@ window.MosditAccount=async function(m){
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
   let w=false;$('#wipe').onclick=async()=>{if(!w){w=true;$('#wipe').textContent='ללחוץ שוב למחיקה סופית';return}
-    try{await Backend.deleteAllData();toast('כל הנתונים נמחקו');location.hash='dashboard';MosditApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
+    try{const uid=await Backend.uid();await Backend.deleteAllData();
+      let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+      toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');location.hash='dashboard';MosditApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
 };
 
 /* ---------- boot ---------- */
