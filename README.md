@@ -19,7 +19,7 @@
 | `assets/validate.js` | בדיקת ספרת ביקורת לת״ז, ח״פ וע״ר. כל שדה עם `data-check="id|corp|amuta"` נבדק בהקלדה ולא נשלח כשהוא שגוי |
 | `assets/changelog.js` | מספר הגרסה והיסטוריית הגרסאות. בכל שינוי מוסיפים שורה (ראשי.תוספת.תיקון) |
 | `assets/reforms.js` | טבלאות הרכב משרה לפי רפורמה (עוז לתמורה, אופק חדש) |
-| `supabase/schema.sql` | טבלאות, כללי האבטחה ופונקציות הניהול |
+| `supabase/schema.sql` | טבלאות, כללי האבטחה, פונקציות הניהול, והרישיונות (תוקף, מודולים, מוסדות ותזכורות במייל) |
 | `supabase/make-admin.sql` | הופך אותך למנהל (מריצים פעם אחת) |
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `supabase/notify-selected-admins.sql` | ההתראה נשלחת רק למנהלים עם `notify_requests` (מריצים פעם אחת על מסד קיים) |
@@ -30,7 +30,8 @@
 חדש היום:
 - [ ] **כתובת האתר באנגלית mosdit**: לשנות את שם הארגון ב-GitHub מ-`salul-il` (ואת המאגר ל-`<שם>.github.io`). אחר כך לעדכן את הכתובת ב: `cnet_site_url` בכספת, Supabase URL Configuration, ‏Google OAuth (JavaScript origins), ‏Google Search Console (אימות בעלות מחדש), Turnstile (Hostname), ‏privacy.html, ‏SETUP.md
 - [ ] **אימות דו-שלבי בשתי דרכים**: Google Authenticator (קיים) או SMS לנייד, עם קישור בהודעה שמאשר את הכניסה במחשב. ממתין לבחירת ספק SMS
-- [ ] **המסד החי מקדים את המאגר**: יש ב-Supabase פונקציות רישיונות ומוסדות (`admin_set_license`, ‏`send_license_reminders`, ‏`user_add_institution`, ‏`today_il`) שאין להן קוד במאגר. לא להריץ את `schema.sql` מחדש לפני שהן נכנסות אליו
+- [x] פונקציות הרישיונות והמוסדות שהיו רק במסד החי (`admin_set_license`, ‏`send_license_reminders`, ‏`user_add_institution`, ‏`today_il`) נמצאות עכשיו ב-`schema.sql`, זהות למסד החי (23.12.2026)
+- [ ] **רישיון של משתמש רגיל עוד לא מתאים לאתר**: `items_guard` מכיר רק את המודולים `budget`, ‏`vat`, ‏`loan`, ‏`dates`, ‏`custom`. משימות, `mitar`, ‏`staff` ו-`salary` נחסמים בשמירה, וגם תקציב, כי האתר לא שולח סמל מוסד (`inst`). מנהלים לא מושפעים. לתקן לפני שמאשרים לקוח ראשון
 - [x] יש כבר שני מנהלים מאושרים במסד
 
 ## היסטוריה (עד 15.12.2026, 16:50)

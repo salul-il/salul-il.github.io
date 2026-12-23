@@ -1,6 +1,8 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.3.4',date:'23.12.2026',items:[
+  'מאחורי הקלעים: קוד הרישיונות והמוסדות, שהיה רק במסד הנתונים, נשמר גם במאגר הקוד']},
  {v:'1.3.3',date:'23.12.2026',items:[
   'מייל ההתראה על בקשת הצטרפות נשלח רק למנהל שמוגדר לקבל אותו, ולא לכל המנהלים']},
  {v:'1.3.2',date:'20.12.2026',items:[
