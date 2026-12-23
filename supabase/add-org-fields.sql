@@ -71,7 +71,7 @@ begin
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return; end if;
 
   select jsonb_agg(jsonb_build_object('email', email)) into admins
-    from public.profiles where role = 'admin' and status = 'approved' and notify_requests and email is not null;
+    from public.profiles where role = 'admin' and status = 'approved' and email is not null;
   if admins is null then return; end if;
 
   html := '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px">'

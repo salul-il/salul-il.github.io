@@ -1,4 +1,6 @@
--- The "new join request" email goes only to admins whose profiles.notify_requests is true.
+-- NOT IN USE, do not run for now. Decision of 23.12.2026: every admin gets the email (task M-088, for later).
+--
+-- When run: the "new join request" email goes only to admins whose profiles.notify_requests is true.
 -- Run once in Supabase > SQL Editor. Safe to run again.
 -- Changes one condition inside the live function and leaves everything else in it as is,
 -- so there is no need to run schema.sql again.
