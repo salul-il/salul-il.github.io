@@ -119,7 +119,7 @@ async function doEvaluate(){
   isAdmin=pr.role==='admin';
   $('#adminLink').hidden=!isAdmin;
   await unlock();
-  if(isAdmin)window.MosditAdmin.refreshBadge();
+  if(isAdmin){window.MosditAdmin.refreshBadge();MosditAccountData.adminBadge()}
 }
 
 /* ---------- forms ---------- */
@@ -275,6 +275,7 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
+  MosditAccountData.account(m.querySelector('.acc'),isAdmin);
   const on=$('#mfa-on'),off=$('#mfa-off');
   if(on)on.onclick=async()=>{on.disabled=true;
     try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};

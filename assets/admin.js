@@ -41,12 +41,13 @@ function render(m){
     <div class="uact">${u.role==='admin'?'':[
       u.status!=='approved'?`<button class="btn" data-s="approved" data-u="${esc(u.id)}">אישור</button>`:'',
       u.status!=='blocked'?`<button class="btn g" data-s="blocked" data-u="${esc(u.id)}">${u.status==='pending'?'דחייה':'חסימה'}</button>`:'',
-    ].join('')}${Number(u.items)?`<button class="btn g" data-view="${esc(u.id)}">צפייה בנתונים</button>`:''}</div>
+    ].join('')}${Number(u.items)?`<button class="btn g" data-view="${esc(u.id)}">צפייה בנתונים</button>`:''}<span data-acct="${esc(u.id)}"></span></div>
     ${openId===u.id?'<div class="udata" id="udata"><p class="note">טוען…</p></div>':''}
   </li>`).join('')||'<li class="empty">אין משתמשים ברשימה הזו.</li>'}</ul>`;
   m.querySelectorAll('#af [data-f]').forEach(x=>x.onclick=()=>{filter=x.dataset.f;openId=null;render(m)});
   $('#arf').onclick=()=>page(m);
   $('#aud').onclick=()=>audit(m);
+  MosditAccountData.adminRows(m,users,()=>page(m));
   m.querySelectorAll('[data-s]').forEach(x=>x.onclick=async()=>{
     x.disabled=true;
     try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
@@ -65,7 +66,7 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא רשימה'};
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה'},ROLE={admin:'מנהל',user:'משתמש'};
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};

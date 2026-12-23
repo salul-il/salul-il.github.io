@@ -1,0 +1,122 @@
+-- Export of everything kept about an account, and account deletion on request (M-112).
+-- Run once, after schema.sql, activity-log.sql, audit-log.sql and privacy.sql; safe to run again.
+-- Nothing is deleted by running this file. Until it runs, the site hides the export and deletion buttons.
+--
+-- Deletion takes two people: the user asks (and may cancel), and an admin deletes after typing the account's email.
+-- audit_log is not touched: its rows cannot be deleted, so the email and the kind of each action stay there
+-- (this is written in privacy.html). They never hold what the user typed.
+begin;
+
+-- 1. Requests to delete an account. Written only by the two functions below, which also record them in audit_log.
+create table if not exists public.deletion_requests (
+  user_id      uuid primary key references auth.users(id) on delete cascade,
+  requested_at timestamptz not null default now()
+);
+alter table public.deletion_requests enable row level security;
+alter table public.deletion_requests force row level security;
+revoke all on public.deletion_requests from public, anon, authenticated;
+grant select on public.deletion_requests to authenticated;
+drop policy if exists "deletion: read own or admin" on public.deletion_requests;
+create policy "deletion: read own or admin" on public.deletion_requests for select to authenticated
+  using ((select auth.uid()) = user_id or (select public.is_admin()));
+drop policy if exists "deletion: require 2FA when enabled" on public.deletion_requests;
+create policy "deletion: require 2FA when enabled" on public.deletion_requests as restrictive for select to authenticated
+  using ((select public.mfa_ok()));
+
+create or replace function public.request_account_deletion() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not public.mfa_ok() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') then
+    raise exception 'an admin account cannot be deleted from the site';
+  end if;
+  insert into public.deletion_requests (user_id) values (auth.uid()) on conflict (user_id) do nothing;
+  if found then perform public.audit_write('delete_request', auth.uid(), null, null); end if;
+end $$;
+
+create or replace function public.cancel_account_deletion() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not public.mfa_ok() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  delete from public.deletion_requests where user_id = auth.uid();
+  if found then perform public.audit_write('delete_cancel', auth.uid(), null, null); end if;
+end $$;
+
+-- 2. Everything the database keeps about one account, in one document. Users get their own; an admin gets anyone's.
+--    One function instead of several reads, because the API returns at most 1000 rows per read.
+--    Rows of audit_log say only whether the user, an admin or the system acted, not which admin.
+create or replace function public.export_account(target uuid default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare t uuid := coalesce(target, auth.uid()); res jsonb; runs jsonb;
+begin
+  if not (public.is_admin() or (t = auth.uid() and public.is_approved() and public.mfa_ok())) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  select jsonb_build_object(
+    'exported_at', now(),
+    'account', jsonb_build_object(
+      'email', p.email, 'full_name', p.full_name, 'org_name', p.org_name, 'org_role', p.org_role, 'phone', p.phone,
+      'request_note', p.request_note, 'status', p.status, 'role', p.role, 'created_at', p.created_at,
+      'approved_at', p.approved_at, 'license_until', p.license_until, 'modules', p.modules,
+      'institutions', p.institutions, 'max_institutions', p.max_institutions,
+      'last_sign_in_at', u.last_sign_in_at, 'sign_in_methods', u.raw_app_meta_data->'providers',
+      'sign_up_details', u.raw_user_meta_data),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('key', i.key, 'kind', i.kind, 'ts', i.ts,
+                'updated_at', i.updated_at, 'data', i.data) order by i.ts), '[]') from public.items i where i.user_id = t),
+    'activity', (select coalesce(jsonb_agg(jsonb_build_object('at', a.at, 'source', a.source, 'action', a.action,
+                'detail', a.detail) order by a.at), '[]') from public.activity_log a where a.user_id = t),
+    'audit', (select coalesce(jsonb_agg(jsonb_build_object('at', g.at, 'action', g.action, 'detail', g.detail,
+                'by', case when g.actor = t then 'user' when g.actor is not null then 'admin' else 'system' end)
+                order by g.id), '[]') from public.audit_log g where g.target = t))
+    into res
+    from public.profiles p left join auth.users u on u.id = p.id where p.id = t;
+  if res is null then raise exception 'no such account'; end if;
+  if to_regclass('strength.calls') is not null then   -- when the user ran the strength model (kept for the daily limit)
+    execute 'select jsonb_agg(at order by at) from strength.calls where user_id = $1' into runs using t;
+  end if;
+  res := res || jsonb_build_object('strength_runs', coalesce(runs, '[]'));
+  perform public.audit_write('export', t, null,
+    jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));
+  return res;
+end $$;
+
+-- 3. Delete an account for good: admin only, never an admin's account, and only with the account's exact email.
+create or replace function public.admin_delete_account(target uuid, confirm_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles%rowtype;
+begin
+  if not public.is_admin() then
+    raise exception 'admin with two-factor required' using errcode = '42501';
+  end if;
+  select * into p from public.profiles where id = target for update;
+  if not found then raise exception 'no such account'; end if;
+  if p.role = 'admin' or target = auth.uid() then
+    raise exception 'an admin account cannot be deleted from the site';
+  end if;
+  if lower(btrim(coalesce(confirm_email, ''))) is distinct from lower(p.email) then
+    raise exception 'the email does not match the account';
+  end if;
+  -- Data first, while the profile still exists, so audit_log can name the account in each row.
+  delete from public.items        where user_id = target;
+  delete from public.activity_log where user_id = target;
+  delete from auth.users          where id = target;   -- the profile, sign-in methods and sessions go with it
+end $$;
+
+revoke all on function public.request_account_deletion()       from public, anon;
+revoke all on function public.cancel_account_deletion()        from public, anon;
+revoke all on function public.export_account(uuid)             from public, anon;
+revoke all on function public.admin_delete_account(uuid, text) from public, anon;
+grant execute on function public.request_account_deletion()       to authenticated;
+grant execute on function public.cancel_account_deletion()        to authenticated;
+grant execute on function public.export_account(uuid)             to authenticated;
+grant execute on function public.admin_delete_account(uuid, text) to authenticated;
+
+commit;
+
+-- Check: every table of ours that points at auth.users is emptied with the account (all rows should say CASCADE).
+select conrelid::regclass as "table", case confdeltype when 'c' then 'CASCADE' else 'CHECK THIS ONE' end as on_delete
+  from pg_constraint where confrelid = 'auth.users'::regclass and contype = 'f' and connamespace <> 'auth'::regnamespace;

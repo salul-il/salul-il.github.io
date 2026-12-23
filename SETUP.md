@@ -53,7 +53,7 @@
 3. אחרי שהפרויקט מוכן: **SQL Editor → New query**.
    - מדביקים את כל התוכן של `supabase/schema.sql` ולוחצים **Run**.
    - צריכה להופיע ההודעה „Success”.
-   - באותה דרך מריצים את `supabase/activity-log.sql` אחריו את `supabase/audit-log.sql` (יומן פעולות שאי אפשר למחוק), ולבסוף את `supabase/privacy.sql` (מחיקת כל הנתונים של משתמש, ובלי תמונת פרופיל מ-Google).
+   - באותה דרך מריצים את `supabase/activity-log.sql` אחריו את `supabase/audit-log.sql` (יומן פעולות שאי אפשר למחוק), ולבסוף את `supabase/privacy.sql` (מחיקת כל הנתונים של משתמש, ובלי תמונת פרופיל מ-Google) ואת `supabase/account-data.sql` (הורדת כל הנתונים ומחיקת חשבון לפי בקשה).
 4. בתפריט **Project Settings → API** (או בכפתור **Connect**) מעתיקים שני ערכים:
    - **Project URL**, למשל `https://REF.supabase.co`
    - המפתח **anon** / **publishable**

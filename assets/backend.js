@@ -94,6 +94,13 @@ window.Backend=Object.freeze({
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
+  /* ---- export and account deletion (supabase/account-data.sql) ---- */
+  async exportAccount(userId){const {data,error}=await sb.rpc('export_account',userId?{target:userId}:{});chk(error);return data},
+  async deletionRequest(){const id=await myId();const {data,error}=await sb.from('deletion_requests').select('requested_at').eq('user_id',id).maybeSingle();chk(error);return data?data.requested_at:null},
+  async requestDeletion(){const {error}=await sb.rpc('request_account_deletion');chk(error)},
+  async cancelDeletion(){const {error}=await sb.rpc('cancel_account_deletion');chk(error)},
+  async deletionRequests(){const {data,error}=await sb.from('deletion_requests').select('user_id,requested_at').order('requested_at');chk(error);return data||[]}, // admin: everyone's
+  async adminDeleteAccount(userId,email){const {error}=await sb.rpc('admin_delete_account',{target:userId,confirm_email:email});chk(error)},
   /* saved items and the activity log together, in the database (supabase/privacy.sql) */
   async deleteAllData(){const {error}=await sb.rpc('delete_my_data');chk(error)}
 });
