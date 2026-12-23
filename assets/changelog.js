@@ -1,6 +1,8 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.3.7',date:'23.12.2026',items:[
+  'תיקון: משתמש רגיל עם רישיון יכול לשמור משימות, תקציב חודשי, ניתוח מיתר, היקף משרה ושכר']},
  {v:'1.3.6',date:'23.12.2026',items:[
   'יומן פעולות למנהל, בעמוד הניהול: מי שינה מה ומתי. המסד רושם כל שינוי בעצמו, ואי אפשר לשנות או למחוק שורות מהאתר']},
  {v:'1.3.5',date:'23.12.2026',items:[
