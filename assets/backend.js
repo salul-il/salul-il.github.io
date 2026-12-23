@@ -67,6 +67,9 @@ window.Backend=Object.freeze({
     const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
     return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
 
+  /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
+  async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
+
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
     const id=await myId();
