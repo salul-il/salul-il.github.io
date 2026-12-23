@@ -66,7 +66,7 @@ async function adminRows(m,users,reload){
     p.innerHTML='ביקשו למחוק את החשבון: '+waiting.map(u=>`<span dir="ltr">${esc(u.email)}</span>`).join(', ')+'. המשתמשים מופיעים ברשימה „הכול”.';m.querySelector('.lead').after(p)}
   list.querySelectorAll('[data-acct]').forEach(box=>{
     const u=users.find(x=>x.id===box.dataset.acct);if(!u)return;
-    box.innerHTML=`<button class="btn g" type="button" data-more>ייצוא ומחיקה</button>`;
+    box.innerHTML=`<button class="btn g" type="button" data-more>${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
     box.querySelector('[data-more]').onclick=()=>{
       const li=box.closest('li'),old=li.querySelector('[data-acctbox]');if(old)return old.remove();
       const d=document.createElement('div');d.className='udata';d.dataset.acctbox='';
