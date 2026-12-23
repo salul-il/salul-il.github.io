@@ -10,6 +10,14 @@
 --   * Two-factor is mandatory for admins: without it they reach no data at all, not even their own.
 --   * Users who turned on two-factor reach their data only after the second step.
 
+-- The secrets were renamed in version 1.5.9. On a project that still has the old names, stop here:
+-- otherwise the emails would stop without a warning.
+do $$ begin
+  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
+    raise exception 'Run supabase/rename-secrets.sql first';
+  end if;
+end $$;
+
 -- New tables start with no permissions for site users; each table below grants only what it needs.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 
@@ -363,9 +371,9 @@ begin
   -- flood guard
   if (select count(*) from public.profiles where notified_at > now() - interval '1 hour') >= 20 then return; end if;
 
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return; end if;
 
   select jsonb_agg(jsonb_build_object('email', email)) into admins
@@ -437,9 +445,9 @@ declare
   html    text;
   ends    text;
 begin
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return 0; end if;
 
   for p in
@@ -480,7 +488,7 @@ begin
        where id = p.id;
       sent := sent + 1;
     exception when others then
-      raise warning 'Salul license reminder failed for %: %', p.id, sqlerrm;
+      raise warning 'Mosdit license reminder failed for %: %', p.id, sqlerrm;
     end;
   end loop;
   return sent;
@@ -489,7 +497,7 @@ revoke all on function public.send_license_reminders() from public, anon, authen
 
 create extension if not exists pg_cron;
 -- Scheduling under the same name again replaces the job, so there is always one.
-select cron.schedule('salul-license-reminders', '0 7 * * *', 'select public.send_license_reminders()');
+select cron.schedule('mosdit-license-reminders', '0 7 * * *', 'select public.send_license_reminders()');
 
 -------------------------------------------------------------------------------
 -- 7. Called twice a week by GitHub so the free project is never paused

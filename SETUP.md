@@ -53,7 +53,7 @@
 3. אחרי שהפרויקט מוכן: **SQL Editor → New query**.
    - מדביקים את כל התוכן של `supabase/schema.sql` ולוחצים **Run**.
    - צריכה להופיע ההודעה „Success”.
-   - באותה דרך מריצים את `supabase/activity-log.sql` אחריו את `supabase/audit-log.sql` (יומן פעולות שאי אפשר למחוק), ולבסוף את `supabase/privacy.sql` (מחיקת כל הנתונים של משתמש, ובלי תמונת פרופיל מ-Google).
+   - באותה דרך מריצים את `supabase/activity-log.sql` אחריו את `supabase/audit-log.sql` (יומן פעולות שאי אפשר למחוק), אחריו את `supabase/privacy.sql` (מחיקת כל הנתונים של משתמש, ובלי תמונת פרופיל מ-Google), ולבסוף את `supabase/client-errors.sql` (רישום תקלות טכניות, בלי פרטי משתמש).
 4. בתפריט **Project Settings → API** (או בכפתור **Connect**) מעתיקים שני ערכים:
    - **Project URL**, למשל `https://REF.supabase.co`
    - המפתח **anon** / **publishable**
@@ -154,6 +154,7 @@
    - `NOTIFY_EMAIL`: כתובת השולח שאישרת ב-Brevo. אליה יגיע המייל החודשי.
 5. מריצים שוב **Run workflow**. בהרצה ידנית בודקים את המפתחות תמיד: צריך להגיע אליך מייל „בדיקה חודשית של מפתחות Brevo במערכת מוסדית”, ובריצה מופיעות השורות `SMTP key works.` ו-`API key works.`.
 6. כשמחליפים מפתח ב-Brevo, מעדכנים גם את הסוד המתאים כאן.
+7. משימה נוספת, **Site is up**, בודקת כל שעה שהאתר, המסד והכניסה עונים ושמבקר לא יכול לקרוא טבלאות. כשמשהו לא תקין GitHub שולח מייל. לבדיקה ידנית: **Actions → Site is up → Run workflow**.
 
 ## שלב 9: להפוך את עצמך למנהל
 
