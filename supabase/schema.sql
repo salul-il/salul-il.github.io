@@ -270,7 +270,7 @@ begin
     raise exception 'bad date';
   end if;
   if exists (select 1 from unnest(coalesce(mods, '{}')) m
-              where m not in ('budget','mitar','staff','salary','strength','vat','loan','dates','custom')) then
+              where m not in ('budget','mitar','staff','salary','strength','vacation','tln','vat','loan','dates','custom')) then
     raise exception 'unknown module';
   end if;
   if jsonb_typeof(coalesce(insts, '[]')) <> 'array' or jsonb_array_length(coalesce(insts, '[]')) > 200 then
