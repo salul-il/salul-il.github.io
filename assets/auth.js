@@ -63,7 +63,7 @@ function needCap(){if(Backend.captchaSiteKey&&!capToken){msg('השלימו את 
 function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.turnstile.reset(capWidget)}
 
 /* ---------- views ---------- */
-const VIEWS=['login','code','signup','forgot','newpass','mfa','pending'];
+const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','pending'];
 function show(v){
   for(const x of VIEWS)$('#v-'+x).hidden=x!==v;
   const tab=['login','code','signup'].includes(v);
@@ -107,6 +107,12 @@ async function doEvaluate(){
     const bl=pr.status==='blocked';
     $('#pe-title').textContent=bl?'הגישה לחשבון חסומה':'הבקשה ממתינה לאישור';
     $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.';
+    return;
+  }
+  // Two-factor is mandatory for admins (the database enforces it too): no data until it is on.
+  if(pr.role==='admin'&&a.currentLevel!=='aal2'){
+    // This also runs on every return to the tab: keep the QR code the user is scanning right now.
+    if($('#auth').hidden||$('#v-enroll').hidden){$('#en-box').innerHTML='';$('#en-start').hidden=false;lock('enroll')}
     return;
   }
   isAdmin=pr.role==='admin';
@@ -183,8 +189,29 @@ wire('v-newpass',async()=>{
 wire('v-mfa',async()=>{
   const code=$('#mf-code').value.replace(/\D/g,'');if(code.length!==6)return msg('הקלידו 6 ספרות.');
   const fs=(await Backend.factors()).filter(f=>f.status==='verified');if(!fs.length)return evaluate();
-  await Backend.verifyTotp(fs[0].id,code);$('#mf-code').value='';evaluate();
+  // The code may come from any of the user's devices (for example the backup one).
+  for(let i=0;;i++)try{await Backend.verifyTotp(fs[i].id,code);break}
+    catch(e){if(e.code!=='mfa_verification_failed'||i===fs.length-1)throw e}
+  $('#mf-code').value='';evaluate();
 });
+
+/* ---------- connecting an authenticator app (mandatory screen for admins, and the account page) ---------- */
+async function enrollInto(box,fail,done){
+  const e=await Backend.enrollTotp();
+  box.innerHTML=`<div class="enroll"><img alt="קוד QR לסריקה באפליקציית האימות" width="180" height="180"><div class="view"><p>1. סרקו את הקוד באפליקציית האימות.<br>אין אפשרות לסרוק? הקלידו את המפתח:</p><code data-sec></code>
+    <p class="note">כדאי לשמור את המפתח במקום בטוח, לא במחשב הזה. אם הטלפון יאבד, מקלידים אותו באפליקציה בטלפון חדש.</p>
+    <form class="view" novalidate><label class="f">2. הקוד שמופיע באפליקציה<input inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" class="code"></label><button class="btn" type="submit">אישור והפעלה</button></form></div></div>`;
+  const img=box.querySelector('img');if(/^data:image\//.test(e.qr))img.src=e.qr;box.querySelector('[data-sec]').textContent=e.secret;
+  const form=box.querySelector('form'),inp=form.querySelector('input');inp.focus();
+  form.onsubmit=async ev=>{ev.preventDefault();const code=inp.value.replace(/\D/g,'');if(code.length!==6)return fail('הקלידו 6 ספרות.');
+    busy(form,true);try{await Backend.verifyTotp(e.id,code);box.innerHTML='';await done()}catch(er){fail(heb(er))}finally{busy(form,false)}};
+}
+$('#en-start').addEventListener('click',async()=>{
+  const b=$('#en-start');b.disabled=true;msg('');
+  try{await enrollInto($('#en-box'),msg,async()=>{toast('אימות דו-שלבי הופעל');await evaluate()});b.hidden=true}
+  catch(e){msg(heb(e))}finally{b.disabled=false}
+});
+$('#en-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#pe-check').addEventListener('click',()=>evaluate());
 $('#pe-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#mf-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
@@ -208,7 +235,10 @@ window.MosditAccount=async function(m){
   m.innerHTML=`<h1>חשבון ואבטחה</h1><p class="lead">${esc(u.email)} · שיטות כניסה: ${esc(prov||'אימייל')}</p>
   <div class="acc">
    <section class="panel"><h2>אימות דו-שלבי</h2>
-    ${fs.length?`<p><span class="pill on">פעיל</span> בכל כניסה תתבקשו גם לקוד מאפליקציית האימות.</p><button class="btn g" id="mfa-off" type="button">כיבוי אימות דו-שלבי</button>`
+    ${fs.length?`<p><span class="pill on">פעיל</span> בכל כניסה תתבקשו גם לקוד מאפליקציית האימות.${isAdmin?' זו חובה למנהלים, ולכן אי אפשר לכבות.':''}</p>
+    ${fs.length>1?fs.map((f,i)=>`<p>מכשיר ${i+1}, חובר ב-${esc(new Date(f.created_at).toLocaleDateString('he-IL'))} <button class="link" type="button" data-rm="${esc(f.id)}">הסרה</button></p>`).join('')
+    :'<p class="note">כדאי לחבר גם מכשיר גיבוי, למשל טאבלט או טלפון נוסף, למקרה שהטלפון יאבד.</p>'}
+    <button class="btn g" id="mfa-on" type="button">חיבור מכשיר נוסף</button>${isAdmin?'':'<button class="btn g" id="mfa-off" type="button">כיבוי אימות דו-שלבי</button>'}`
     :`<p>מומלץ. בנוסף לסיסמה, תתבקשו לקוד מאפליקציה כמו Google Authenticator או Microsoft Authenticator.</p><button class="btn" id="mfa-on" type="button">הפעלה</button>`}
     <div id="mfa-box"></div></section>
    <section class="panel"><h2>שינוי סיסמה</h2><form id="cp" novalidate>
@@ -223,12 +253,10 @@ window.MosditAccount=async function(m){
   </div>`;
   eyes(m);
   const on=$('#mfa-on'),off=$('#mfa-off');
-  if(on)on.onclick=async()=>{try{const e=await Backend.enrollTotp();
-    $('#mfa-box').innerHTML=`<div class="enroll"><img alt="קוד QR לסריקה באפליקציית האימות" width="180" height="180"><div><p>1. סרקו את הקוד באפליקציית האימות.<br>אין אפשרות לסרוק? הקלידו את המפתח:</p><code id="sec"></code>
-      <form id="mfa-v" novalidate><label class="f">2. הקוד שמופיע באפליקציה<input id="mfa-c" inputmode="numeric" maxlength="6" dir="ltr" class="code"></label><button class="btn" type="submit">אישור והפעלה</button></form></div></div>`;
-    const img=$('#mfa-box img');if(/^data:image\//.test(e.qr))img.src=e.qr;$('#sec').textContent=e.secret;
-    $('#mfa-v').onsubmit=async ev=>{ev.preventDefault();try{await Backend.verifyTotp(e.id,$('#mfa-c').value.replace(/\D/g,''));toast('אימות דו-שלבי הופעל');MosditAccount(m)}catch(er){toast(heb(er))}};
-  }catch(er){toast(heb(er))}};
+  if(on)on.onclick=async()=>{on.disabled=true;
+    try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};
+  for(const b of m.querySelectorAll('[data-rm]')){let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב לאישור ההסרה';return}
+    try{await Backend.unenroll(b.dataset.rm);toast('המכשיר הוסר');MosditAccount(m)}catch(er){toast(heb(er))}}}
   if(off){let armed=false;off.onclick=async()=>{if(!armed){armed=true;off.textContent='ללחוץ שוב לאישור הכיבוי';return}
     try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');MosditAccount(m)}catch(er){toast(heb(er))}}}
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;

@@ -9,7 +9,7 @@
 <title>מוסדית</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=27">
+<link rel="stylesheet" href="assets/style.css?v=30">
 </head>
 <body class="locked">
 
@@ -109,6 +109,14 @@
           <button class="link" type="button" id="mf-out">יציאה</button>
         </form>
 
+        <div id="v-enroll" class="view" hidden>
+          <h1>הפעלת אימות דו-שלבי</h1>
+          <p>לחשבון מנהל חובה להפעיל אימות דו-שלבי. צריך טלפון עם אפליקציה כמו Google Authenticator או Microsoft Authenticator, וזה לוקח כשתי דקות.</p>
+          <button class="btn wide" type="button" id="en-start">הפעלה</button>
+          <div id="en-box"></div>
+          <button class="link" type="button" id="en-out">יציאה</button>
+        </div>
+
         <div id="v-pending" class="view" hidden>
           <h1 id="pe-title">הבקשה ממתינה לאישור</h1>
           <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
@@ -140,17 +148,17 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="config.js?v=27"></script>
+<script src="config.js?v=30"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
-<script src="assets/backend.js?v=27"></script>
-<script src="assets/expr.js?v=27"></script>
-<script src="assets/changelog.js?v=27"></script>
-<script src="assets/reforms.js?v=27"></script>
-<script src="assets/calcs.js?v=27"></script>
-<script src="assets/validate.js?v=27"></script>
-<script src="assets/localfiles.js?v=27"></script>
-<script src="assets/app.js?v=27"></script>
-<script src="assets/admin.js?v=27"></script>
-<script src="assets/auth.js?v=27"></script>
+<script src="assets/backend.js?v=30"></script>
+<script src="assets/expr.js?v=30"></script>
+<script src="assets/changelog.js?v=30"></script>
+<script src="assets/reforms.js?v=30"></script>
+<script src="assets/calcs.js?v=30"></script>
+<script src="assets/validate.js?v=30"></script>
+<script src="assets/localfiles.js?v=30"></script>
+<script src="assets/app.js?v=30"></script>
+<script src="assets/admin.js?v=30"></script>
+<script src="assets/auth.js?v=30"></script>
 </body>
 </html>

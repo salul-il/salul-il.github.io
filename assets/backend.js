@@ -45,8 +45,11 @@ window.Backend=Object.freeze({
   async aal(){const {data,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();chk(error);return data},
   async factors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return (data.totp||[])},
   async enrollTotp(){
-    for(const f of await this.allFactors())if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
-    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Mosdit'});chk(error);
+    const all=await this.allFactors(),on=all.filter(f=>f.status==='verified');
+    for(const f of all)if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
+    // Supabase refuses two devices with the same name
+    let friendlyName='Mosdit';for(let i=2;on.some(f=>f.friendly_name===friendlyName);i++)friendlyName='Mosdit '+i;
+    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName});chk(error);
     return {id:data.id,qr:data.totp.qr_code,secret:data.totp.secret}},
   async allFactors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return data.all||[]},
   async verifyTotp(factorId,code){

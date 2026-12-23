@@ -7,6 +7,7 @@
 --   * A license also sets which modules a user can save in, and for which institutions.
 --   * The admin (you) can see every user's data and approve or block accounts,
 --     but only after signing in with two-factor (authenticator app).
+--   * Two-factor is mandatory for admins: without it they reach no data at all, not even their own.
 --   * Users who turned on two-factor reach their data only after the second step.
 
 -- New tables start with no permissions for site users; each table below grants only what it needs.
@@ -95,12 +96,15 @@ select id, email from auth.users on conflict (id) do nothing;
 create or replace function public.today_il() returns date
 language sql stable set search_path = '' as $$ select (now() at time zone 'Asia/Jerusalem')::date $$;
 
--- Approved, and the license has not expired (admins have no expiry).
+-- Approved, and the license has not expired. Admins have no expiry, but must be signed in with
+-- two-factor (aal2): an admin who has not turned it on yet reaches only their own profile row,
+-- which is what the site needs in order to send them to the set-up screen.
 create or replace function public.is_approved() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles
                   where id = auth.uid() and status = 'approved'
-                    and (role = 'admin' or license_until >= public.today_il()));
+                    and case when role = 'admin' then coalesce(auth.jwt()->>'aal', '') = 'aal2'
+                             else license_until >= public.today_il() end);
 $$;
 
 -- Admin powers need: role admin + approved + signed in with two-factor (aal2).
