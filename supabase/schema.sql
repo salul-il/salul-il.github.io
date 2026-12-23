@@ -7,6 +7,7 @@
 --   * A license also sets which modules a user can save in, and for which institutions.
 --   * The admin (you) can see every user's data and approve or block accounts,
 --     but only after signing in with two-factor (authenticator app).
+--   * Two-factor is mandatory for admins: without it they reach no data at all, not even their own.
 --   * Users who turned on two-factor reach their data only after the second step.
 
 -- New tables start with no permissions for site users; each table below grants only what it needs.
@@ -47,7 +48,7 @@ begin
     alter table public.profiles add column modules text[] not null default '{}';
     update public.profiles
        set license_until = ((now() at time zone 'Asia/Jerusalem')::date + 365),
-           modules       = array['budget','vat','loan','dates','custom']
+           modules       = array['budget','mitar','staff','salary','strength','vat','loan','dates','custom']
      where status = 'approved' and role <> 'admin';
   end if;
 end $$;
@@ -95,12 +96,15 @@ select id, email from auth.users on conflict (id) do nothing;
 create or replace function public.today_il() returns date
 language sql stable set search_path = '' as $$ select (now() at time zone 'Asia/Jerusalem')::date $$;
 
--- Approved, and the license has not expired (admins have no expiry).
+-- Approved, and the license has not expired. Admins have no expiry, but must be signed in with
+-- two-factor (aal2): an admin who has not turned it on yet reaches only their own profile row,
+-- which is what the site needs in order to send them to the set-up screen.
 create or replace function public.is_approved() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles
                   where id = auth.uid() and status = 'approved'
-                    and (role = 'admin' or license_until >= public.today_il()));
+                    and case when role = 'admin' then coalesce(auth.jwt()->>'aal', '') = 'aal2'
+                             else license_until >= public.today_il() end);
 $$;
 
 -- Admin powers need: role admin + approved + signed in with two-factor (aal2).
@@ -174,22 +178,24 @@ create policy "items: require 2FA when enabled" on public.items as restrictive t
   with check ((select public.mfa_ok()));
 
 -- Keep updated_at fresh, cap each user at 3000 rows, and let users save only in modules
--- and institutions their license includes.
+-- and institutions their license includes. Tasks are not a module: every licensed user has them.
+-- An institution code sent with a budget must be in the license; a budget without a code is accepted,
+-- because the site does not ask for the institution yet.
 create or replace function public.items_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare r text; mods text[]; insts jsonb; m text;
 begin
   new.updated_at := now();
   select role, modules, institutions into r, mods, insts from public.profiles where id = new.user_id;
-  if coalesce(r, '') <> 'admin' then
+  if coalesce(r, '') <> 'admin' and new.kind <> 'task' then
     m := case when new.kind = 'topic' or coalesce(new.data->>'topic', '') like 't-%' then 'custom'
               else coalesce(new.data->>'topic', '') end;
     if not (m = any(coalesce(mods, '{}'))) then
       raise exception 'module not licensed' using errcode = '42501';
     end if;
-    if m = 'budget' and new.kind = 'calc' and not exists (
+    if m = 'budget' and new.kind = 'calc' and coalesce(new.data->>'inst', '') <> '' and not exists (
          select 1 from jsonb_array_elements(coalesce(insts, '[]')) e
-          where e->>'code' = ltrim(coalesce(new.data->>'inst', ''), '0')) then
+          where e->>'code' = ltrim(new.data->>'inst', '0')) then
       raise exception 'institution not licensed' using errcode = '42501';
     end if;
   end if;
@@ -250,6 +256,7 @@ begin
 end $$;
 
 -- Give, renew or change a license: end date, modules, institutions and how many institutions are allowed.
+-- Module names are the topic ids in assets/app.js; add every new topic that saves to the list below.
 drop function if exists public.admin_set_license(uuid, date, text[]);
 drop function if exists public.admin_set_license(uuid, date, text[], jsonb);
 create or replace function public.admin_set_license(target uuid, until date, mods text[], insts jsonb, max_inst integer) returns void
@@ -263,7 +270,7 @@ begin
     raise exception 'bad date';
   end if;
   if exists (select 1 from unnest(coalesce(mods, '{}')) m
-              where m not in ('budget','vat','loan','dates','custom')) then
+              where m not in ('budget','mitar','staff','salary','strength','vat','loan','dates','custom')) then
     raise exception 'unknown module';
   end if;
   if jsonb_typeof(coalesce(insts, '[]')) <> 'array' or jsonb_array_length(coalesce(insts, '[]')) > 200 then
