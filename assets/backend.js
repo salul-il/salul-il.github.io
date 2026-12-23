@@ -67,6 +67,12 @@ window.Backend=Object.freeze({
     const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
     return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
 
+  /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
+  async auditList(beforeId,limit){
+    let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);
+    if(beforeId)q=q.lt('id',beforeId);
+    const {data,error}=await q;chk(error);return data||[]},
+
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
     const id=await myId();
@@ -80,6 +86,8 @@ window.Backend=Object.freeze({
   async logList(limit){const id=await myId();
     const {data,error}=await sb.from('activity_log').select('at,source,action,detail').eq('user_id',id).order('at',{ascending:false}).limit(limit||300);chk(error);return data||[]},
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
+  /* call before handing over any file with a list of students or employees; on an error, do not export */
+  async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
   async deleteAllData(){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id);chk(error)}
 });
 })();

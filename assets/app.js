@@ -343,6 +343,7 @@ window.MosditApp={
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
   stop(){S.items=[];$('#main').innerHTML='';$('#nav').innerHTML=''},
+  topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
 
