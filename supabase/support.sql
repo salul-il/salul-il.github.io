@@ -1,4 +1,4 @@
--- Messages from users to the system admin (M-044, version 1.7). Safe to run again.
+-- Messages from users to the system admin (M-044, version 1.9). Safe to run again.
 -- Run after schema.sql, audit-log.sql and privacy.sql. If privacy.sql is run again later, run this file again
 -- after it: both define delete_my_data(), and only the version here also deletes the user's messages.
 -- The site works without this file: until it is installed, the screen offers an email address instead.
