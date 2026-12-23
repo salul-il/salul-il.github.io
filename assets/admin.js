@@ -1,4 +1,4 @@
-/* admin.js: approve join requests and view every user's data (admin only).
+/* admin.js: approve join requests, view every user's data and read the audit log (admin only).
    The database itself refuses all of this unless the viewer is the admin AND signed in with two-factor. */
 (function(){
 "use strict";
@@ -30,7 +30,7 @@ function render(m){
   m.innerHTML=`<h1>ניהול משתמשים</h1>
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
   <div class="seg" id="af">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
-   <button id="arf" class="btn g">רענון</button></div>
+   <button id="arf" class="btn g">רענון</button> <button id="aud" class="btn g">יומן פעולות</button></div>
   <ul class="ulist">${list.map(u=>`<li class="urow">
     <div class="uinfo"><div><b>${esc(u.full_name||'ללא שם')}</b>${u.role==='admin'?' <span class="pill on">מנהל</span>':''}</div>
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
@@ -46,6 +46,7 @@ function render(m){
   </li>`).join('')||'<li class="empty">אין משתמשים ברשימה הזו.</li>'}</ul>`;
   m.querySelectorAll('#af [data-f]').forEach(x=>x.onclick=()=>{filter=x.dataset.f;openId=null;render(m)});
   $('#arf').onclick=()=>page(m);
+  $('#aud').onclick=()=>audit(m);
   m.querySelectorAll('[data-s]').forEach(x=>x.onclick=async()=>{
     x.disabled=true;
     try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
@@ -61,6 +62,37 @@ async function showData(id){
   box.innerHTML=`<p class="note">צפייה בלבד. השינויים נעשים רק על ידי המשתמש עצמו.</p>
    ${topics.length?`<h3>נושאים מותאמים (${topics.length})</h3><ul class="hist">${topics.map(t=>`<li><div class="t">${esc(t.name)}<small dir="ltr">${esc(t.formula)}</small></div></li>`).join('')}</ul>`:''}
    <h3>חישובים שמורים (${calcs.length})</h3>${calcs.length?`<ul class="hist">${calcs.map(c=>`<li><div class="t">${esc(c.label)}<small>${esc(tname(c.topic))} · ${esc(dt(c.ts))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span></li>`).join('')}</ul>`:'<p class="note">אין חישובים שמורים.</p>'}`;
+}
+
+/* ---------- audit log: written by the database itself, read only ---------- */
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא רשימה'};
+const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה'},ROLE={admin:'מנהל',user:'משתמש'};
+const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',
+  name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
+const topicName=id=>{const t=window.MosditApp&&MosditApp.topicName&&MosditApp.topicName(id);return t||BUILTIN[id]||(/^t-/.test(id)?'נושא אישי':id)};
+const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ריק':v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(x=>BUILTIN[x]||x).join(', '):STAT[v]||ROLE[v]||String(v);
+function what(r){const d=r.detail||{};
+  if(r.action==='account_change')return Object.keys(d).map(k=>`${FIELD[k]||k}: ${val((d[k]||[])[0])} ← ${val((d[k]||[])[1])}`).join(' · ');
+  if(r.action==='export')return `${d.what} (${d.rows} שורות)`;
+  if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;
+  return [KIND[d.kind]||d.kind,d.topic?topicName(d.topic):'',(d.fields||[]).length?'שונו: '+d.fields.map(k=>FIELD[k]||k).join(', '):''].filter(Boolean).join(' · ')}
+const who=(email,id)=>email?`<span dir="ltr">${esc(email)}</span>`:id?`<span dir="ltr">${esc(String(id).slice(0,8))}</span>`:'';
+const arow=r=>`<tr><td>${esc(dt(r.at))}</td><td>${r.actor?who(r.actor_email,r.actor):`המערכת <small dir="ltr">${esc(r.via)}</small>`}</td><td>${esc(ACT[r.action]||r.action)}</td><td>${r.target&&r.target===r.actor?'של עצמו':who(r.target_email,r.target)}</td><td>${esc(what(r))}</td></tr>`;
+async function audit(m){
+  const PAGE=200;let last=null;
+  m.innerHTML=`<h1>יומן פעולות</h1><p class="lead">מי שינה מה ומתי. המסד רושם כל שינוי בעצמו, ואי אפשר לשנות או למחוק שורות מהאתר. נרשמים שמות השדות ששונו, לא התוכן שלהם.</p>
+  <div class="seg" id="af"><button id="aback" class="btn g">חזרה לניהול משתמשים</button></div><div id="alist"><p class="note">טוען…</p></div>`;
+  $('#aback').onclick=()=>page(m);
+  const box=$('#alist');
+  const load=async()=>{
+    const rows=await Backend.auditList(last,PAGE);if(rows.length)last=rows[rows.length-1].id;return rows};
+  let rows;try{rows=await load()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את היומן. ייתכן שהוא עוד לא הופעל במסד הנתונים.</div>';return}
+  if(!rows.length){box.innerHTML='<div class="empty">עוד אין פעולות ביומן.</div>';return}
+  box.innerHTML=`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>בחשבון של</th><th>פרטים</th></tr></thead><tbody>${rows.map(arow).join('')}</tbody></table></div><p><button id="amore" class="btn g">הצגת פעולות ישנות יותר</button></p>`;
+  const more=$('#amore');more.hidden=rows.length<PAGE;
+  more.onclick=async()=>{more.disabled=true;
+    try{const r=await load();box.querySelector('tbody').insertAdjacentHTML('beforeend',r.map(arow).join(''));more.hidden=r.length<PAGE}
+    catch(e){MosditAuth.toast(MosditAuth.heb(e))}more.disabled=false};
 }
 
 window.MosditAdmin=Object.freeze({page,refreshBadge});

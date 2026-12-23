@@ -25,29 +25,7 @@ begin
   return new;
 end $$;
 
-drop function if exists public.admin_list_users();
-create or replace function public.admin_list_users()
-returns table (id uuid, email text, full_name text, request_note text, org_name text, org_role text, phone text,
-               status text, role text,
-               created_at timestamptz, approved_at timestamptz, last_sign_in_at timestamptz, items bigint)
-language plpgsql stable security definer set search_path = '' as $$
-#variable_conflict use_column
-begin
-  if not public.is_admin() then
-    raise exception 'admin with two-factor required' using errcode = '42501';
-  end if;
-  return query
-    select p.id, p.email, p.full_name, p.request_note, p.org_name, p.org_role, p.phone, p.status, p.role,
-           p.created_at, p.approved_at, u.last_sign_in_at,
-           (select count(*) from public.items i where i.user_id = p.id)
-    from public.profiles p
-    left join auth.users u on u.id = p.id
-    order by (p.status = 'pending') desc, p.created_at desc;
-end $$;
-
-revoke all on function public.admin_list_users() from public, anon;
-revoke all on function public.admin_set_status(uuid, text) from public, anon;
-grant execute on function public.admin_list_users() to authenticated;
+-- admin_list_users lives only in schema.sql: the version that was here had no license columns.
 
 create or replace function public.notify_admin_new_request(uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
