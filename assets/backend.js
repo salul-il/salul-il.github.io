@@ -2,7 +2,7 @@
    To move מוסדית to another provider later, rewrite this file and keep the same window.Backend functions. */
 (function(){
 "use strict";
-const C=window.CNET_CONFIG||{};
+const C=window.MOSDIT_CONFIG||{};
 const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supabaseUrl));
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{
   auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
@@ -46,7 +46,7 @@ window.Backend=Object.freeze({
   async factors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return (data.totp||[])},
   async enrollTotp(){
     for(const f of await this.allFactors())if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
-    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Salul'});chk(error);
+    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Mosdit'});chk(error);
     return {id:data.id,qr:data.totp.qr_code,secret:data.totp.secret}},
   async allFactors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return data.all||[]},
   async verifyTotp(factorId,code){

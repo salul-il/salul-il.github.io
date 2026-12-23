@@ -1,9 +1,9 @@
-# הקמת סלול: מדריך צעד אחר צעד
+# הקמת מוסדית: מדריך צעד אחר צעד
 
 זמן משוער: שעה עד שעה וחצי, פעם אחת. כל השירותים חינמיים.
 
 **איך הגישה עובדת:**
-- מי שרוצה להשתמש בסלול שולח **בקשת הצטרפות**: שם, אימייל, סיסמה ולמה דרושה לו גישה.
+- מי שרוצה להשתמש במוסדית שולח **בקשת הצטרפות**: שם, אימייל, סיסמה ולמה דרושה לו גישה.
 - החשבון נוצר במצב **ממתין לאישור**, ואי אפשר לשמור או לראות בו נתונים עד שאתה מאשר אותו.
 - אתה, כמנהל, מאשר, דוחה או חוסם משתמשים בעמוד **ניהול**, ויכול לצפות בנתונים של כל המשתמשים.
 - כל שאר המשתמשים רואים רק את הנתונים של עצמם.
@@ -28,11 +28,11 @@
 1. נרשמים ב-https://github.com/signup.
    - מומלץ להפעיל מיד אימות דו-שלבי: Settings → Password and authentication.
 2. יוצרים מאגר (repository) חדש: לוחצים על **+** למעלה → **New repository**.
-   - שם: `c-net`
+   - שם: `mosdit`
    - **Public**. בתוכנית החינמית, GitHub Pages עובד רק במאגר ציבורי. אין בקוד סודות, והנתונים מוגנים ב-Supabase.
    - לוחצים **Create repository**.
 3. מעלים את הקבצים: בעמוד המאגר לוחצים **uploading an existing file**.
-   - גוררים לחלון את כל התוכן של תיקיית `cnet-site`: את `index.html`, `config.js`, `SETUP.md` ואת התיקיות `assets` ו-`supabase`.
+   - גוררים לחלון את כל התוכן של תיקיית `mosdit-site`: את `index.html`, `config.js`, `SETUP.md` ואת התיקיות `assets` ו-`supabase`.
    - לוחצים **Commit changes**.
 4. את קובץ המשימה השבועית יוצרים ידנית, כי מחשבים מסתירים תיקיות ששמן מתחיל בנקודה:
    - **Add file → Create new file**
@@ -47,7 +47,7 @@
 
 1. נרשמים ב-https://supabase.com (אפשר עם חשבון ה-GitHub).
 2. **New project**:
-   - שם: `c-net`
+   - שם: `mosdit`
    - סיסמת מסד נתונים חזקה. שומרים אותה במקום בטוח.
    - אזור: **Central EU (Frankfurt)**, הקרוב לישראל.
 3. אחרי שהפרויקט מוכן: **SQL Editor → New query**.
@@ -77,15 +77,15 @@
 2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**.
    - מוסיפים את כתובת המייל שממנה יישלחו המיילים, ומאשרים אותה דרך המייל שמגיע.
 3. **SMTP & API → SMTP**:
-   - לוחצים **Generate a new SMTP key**. שם: `Salul`. Expiry: **No expiration**.
+   - לוחצים **Generate a new SMTP key**. שם: `Mosdit`. Expiry: **No expiration**.
    - רושמים את השרת `smtp-relay.brevo.com`, הפורט `587`, את ה-Login ואת המפתח.
 4. ב-Supabase: **Authentication → Emails → SMTP Settings** → **Enable custom SMTP**.
-   - Sender email: הכתובת שאישרת. Sender name: `סלול`.
+   - Sender email: הכתובת שאישרת. Sender name: `מוסדית`.
    - Host: `smtp-relay.brevo.com`, Port: `587`, Username: ה-Login, Password: מפתח ה-SMTP.
    - שומרים.
 5. **Authentication → Rate Limits**: מעלים את „emails sent per hour” ל-30.
 6. מפתח נוסף בשביל ההתראה אליך על בקשות חדשות: ב-Brevo, **SMTP & API → API Keys → Generate a new API key**.
-   - שם: `סלול`.
+   - שם: `מוסדית`.
    - מעתיקים את המפתח (מתחיל ב-`xkeysib-`) ושומרים אותו. משתמשים בו בשלב 9.
    - Expiry: **No expiration**. Access: **Restricted**, ורק **Transactional email → All**.
    - ⚠️ Brevo מבטל מפתח (SMTP או API) שלא השתמשו בו 90 יום. המשימה בשלב 8 משתמשת בשניהם פעם בחודש כדי למנוע את זה.
@@ -117,9 +117,9 @@
 
 ## שלב 6: כניסה עם Google
 
-1. נכנסים ל-https://console.cloud.google.com ויוצרים פרויקט חדש בשם `Salul`.
+1. נכנסים ל-https://console.cloud.google.com ויוצרים פרויקט חדש בשם `Mosdit`.
 2. **APIs & Services → OAuth consent screen**:
-   - סוג **External**, שם האפליקציה `Salul` (או סלול) ומייל לתמיכה.
+   - סוג **External**, שם האפליקציה `Mosdit` (או מוסדית) ומייל לתמיכה.
    - שומרים, ולוחצים **Publish app**.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - סוג **Web application**.
@@ -132,7 +132,7 @@
 ## שלב 7: הגנה מבוטים (Cloudflare Turnstile, מומלץ)
 
 1. נרשמים ב-https://dash.cloudflare.com ונכנסים ל-**Turnstile → Add widget**.
-   - שם: `Salul`
+   - שם: `Mosdit`
    - Hostname: `salul-il.github.io`
    - מצב: **Managed**
 2. מקבלים שני מפתחות:
@@ -150,7 +150,7 @@
    - `BREVO_SMTP_KEY`: מפתח ה-SMTP.
    - `BREVO_API_KEY`: מפתח ה-API (מתחיל ב-`xkeysib-`).
    - `NOTIFY_EMAIL`: כתובת השולח שאישרת ב-Brevo. אליה יגיע המייל החודשי.
-5. מריצים שוב **Run workflow**. בהרצה ידנית בודקים את המפתחות תמיד: צריך להגיע אליך מייל „בדיקה חודשית של מפתחות Brevo במערכת סלול”, ובריצה מופיעות השורות `SMTP key works.` ו-`API key works.`.
+5. מריצים שוב **Run workflow**. בהרצה ידנית בודקים את המפתחות תמיד: צריך להגיע אליך מייל „בדיקה חודשית של מפתחות Brevo במערכת מוסדית”, ובריצה מופיעות השורות `SMTP key works.` ו-`API key works.`.
 6. כשמחליפים מפתח ב-Brevo, מעדכנים גם את הסוד המתאים כאן.
 
 ## שלב 9: להפוך את עצמך למנהל
@@ -226,7 +226,7 @@
 
 ## להמשך
 
-- **דומיין משלך** (למשל `c-net.co.il`, בערך ‎$10–15 לשנה):
+- **דומיין משלך** (למשל `mosdit.co.il`, בערך ‎$10–15 לשנה):
   - ב-GitHub: **Settings → Pages → Custom domain**.
   - אחר כך מעדכנים את הכתובת בשלבים 3, 6 ו-7.
 - **מעבר לספק אחר:** כל התקשורת עם Supabase נמצאת בקובץ אחד, `assets/backend.js`, ורק אותו צריך להחליף.

@@ -1,4 +1,4 @@
--- סלול: add organization, role and mobile phone to join requests.
+-- מוסדית: add organization, role and mobile phone to join requests.
 -- Run once in Supabase > SQL Editor. Safe to run again.
 
 
@@ -99,5 +99,5 @@ begin
   update public.profiles set notified_at = now() where id = uid;
 exception when others then
   -- never let a notification problem block a sign-up
-  raise warning 'Salul notification failed: %', sqlerrm;
+  raise warning 'Mosdit notification failed: %', sqlerrm;
 end $$;

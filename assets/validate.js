@@ -17,6 +17,6 @@ function check(kind,v){const k=KINDS[kind];if(!k)return {ok:true};const s=digits
   return {ok:true,value:kind==='id'?s.padStart(9,'0'):s}}
 function mark(el){const r=check(el.dataset.check,el.value);el.setCustomValidity(r.ok?'':r.msg);el.classList.toggle('bad',!r.ok);el.title=r.ok?'':r.msg;return r}
 document.addEventListener('input',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.check)mark(el)},true);
-document.addEventListener('submit',e=>{const bad=[...e.target.querySelectorAll('[data-check]')].map(mark).find(r=>!r.ok);if(bad){e.preventDefault();e.stopImmediatePropagation();if(window.CNETAuth&&CNETAuth.toast)CNETAuth.toast(bad.msg)}},true);
+document.addEventListener('submit',e=>{const bad=[...e.target.querySelectorAll('[data-check]')].map(mark).find(r=>!r.ok);if(bad){e.preventDefault();e.stopImmediatePropagation();if(window.MosditAuth&&MosditAuth.toast)MosditAuth.toast(bad.msg)}},true);
 window.MosditValidate={israeliId:luhnIL,check,KINDS,mark};
 })();

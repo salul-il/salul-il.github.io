@@ -319,7 +319,7 @@ const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFil
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(id==='dashboard')dashboard(m);else if(id==='account')window.CNETAccount(m);else if(id==='admin')window.CNETAdmin.page(m);else if(id==='new-topic')newTopic(m);
+  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
   else if(id==='activity')activity(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?catPage(m,k):dashboard(m)}
@@ -337,7 +337,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 
 
 /* ---------- entry points used by auth.js ---------- */
-window.CNETApp={
+window.MosditApp={
   async start(){S.items=[];$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}

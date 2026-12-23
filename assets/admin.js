@@ -14,7 +14,7 @@ async function refreshBadge(){
 }
 
 async function page(m){
-  if(!window.CNETAuth||!CNETAuth.isAdmin()){m.innerHTML='<div class="empty">אין לך הרשאה לעמוד הזה.</div>';return}
+  if(!window.MosditAuth||!MosditAuth.isAdmin()){m.innerHTML='<div class="empty">אין לך הרשאה לעמוד הזה.</div>';return}
   m.innerHTML='<h1>ניהול משתמשים</h1><p class="note">טוען…</p>';
   try{users=await Backend.adminListUsers()}catch(e){
     m.innerHTML=`<h1>ניהול משתמשים</h1><div class="empty">כדי לאשר משתמשים ולצפות בנתונים צריך אימות דו-שלבי פעיל.<br><a href="#account">הפעילו אותו בעמוד „חשבון ואבטחה”</a> וחזרו לכאן.</div>`;return}
@@ -48,14 +48,14 @@ function render(m){
   $('#arf').onclick=()=>page(m);
   m.querySelectorAll('[data-s]').forEach(x=>x.onclick=async()=>{
     x.disabled=true;
-    try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);CNETAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
-    catch(e){x.disabled=false;CNETAuth.toast(CNETAuth.heb(e))}});
+    try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
+    catch(e){x.disabled=false;MosditAuth.toast(MosditAuth.heb(e))}});
   m.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>{openId=openId===x.dataset.view?null:x.dataset.view;render(m);if(openId)showData(openId)});
 }
 
 async function showData(id){
   const box=$('#udata');if(!box)return;
-  let items;try{items=await Backend.adminUserItems(id)}catch(e){box.textContent=CNETAuth.heb(e);return}
+  let items;try{items=await Backend.adminUserItems(id)}catch(e){box.textContent=MosditAuth.heb(e);return}
   const topics=items.filter(x=>x.kind==='topic'),calcs=items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
   const tname=t=>BUILTIN[t]||(topics.find(x=>'t-'+x.key===t)||{}).name||t;
   box.innerHTML=`<p class="note">צפייה בלבד. השינויים נעשים רק על ידי המשתמש עצמו.</p>
@@ -63,5 +63,5 @@ async function showData(id){
    <h3>חישובים שמורים (${calcs.length})</h3>${calcs.length?`<ul class="hist">${calcs.map(c=>`<li><div class="t">${esc(c.label)}<small>${esc(tname(c.topic))} · ${esc(dt(c.ts))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span></li>`).join('')}</ul>`:'<p class="note">אין חישובים שמורים.</p>'}`;
 }
 
-window.CNETAdmin=Object.freeze({page,refreshBadge});
+window.MosditAdmin=Object.freeze({page,refreshBadge});
 })();

@@ -1,4 +1,4 @@
--- סלול database schema. Run in Supabase: SQL Editor > New query > paste everything > Run.
+-- מוסדית database schema. Run in Supabase: SQL Editor > New query > paste everything > Run.
 -- Safe to run again after changes.
 --
 -- Rules enforced here, on the server:
@@ -260,7 +260,7 @@ begin
   update public.profiles set notified_at = now() where id = uid;
 exception when others then
   -- never let a notification problem block a sign-up
-  raise warning 'Salul notification failed: %', sqlerrm;
+  raise warning 'Mosdit notification failed: %', sqlerrm;
 end $$;
 revoke all on function public.notify_admin_new_request(uuid) from public, anon, authenticated;
 
