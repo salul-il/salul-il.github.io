@@ -1,5 +1,5 @@
--- Privacy fixes (version 1.3.7). Run after schema.sql, activity-log.sql and audit-log.sql; safe to run again.
--- Run it BEFORE publishing version 1.3.7 of the site: the "delete all my data" button calls delete_my_data().
+-- Privacy fixes (version 1.3.8). Run after schema.sql, activity-log.sql and audit-log.sql; safe to run again.
+-- Run it BEFORE publishing version 1.3.8 of the site: the "delete all my data" button calls delete_my_data().
 begin;
 
 -- 1. "Delete all my data": the user's saved items and activity journal, both or neither.
