@@ -1,7 +1,7 @@
--- Makes two-factor mandatory for admins on a database that already exists (version 1.4.7). Run once; safe to run again.
+-- Makes two-factor mandatory for admins on a database that already exists (version 1.5.7). Run once; safe to run again.
 -- schema.sql already includes this. Changes one check only: no data is touched, and nobody is locked out:
 -- an admin without two-factor can still sign in, and the site sends them to the set-up screen.
--- Run it after the site version 1.4.7 is live, so that screen exists.
+-- Run it after the site version 1.5.7 is live, so that screen exists.
 -- To undo: run the same function with "role = 'admin' or license_until >= public.today_il()" as the last condition.
 begin;
 

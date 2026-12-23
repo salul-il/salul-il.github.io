@@ -1,4 +1,4 @@
--- Lets a regular licensed user save in every topic of the site (version 1.4.5). Run once; safe to run again.
+-- Lets a regular licensed user save in every topic of the site (version 1.5.5). Run once; safe to run again.
 -- schema.sql already includes all of this. Replaces two functions only: no data or permission is touched.
 -- Before: tasks, mitar, staff, salary and budget were refused for everyone who is not an admin.
 begin;

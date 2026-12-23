@@ -1,4 +1,4 @@
--- Tightens table permissions on a database that already exists (version 1.4.3). Run once; safe to run again.
+-- Tightens table permissions on a database that already exists (version 1.5.3). Run once; safe to run again.
 -- schema.sql already includes all of this. Changes permissions only: no data is touched.
 begin;
 

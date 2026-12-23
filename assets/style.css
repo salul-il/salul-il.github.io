@@ -319,3 +319,9 @@ nav a.ver{margin-top:22px;font-size:12px;color:var(--mut);min-height:0;padding:6
 .btabs{margin:4px 0 14px}
 .panel h2{font-size:16px;margin:0 0 6px}
 input.bad{border-color:#c53030!important;box-shadow:0 0 0 2px rgba(197,48,48,.15)}
+
+/* trial balance import */
+.tbi{margin-bottom:20px}
+.tbi h3{font-size:15px;margin:18px 0 6px}
+.tbi details{margin-top:14px}
+.tbi summary{cursor:pointer;font-weight:600;padding:6px 0}

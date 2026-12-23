@@ -1,4 +1,4 @@
--- Audit log: who changed what, and when (version 1.4.4). Run once, after schema.sql; safe to run again.
+-- Audit log: who changed what, and when (version 1.5.4). Run once, after schema.sql; safe to run again.
 -- The database writes every row by itself, through triggers. Nobody can add, change or delete rows from the
 -- site, admins included. (activity_log is different: there each user's browser writes that user's own journal.)
 -- Values the user typed (names, labels, amounts) are never copied here, because rows cannot be deleted later.
