@@ -73,6 +73,11 @@ window.Backend=Object.freeze({
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
 
+  /* ---- technical errors (supabase/client-errors.sql): a failure here must never disturb the user ---- */
+  async logClientError(ver,screen,place,message){try{await sb.rpc('log_client_error',{ver,screen,place,message})}catch(e){}},
+  async errorList(){const {data,error}=await sb.from('client_errors').select('last_at,hits,version,screen,place,message').order('last_at',{ascending:false}).limit(500);chk(error);return data||[]},
+  async errorClear(){const {error}=await sb.rpc('admin_clear_errors');chk(error)},
+
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){
     let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);

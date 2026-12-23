@@ -1,6 +1,14 @@
 -- מוסדית: add organization, role and mobile phone to join requests.
 -- Run once in Supabase > SQL Editor. Safe to run again.
 
+-- The secrets were renamed in version 1.5.9. On a project that still has the old names, stop here:
+-- otherwise the emails would stop without a warning.
+do $$ begin
+  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
+    raise exception 'Run supabase/rename-secrets.sql first';
+  end if;
+end $$;
+
 
 alter table public.profiles add column if not exists notify_requests boolean not null default true;
 alter table public.profiles add column if not exists org_name text not null default '';
@@ -43,9 +51,9 @@ begin
   -- flood guard
   if (select count(*) from public.profiles where notified_at > now() - interval '1 hour') >= 20 then return; end if;
 
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return; end if;
 
   select jsonb_agg(jsonb_build_object('email', email)) into admins
