@@ -31,7 +31,8 @@ async function del(key){
   S.items=S.items.filter(x=>x.key!==key);refresh();
 }
 async function saveCalc(topic,label,value,detail){
-  logA('שמירת חישוב',label);
+  /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
+  logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
   if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',ts:Date.now()}))toast('נשמר בתיק');
 }
 
