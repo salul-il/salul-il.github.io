@@ -22,7 +22,7 @@ const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמי�
 const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
-  try{await Backend.put(obj)}catch(e){toast('השמירה נכשלה. נסו שוב.');return false}
+  try{await Backend.put(obj)}catch(e){toast(/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':'השמירה נכשלה. נסו שוב.');return false}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   refresh();return true;
 }
@@ -69,13 +69,17 @@ const logA=(a,d)=>{if(window.Backend&&Backend.log)Backend.log(a,d)};
 function versions(m){const V=window.MOSDIT_VERSIONS||[];
   m.innerHTML=`<h1>גרסאות המערכת</h1><p class="lead">הגרסה הנוכחית: ${esc(VERSION)}. ${V.length} גרסאות, ${V.reduce((s,x)=>s+x.items.length,0)} שינויים. מספר גרסה: ראשי.תוספת.תיקון.</p>`+
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
-const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside);
+/* Topics outside the user's license are not listed. A screen with tabs opens if the license has any of them. */
+const Lic=window.MosditLicense;
+const allowed=t=>Lic.has(t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
+const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside&&allowed(t));
+const cats=()=>CATS.filter(k=>k.id==='mine'?Lic.has('custom'):catTopics(k.id).length);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */
@@ -89,11 +93,11 @@ function taskWin(){const T=tasks();
     win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
     win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
 function dashboard(m){
-  const cs=calcs(),tp=allTopics();
+  const cs=calcs(),tp=allTopics().filter(allowed);
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>
+  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}
   ${taskWin()}<div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
-  ${CATS.map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
+  ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(cs.slice(0,12),true)}</div>`;
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
@@ -107,7 +111,7 @@ function histList(list,showTopic){
 }
 function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
-function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k)return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
+function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
 
 /* ---------- VAT & percent ---------- */
 function vat(m,t){
@@ -319,8 +323,9 @@ async function budgetFiles(m){
     try{await L.add(uid,{month:mo,type:ty,name:f.name},f);q('#lff').value='';toast('נשמר במכשיר: '+FTYPES[ty]+', '+monthName(mo));logA('שמירת קובץ במכשיר',FTYPES[ty]+', '+monthName(mo));draw()}catch(e){toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}};
   draw()}
 function budgetPage(m,t,tab){
-  tab=BTABS.some(x=>x[0]===tab)?tab:'calc';
-  m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${BTABS.map(([k,n])=>`<button type="button" data-bt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="bbody"></div>`;
+  const tabs=BTABS.filter(([k])=>k==='files'||Lic.has(k==='calc'?'budget':k));
+  if(!tabs.some(x=>x[0]===tab))tab=tabs[0][0];
+  m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-bt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="bbody"></div>`;
   const draw=k=>{m.querySelectorAll('[data-bt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bt===k));
     const o=m.querySelector('#bbody'),b=o.cloneNode(false);o.replaceWith(b);
     if(k==='calc')budget(b,Object.assign({},t,{sub:true}));
@@ -332,12 +337,14 @@ const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFil
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='new-topic')newTopic(m);
+  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
+  else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
+  else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
   else if(id==='activity')activity(m);
-  else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?catPage(m,k):dashboard(m)}
+  else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
-  else{const t=topicById(id);if(!t)dashboard(m);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
+  else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
   window.scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel)});
 const taskOf=k=>tasks().find(x=>x.key===k);

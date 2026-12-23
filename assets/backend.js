@@ -60,12 +60,19 @@ window.Backend=Object.freeze({
   /* ---- approval status ---- */
   async myProfile(){
     const id=await myId();
-    const {data,error}=await sb.from('profiles').select('status,role,full_name').eq('id',id).maybeSingle();chk(error);
+    const {data,error}=await sb.from('profiles').select('status,role,full_name,org_name,license_until,modules,institutions,max_institutions').eq('id',id).maybeSingle();chk(error);
     return data}, // null: every account has a profile, so this session may not read it (needs a fresh sign-in)
+
+  /* a user adds an institution of their own, up to the number in the license; returns the updated list */
+  async addInstitution(i){const {data,error}=await sb.rpc('user_add_institution',{amuta:i.amuta,amuta_name:i.amuta_name,code:i.code,name:i.name});chk(error);return data||[]},
+  /* join details of someone who first came in with Google (supabase/join-details.sql). Only then is the admin notified. */
+  async completeJoin(d){const {error}=await sb.rpc('complete_join_request',{full_name:d.full_name,org_name:d.org_name,org_role:d.org_role,phone:d.phone,request_note:d.note});chk(error)},
 
   /* ---- admin only (the database refuses these for everyone else) ---- */
   async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
   async adminSetStatus(userId,status){const {error}=await sb.rpc('admin_set_status',{target:userId,new_status:status});chk(error)},
+  async adminSetLicense(userId,until,mods,insts,maxInst){
+    const {error}=await sb.rpc('admin_set_license',{target:userId,until,mods,insts,max_inst:maxInst});chk(error)},
   async adminUserItems(userId){
     const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
     return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},

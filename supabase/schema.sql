@@ -404,11 +404,13 @@ revoke all on function public.notify_admin_new_request(uuid) from public, anon, 
 
 -- Fires when the account's email becomes verified: at sign-up for Google / email-code,
 -- or when the applicant clicks the confirmation link for password sign-ups.
+-- A request without an organization name is not complete yet: complete_join_request notifies later.
 create or replace function public.on_email_confirmed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.email_confirmed_at is not null
-     and (tg_op = 'INSERT' or old.email_confirmed_at is null) then
+     and (tg_op = 'INSERT' or old.email_confirmed_at is null)
+     and exists (select 1 from public.profiles where id = new.id and org_name <> '') then
     perform public.notify_admin_new_request(new.id);
   end if;
   return new;
@@ -419,6 +421,37 @@ drop trigger if exists on_auth_user_email_confirmed on auth.users;
 create trigger on_auth_user_email_confirmed
   after insert or update of email_confirmed_at on auth.users
   for each row execute function public.on_email_confirmed();
+
+-- Someone who first came in with Google has only a name and an email. They fill in the rest here, once,
+-- while the request is still pending, and only then is the admin notified.
+create or replace function public.complete_join_request(full_name text, org_name text, org_role text, phone text, request_note text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  n text := left(btrim(coalesce($1, '')), 100);
+  o text := left(btrim(coalesce($2, '')), 120);
+  r text := left(btrim(coalesce($3, '')), 80);
+  t text := left(regexp_replace(coalesce($4, ''), '[^0-9+]', '', 'g'), 16);
+begin
+  if auth.uid() is null or not public.mfa_ok() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if char_length(n) < 2 or char_length(o) < 2 or char_length(r) < 2 or t !~ '^(\+9725[0-9]{8}|05[0-9]{8})$' then
+    raise exception 'missing join details';
+  end if;
+  update public.profiles
+     set full_name = n, org_name = o, org_role = r, phone = t, request_note = left(btrim(coalesce($5, '')), 500)
+   where id = auth.uid() and status = 'pending' and org_name = '';
+  if not found then
+    raise exception 'request already complete' using errcode = '42501';
+  end if;
+  if exists (select 1 from auth.users where id = auth.uid() and email_confirmed_at is not null) then
+    perform public.notify_admin_new_request(auth.uid());
+  end if;
+end $$;
+revoke all on function public.complete_join_request(text, text, text, text, text) from public, anon;
+grant execute on function public.complete_join_request(text, text, text, text, text) to authenticated;
 
 -------------------------------------------------------------------------------
 -- 6. Email users before their license ends: once in the last 30 days and once in the last 7

@@ -7,10 +7,12 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const STAT={pending:'ממתין לאישור',approved:'מאושר',blocked:'חסום'};
 const BUILTIN={budget:'תקציב חודשי (מוכרים + שכ״ל)',vat:'אחוזים ומע״מ',loan:'הלוואה',dates:'תאריכים וימי עבודה'};
 const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'—';
-let users=[],filter='pending',openId=null;
+let users=[],filter='pending',openId=null,mode='data'; // mode: what the open row shows, 'data' or 'license'
+/* came in with Google and has not filled in the join details yet */
+const partial=u=>u.status==='pending'&&!u.org_name;
 
 async function refreshBadge(){
-  try{const n=(await Backend.adminListUsers()).filter(u=>u.status==='pending').length;const b=$('#pendBadge');b.hidden=!n;b.textContent=n}catch(e){}
+  try{const n=(await Backend.adminListUsers()).filter(u=>u.status==='pending'&&!partial(u)).length;const b=$('#pendBadge');b.hidden=!n;b.textContent=n}catch(e){}
 }
 
 async function page(m){
@@ -25,7 +27,7 @@ async function page(m){
 function render(m){
   const cnt=k=>k==='all'?users.length:users.filter(u=>u.status===k).length;
   const list=users.filter(u=>filter==='all'||u.status===filter);
-  const pend=cnt('pending');
+  const pend=users.filter(u=>u.status==='pending'&&!partial(u)).length;
   const b=$('#pendBadge');b.hidden=!pend;b.textContent=pend;
   m.innerHTML=`<h1>ניהול משתמשים</h1>
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
@@ -36,10 +38,12 @@ function render(m){
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
       <span class="uemail"><span dir="ltr">${esc(u.email)}</span>${u.phone?` · <a dir="ltr" href="tel:${esc(u.phone)}">${esc(u.phone)}</a>`:''}</span>
       ${u.request_note?`<span class="unote">„${esc(u.request_note)}”</span>`:''}
+      ${partial(u)?'<span class="uorg">עוד לא מילא את פרטי הבקשה</span>':''}${MosditLicense.summary(u)&&u.status!=='pending'?`<span class="uemail">${esc(MosditLicense.summary(u))}</span>`:''}
       <small>נרשם ${esc(dt(u.created_at))} · כניסה אחרונה ${esc(dt(u.last_sign_in_at))} · ${Number(u.items)||0} פריטים</small></div>
     <span class="pill st-${esc(u.status)}">${esc(STAT[u.status]||u.status)}</span>
     <div class="uact">${u.role==='admin'?'':[
-      u.status!=='approved'?`<button class="btn" data-s="approved" data-u="${esc(u.id)}">אישור</button>`:'',
+      u.status!=='approved'?`<button class="btn" ${MosditLicense.ready(u)?'data-s="approved" data-u':'data-lic'}="${esc(u.id)}">אישור</button>`:'',
+      u.status==='pending'?'':`<button class="btn g" data-lic="${esc(u.id)}">רישיון</button>`,
       u.status!=='blocked'?`<button class="btn g" data-s="blocked" data-u="${esc(u.id)}">${u.status==='pending'?'דחייה':'חסימה'}</button>`:'',
     ].join('')}${Number(u.items)?`<button class="btn g" data-view="${esc(u.id)}">צפייה בנתונים</button>`:''}</div>
     ${openId===u.id?'<div class="udata" id="udata"><p class="note">טוען…</p></div>':''}
@@ -51,7 +55,16 @@ function render(m){
     x.disabled=true;
     try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
     catch(e){x.disabled=false;MosditAuth.toast(MosditAuth.heb(e))}});
-  m.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>{openId=openId===x.dataset.view?null:x.dataset.view;render(m);if(openId)showData(openId)});
+  const toggle=(id,k)=>{openId=openId===id&&mode===k?null:id;mode=k;render(m);if(openId)(k==='data'?showData:showLicense)(openId,m)};
+  m.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>toggle(x.dataset.view,'data'));
+  m.querySelectorAll('[data-lic]').forEach(x=>x.onclick=()=>toggle(x.dataset.lic,'license'));
+}
+
+/* The list is read again first: the user may have added an institution since the page was opened. */
+async function showLicense(id,m){
+  try{users=await Backend.adminListUsers()}catch(e){const b=$('#udata');if(b)b.textContent=MosditAuth.heb(e);return}
+  const box=$('#udata'),u=users.find(x=>x.id===id);if(!box||!u||openId!==id||mode!=='license')return;
+  MosditLicense.form(box,u,()=>{openId=null;return page(m)});
 }
 
 async function showData(id){
