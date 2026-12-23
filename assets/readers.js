@@ -46,22 +46,40 @@ async function xlsx(buf){
 
 /* ---- pdf: lines of text with their horizontal position, top to bottom, right to left ---- */
 let lib=null;
-async function pdfLines(buf){
-  if(!lib)lib=import(new URL('assets/vendor/pdfjs-6.5.438/pdf.min.js',document.baseURI)).then(l=>{
-    l.GlobalWorkerOptions.workerSrc=new URL('assets/vendor/pdfjs-6.5.438/pdf.worker.min.js',document.baseURI).href;return l}).catch(e=>{lib=null;throw e});
-  const l=await lib,task=l.getDocument({data:new Uint8Array(buf),verbosity:0}),lines=[];
+const PDF='assets/vendor/pdfjs-6.5.438/';
+/* items {s,x0,x1,y,h}, y growing upwards, to lines */
+function toLines(items,page){
+  const lines=[];items.sort((a,b)=>b.y-a.y);let cur=null;
+  items.forEach(i=>{if(!cur||cur.y-i.y>Math.min(cur.h,i.h)*.45){cur={y:i.y,h:i.h,page,items:[]};lines.push(cur)}cur.items.push(i)});
+  lines.forEach(x=>x.items.sort((a,b)=>b.x0-a.x0));return lines}
+/* opt.scan: also read pages that hold only a picture (slow; see ocr.js). opt.progress(done,total) is called for each.
+   The result carries .blank, the number of pages without text that were not read, and .scanned, the pages that were */
+async function pdfLines(buf,opt){
+  const o=opt||{};
+  if(!lib)lib=import(new URL(PDF+'pdf.min.js',document.baseURI)).then(l=>{
+    l.GlobalWorkerOptions.workerSrc=new URL(PDF+'pdf.worker.min.js',document.baseURI).href;return l}).catch(e=>{lib=null;throw e});
+  const l=await lib,task=l.getDocument({data:new Uint8Array(buf.slice(0)),verbosity:0,useWorkerFetch:true,wasmUrl:new URL(PDF+'wasm/',document.baseURI).href});let lines=[],blank=[],scanned=[],ocr=null;
   try{const doc=await task.promise;
     for(let n=1;n<=doc.numPages;n++){
+      /* some PDF printers write the letter nun as an unrelated Latin letter */
       const items=(await (await doc.getPage(n)).getTextContent()).items.filter(i=>i.str&&i.str.trim())
-        .map(i=>({s:i.str.trim(),x0:i.transform[4],x1:i.transform[4]+i.width,y:i.transform[5],h:Math.abs(i.transform[3])||i.height||8}));
-      items.sort((a,b)=>b.y-a.y);let cur=null;
-      items.forEach(i=>{if(!cur||cur.y-i.y>Math.min(cur.h,i.h)*.45){cur={y:i.y,h:i.h,items:[]};lines.push(cur)}cur.items.push(i)})}
+        .map(i=>({s:i.str.trim().replace(/\u00f0/g,'נ'),x0:i.transform[4],x1:i.transform[4]+i.width,y:i.transform[5],h:Math.abs(i.transform[3])||i.height||8}));
+      if(items.length)lines.push(...toLines(items,n));else blank.push(n)}
+    if(o.scan&&blank.length){
+      if(blank.length>MAXSCAN)throw fail('scanbig',`בקובץ ${blank.length} עמודים סרוקים. אפשר לקרוא עד ${MAXSCAN}. שמרו קובץ רק עם העמודים הדרושים.`);
+      try{ocr=await window.MosditOcr.open()}catch(e){throw fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט לקבצים סרוקים. בדקו את החיבור לרשת ונסו שוב.')}
+      for(const n of blank){if(o.progress)o.progress(scanned.length+1,blank.length);
+        const p=await doc.getPage(n),v0=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(SCALE,4000/Math.max(v0.width,v0.height))}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+        await p.render({canvas:c,canvasContext:c.getContext('2d'),viewport:v,background:'#fff'}).promise;
+        const k=1/v.scale;lines.push(...toLines((await ocr.page(c)).map(i=>({s:i.s,x0:i.x0*k,x1:i.x1*k,y:(c.height-i.y)*k,h:i.h*k,conf:i.conf})),n));
+        c.width=c.height=0;scanned.push(n)}
+      blank=[];lines.sort((a,b)=>a.page-b.page)}
   }catch(e){throw e&&e.name==='PasswordException'?fail('locked','הקובץ נעול בסיסמה. שמרו אותו בלי סיסמה ונסו שוב.'):e}
-  finally{task.destroy()}
-  lines.forEach(x=>x.items.sort((a,b)=>b.x0-a.x0));
-  if(!lines.length)throw fail('scan','בקובץ אין טקסט, כנראה כי הוא סרוק. הפיקו אותו מתוכנת הנהלת החשבונות כ-PDF, כאקסל או כ-CSV.');
+  finally{task.destroy();if(ocr)ocr.close()}
+  lines.blank=blank.length;lines.scanned=scanned;
   return lines;
 }
+const MAXSCAN=30,SCALE=200/72; // 200 dots per inch
 
 /* what the file really is, by its first bytes (the extension may be wrong) */
 function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCode(...b);

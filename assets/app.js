@@ -305,7 +305,7 @@ async function budgetFiles(m){
   if(!L||!L.available()){q('#lfl').innerHTML='<div class="empty">הדפדפן הזה לא מאפשר שמירת קבצים במכשיר.</div>';q('#lfs').disabled=true;return}
   let uid;try{uid=await Backend.uid()}catch(e){q('#lfl').innerHTML='<div class="empty">צריך להיות מחובר כדי לשמור קבצים.</div>';q('#lfs').disabled=true;return}
   const size=b=>b>1048576?nf.format(b/1048576)+' MB':Math.max(1,Math.round(b/1024))+' KB';
-  const draw=async()=>{let fs=[];try{fs=await L.list(uid)}catch(e){q('#lfl').innerHTML='<div class="empty">לא הצלחתי לקרוא את הקבצים השמורים במכשיר.</div>';return}
+  const draw=async()=>{let fs=[];try{fs=(await L.list(uid)).filter(f=>f.month)}catch(e){q('#lfl').innerHTML='<div class="empty">לא הצלחתי לקרוא את הקבצים השמורים במכשיר.</div>';return}
     if(!fs.length){q('#lfl').innerHTML='<div class="empty">עדיין לא נשמרו קבצים במכשיר הזה.</div>';return}
     const months=[...new Set(fs.map(f=>f.month))].sort().reverse();
     q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`).join('');
