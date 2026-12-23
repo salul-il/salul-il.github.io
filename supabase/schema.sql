@@ -9,6 +9,9 @@
 --     but only after signing in with two-factor (authenticator app).
 --   * Users who turned on two-factor reach their data only after the second step.
 
+-- New tables start with no permissions for site users; each table below grants only what it needs.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+
 -------------------------------------------------------------------------------
 -- 1. Profiles: one per account, holds the approval status and the role
 -------------------------------------------------------------------------------
@@ -116,6 +119,21 @@ drop policy if exists "profiles: read own or admin" on public.profiles;
 create policy "profiles: read own or admin" on public.profiles for select to authenticated
   using ((select auth.uid()) = id or (select public.is_admin()));
 
+-- Anyone who turned on two-factor reaches data only after the second step.
+-- (A security-definer helper reads auth.mfa_factors: signed-in users may not read it directly.)
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.jwt()->>'aal', '') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors
+                      where user_id = auth.uid() and status = 'verified');
+$$;
+revoke all on function public.mfa_ok() from public, anon;
+grant execute on function public.mfa_ok() to authenticated;
+
+drop policy if exists "profiles: require 2FA when enabled" on public.profiles;
+create policy "profiles: require 2FA when enabled" on public.profiles as restrictive for select to authenticated
+  using ((select public.mfa_ok()));
+
 -------------------------------------------------------------------------------
 -- 3. Items: the calculations and custom topics
 -------------------------------------------------------------------------------
@@ -130,7 +148,7 @@ create table if not exists public.items (
 );
 alter table public.items enable row level security;
 alter table public.items force row level security;
-revoke all on public.items from anon;
+revoke all on public.items from anon, authenticated;   -- also drops TRUNCATE, TRIGGER, REFERENCES
 grant select, insert, update, delete on public.items to authenticated;
 
 drop policy if exists "items: read own"   on public.items;
@@ -150,17 +168,7 @@ create policy "items: update own" on public.items for update to authenticated
 create policy "items: delete own" on public.items for delete to authenticated
   using ((select auth.uid()) = user_id and (select public.is_approved()));
 
--- Anyone who turned on two-factor reaches data only after the second step.
--- (A security-definer helper reads auth.mfa_factors: signed-in users may not read it directly.)
-create or replace function public.mfa_ok() returns boolean
-language sql stable security definer set search_path = '' as $$
-  select coalesce(auth.jwt()->>'aal', '') = 'aal2'
-      or not exists (select 1 from auth.mfa_factors
-                      where user_id = auth.uid() and status = 'verified');
-$$;
-revoke all on function public.mfa_ok() from public, anon;
-grant execute on function public.mfa_ok() to authenticated;
-
+-- Same two-factor rule as profiles (mfa_ok, section 2).
 create policy "items: require 2FA when enabled" on public.items as restrictive to authenticated
   using ((select public.mfa_ok()))
   with check ((select public.mfa_ok()));

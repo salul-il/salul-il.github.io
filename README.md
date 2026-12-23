@@ -23,6 +23,7 @@
 | `supabase/make-admin.sql` | הופך אותך למנהל (מריצים פעם אחת) |
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `supabase/notify-selected-admins.sql` | ההתראה נשלחת רק למנהלים עם `notify_requests` (מריצים פעם אחת על מסד קיים) |
+| `supabase/harden-permissions.sql` | הידוק הרשאות על מסד קיים: הרשאות מינימום ל-`items`, ואימות דו-שלבי גם לקריאת הפרופיל (מריצים פעם אחת) |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
 ## איפה עצרנו (20.12.2026)

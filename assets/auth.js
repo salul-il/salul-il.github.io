@@ -100,6 +100,8 @@ async function doEvaluate(){
   if(recovery)return lock(a.nextLevel==='aal2'&&a.currentLevel!=='aal2'?'mfa':'newpass');
   if(a.nextLevel==='aal2'&&a.currentLevel!=='aal2')return lock('mfa');
   const pr=await Backend.myProfile();
+  // Two-factor was turned on from another device: this session is still one-step, so sign in again.
+  if(!pr){await Backend.signOut();lock('login');return msg('צריך להיכנס שוב.')}
   if(pr.status!=='approved'){
     lock('pending');
     const bl=pr.status==='blocked';

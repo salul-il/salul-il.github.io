@@ -58,7 +58,7 @@ window.Backend=Object.freeze({
   async myProfile(){
     const id=await myId();
     const {data,error}=await sb.from('profiles').select('status,role,full_name').eq('id',id).maybeSingle();chk(error);
-    return data||{status:'pending',role:'user',full_name:''}},
+    return data}, // null: every account has a profile, so this session may not read it (needs a fresh sign-in)
 
   /* ---- admin only (the database refuses these for everyone else) ---- */
   async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
