@@ -2,6 +2,7 @@
 -- Run once in Supabase > SQL Editor. Safe to run again.
 
 
+alter table public.profiles add column if not exists notify_requests boolean not null default true;
 alter table public.profiles add column if not exists org_name text not null default '';
 alter table public.profiles add column if not exists org_role text not null default '';
 alter table public.profiles add column if not exists phone    text not null default '';

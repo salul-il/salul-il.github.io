@@ -24,9 +24,11 @@ create table if not exists public.profiles (
   created_at   timestamptz not null default now(),
   approved_at  timestamptz,
   approved_by  uuid,
-  notified_at  timestamptz
+  notified_at  timestamptz,
+  notify_requests boolean not null default true   -- not used yet: every admin gets the "new join request" email
 );
 alter table public.profiles add column if not exists notified_at timestamptz;
+alter table public.profiles add column if not exists notify_requests boolean not null default true;
 alter table public.profiles add column if not exists org_name text not null default '';
 alter table public.profiles add column if not exists org_role text not null default '';
 alter table public.profiles add column if not exists phone    text not null default '';
