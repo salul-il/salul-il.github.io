@@ -8,7 +8,9 @@ const COLUMNS=[['','—'],['code','מספר חשבון'],['name','שם חשבו�
 const html=Y=>`<div class="panel tbi"><h2>קליטת מאזן בוחן</h2><div class="fl"><label class="f">לאיזו שנה<select id="ty">${Y.map(y=>`<option value="${y[0]}">${y[1]}</option>`).join('')}</select></label><label class="f">קובץ מאזן בוחן (PDF, אקסל או CSV)<input id="tf" type="file" accept=".pdf,.xlsx,.xls,.csv"></label></div>
    <p class="note">השדות למטה מתמלאים לבד. הקובץ ושמות החשבונות נשארים בדפדפן, ולא נשלחים לשרת. הסעיפים שתבחרו לחשבונות נזכרים בדפדפן הזה בלבד, לפעם הבאה. קליטה מחליפה את מה שהוזן באותה שנה. <button class="btn g" id="tdel" type="button" hidden>מחיקת הבחירות השמורות</button></p><p id="ts" role="status"></p><div id="tr"></div>
    <details><summary>השלמת סעיפים חסרים מתוך דוח כספי מבוקר</summary><p class="note">לסעיפים שלרוב אין במאזן בוחן, כמו פחת, התחייבות לפיצויים ושכר מינהלה. הסכומים מוצגים לבחירה, ורק מה שתסמנו ייכנס לטופס. גם דוח סרוק נקרא, וזה לוקח בערך חצי דקה לעשרה עמודים.</p><label class="f">קובץ הדוח הכספי (PDF)<input id="rf" type="file" accept=".pdf"></label><p id="rs" role="status"></p><div id="rr"></div></details>
-   <details><summary>פיצול משרד החינוך לפי קובצי מיתר</summary><p class="note">מפריד בין מוכרים לבין שירותים וקולות קוראים. בחרו את קובצי התשלומים ממיתר (CHESHBONIT) של כל חודשי השנה, כולם יחד.</p><label class="f">קובצי מיתר (CSV)<input id="gf" type="file" accept=".csv,text/csv" multiple></label><p id="gs" role="status"></p><div id="gr"></div></details></div>`;
+   <details><summary>פיצול משרד החינוך לפי קובצי מיתר</summary><p class="note">מפריד בין מוכרים לבין שירותים וקולות קוראים. בחרו את קובצי התשלומים ממיתר (CHESHBONIT) של כל חודשי השנה, כולם יחד.</p><label class="f">קובצי מיתר (CSV או אקסל)<input id="gf" type="file" accept=".csv,.xlsx,.xls,text/csv" multiple></label><p id="gs" role="status"></p><div id="gr"></div></details>
+   <details><summary>אין מאזן בוחן? בנייה מתנועות הבנק</summary><p class="note">בוחרים קובץ תנועות של שנה שלמה מחשבון אחד, כמו שמורידים מאתר הבנק. התנועות מקובצות לפי הסיווג או התיאור, ומה שלא ברור מחכה לבחירה שלכם. הקליטה מחליפה את מה שהוזן באותה שנה.</p><label class="f">תנועות בנק (אקסל או CSV)<input id="kf" type="file" accept=".xlsx,.xls,.csv"></label><p id="ks" role="status"></p></details>
+   ${window.YearCheck.html}</div>`;
 
 /* the user's choices for accounts, kept in this browser only (they hold account names) */
 const memory=()=>{let uid=null,data={org:{},any:{}};const L=window.LocalFiles;
@@ -41,7 +43,9 @@ function mount({m,H,fields,Y,changed}){
      <td>${a.parts?a.parts.map(p=>`${esc(label(p.k))}: ${ils(Math.abs(p.net))}`).join('<br>'):`<select data-ti="${i}" aria-label="סעיף לחשבון ${esc(a.name)}">${options(a.k,!a.k)}</select>`} ${a.parts?`<button class="btn g" type="button" data-tu="${i}">ביטול פיצול</button>`:a.k&&a.k!=='skip'?`<button class="btn g" type="button" data-tp="${i}">פיצול</button>`:''}</td>${why?`<td>${esc(a.why)}${a.low?' הסכום בסריקה לא ברור.':''}</td>`:''}</tr>`
      +(sp===i?`<tr><td colspan="${why?5:4}"><div class="fl"><label class="f">כמה להעביר (סכום או אחוז, למשל 15%)<input id="tpa" inputmode="decimal"></label><label class="f">לאיזה סעיף<select id="tpk">${options('',true)}</select></label></div><div class="row"><button class="btn" type="button" id="tpg">העברה</button><button class="btn g" type="button" id="tpx">ביטול</button></div></td></tr>`:'')};
   const ttable=(rows,why)=>`<div class="scroll"><table><thead><tr><th>חשבון</th><th>שם</th><th class="n">יתרה</th><th>סעיף</th>${why?'<th>למה לבדוק</th>':''}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-  const show=()=>{const y=year(),d=imp[y];if(!d){$('#ts').textContent='';$('#tr').innerHTML='';return}
+  const yc=window.YearCheck.mount({m,H,imp,fields:ALL,field});
+  const show=()=>{showAll();yc.update()};
+  const showAll=()=>{const y=year(),d=imp[y];if(!d){$('#ts').textContent='';$('#tr').innerHTML='';return}
     const op=[...m.querySelectorAll('#tr details')].map(x=>x.open);
     const ix=d.accounts.map((a,i)=>i),un=ix.filter(i=>!d.accounts[i].k),ck=ix.filter(i=>d.accounts[i].k&&(d.accounts[i].why||d.accounts[i].low));
     $('#ts').innerHTML=`<b>${esc(yname(y))}: נקלטו ${d.accounts.length} חשבונות${d.name?' של '+esc(d.name):''}.</b> `+(un.length?`${un.length===1?'חשבון אחד לא זוהה':un.length+' חשבונות לא זוהו'}. בחרו להם סעיף לפני החישוב.`:'כל החשבונות שויכו לסעיפים.');
@@ -69,6 +73,11 @@ function mount({m,H,fields,Y,changed}){
     $('#ts').textContent='קורא את הקובץ…';$('#tr').innerHTML='';
     try{await mem.ready;const d=await TB.read(f,{readBook,findCol,progress:(i,n)=>{if(id===load&&live())$('#ts').textContent=`הקובץ סרוק. קורא את הטקסט מתוך התמונה: עמוד ${i} מתוך ${n}…`}});if(id!==load||!live())return;accept(y,d)
     }catch(er){if(id!==load||!live())return;show();$('#ts').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ. נסו לשמור אותו כאקסל (xlsx) ולקלוט שוב.';if(er&&er.sheets&&er.sheets.length)columns(y,er.sheets)}};
+
+  /* ---- a cash-basis trial balance out of bank movements ---- */
+  $('#kf').onchange=async e=>{const f=e.target.files[0],y=year(),id=++load;e.target.value='';if(!f)return;$('#ks').textContent='קורא את הקובץ…';
+    try{await mem.ready;const b=await window.BankBook.read(f,H);if(id!==load||!live())return;accept(y,window.BankBook.toTrial(b));$('#ks').textContent=`${b.rows.length} תנועות קובצו ל-${imp[y].accounts.length} שורות. הן מופיעות למעלה.`}
+    catch(er){if(id===load&&live())$('#ks').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ.'}};
 
   /* ---- headings not recognised: the user says what each column is ---- */
   const columns=(y,sheets)=>{const s=sheets.slice().sort((a,b)=>b.rows.length-a.rows.length)[0],full=s.rows.filter(r=>r.filter(c=>String(c??'').trim()).length>2),n=Math.min(12,Math.max(0,...full.map(r=>r.length)));
@@ -140,13 +149,9 @@ function mount({m,H,fields,Y,changed}){
       MOE.forEach(k=>setMark(y,k,'פיצול לפי מיתר'));show();showMit();toast('ההכנסות פוצלו לפי מיתר')}};
   $('#gr').addEventListener('change',e=>{const t=e.target.dataset.gt;if(t!=null&&e.target.value){mit.cls[t]=e.target.value;showMit()}});
   $('#gf').onchange=async e=>{const fs=[...e.target.files],id=++gload;e.target.value='';if(!fs.length)return;mit=null;$('#gr').innerHTML='';$('#gs').textContent='קורא את הקבצים…';
-    const D=window.MitarData,o={rows:[],files:0,dup:0,cls:{...D.CLASS}},seen=new Set(),bad=[];
-    for(const f of fs){let rows=null;try{rows=D.rows(await readFile(f),H)}catch(er){}
-      if(!rows||!rows.length||!rows[0].cy){bad.push(f.name);continue}
-      const ks=[...new Set(rows.map(r=>[r.cy,r.cm,r.sym].join('|')))];if(ks.every(k=>seen.has(k))){o.dup++;continue}
-      const fresh=rows.filter(r=>!seen.has([r.cy,r.cm,r.sym].join('|')));ks.forEach(k=>seen.add(k));o.rows.push(...fresh);o.files++}
-    if(id!==gload||!live())return;if(!o.files){$('#gs').textContent='אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV.';return}
-    mit=o;showMit();if(bad.length)$('#gs').textContent+=` לא נקראו: ${bad.join(', ')}.`};
+    const D=window.MitarData,o=await D.load(fs,H);o.rows=o.rows.filter(r=>r.cy);o.cls={...D.CLASS};
+    if(id!==gload||!live())return;if(!o.rows.length){$('#gs').textContent='אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV או אקסל.';return}
+    mit=o;showMit();if(o.bad.length)$('#gs').textContent+=` לא נקראו: ${o.bad.join(', ')}.`};
   /* the other two sections follow the chosen year */
   $('#ty').addEventListener('change',()=>{showRep();showMit()});
 

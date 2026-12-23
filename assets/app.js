@@ -50,7 +50,7 @@ const T=[
  {id:'loan',cat:'misc',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
  {id:'vat',cat:'misc',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
  {id:'budget',cat:'moe',name:'תקציב חודשי ומיתר',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
- {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
+ {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג, והתאמה לאישור 857, למאזן ולבנק.'},
  {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
@@ -225,10 +225,10 @@ function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i
   if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(c=>c.trim()))}
 /* First sheet of an Excel file, or the rows of a CSV file. */
 async function readFile(file){return (await readBook(file))[0].rows}
-/* Every sheet of a file: [{name, rows}]. Excel (xlsx), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
+/* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
 async function readBook(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
-  if(k==='xls')throw R.fail('xls','קובץ אקסל בפורמט ישן (xls). פתחו אותו ושמרו בשם כ-xlsx.');
+  if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
   let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
   if(/<table[\s>]/i.test(t))return [...new DOMParser().parseFromString(t,'text/html').querySelectorAll('table')].map(x=>({name:'',rows:[...x.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()))}));
