@@ -2,6 +2,7 @@
 -- Run once in Supabase > SQL Editor. Safe to run again.
 
 
+alter table public.profiles add column if not exists notify_requests boolean not null default true;
 alter table public.profiles add column if not exists org_name text not null default '';
 alter table public.profiles add column if not exists org_role text not null default '';
 alter table public.profiles add column if not exists phone    text not null default '';
@@ -70,7 +71,7 @@ begin
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return; end if;
 
   select jsonb_agg(jsonb_build_object('email', email)) into admins
-    from public.profiles where role = 'admin' and status = 'approved' and email is not null;
+    from public.profiles where role = 'admin' and status = 'approved' and notify_requests and email is not null;
   if admins is null then return; end if;
 
   html := '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px">'

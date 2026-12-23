@@ -22,6 +22,7 @@
 | `supabase/schema.sql` | טבלאות, כללי האבטחה ופונקציות הניהול |
 | `supabase/make-admin.sql` | הופך אותך למנהל (מריצים פעם אחת) |
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
+| `supabase/notify-selected-admins.sql` | ההתראה נשלחת רק למנהלים עם `notify_requests` (מריצים פעם אחת על מסד קיים) |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
 ## איפה עצרנו (20.12.2026)
@@ -61,7 +62,7 @@
 נשאר:
 - [x] גם בתבניות קוד הכניסה ואיפוס הסיסמה (ב-Supabase וב-SETUP.md) כתוב „מערכת סלול”
 - [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
-- [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. דורש שינוי קטן: היום `notify_admin_new_request` שולח לכל המנהלים
+- [ ] מנהל שני: ‏misrad456@gmail.com, **בלי** התראות במייל (רק salulpost מקבל). גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. השינוי מוכן ב-`supabase/notify-selected-admins.sql`, ונשאר להריץ אותו במסד החי
 - [x] השם מוסדית בקוד: `MOSDIT_CONFIG`, ‏`MosditAuth`/`MosditAdmin`/`MosditAccount`/`MosditApp`, שם האימות באפליקציה (Mosdit), מייל הבדיקה החודשי, SETUP.md (20.12.2026)
 - [ ] שמות הסודות `cnet_*` בכספת של Supabase: להחליף ל-`mosdit_*` **רק יחד** עם כל הפונקציות שקוראות אותם (`notify_admin_new_request`, `send_license_reminders`), אחרת המיילים נעצרים
 - [ ] מי שנכנס לראשונה עם Google ימלא את פרטי בקשת ההצטרפות (ארגון, תפקיד, נייד והסיבה לבקשה) לפני שהבקשה מגיעה למנהל. כרגע מגיעים ממנו רק השם והמייל מ-Google
