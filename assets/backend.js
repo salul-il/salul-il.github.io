@@ -191,6 +191,8 @@ window.Backend=Object.freeze({
     let rows=[];if(!noTopic)try{rows=await get(topics,(q,x)=>q.eq('topic',x))}catch(e){if(!noColumn(e))throw e;noTopic=true}
     const old=await get(names,(q,x)=>noTopic?q.eq('detail',x):q.eq('topic','').eq('detail',x));
     return rows.concat(old).sort((a,b)=>a.at<b.at?1:a.at>b.at?-1:0).slice(0,limit)},
+  /* the automatic checks: their state now, and when they ran or did not (admin only, supabase/job-log.sql) */
+  async jobs(){const {data,error}=await sb.rpc('admin_jobs');chk(error);return data},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
   /* a file or a print about to leave the site; returns {at, code}. Called by exports.js, which also marks the file.

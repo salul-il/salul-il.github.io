@@ -141,7 +141,8 @@ const T=[
 const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,desc:t.desc||'נושא מותאם אישית',custom:t})));
 const VERSION=((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
 async function activity(m){
-  m.innerHTML=`<h1>היסטוריה</h1><p class="lead">מה נעשה בחשבון שלך באתר, עם תאריך ושעה.</p><div id="alog"><p class="note">טוען…</p></div>`;
+  m.innerHTML=`<h1>היסטוריה</h1><p class="lead">מה נעשה בחשבון שלך באתר, עם תאריך ושעה.</p><div id="jobs"></div><div id="alog"><p class="note">טוען…</p></div>`;
+  if(MosditAuth.isAdmin())MosditJobs.panel($('#jobs'));
   let rows=[];try{rows=await Backend.logList(300)}catch(e){$('#alog').innerHTML='<div class="empty">לא ניתן לטעון את היומן.</div>';return}
   const el=document.getElementById('alog');if(!el)return;
   el.innerHTML=rows.length?Trail.table(rows):'<div class="empty">עוד אין פעולות ביומן.</div>'}

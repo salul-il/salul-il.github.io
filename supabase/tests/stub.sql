@@ -45,7 +45,7 @@ create function net.http_post(url text, body jsonb default '{}', params jsonb de
   timeout_milliseconds integer default 5000) returns bigint
   language sql as $$ insert into net.sent (url, headers, body) values (url, headers, body) returning id $$;
 
-create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text);
+create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text, active boolean not null default true);
 create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as $$
   insert into cron.job (jobname, schedule, command) values (job_name, schedule, command)
   on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;

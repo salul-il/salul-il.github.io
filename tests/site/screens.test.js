@@ -85,6 +85,22 @@ test('the manager screens open after two-factor sign-in, and stay closed to othe
   await q.evaluate(() => { location.hash = 'admin'; }); await S.settle(q); assert.equal(await q.locator('.urow').count(), 0); await c2.close();
 });
 
+test('the automatic checks: an admin sees one that failed and one that did not run, and a user sees nothing', async () => {
+  const q = x => S.server.root.query(x);
+  await q("select public.job_run('mosdit-mail-clean')");
+  await q("insert into public.job_log (job,outcome,at,last_at,err) values ('mosdit-signins','error',now(),now(),'42P01')");
+  await q("update public.job_log set at=at-interval '3 days', last_at=last_at-interval '3 days' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
+  const bad = {};
+  for (const size of ['computer', 'narrow']) {
+    const c = await S.context(SIZES[size]), p = await S.signIn(c, await S.server.addUser({ role: 'admin' }, { full_name: 'מנהל לדוגמה' }).then(u => Object.assign(u, { admin: true })));
+    await S.show(p, 'activity'); await p.click('#jobs summary'); const t = await p.locator('#jobs').innerText();
+    for (const w of [/כניסות חשודות[\s\S]*נכשלה[\s\S]*קוד שגיאה 42P01/, /תזכורות למשימות במייל[\s\S]*לא רצה בזמן/, /לא רצה 3 פעמים/, /סיכום שבועי במייל[\s\S]*כבויה/, /בדיקות דורשות טיפול/]) assert.match(t, w);
+    const f = await faults(p, 'activity'); if (f.length) bad[size] = f; await c.close();
+  }
+  assert.deepEqual(bad, {});
+  const c = await S.context(SIZES.computer), p = await S.signIn(c, user); await S.show(p, 'activity'); assert.equal(await p.locator('#jobs').innerText(), ''); await c.close();
+});
+
 test('a topic outside the license is closed', async () => {
   const c = await S.context(SIZES.computer), p = await S.signIn(c, await S.server.addUser({ modules: ['loan'] }));
   await S.show(p, 'budget'); assert.match(await p.locator('#main').innerText(), /לא כלול/);
