@@ -79,15 +79,22 @@ function expected(data,P,far,par,pay){
   if(data.supp)Object.entries(pay).forEach(([mo,ag])=>dates({day,from:mo,to:mo},P.date,far).forEach(date=>evs.push({date,net:-ag/100,kind:'supp'})));
   return{evs,rate,day}}
 const ageOf=(date,now)=>Math.round((at(now)-at(date))/864e5);
-/* For the dashboard card: the known balance and the estimate for the end of this month, by the same rules as the screen.
+/* what came in and went out in one month, from the bank files. part: an account whose files do not cover the whole month */
+function moved(accounts,mo){
+  const o={in:0,out:0,n:0,part:false};
+  accounts.forEach(a=>{const R=a.rows||[];if(!R.length)return;const ds=R.map(r=>r.date).sort();
+    if(ds[0].slice(0,7)===mo&&+ds[0].slice(8)>7||ds[0].slice(0,7)>mo||ds[ds.length-1]<mo+'-28')o.part=true;
+    R.forEach(r=>{if(r.date.slice(0,7)!==mo)return;o.n++;if(r.net>0)o.in=r2(o.in+r.net);else o.out=r2(o.out-r.net)})});
+  if(accounts.some(a=>!(a.rows||[]).length))o.part=true;return o}
+/* For the dashboard card and the monthly report (mo: its month): the known balance and the estimate for the end of this month, by the same rules as the screen.
    What is read here is not kept in memory, so it cannot later write over a newer copy. Null after sign-out */
-async function summary(){
+async function summary(mo){
   const g=gen,L=window.LocalFiles,id=await Backend.uid();
   const data=D||Object.assign(fresh(),(L&&L.available()?await L.getNote(id,'cash'):null)||{});if(g!==gen)return null;
   const P=position(data.accounts),now=iso(new Date());if(!P)return{accounts:data.accounts.length,P:null};
   const par=data.parents?MosditParents.expected(await MosditParents.data(id),now):null;if(g!==gen)return null;
   const pay=window.MosditPayments?MosditPayments.byMonth():{},me=eom(now.slice(0,7)),M=run(P.bal,P.date,expected(data,P,me,par,pay).evs,me);
-  return{accounts:data.accounts.length,P,age:ageOf(P.date,now),end:me,close:M.close,low:M.low,planned:data.plan.length>0||!!data.parents||!!data.supp,
+  return{accounts:data.accounts.length,P,mv:mo?moved(data.accounts,mo):null,age:ageOf(P.date,now),end:me,close:M.close,low:M.low,planned:data.plan.length>0||!!data.parents||!!data.supp,
     outs:data.plan.some(l=>l.dir==='out')||data.supp&&Object.keys(pay).length>0,noSupp:!!data.supp&&!Object.keys(pay).length,
     list:data.accounts.map(a=>{const b=balance(a);return{name:a.name,bal:b&&b.bal,date:b&&b.date,typed:!!(b&&b.typed)}})}}
 

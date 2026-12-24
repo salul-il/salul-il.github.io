@@ -512,3 +512,22 @@ summary{cursor:pointer;font-weight:600}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+
+/* ---------- the monthly report (monthly.js): one A4 page when printed ---------- */
+.mrep h2{margin:0}
+.mrep h3{margin:20px 0 6px;font-size:17px}
+.mrep h3 small{font-weight:500;color:var(--mut)}
+.mrep .mdec{list-style:none;margin:0;padding:0}
+.mrep .mdec li{padding:6px 0;border-bottom:1px solid var(--line)}
+.mrep td.ch{font-weight:700;color:var(--danger)}
+@media print{
+  body:has(.mrep){background:none!important}
+  .mrep{border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;font-size:10pt;line-height:1.3}
+  .mrep .scroll{box-shadow:none!important;border-radius:0!important}
+  .mrep h2{font-size:15pt}.mrep h3{font-size:11pt;margin:5pt 0 1pt}
+  .mrep :is(p,.note){font-size:8.5pt;margin:1pt 0}
+  .mrep .mdec li{padding:1pt 0;font-size:9.5pt}
+  .mrep .pill{padding:0 5pt;font-size:8pt;line-height:1.3;min-height:0}
+  .mrep :is(th,td){padding:.6pt 5pt;font-size:8.8pt;line-height:1.25}
+  .mrep section{break-inside:avoid}
+}
