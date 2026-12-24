@@ -99,6 +99,18 @@ nav a[aria-current]{background:var(--acc-soft);color:var(--acc);font-weight:700;
 nav button.sub{display:block;width:100%;text-align:start;background:none;border:0;border-inline-start:4px solid transparent;border-radius:var(--r2);padding-block:8px;padding-inline-end:12px;min-height:36px;font-size:15px;color:var(--ink2);cursor:pointer}
 nav button.sub:hover{background:var(--sunk);color:var(--ink)}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
+/* hidden screens that need attention, and the screen that arranges the menu */
+.navhot{background:var(--warn-soft);border-radius:var(--r2);padding:8px 0 4px;margin-bottom:8px}
+.navhot small{display:block;padding-inline:12px;color:var(--warn);font-size:13px;font-weight:600}
+.navhot .sub{padding-inline-start:12px}
+.mhead,.mlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.mhead{margin-top:8px}
+.mlist{list-style:none;margin:8px 0 0;padding:0}
+.mlist li{border-top:1px solid var(--line);padding:6px 0}
+:is(.mhead,.mlist li)>.check{flex:1 1 130px;align-items:center;min-height:40px}
+.mv{display:inline-flex;gap:6px;margin-inline-start:auto}
+.mv .btn{min-width:44px;min-height:40px;padding:4px 10px}
+.mv .btn[aria-disabled]{opacity:.4;cursor:default}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
 .lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px}

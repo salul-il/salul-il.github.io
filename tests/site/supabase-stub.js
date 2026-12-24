@@ -15,6 +15,8 @@ const name = s => {                                       // a column, or json->
 };
 const problem = (status, code, msg) => [status, { code: status, error_code: code, msg }];
 
+const ROWS = 1000; // Supabase returns at most this many rows for one request, whatever the site asks for
+
 async function start() {
   const host = process.env.PGHOST || 'localhost';
   if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
@@ -105,25 +107,26 @@ async function start() {
       if (!f) return [404, { code: 'PGRST202', message: 'Could not find the function' }];
       const isJson = x => /^json/.test(f.types[(f.proargnames || []).indexOf(x)] || '');
       const r = await asCaller(claims, `select * from public.${name(rpc[1])}(${k.map((x, i) => name(x) + '=>$' + (i + 1)).join(',')})`, k.map(x => isJson(x) && body[x] !== null ? JSON.stringify(body[x]) : body[x]));
-      if (f.proretset) return [200, r.rows];
+      if (f.proretset) { const at = +q.get('offset') || 0; return [200, r.rows.slice(at, at + Math.min(+q.get('limit') || ROWS, ROWS))]; }
       const v = r.rows[0] ? Object.values(r.rows[0])[0] : null; return v === '' || v === null ? [204, null] : [200, v];
     }
-    const where = [], values = [];
+    const where = [], values = [], page = ` limit ${Math.min(+q.get('limit') || ROWS, ROWS)} offset ${+q.get('offset') || 0}`;
     for (const [k, v] of q) {
-      const x = /^(eq|lt)\.(.*)$/.exec(v);
-      if (x && !['select', 'order', 'limit'].includes(k)) { values.push(x[2]); where.push(`${name(k)}${x[1] === 'eq' ? '=' : '<'}$${values.length}`); }
+      const x = /^(eq|lt|gt)\.(.*)$/.exec(v);
+      if (x && !['select', 'order', 'limit', 'offset'].includes(k)) { values.push(x[2]); where.push(`${name(k)}${{ eq: '=', lt: '<', gt: '>' }[x[1]]}$${values.length}`); }
     }
     const table = 'public.' + name(path), filter = where.length ? ' where ' + where.join(' and ') : '';
     if (method === 'GET') {
       const o = q.get('order'), order = o ? ` order by ${name(o.split('.')[0])}${/desc/.test(o) ? ' desc' : ''}` : '';
-      return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order} limit ${+q.get('limit') || 1000}`, values)).rows];
+      return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order}${page}`, values)).rows];
     }
     if (method === 'DELETE') { await asCaller(claims, `delete from ${table}${filter}`, values); return [204, null]; }
     if (method === 'POST') {
       const k = Object.keys(body), on = q.get('on_conflict');
-      await asCaller(claims, `insert into ${table}(${k.map(name)}) values(${k.map((_, i) => '$' + (i + 1))})` +
-        (on ? ` on conflict(${on.split(',').map(name)}) do update set ${k.map(x => `${name(x)}=excluded.${name(x)}`)}` : ''), k.map(x => json(body[x])));
-      return [201, null];
+      const back = q.get('select');
+      const r = await asCaller(claims, `insert into ${table}(${k.map(name)}) values(${k.map((_, i) => '$' + (i + 1))})` +
+        (on ? ` on conflict(${on.split(',').map(name)}) do update set ${k.map(x => `${name(x)}=excluded.${name(x)}`)}` : '') + (back ? ` returning ${back.split(',').map(name)}` : ''), k.map(x => json(body[x])));
+      return [201, back ? r.rows : null];
     }
     return [405, { message: 'not supported by the stand-in: ' + method }];
   }

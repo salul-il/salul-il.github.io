@@ -14,7 +14,9 @@ let Y=0;
 
 /* what there is for a year: {tt, bud}, each {state:'none'|'can'|'draft'|'on', n, text} */
 async function look(y,user,live){
-  const T=MosditTimetable,D=Lic().has('timetable')&&user?T.clean(await LocalFiles.getNote(user,'timetable')):null,x=D?T.yearOf(D,y):{state:'none'};
+  const T=MosditTimetable,D=Lic().has('timetable')&&user?T.clean(await LocalFiles.getNote(user,'timetable')):null,l=D?T.yearsOf(D,y):[];
+  /* every body has a timetable of its own. The state shown is that of the one with the most left to do */
+  const x=['draft','can','on','none'].map(s=>l.find(o=>o.state===s)).find(Boolean)||{state:'none'};x.all=l.filter(o=>o.v);x.can=l.some(o=>o.state==='can');
   if(!live())throw new Error('signed out'); // the budgets are kept in memory, so they are not read for a user who left
   const B=await OrgBudget.data(user),b=OrgBudget.yearOf(B,y);
   return {D,B,tt:x,bud:b}}
@@ -28,7 +30,7 @@ async function page(m){
   if(!user){box.innerHTML='<div class="empty">הדפדפן הזה לא מאפשר שמירה, ולכן אי אפשר להכין בו טיוטה.</div>';return}
   const draw=async focus=>{let S;try{S=await look(Y,user,()=>box.isConnected)}catch(e){if(box.isConnected)box.innerHTML='<div class="empty">לא ניתן לקרוא את הנתונים שבדפדפן.</div>';return}
     if(!box.isConnected)return;
-    const {tt,bud}=S,h=HEB(),early=today<opens(Y),lic=licensed(Y),can=(tt.state==='can'||bud.can.length>0),drafts=(tt.state==='draft'?1:0)+bud.drafts.length;
+    const {tt,bud}=S,h=HEB(),early=today<opens(Y),lic=licensed(Y),can=(tt.can||bud.can.length>0),drafts=(tt.state==='draft'?1:0)+bud.drafts.length;
     const ST={none:['אין ממה להעתיק',''],can:['מוכן להעתקה','st-pending'],draft:['טיוטה','st-pending'],on:['קיימת','on']},pill=s=>`<span class="pill ${ST[s][1]}">${ST[s][0]}</span>`;
     const bs=bud.drafts.length?'draft':bud.can.length?'can':bud.on.length?'on':'none',v=tt.v;
     const row=(n,s,what,check)=>`<tr><td><b>${n}</b></td><td>${s}</td><td>${what}</td><td>${check}</td></tr>`;
@@ -39,7 +41,7 @@ async function page(m){
       ${drafts?`<p class="note">אחרי ההפעלה, ${h[Y-1]||'השנה הקודמת'} נסגרת לעריכה מ-${Lic().show(starts(Y))}, ונשארת לצפייה. אפשר לפתוח אותה שוב לעריכה במסך שלה.</p>`:''}
       ${!can&&!drafts&&!early?'<p class="note">אין מה להעתיק לשנה הזו: או שהיא כבר קיימת, או שאין בדפדפן הזה נתונים של השנה שלפניה.</p>':''}</div>
      <div class="sec"><h2>מה עובר ומה צריך לבדוק</h2><div class="scroll"><table><thead><tr><th>נתון</th><th>מצב</th><th>מה קורה בטיוטה</th><th>מה לבדוק</th></tr></thead><tbody>
-      ${Lic().has('timetable')?row('<a href="#timetable">מערכת שעות, עובדים ותפקידים</a>',pill(tt.state)+(v?`<br><small>${v.staff.length} עובדים, ${v.classes.length} כיתות</small>`:''),'מועתקים לגרסה חדשה מ-1 בספטמבר. פעילויות עם תאריך לא מועתקות','מי עזב, היקפי משרה, וכיתות שנפתחו או נסגרו. גמול בגרות: מספר התלמידים בקבוצה'):''}
+      ${Lic().has('timetable')?row('<a href="#timetable">מערכת שעות, עובדים ותפקידים</a>',tt.all.length>1?tt.all.map(o=>`${pill(o.state)} <small>${esc(o.key?MosditScope.label(MosditScope.kept(o.v)):'ללא שיוך')}: ${o.v.staff.length} עובדים, ${o.v.classes.length} כיתות</small>`).join('<br>'):pill(tt.state)+(v?`<br><small>${v.staff.length} עובדים, ${v.classes.length} כיתות</small>`:''),'מועתקים לגרסה חדשה מ-1 בספטמבר. פעילויות עם תאריך לא מועתקות','מי עזב, היקפי משרה, וכיתות שנפתחו או נסגרו. גמול בגרות: מספר התלמידים בקבוצה'):''}
       ${row('<a href="#orgbudget">תקציב שנתי ופעילויות</a>',pill(bs)+(bud.names.length?`<br><small>${bud.names.map(esc).join(', ')}</small>`:''),'מועתקים החלקים, הפעילויות והסכומים שתוכננו. הסכומים בפועל נשארים ריקים','המסגרת השנתית והסכומים המתוכננים')}
       ${Lic().has('students')?row('<a href="#students">תלמידים</a>','במסך התלמידים','עולים שכבה, בלשונית „השנה הבאה”. הרשימה נמצאת בזיכרון הדף בלבד, ולכן עושים את זה שם','מי נשאר כיתה, מי עזב, והמסלול של כל תלמיד'):''}
       ${row('<a href="#people">פרטי עובדים</a>','לא משתנה','הפרטים לא שייכים לשנה, ונשארים כמו שהם','דרגה, ותק ושכר מעודכנים')}
@@ -48,7 +50,7 @@ async function page(m){
     const q=s=>box.querySelector(s),save=()=>Promise.all([S.D&&L.setNote(user,'timetable',S.D),OrgBudget.save(user)]);
     const run=async(b,fn,done)=>{box.querySelectorAll('button').forEach(x=>x.disabled=true);try{fn();await save();toast(done)}catch(e){OrgBudget.reset();toast('השמירה בדפדפן נכשלה')}await draw('#nyy')};
     q('#nyy').onchange=e=>{Y=+e.target.value;draw('#nyy')};
-    if(q('#nyc'))q('#nyc').onclick=e=>run(e.target,()=>{if(tt.state==='can')MosditTimetable.nextYear(S.D,Y);OrgBudget.nextYear(S.B,Y)},'הטיוטה מוכנה');
+    if(q('#nyc'))q('#nyc').onclick=e=>run(e.target,()=>{if(tt.can)MosditTimetable.nextYear(S.D,Y);OrgBudget.nextYear(S.B,Y)},'הטיוטה מוכנה');
     if(q('#nya'))q('#nya').onclick=e=>{if(!licensed(Y))return;run(e.target,()=>{if(S.D)MosditTimetable.activate(S.D,Y,starts(Y));OrgBudget.activate(S.B,Y,starts(Y))},HEB()[Y]+' הופעלה')};
     if(q('#nyd'))q('#nyd').onclick=e=>{run(e.target,()=>{if(S.D)MosditTimetable.dropDraft(S.D,Y);OrgBudget.dropDraft(S.B,Y)},'הטיוטה נמחקה. השנה הקודמת לא השתנתה')};
     if(focus&&q(focus))q(focus).focus({preventScroll:true})};
