@@ -21,14 +21,15 @@ const field = (p, k) => p.locator(`#main [data-k="${k}"]`).first();
 for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
   test(size + ': files that go out', async () => {
     const c = await S.context({ ...options, acceptDownloads: true }), p = await S.signIn(c, user);
-    /* a list for people: the marks of the export are in it, and Hebrew opens well in Excel (starts with a byte order mark) */
+    /* the engine of Safari writes _ in place of a space in a file name.
+       A list for people: the marks of the export are in it, and Hebrew opens well in Excel (starts with a byte order mark) */
     await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('#lfl .empty');
     const r = await download(p, () => p.evaluate(() => window.MosditExport.file({ what: 'בדיקה', name: 'רשימה לדוגמה.csv', table: [['שם', 'סכום'], ['דוגמה', '12']] })));
-    assert.equal(r.name, 'רשימה לדוגמה.csv'); assert.equal(r.data.subarray(0, 3).toString('hex'), 'efbbbf'); assert.match(r.data.toString(), /דוגמה[\s\S]*הופק ממוסדית/);
+    assert.match(r.name, /^רשימה[ _]לדוגמה\.csv$/); assert.equal(r.data.subarray(0, 3).toString('hex'), 'efbbbf'); assert.match(r.data.toString(), /דוגמה[\s\S]*הופק ממוסדית/);
     /* a Word document and an encrypted copy */
     await openPeople(p, true); await p.fill('#pn', 'עובד לדוגמה'); await p.click('#pa');
     await p.click('[data-pt=notice]'); const w = await download(p, () => p.click('#nw'));
-    assert.equal(w.name, 'הודעה לעובד עובד לדוגמה.docx'); assert.equal(w.data.subarray(0, 2).toString(), 'PK');
+    assert.match(w.name, /^הודעה[ _]לעובד[ _]עובד[ _]לדוגמה\.docx$/); assert.equal(w.data.subarray(0, 2).toString(), 'PK');
     await p.click('[data-pt=file]'); const b = await download(p, () => p.click('#bd'));
     assert.match(b.name, /^mosdit-people-2026-12-24\.mosdit$/); assert.doesNotMatch(b.data.toString(), /לדוגמה/);
     /* and back in, after everything was deleted */
