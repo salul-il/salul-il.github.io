@@ -143,11 +143,11 @@ function renderNav(){
   const list=cats(),own=k=>k.id==='misc'||k.id==='mine';
   Scope.draw();
   $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+'<hr>'+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+main('account','account','חשבון ואבטחה')+`<a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
-$('#nav').addEventListener('click',e=>{if(e.target.closest('a'))menu(false)});
+$('#nav').addEventListener('click',e=>{const out=e.target.closest('#navOut');if(out||e.target.closest('a'))menu(false);if(out)$('#logout').click()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
