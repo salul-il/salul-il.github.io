@@ -3,7 +3,7 @@
    the watcher in the page tells about it. The page's security policy would still stop a script, but nothing may depend on that.
    Not covered: text that the site itself reads as a fixed word (a kind, a status, a date), because then nothing would open. */
 'use strict';
-const { before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
+const { before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js'), { PASSWORD } = require('./supabase-stub.js');
 /* the engine of the browser makes no difference here, so one is enough */
 const test = (name, f) => require('node:test').test(name, { skip: H.BROWSER !== 'chromium' }, f);
 const EVIL = `"'></option></textarea></title><b data-evil>`;
@@ -11,7 +11,9 @@ let S, user, boss, admin, TOPICS; const NAME = 'דוגמה' + EVIL;
 /* runs in the page before the site: remembers every place where the element appeared, also for a moment */
 const watch = () => {
   const seen = window.evil = [];
-  const look = () => { for (const e of document.querySelectorAll('[data-evil],a[href^="javascript:" i]')) { if (!e.told_) { e.told_ = true; const p = e.parentElement; seen.push(`${location.hash} in <${p ? p.tagName.toLowerCase() + (p.id ? '#' + p.id : '') + (p.className ? '.' + p.className : '') : ''}>: ${p ? p.innerHTML.slice(0, 160) : ''}`); } } };
+  /* typing that was not saved asks before another screen opens (drafts.js): the answer here is always to go on */
+  const look = () => { const ask = document.querySelector('dialog.sure #lv-t'); if (ask) ask.closest('dialog').querySelector('.danger').click();
+    for (const e of document.querySelectorAll('[data-evil],a[href^="javascript:" i]')) { if (!e.told_) { e.told_ = true; const p = e.parentElement; seen.push(`${location.hash} in <${p ? p.tagName.toLowerCase() + (p.id ? '#' + p.id : '') + (p.className ? '.' + p.className : '') : ''}>: ${p ? p.innerHTML.slice(0, 160) : ''}`); } } };
   new MutationObserver(look).observe(document, { childList: true, subtree: true });
 };
 /* the same data, where every text carries EVIL. Left as they are: fixed words, numbers, dates, and the names that connect rows */
@@ -31,7 +33,7 @@ const D0 = '2026-12-20', NOTES = {
   cash: { accounts: [{ id: 'n1', name: 'חשבון', line: 0, rows: [{ date: D0, text: 'תנועה', ref: 'אסמכתא', net: 100, bal: 100 }], manual: { bal: 100, date: D0 } }], plan: [{ id: 'l1', kind: 'exp', name: 'הוצאה', ag: 100, amount: 100, date: '2026-12-28', from: '2026-12-28', every: 'once' }], end: 'school', parents: false, rate: '100', supp: false, suppDay: '10' },
   fundtrack: { funds: [{ id: 'f1', name: 'קופה', kind: 'pension', from: '2026-10' }], rows: { 'f1|2026-11': { rep: '100', dep: '90', note: 'הערה' } }, pay: {} },
   scenarios: Object.fromEntries(['-', '123456'].map(k => [k, { year: 2026, base: { students: '30', income: '1000' }, list: [{ name: 'תרחיש' }], cur: 0, src: 'מקור' }])),
-  monthly: { to: 'הבעלות', hide: {}, text: { '|2026-11': { add: 'תוספת', note: 'הערה' }, '|2026-12': { add: 'תוספת', note: 'הערה' } } },
+  monthly: { to: 'הבעלות', hide: {}, text: { 'i123456:2026-12': { add: 'תוספת', note: 'הערה' }, 'all:2026-12': { add: 'תוספת', note: 'הערה' } } },
 };
 
 before(async () => {
@@ -87,7 +89,8 @@ const PEOPLE = async p => { for (const x of ['#g1', '#g2']) if (await p.locator(
 /* buttons that are not pressed: what gives a file, prints, signs out, blocks or deletes */
 const SKIP = /הורד|הדפס|יציאה|מחיק|הסר|נעיל|יומן|חסימ|דחי|כיבוי|ניתוק|Google/;
 /* a manager of an institution sees its people only after a sign-in in two steps */
-const twoSteps = async p => { await S.show(p, 'account'); await p.click('#mfa-on'); await p.fill('#mfa-box input', '123456'); await p.click('#mfa-box [type=submit]'); await p.waitForSelector('#mfa-off'); };
+const twoSteps = async p => { await S.show(p, 'account'); await p.click('#mfa-on'); await p.fill('#mfa-box [data-in] input', PASSWORD); await p.click('#mfa-box [type=submit]');
+  await p.fill('#mfa-box input[autocomplete=one-time-code]', '123456'); await p.click('#mfa-box [type=submit]'); await p.waitForSelector('#mfa-off'); };
 /* every button of a screen that opens something, each on a fresh screen */
 async function press(p, id, bad, tab) {
   const open = async () => { await S.show(p, 'loan'); await S.show(p, id); if (tab) { await p.click(tab); await settle(p); } };

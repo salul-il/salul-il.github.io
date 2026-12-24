@@ -22,10 +22,12 @@ for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
   test(size + ': files that go out', async () => {
     const c = await S.context({ ...options, acceptDownloads: true }), p = await S.signIn(c, user);
     /* the engine of Safari writes _ in place of a space in a file name.
-       A list for people: the marks of the export are in it, and Hebrew opens well in Excel (starts with a byte order mark) */
+       A list for people is an Excel file, and what another system reads stays CSV, where Hebrew needs a byte order mark at the start.
+       The marks of the export are in both */
     await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('#lfl .empty');
-    const r = await download(p, () => p.evaluate(() => window.MosditExport.file({ what: 'בדיקה', name: 'רשימה לדוגמה.csv', table: [['שם', 'סכום'], ['דוגמה', '12']] })));
-    assert.match(r.name, /^רשימה[ _]לדוגמה\.csv$/); assert.equal(r.data.subarray(0, 3).toString('hex'), 'efbbbf'); assert.match(r.data.toString(), /דוגמה[\s\S]*הופק ממוסדית/);
+    const list = csv => download(p, () => p.evaluate(csv => window.MosditExport.file({ what: 'בדיקה', name: 'רשימה לדוגמה.csv', csv, table: [['שם', 'סכום'], ['דוגמה', '12']] }), csv));
+    const x = await list(false); assert.match(x.name, /^רשימה[ _]לדוגמה\.xlsx$/); assert.equal(x.data.subarray(0, 2).toString(), 'PK'); assert.match(x.data.toString(), /דוגמה[\s\S]*הופק ממוסדית/);
+    const r = await list(true); assert.match(r.name, /^רשימה[ _]לדוגמה\.csv$/); assert.equal(r.data.subarray(0, 3).toString('hex'), 'efbbbf'); assert.match(r.data.toString(), /דוגמה[\s\S]*הופק ממוסדית/);
     /* a Word document and an encrypted copy */
     await openPeople(p, true); await p.fill('#pn', 'עובד לדוגמה'); await p.click('#pa');
     await p.click('[data-pt=notice]'); const w = await download(p, () => p.click('#nw'));
