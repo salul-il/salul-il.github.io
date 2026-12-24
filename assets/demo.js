@@ -61,7 +61,9 @@ if(on){
     async delNote(uid,name){await ready;delete data.notes[name]},
     async list(){return [...files.values()].map(bare)},
     async download(){MosditAuth.toast('במוסד לדוגמה אי אפשר להוריד קובץ שצורף.')},
-    async del(uid,id){files.delete(id)},async delAll(){await ready;files.clear();data.notes={}}};
+    async del(uid,id){files.delete(id)},/* the backup of the real browser has nothing to take from here, and nothing may be restored into it */
+    all:async()=>[],putAll:async()=>{throw new Error('not in the sample institution')},
+    async delAll(){await ready;files.clear();data.notes={}}};
 
   const bar=document.createElement('div');bar.className='demobar';
   bar.innerHTML='<span><b>מוסד לדוגמה.</b> הנתונים בדויים<i>, גם השמות והסכומים,</i> ושינויים לא נשמרים.</span><button class="btn g" type="button"><span>יציאה<i> מהדוגמה</i></span></button>';
@@ -70,7 +72,7 @@ if(on){
 }
 
 /* screens about the user's own account, which have nothing to show in the sample */
-const OFF={account:'חשבון ואבטחה','delete-data':'מחיקת נתונים',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',admin:'ניהול',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור'};
+const OFF={account:'חשבון ואבטחה','delete-data':'מחיקת נתונים',backup:'גיבוי הדפדפן ושחזור',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',admin:'ניהול',members:'אנשי המוסד והרשאות'};
 function off(m,id){if(!on||!Object.hasOwn(OFF,id))return false;
   m.innerHTML=`<h1>${OFF[id]}</h1><div class="empty">המסך הזה שייך לחשבון שלך, ולכן הוא לא חלק מהמוסד לדוגמה.</div>`;return true}
 
