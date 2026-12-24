@@ -5,7 +5,7 @@
 const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'];
 let D=null,cur='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const val=(o,k)=>Math.max(0,parseFloat(String(o[k]??'').replace(/[,₪\s]/g,''))||0);
+const val=(o,k)=>Math.max(0,parseFloat(MosditExport.signed(o[k]))||0);
 const sum=(l,k)=>l.reduce((s,x)=>s+val(x,k),0);
 /* ---------- salaries from the payroll software's cost report (M-168) ---------- */
 /* b.pay: [{part, from, to (yyyy-mm), cost, gross, n: how many people}]. Totals only: no names, and no line of one person */

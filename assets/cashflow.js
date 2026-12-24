@@ -17,7 +17,7 @@ const next=mo=>{const [y,m]=mo.split('-').map(Number);return iso(new Date(y,m,1)
 const dmy=d=>d?d.split('-').reverse().join('/'):'';
 const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&iso(at(v))===v;
 /* "-1,234.5" -> number, or NaN */
-const money=v=>{const s=String(v??'').replace(/[₪,\s]/g,'').replace(/^\((.*)\)$/,'-$1').replace(/^(.+)-$/,'-$1');return /^-?\d+(\.\d+)?$|^-?\.\d+$/.test(s)?r2(+s):NaN};
+const money=v=>{const s=MosditExport.signed(v);return /^-?\d+(\.\d+)?$|^-?\.\d+$/.test(s)?r2(+s):NaN};
 
 /* ---------- accounts ---------- */
 /* the balance of an account: from its files, or the one typed by the user when it is newer or the files have none */
@@ -76,7 +76,7 @@ const endOf=(k,today)=>{const y=+today.slice(0,4);return k==='cal'?y+'-12-31':k=
 /* everything expected after the date of the balance: the typed lines, and the two other screens when the user chose to include them.
    par: MosditParents.expected, pay: MosditPayments.byMonth */
 function expected(data,P,far,par,pay){
-  const n=v=>parseFloat(String(v).replace(/[,₪\s]/g,''))||0,rate=Math.min(100,Math.max(0,n(data.rate))),day=Math.min(31,Math.max(1,Math.floor(n(data.suppDay))||1)),evs=events(data.plan,P.date,far);
+  const n=v=>parseFloat(MosditExport.signed(v))||0,rate=Math.min(100,Math.max(0,n(data.rate))),day=Math.min(31,Math.max(1,Math.floor(n(data.suppDay))||1)),evs=events(data.plan,P.date,far);
   if(data.parents&&par)par.list.forEach(e=>evs.push({date:e.date,net:r2(e.ag*rate/1e4),kind:'parents'}));
   if(data.supp)Object.entries(pay).forEach(([mo,ag])=>dates({day,from:mo,to:mo},P.date,far).forEach(date=>evs.push({date,net:-ag/100,kind:'supp'})));
   return{evs,rate,day}}

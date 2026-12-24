@@ -4,9 +4,7 @@
 (function(){
 "use strict";
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
-const amt=v=>{let s=String(v??'').replace(/[₪,\s]/g,'');if(!s)return 0;let neg=false;
-  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}
-  const n=Number(s);return isFinite(n)?(neg?-n:n):NaN};
+const amt=v=>{const n=Number(MosditExport.signed(v));return isFinite(n)?n:NaN};
 const r2=n=>Math.round(n*100)/100;
 
 /* ---- table layout ---- */
