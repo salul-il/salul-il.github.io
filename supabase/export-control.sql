@@ -1,6 +1,6 @@
 -- Downloads: a number for every file, and what each user may take out (M-033, M-034).
 -- Run once, after schema.sql and audit-log.sql; safe to run again. Changes no existing data and no existing function.
--- If it ran before members of an institution without a personal license were let in (version 1.24), run it again with orgs.sql.
+-- If it ran before members of an institution without a personal license were let in (version 1.26), run it again with orgs.sql.
 -- Until it runs, the site works as before: files carry a visible line without a number, and nothing is blocked.
 --
 -- Limit, stated plainly: most files are made in the user's browser from data that user may already read. These rules
