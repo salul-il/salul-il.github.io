@@ -120,17 +120,19 @@ function salary(m,t,H){
    <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl rates">${EMP.map(x=>inp('e',...x)).join('')}</div>
    <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl rates">${ER.map(x=>inp('r',...x)).join('')}</div>
    <p class="note">את האחוזים ממלאים לפי סוג המשרה, לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
-   <div class="res"><div class="lab">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
+   <div class="res"><div class="lab" id="nl">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
   let out={};
   const calc=()=>{const g=num($('#gr').value);const p=k=>num($('#'+k).value)/100;
     const ded=EMP.reduce((s,x)=>s+g*p('e-'+x[0]),0),er=ER.reduce((s,x)=>s+g*p('r-'+x[0]),0);
-    const net=g-ded,cost=g+er;out={g,net,cost};
+    /* a wage after the end of the published national insurance rates: an empty field is not known, and is not shown as zero */
+    const late=!!($('#cy')&&$('#cy').value),open=k=>late&&$('#'+k).value==='',part=['e-ni','e-health'].some(open)?', לפני ביטוח לאומי ומס בריאות':'',erPart=open('r-ni')?', בלי ביטוח לאומי':'';
+    const net=g-ded,cost=g+er;out={g,net,cost,part,erPart};$('#nl').textContent='נטו לבנק'+part;
     $('#nb').textContent=g?ils(net):'—';
-    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt class="sum">סך ניכויים</dt><dd class="sum">${ils(ded)}</dd><dt>הפרשות מעביד</dt><dd>${ils(er)}</dd><dt class="end">עלות שכר למעביד</dt><dd class="end">${ils(cost)}</dd>`:'';
+    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${/ni|health/.test(x[0])&&open('e-'+x[0])?'לא חושב':ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt class="sum">סך ניכויים${part}</dt><dd class="sum">${ils(ded)}</dd><dt>הפרשות מעביד${erPart}</dt><dd>${ils(er)}</dd><dt class="end">עלות שכר למעביד${erPart}</dt><dd class="end">${ils(cost)}</dd>`:'';
     [['e',EMP],['r',ER]].forEach(([k,L])=>L.forEach(x=>{const i=k+'-'+x[0];$('#am-'+i).textContent=g&&$('#'+i).value?ils(g*p(i)):''}))};
   window.MosditContrib.attach(m,H,()=>calc());
   m.querySelectorAll('input').forEach(i=>i.oninput=calc);
-  $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו','עלות '+ils(out.cost),formState(m))};
+  $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו'+out.part,'עלות '+ils(out.cost)+out.erPart,formState(m))};
   calc();reopen(m,t);
 }
 

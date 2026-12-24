@@ -79,6 +79,7 @@ function attach(m,H,done){
   box.innerHTML=`<h2 class="sec">מילוי האחוזים לפי סוג המשרה</h2><div class="fl"><label class="f">סוג המשרה<select id="cj">${jobOptions('')}</select></label><label class="f">מצב בביטוח לאומי<select id="cs">${statusOptions('reg')}</select></label><label class="f">שכר קובע לפנסיה (₪), אם שונה מהברוטו<input id="cb" type="number" inputmode="decimal"></label>${stale(todayIL())?`<label class="f">השכר הוא של<select id="cy">${monthOptions(true)}</select></label>`:''}</div>
    <div class="row"><button class="btn g" type="button" id="cf">מילוי האחוזים</button></div><div id="ca"></div>`;
   $('#cj').onchange=()=>{$('#ca').innerHTML=about($('#cj').value)};
+  if($('#cy'))$('#cy').onchange=()=>done();
   $('#cf').onclick=()=>{const g=num(m.querySelector('#gr').value),r=rates($('#cj').value),later=!!($('#cy')&&$('#cy').value);if(!g||!r){H.toast(!r?'בחרו סוג משרה':'קודם ממלאים שכר ברוטו');return}
     const x=calc({gross:g,base:$('#cb').value,rates:r,status:$('#cs').value,later}),put=(id,v)=>{m.querySelector('#'+id).value=v==null?'':+(v/g*100).toFixed(4)};
     put('e-ni',x.ni);put('e-health',x.health);put('e-pen',x.pen);put('e-edu',x.edu);put('r-ni',x.rni);put('r-pen',x.rpen);put('r-sev',x.sev);put('r-edu',x.redu);
