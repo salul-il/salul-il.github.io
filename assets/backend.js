@@ -110,6 +110,8 @@ window.Backend=Object.freeze({
     if(error){let m='failed';try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)}return data},
   async vaultDelete(org,mod,ids){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids});chk(error)},
   async vaultErase(org,name){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name});chk(error);return data},
+  async vaultPeople(org){const {data,error}=await sb.rpc('vault_people_list',{target:org});chk(error);return data||[]},
+  async vaultPeopleSet(org,member,person){const {error}=await sb.rpc('vault_people_set',{target:org,member,person_id:person});chk(error)},
   async vaultHistory(org,mod){const {data,error}=await sb.rpc('vault_history',{target:org,mod});chk(error);return data||[]},
 
   /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */

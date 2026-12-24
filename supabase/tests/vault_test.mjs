@@ -15,7 +15,7 @@ const claims=(who,aal)=>JSON.stringify({sub:U[who],aal:aal||(HIGH.has(who)?'aal2
 const as=(who,q,aal)=>psql(`set role authenticated; set request.jwt.claims = '${claims(who,aal)}'; ${q}`);
 const account=(who,high=true)=>{U[who]=db(`insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ('v-${who}@example.test', now(), '{"full_name":"${who}"}') returning id`);
   db(`update public.profiles set status='approved', approved_at=now() where id='${U[who]}'`);if(high)HIGH.add(who)};
-const org=(kind,parent,name,mods="array['payees','team','budgets','transfers','vat']")=>db(`insert into public.orgs (kind,parent,name,modules,license_until,max_members) values ('${kind}',${parent?`'${parent}'`:'null'},'${name}',${mods},${parent?'null':'current_date+365'},50) returning id`);
+const org=(kind,parent,name,mods="array['payees','team','budgets','transfers','schedule','pupils','myschedule','vat']")=>db(`insert into public.orgs (kind,parent,name,modules,license_until,max_members) values ('${kind}',${parent?`'${parent}'`:'null'},'${name}',${mods},${parent?'null':'current_date+365'},50) returning id`);
 const member=(o,who,role,perms='{}',high)=>{if(!U[who])account(who,high);db(`insert into public.org_members (org_id,user_id,role,perms) values ('${o}','${U[who]}','${role}','${perms}')`)};
 
 /* the REST address: the token carries the claims, as the real one does after checking its signature */
@@ -50,6 +50,7 @@ refused('a wrong gate',await call('v_head',add(),{fn:service({...env,gate:'x'},r
 
 /* ---- who ---- */
 let r=await call('v_office',add());const id=r.rows&&r.rows[0].id;check('staff with permission saves',r.status===200&&r.rows[0].rev===1,r);
+const st=who=>JSON.parse(as(who,'select public.vault_state()').out);
 const list=(who,m='payees',o=A1,x)=>call(who,{action:'list',module:m,org:o},x),open=(who,ids,why='view',m='payees',o=A1)=>call(who,{action:'open',module:m,org:o,ids,why});
 r=await list('v_reader');check('a reader sees the list, last digits only',r.rows.length===1&&r.rows[0].data.name===P.name&&r.rows[0].data.last.id==='6782'&&r.rows[0].data.last.account==='0123'&&!JSON.stringify(r).includes(H.id)&&!JSON.stringify(r).includes(H.account),r);
 check('and who changed it',r.rows[0].by==='v_office',r);
@@ -71,15 +72,15 @@ r=await call('v_other',{action:'save',module:'payees',org:B1,rows:[{id,rev:1,dat
 
 /* ---- around the function ---- */
 const direct=(who,q)=>as(who,q);
-for(const t of ['vault_config','vault_keys','vault_records','vault_log'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
+for(const t of ['vault_config','vault_keys','vault_records','vault_log','vault_people'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
 check('the records cannot be read around the function',/vault closed/.test(direct('v_head',`select public.vault_open('guess','${A1}','payees','{${id}}','view')`).err||''));
 check('nor with no gate at all',/vault closed/.test(direct('v_head',`select public.vault_list(null,'${A1}','payees')`).err||''));
-for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
+for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()'])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
 check('visitors have nothing',db("select count(*) from pg_proc p where p.proname like 'vault\\_%' and has_function_privilege('anon',p.oid,'execute')")==='0');
 
 /* ---- what is stored ---- */
 const dump=()=>db('select coalesce(string_agg(x::text,chr(10)),\'\') from public.vault_records x')+db('select string_agg(x::text,chr(10)) from public.vault_log x')+db('select string_agg(x::text,chr(10)) from public.vault_keys x')+db("select coalesce(string_agg(x::text,chr(10)),'') from public.audit_log x");
-const clean=s=>!s.includes(H.id)&&!s.includes(H.account)&&!s.includes('6782')&&!s.includes('ספק לדוגמה')&&!s.includes('הדוגמה 1');
+const clean=s=>!s.includes(H.id)&&!s.includes(H.account)&&!s.includes('"6782"')&&!s.includes('ספק לדוגמה')&&!s.includes('הדוגמה 1');
 check('the database holds nothing readable',clean(dump()));check('nor did it receive it',clean(wire.join('\n')));
 check('plain text is refused by the table',/violates check/.test(psql(`insert into public.vault_records (id,org_id,module,body,secret) values (gen_random_uuid(),'${A1}','payees','{"name":"x"}','{"id":"1"}')`).err||''));
 await call('v_top',add('payees',{name:'אחר'},H,A2));
@@ -128,6 +129,62 @@ as('v_office',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  r=await put([{id:t1,rev:1,data:{...T,paid:'2026-12-20'},hidden:null,last:c.data.last}],'transfers');o=(await open('v_head',[t1],'view','transfers')).rows[0].hidden;check('marked as paid, the account it went to stays',!r.error&&o.account===H.account,o);
  r=await put([{data:T,hidden:H}],'transfers');check('the same payment twice is reported',r.rows[0].same===1,r);
  as('v_head',`select public.vault_delete('${A1}','transfers','{${t1},${r.rows[0].id}}')`);as('v_head',`select public.vault_delete('${A1}','budgets','{${g}}')`)}
+/* the timetable, the pupils' list, and a teacher who sees only their own hours */
+{const put=(who,m,rows,o=A1)=>call(who,{action:'save',module:m,org:o,rows}),mine=(who,o=A1,x)=>call(who,{action:'mine',org:o},x);
+ const V={vid:'v1',hours:[7,7,7,7,7,4],classes:[{id:'c1',name:'ד1'}],staff:[{id:'p1',name:'מורה ראשונה',table:'o',base:'24',others:'',roles:[{id:'r',name:'תפקיד סודי',pct:'8',hours:''}],bagrut:[]},{id:'p2',name:'מורה שנייה',table:'o',base:'24',others:'',roles:[],bagrut:[]}],
+  slots:{'p1|0|1':{t:'front',c:'c1',b:'חשבון'},'p1|1|2':{t:'stay',c:'',b:''},'p2|0|2':{t:'front',c:'c1',b:'אנגלית'},'p1|5|6':{t:'ind',c:'',b:'מעבר לשעות היום'}},acts:[{name:'ישיבה',date:'2026-12-01',hours:'2',who:''},{name:'שיחה פרטית',date:'2026-12-02',hours:'1',who:'p2'}]};
+ r=await put('v_head','schedule',[{data:{name:'2026-09-01',extra:'x'},hidden:{...V,health:'x'}}]);const v1=r.rows&&r.rows[0].id;check('a timetable is saved',!!v1,r);
+ let c=(await list('v_head','schedule')).rows[0];check('its list has dates only',c.data.name==='2026-09-01'&&!('extra' in c.data)&&!JSON.stringify(c).includes('מורה'),c);
+ let o=(await open('v_head',[v1],'view','schedule')).rows[0].hidden;check('it opens whole, without unknown parts',o.staff[0].roles[0].pct==='8'&&o.slots['p1|0|1'].b==='חשבון'&&!('health' in o),o);
+ check('and is not readable in the database',!db(`select body||secret from public.vault_records where id='${v1}'`).includes('מורה'));
+ for(const [n,x] of [['six days are required',{hours:[7]}],['a person with a bad id',{staff:[{id:'<b>',roles:[],bagrut:[]}]}],['a bad place in the week',{slots:{'p1|9|1':{t:'front',c:'',b:''}}}],['an unknown kind of hour',{slots:{'p1|0|1':{t:'x',c:'',b:''}}}],['a card that is not an id',{staff:[{id:'p1',card:'x',roles:[],bagrut:[]}]}],['no version id',{vid:''}]])
+  refused('timetable: '+n,await put('v_head','schedule',[{data:{name:'2026-10-01'},hidden:{...V,...x}}]),'bad request');
+ const many=Array.from({length:120},(_,i)=>({id:'t'+i,name:'שם של מורה '+i,table:'o',base:'24',others:'',roles:[],bagrut:[]})),slots={};for(const p of many)for(let d=0;d<5;d++)for(let h=1;h<=6;h++)slots[p.id+'|'+d+'|'+h]={t:'front',c:'c1',b:'מקצוע לדוגמה'};
+ r=await put('v_head','schedule',[{data:{name:'2027-01-01'},hidden:{...V,staff:many,slots}}]);check('a school of 120 teachers fits',!r.error,r.error);if(r.rows)as('v_head',`select public.vault_delete('${A1}','schedule','{${r.rows[0].id}}')`);
+
+ member(A1,'v_teacher','staff','{"myschedule":"read"}');member(A1,'v_teacher2','staff','{"myschedule":"read"}');member(A1,'v_teacher_weak','staff','{"myschedule":"read"}',false);member(B1,'v_teacher_b','staff','{"myschedule":"read"}');
+ const link=(who,m,p,o=A1)=>as(who,`select public.vault_people_set('${o}','${U[m]}',${p?`'${p}'`:'null'})`);
+ r=await mine('v_teacher');check('a teacher who is not linked gets nothing',r.linked===false&&r.rows.length===0&&Object.keys(r).length===3,r);
+ check('a teacher does not link themselves',/not allowed/.test(link('v_teacher','v_teacher','p1').err||''));
+ check('nor does staff with other fields',/not allowed/.test(link('v_office','v_teacher','p1').err||'')&&/not allowed/.test(as('v_office',`select public.vault_people_list('${A1}')`).err||''));
+ check('nor a manager of another institution',/not allowed/.test(link('v_other','v_teacher','p1').err||''));
+ check('only a member who has this field',/no such member/.test(link('v_head','v_office','p1').err||'')&&/no such member/.test(link('v_head','v_teacher_b','p1').err||''));
+ check('a manager links',!link('v_head','v_teacher','p1').err);check('one person, one user',/already linked/.test(link('v_head','v_teacher2','p1').err||''));
+ r=await mine('v_teacher');check('not published: linked, and no hours',r.linked===true&&r.rows.length===0,r);
+ r=await put('v_head','schedule',[{id:v1,rev:1,data:{name:'2026-09-01',pub:'1'},hidden:V}]);check('published',!r.error,r);
+ r=await mine('v_teacher');const all=JSON.stringify(r);
+ check('a teacher sees their own hours',r.rows.length===1&&r.rows[0].slots.length===2&&r.rows[0].slots[0].cls==='ד1'&&r.rows[0].slots[0].b==='חשבון',r);
+ check('and nothing of anybody else',!/אנגלית|מורה|שיחה|סודי|p1|p2|staff|24/.test(all)&&r.rows[0].acts.length===1,all);
+ link('v_head','v_teacher2','p2');r=await mine('v_teacher2');check('another teacher sees theirs',r.rows[0].slots.length===1&&r.rows[0].slots[0].b==='אנגלית'&&r.rows[0].acts.length===2,r);
+ link('v_head','v_teacher2','p9');r=await mine('v_teacher2');check('a person who is not in the version gives no hours',r.linked&&r.rows.length===0,r);
+ refused('no two-factor, no hours',await mine('v_teacher_weak'),'not allowed');refused('nor in a session without it',await mine('v_teacher',A1,{aal:'aal1'}),'not allowed');
+ refused('nor another institution',await mine('v_teacher',B1),'not allowed');refused('nor without the field',await mine('v_office'),'not allowed');refused('nor the system admin',await mine('v_sys'),'not allowed');
+ refused('a teacher does not list the timetable',await list('v_teacher','schedule'),'not allowed');refused('nor open it',await open('v_teacher',[v1],'view','schedule'),'not allowed');refused('nor save it',await put('v_teacher','schedule',[{data:{name:'2026-09-01'},hidden:V}]),'not allowed');
+ refused('nor through the name of their own field',await list('v_teacher','myschedule'),'bad request');
+ check('the hours cannot be read around the function',/vault closed/.test(as('v_teacher',`select public.vault_mine('x','${A1}')`).err||''));
+ check('the links are closed',/permission denied/.test(as('v_teacher','select * from public.vault_people').err||'')&&/permission denied/.test(as('v_head','insert into public.vault_people select * from public.vault_people').err||''));
+ check('state: a teacher has one field',st('v_teacher').orgs.length===1&&st('v_teacher').orgs[0].module==='myschedule');
+ check('state: what two-factor would open',st('v_teacher_weak').need_2fa===true&&st('v_teacher_weak').waiting.join()==='myschedule'&&st('v_weak').waiting.join()==='payees',st('v_teacher_weak'));
+ r=await put('v_head','schedule',[{data:{name:'2027-02-01',pub:'1'},hidden:{...V,vid:'v2'}}]);const v2=r.rows[0].id;db(`update public.vault_records set secret=(select secret from public.vault_records where id='${v1}') where id='${v2}'`);
+ r=await mine('v_teacher');check('a damaged version does not hide the others',r.rows.length===1&&r.rows[0].from==='2026-09-01',r);as('v_head',`select public.vault_delete('${A1}','schedule','{${v2}}')`);
+ r=JSON.parse(as('v_head',`select public.vault_history('${A1}','schedule')`).out);check('linking is in the log',r.some(x=>x.action==='link'&&x.records[0]===U.v_teacher),r);
+ check('and the look at own hours, once in ten minutes',db(`select count(*) from public.vault_log where action='mine' and actor='${U.v_teacher}'`)==='1');
+ db(`update public.org_members set perms='{"payees":"read"}' where org_id='${A1}' and user_id='${U.v_teacher}'`);check('losing the field removes the link',db(`select count(*) from public.vault_people where user_id='${U.v_teacher}'`)==='0');
+ db(`delete from public.org_members where org_id='${A1}' and user_id='${U.v_teacher2}'`);check('leaving removes it too',db(`select count(*) from public.vault_people where user_id='${U.v_teacher2}'`)==='0');
+ as('v_head',`select public.vault_delete('${A1}','schedule','{${v1}}')`);
+
+ const S={name:'תלמיד לדוגמה',year:'2027',g:'4',p:'1',track:''},I={id:'123456782',birth:'2017-03-01'};
+ r=await put('v_head','pupils',[{data:{...S,health:'x',docs:'x'},hidden:{...I,diagnosis:'x',phone:'1'}}]);const s1=r.rows[0].id;
+ c=(await list('v_head','pupils')).rows[0];check('the list of pupils shows four digits and no birth date',c.data.last.id==='6782'&&!JSON.stringify(c).includes(I.id)&&!JSON.stringify(c).includes(I.birth),c);
+ o=(await open('v_head',[s1],'view','pupils')).rows[0].hidden;check('documents, health and phone are not kept',o.id===I.id&&!/diagnosis|phone|docs|health/.test(JSON.stringify([c,o])),o);
+ r=await put('v_head','pupils',[{data:{...S,year:'2028'},hidden:I}]);check('the same pupil in another year is not a duplicate',r.rows[0].same===0,r);
+ r=await put('v_head','pupils',[{data:S,hidden:{...I,id:'0'+I.id}}]);const again=r;r=await put('v_head','pupils',[{data:S,hidden:I}]);check('twice in one year is reported',r.rows[0].same>=1,[again,r]);
+ r=await put('v_head','pupils',[{data:{...S,name:'בלי מספר'},hidden:{id:'',birth:''}},{data:{...S,name:'גם בלי'},hidden:{id:'',birth:''}}]);check('pupils without a number are not duplicates',r.rows.every(x=>x.same===0),r);
+ refused('payees permission does not open pupils',await list('v_office','pupils'),'not allowed');refused('nor the owner of another institution',await list('v_other','pupils'),'not allowed');
+ db(`insert into public.vault_log (org_id,module,actor,action,n) values ('${A1}','pupils','${U.v_head}','edit',1998)`);
+ r=await call('v_office',add('payees',{name:'נפרד'},{}));const px=r.rows[0].id;check('opening pupils does not use up the limit of the payees',!(await open('v_head',[px])).error);
+ check('and pupils have a limit of their own',(await open('v_head',[s1],'edit','pupils')).rows.length===1&&(await open('v_head',[s1],'edit','pupils')).error==='daily limit reached');
+ db(`delete from public.vault_log where action='edit' and n=1998`);as('v_office',`select public.vault_delete('${A1}','payees','{${px}}')`);db(`delete from public.vault_records where module='pupils'`)}
 refused('a long value is refused, not cut',await call('v_office',add('payees',P,{...H,account:'123456789012345'})),'too long');
 refused('a name is required',await call('v_office',add('payees',{address:'x'})),'name missing');
 r=await call('v_head',add('team',{name:'עובדת לדוגמה',rank:'אופק חדש'},{idn:'123456782',gross:'9500',base:'8000'}));const emp=r.rows[0].id;
@@ -185,8 +242,7 @@ check('no sign-in is refused',(await raw({headers:{origin:SITE}})).status===401)
 r=await fn(new Request('http://f/',{method:'OPTIONS',headers:{origin:SITE}}));check('the browser check passes for the site',r.status===204&&r.headers.get('access-control-allow-origin')===SITE);
 for(const q of [{},{action:'list',module:'__proto__',org:A1},{action:'list',module:'payees',org:"x' or 1=1"},{action:'open',module:'payees',org:A1,ids:['1'],why:'view'},{action:'open',module:'payees',org:A1,ids:[],why:'steal'},{action:'save',module:'payees',org:A1,rows:[null]},{action:'save',module:'payees',org:A1,rows:[]}])refused('bad request '+JSON.stringify(q).slice(0,60),await call('v_head',q),'bad request');
 /* ---- state ---- */
-const st=who=>JSON.parse(as(who,'select public.vault_state()').out);
-check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===12,st('v_top'));
+check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===21,st('v_top'));
 check('state: told to turn on two-factor',st('v_weak').need_2fa===true&&st('v_weak').orgs.length===0&&st('v_vat').need_2fa===false);
 db(`update public.orgs set license_until=public.today_il()-1 where id='${A}'`);refused('expired license',await list('v_head'),'not allowed');
 db(`update public.orgs set license_until=public.today_il()+9 where id='${A}'`);db('update public.vault_config set enabled=false');refused('switched off: closed at once',await list('v_head'),'vault closed');

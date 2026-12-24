@@ -1,6 +1,6 @@
 /* org-vault.js: working data that an institution keeps on the server, encrypted, and shares between its people (M-077).
-   Two screens are here: payees (suppliers and payees) and team (staff). Two more, budgets and transfers, are in org-money.js
-   and use frame() and boss() of this file. Encryption, permissions and the log are on the server:
+   Two screens are here: payees (suppliers and payees) and team (staff). The others are in org-money.js (budgets,
+   transfers) and in org-school.js (timetable, pupils, a teacher's own hours), and use frame() and boss() of this file. Encryption, permissions and the log are on the server:
    supabase/functions/org-vault and supabase/org-vault.sql. Until both are on, vault_state says off and nothing appears.
    The list holds only the last digits of identity and account numbers. The rest comes by a click, is logged, and is
    hidden again after a minute. Nothing from here is written to the browser's storage. */
@@ -16,19 +16,21 @@ const DEF={
   team:{one:'עובד',many:'עובדים',id:'idn',f:[['name','שם מלא',80],['phone','טלפון',20,'dir="ltr" inputmode="tel"'],['mail','מייל',120,'dir="ltr" inputmode="email"'],['street','רחוב ומספר',120],['city','יישוב',60],['zip','מיקוד',10,LTR],
     ['rank','דירוג',60],['grade','דרגה',20],['sen','ותק בשנים',5,'inputmode="decimal"'],['edu','השכלה',10,opt],['job','סוג המשרה',20,()=>MosditContrib.JOBS.map(j=>[j.id,j.name])],['start','תחילת העבודה',10,'type="date"'],['end','סיום העבודה',10,'type="date"'],['pfund','קופת הפנסיה',100],['efund','קרן ההשתלמות',100],
     ['idn','מספר זהות',9,LTR+' data-check="id"',1],['scope','היקף משרה, %',6,'inputmode="decimal"',1],['gross','שכר ברוטו לחודש (₪)',12,'inputmode="decimal"',1],['base','שכר קובע לפנסיה (₪)',12,'inputmode="decimal"',1]]}};
-const ACT={list:'פתיחת הרשימה',view:'הצגת פרטים מלאים',edit:'פתיחה לעריכה',pay:'העתקה למסך התשלומים',export:'הורדת כל הנתונים',add:'הוספה',change:'שינוי',delete:'מחיקה',erase:'מחיקת כל נתוני המוסד'};
-const ERR=[[/changed meanwhile/,'מישהו אחר שינה את הכרטיס בינתיים. הרשימה עודכנה, בדקו שוב.'],[/daily limit/,'הגעת למספר הפתיחות המרבי ליום. נסו שוב מחר, או פנו למנהל המוסד.'],[/vault closed/,'השמירה בשרת כבויה כרגע.'],[/too long/,'אחד השדות ארוך מדי.'],
-  [/name missing/,'חסר שם.'],[/row limit/,'הגעת למספר הכרטיסים המרבי.'],[/name does not match/,'השם שהוקלד אינו שם המוסד.'],[/key changed|failed/,'הפעולה לא הושלמה. רעננו את הדף ונסו שוב.'],[/not allowed/,'אין לך הרשאה לפעולה הזו.']];
+const ACT={list:'פתיחת הרשימה',view:'הצגת פרטים מלאים',edit:'פתיחה לעריכה',pay:'העתקה למסך התשלומים',export:'הורדת כל הנתונים',link:'קישור מורה לשם במערכת',unlink:'ביטול קישור של מורה',add:'הוספה',change:'שינוי',delete:'מחיקה',erase:'מחיקת כל נתוני המוסד'};
+const ERR=[[/changed meanwhile/,'מישהו אחר שינה את זה בינתיים, והשינוי שלך לא נשמר. בדקו את המצב העדכני ונסו שוב.'],[/daily limit/,'הגעת למספר הפתיחות המרבי ליום. נסו שוב מחר, או פנו למנהל המוסד.'],[/vault closed/,'השמירה בשרת כבויה כרגע.'],[/too long/,'אחד השדות ארוך מדי.'],
+  [/name missing/,'חסר שם.'],[/row limit/,'הגעת למספר הכרטיסים המרבי.'],[/already linked/,'השם הזה כבר מקושר למשתמש אחר. קודם מבטלים את הקישור הקודם.'],[/no such member/,'המשתמש כבר לא מורשה ל„המערכת שלי”. רעננו את הדף.'],[/name does not match/,'השם שהוקלד אינו שם המוסד.'],[/key changed|failed/,'הפעולה לא הושלמה. רעננו את הדף ונסו שוב.'],[/not allowed/,'אין לך הרשאה לפעולה הזו.']];
 const heb=e=>{const m=e&&e.message||'',x=ERR.find(([r])=>r.test(m));return x?x[1]:MosditAuth.heb(e)};
 
 /* ---------- what the database says about the signed-in user ---------- */
-const OFF={on:false,need_2fa:false,orgs:[]};
+const OFF={on:false,need_2fa:false,waiting:[],orgs:[]};
 let S=OFF,run=0,view={};
 async function load(){const me=++run;let r=null;try{r=await Backend.vaultState()}catch(e){}if(me===run)S=Object.assign({},OFF,r||{});return S.on}
-const orgsOf=mod=>S.orgs.filter(o=>o.module===mod);
-const MODS=['payees','team','budgets','transfers'];
-const has=id=>MODS.includes(id)&&S.on&&(S.need_2fa||orgsOf(id).length>0);
-const reset=()=>{run++;S=OFF;view={};window.MosditOrgMoney.reset()};
+const orgsOf=mod=>S.orgs.filter(o=>o.module===mod&&(mod!=='myschedule'||!o.manages));
+const MODS=['payees','team','budgets','transfers','schedule','pupils','myschedule'];
+/* waiting: what two-factor would open. A manager sees every teacher's hours in the timetable, so „my hours” is not for managers */
+const has=id=>MODS.includes(id)&&S.on&&(S.need_2fa&&S.waiting.includes(id)||orgsOf(id).length>0);
+const can=(id,org)=>orgsOf(id).some(o=>o.id===org);
+const reset=()=>{run++;S=OFF;view={};window.MosditOrgMoney.reset();window.MosditOrgSchool.reset()};
 
 const names=d=>d.f.filter(x=>!x[4]).map(x=>x[0]),secret=d=>d.f.filter(x=>x[4]).map(x=>x[0]);
 const today=()=>{const x=new Date();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
@@ -48,12 +50,12 @@ function frame(mod,m,t,H,text){const {esc,topicHead}=H,mine=orgsOf(mod);
 /* what only a manager of the institution has: who saw and changed, everything in one file, and erasing */
 const boss={
   html:(O,n,holds,esc)=>O.manages?`<div class="sec panel" id="vm"><h2>למנהל המוסד</h2><div class="row"><button class="btn g" type="button" id="vh">מי ראה ושינה</button><button class="btn g" type="button" id="vx" ${n?'':'disabled'}>הורדת כל הנתונים</button></div><p class="note">הקובץ שיורד לא מוצפן ${holds}, ולכן מוחקים אותו מהמחשב אחרי השימוש.</p><div id="vhl"></div>
-       <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את הספקים, המוטבים, העובדים, התקציבים וההעברות של ${esc(O.name)}, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vn" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit">מחיקת הכול</button></div></form></div>`:'',
+       <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את כל מה ש${esc(O.name)} שמר כאן: ספקים, מוטבים, עובדים, תקציבים, העברות, מערכת שעות ותלמידים, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vne" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit">מחיקת הכול</button></div></form></div>`:'',
   wire(box,O,mod,{act,name,toast,esc,done,file}){const $=s=>box.querySelector(s);if(!O.manages)return;
     $('#vh').onclick=()=>act($('#vm'),async()=>{const L=await Backend.vaultHistory(O.id,mod),at=$('#vhl');if(!at)return;
       at.innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>כרטיסים</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${esc(x.by||'משתמש שעזב')}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.records.length&&x.records.length<=3?x.records.map(i=>esc(name(i))).join(', '):+x.n}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">עוד אין רישומים.</p>'});
     $('#vx').onclick=()=>act($('#vm'),async()=>{const f=await file();await MosditExport.file({...f,name:f.name+' '+O.name.replace(/[\\/:*?"<>|]/g,'')+'.csv'})});
-    $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vn').value;act($('#ve'),async()=>{const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);window.MosditOrgMoney.reset();await done()})}}};
+    $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vne').value;act($('#ve'),async()=>{const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);window.MosditOrgMoney.reset();window.MosditOrgSchool.reset();await done()})}}};
 
 function screen(mod,m,t,H){
   const {esc,toast}=H,d=DEF[mod],pay=mod==='payees',G=window.MosditPayGuard;
@@ -129,5 +131,5 @@ function screen(mod,m,t,H){
   refresh()}
 
 Object.assign(window.MosditCalcs,{payees:(m,t,H)=>screen('payees',m,t,H),team:(m,t,H)=>screen('team',m,t,H)});
-window.MosditVault=Object.freeze({load,has,any:()=>has('payees')||has('team'),reset,live:()=>S.on?MODS:[],frame,boss,heb});
+window.MosditVault=Object.freeze({load,has,any:()=>MODS.some(has),can,reset,live:()=>S.on?MODS:[],frame,boss,heb});
 })();

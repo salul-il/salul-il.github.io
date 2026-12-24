@@ -5,10 +5,10 @@
 \o /dev/null
 truncate t.log;
 -- One list of modules, in the license and in the organizations, apart from those that only organizations have (requests.sql, org-vault.sql)
-select t.ok((select array(select m from unnest(public.org_known_modules()) m where m not in ('expenses','upkeep','payees','team','budgets','transfers') order by 1) =
+select t.ok((select array(select m from unnest(public.org_known_modules()) m where m not in ('expenses','upkeep','payees','team','budgets','transfers','schedule','pupils','myschedule') order by 1) =
   array(select x[1] from pg_proc, regexp_matches(substring(prosrc from 'm not in \(([^)]*)\)'), '''([a-z]+)''', 'g') x where proname='admin_set_license' order by 1)), 'the two module lists are the same');
 select t.be(:ADM,'aal2');
-select public.admin_set_license(:B, public.today_il()+30, array(select m from unnest(public.org_known_modules()) m where m not in ('expenses','upkeep','payees','team','budgets','transfers')), '[]', 1);
+select public.admin_set_license(:B, public.today_il()+30, array(select m from unnest(public.org_known_modules()) m where m not in ('expenses','upkeep','payees','team','budgets','transfers','schedule','pupils','myschedule')), '[]', 1);
 -- Messages to the admin
 select t.be(:B);
 insert into public.items(key,kind,ts,data) select 'm-'||m,'calc',1,jsonb_build_object('topic',m) from unnest(array['vacation','tln','timetable','ofek']) m;

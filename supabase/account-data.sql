@@ -124,6 +124,9 @@ begin
     execute $q$select jsonb_agg(jsonb_build_object('at', l.at, 'org', o.name, 'module', l.module, 'action', l.action, 'cards', l.n) order by l.id)
       from public.vault_log l left join public.orgs o on o.id = l.org_id where l.actor = $1$q$ into runs using t;
     res := res || jsonb_build_object('institution_records_log', coalesce(runs, '[]'));
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'at', v.set_at) order by v.set_at)
+      from public.vault_people v join public.orgs o on o.id = v.org_id where v.user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('linked_to_timetable', coalesce(runs, '[]'));
   end if;
   if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
     execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)

@@ -7,7 +7,8 @@ import {keyring,toolsOf,newKey} from './keys.mjs';
 /* What may be kept, and nothing else: field -> longest text. A field that is not here is dropped. No medical details,
    documents, family details, card numbers or passwords. list: shown in the list. hidden: opened by a click, and logged.
    more: guard: the card also keeps the change of account that waits for a phone call, and the history of changes (assets/payguard.js).
-   plan: the parts and activities of a yearly budget (assets/orgbudget.js). index: the field that finds the same card twice. */
+   plan: the parts and activities of a yearly budget (assets/orgbudget.js). hours: a version of the timetable (assets/timetable.js).
+   index: the field, or the fields together, that find the same card twice. */
 export const FIELDS={
   payees:{list:{name:100,kind:10,phone:20,address:150},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'id',more:'guard'},
   team:{list:{name:80,phone:20,mail:120,street:120,city:60,zip:10,rank:60,grade:20,sen:5,edu:10,job:20,start:10,end:10,pfund:100,efund:100},
@@ -15,7 +16,11 @@ export const FIELDS={
   /* one record for a year. name: the year */
   budgets:{list:{name:20,frame:20,draft:1,lock:10},hidden:{},mask:{},index:'name',more:'plan'},
   /* one payment to a payee. src: its key in the browser it came from. The hidden part is the account as it was then */
-  transfers:{list:{name:100,kind:10,month:7,amount:15,ref:20,filed:10,paid:10,note:200,src:40},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'src'}};
+  transfers:{list:{name:100,kind:10,month:7,amount:15,ref:20,filed:10,paid:10,note:200,src:40},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'src'},
+  /* one version of the timetable. name: the day it starts. pub: teachers may see their own hours in it */
+  schedule:{list:{name:10,to:10,lock:10,pub:1},hidden:{},mask:{},index:'name',more:'hours'},
+  /* one pupil in one school year (its ending year). g, p: grade and parallel class. No address, phone, family, documents or health */
+  pupils:{list:{name:100,year:4,g:2,p:2,raw:30,track:10,from:10,to:10},hidden:{id:15,birth:10},mask:{id:4},index:['year','id']}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
 const digits=v=>String(v??'').replace(/[\s\-–\/]/g,'');
 export class Refuse extends Error{constructor(message,status=400){super(message);this.status=status}}
@@ -32,9 +37,25 @@ const change=o=>{obj(o);if(o.t==='phone')return {t:'phone',at:day(o.at),...pick(
   return {t:o.t,at:day(o.at),from:pick(obj(o.from),BANK),to:pick(obj(o.to),BANK),...pick(o,{by:60,src:10,phone:30,who:60,second:60})}};
 const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:day(c.at),from:pick(obj(c.from),BANK),...pick(c,{phone:30}),other:c.other===true}}
   if(o.log!=null){if(!Array.isArray(o.log)||o.log.length>MAXLOG)bad();if(o.log.length)r.log=o.log.map(change)}return r},
-  plan:o=>{const many=(l,max,f)=>{if(!Array.isArray(l)||l.length>max)bad();return l.map(x=>f(obj(x)))};
-    const r={parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{name:100,supplier:100,plan:20,actual:20}))}))};
-    if(new TextEncoder().encode(JSON.stringify(r)).length>290000)throw new Refuse('too long');return r}};
+  plan:o=>small({parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{name:100,supplier:100,plan:20,actual:20}))}))})};
+
+const KEY=/^[a-z0-9]{1,12}$/,CARD=/^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/,LARGEST=290000;
+const many=(l,max,f)=>{if(!Array.isArray(l)||l.length>max)bad();return l.map(x=>f(obj(x)))},small=r=>{if(new TextEncoder().encode(JSON.stringify(r)).length>LARGEST)throw new Refuse('too long');return r};
+const key=(v,none)=>KEY.test(v??'')||none&&(v??'')===''?v||'':bad();
+/* a whole version of the timetable, field by field */
+MORE.hours=o=>{if(!Array.isArray(o.hours)||o.hours.length!==6||!o.hours.every(h=>Number.isInteger(h)&&h>=0&&h<=14))bad();
+  const slots=Object.entries(obj(o.slots));if(slots.length>12000)bad();
+  return small({vid:key(o.vid),hours:o.hours,classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
+    staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),
+      roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8}))})),
+    slots:Object.fromEntries(slots.map(([k,s])=>{if(!/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)||!/^(front|ind|stay|role)$/.test(obj(s).t))bad();return [k,{t:s.t,c:key(s.c,true),...pick(s,{b:80})}]})),
+    acts:many(o.acts,300,a=>({...pick(a,{name:80,hours:8}),date:day(a.date),who:key(a.who,true)}))})};
+/* what one person may see of a version: their own hours and activities. No name, no hours and no details of anybody else */
+const ownHours=(data,v,person)=>{if(!v.staff.some(p=>p.id===person))return null;const cl=new Map(v.classes.map(c=>[c.id,c.name||'']));
+  return {from:data.name,to:data.to||'',hours:v.hours,
+    slots:Object.entries(v.slots).map(([k,s])=>[k.split('|'),s]).filter(([[who,d,h],s])=>who===person&&+h<=v.hours[d]&&+h>0&&(s.t!=='front'||cl.has(s.c)))
+      .map(([[,d,h],s])=>({d:+d,h:+h,t:s.t,...(s.t==='front'?{cls:cl.get(s.c)}:{}),b:s.b||''})).sort((a,b)=>a.d-b.d||a.h-b.h),
+    acts:v.acts.filter(a=>!a.who||a.who===person).map(a=>({name:a.name||'',date:a.date,hours:a.hours||''}))}};
 
 /* env: {url, apikey, master, gate, origins[]}. rpc is replaced in the tests. */
 export function service(env,send=fetch){
@@ -49,9 +70,15 @@ export function service(env,send=fetch){
   const known=m=>KNOWN.includes(m)?m:'database refused';
 
   async function run(token,q){
-    const org=String(q.org||''),mod=String(q.module||''),spec=Object.hasOwn(FIELDS,mod)?FIELDS[mod]:null,g=env.gate;
-    if(!UUID.test(org)||!spec)throw new Refuse('bad request');
+    const org=String(q.org||''),mod=String(q.module||''),spec=Object.hasOwn(FIELDS,mod)?FIELDS[mod]:null,g=env.gate,own=q.action==='mine';
+    if(!UUID.test(org)||!spec&&!own)throw new Refuse('bad request');
     ring=ring||keyring(env.master);const R=await ring;
+    /* a teacher's own hours, from the versions that were published. The rest of the timetable is opened here and never returned */
+    if(own){const r=await rpc(token,'vault_mine',{gate_secret:g,target:org});if(!r.person)return {linked:false,rows:[]};if(!r.rows.length)return {linked:true,rows:[]};
+      const T=await toolsOf(await R.unwrapKey(r.wrapped,org)),out=[];
+      for(const x of r.rows)try{const at={org,mod:'schedule',id:x.id},data=await T.open(x.body,at,'body');if(data.pub!=='1')continue;
+        const v=ownHours(data,await T.open(x.secret,at,'secret'),r.person);if(v)out.push(v)}catch(e){}   // one damaged version does not hide the others
+      return {linked:true,rows:out.sort((a,b)=>a.from<b.from?-1:1)}}
     const base={gate_secret:g,target:org,mod};
     const tools=async w=>{const raw=await R.unwrapKey(w,org);
       if(!R.isCurrent(w))await rpc(token,'vault_rewrap',{...base,was:w,fresh:await R.wrapKey(raw,org)});return toolsOf(raw)};
@@ -80,10 +107,11 @@ export function service(env,send=fetch){
         const last={};if(hidden)Object.assign(last,masks(hidden,spec.mask));else for(const k in spec.mask){const v=x.last&&x.last[k];if(v!=null)last[k]=/^\w{0,4}$/.test(v)?v:''}
         if(spec.more==='guard'&&(hidden?hidden.chg:x.last&&x.last.chg))last.chg='1';   // the list marks a card that waits for verification
         return {id:old?x.id:crypto.randomUUID(),rev:old?x.rev:null,data:{...data,last},hidden}});
+      const same=x=>{const v=[].concat(spec.index).map(k=>digits(x.hidden[k]??x.data[k]));return v.every(Boolean)?v.join('|').replace(/^0+/,''):''};
       const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org)}),T=await tools(w);
       const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org)});   // tools() has just re-encrypted it
       const out=await rpc(token,'vault_save',{...base,wrapped_seen:now,rows_in:await Promise.all(rows.map(async x=>({id:x.id,rev:x.rev,body:await T.seal(x.data,place(x.id),'body'),
-        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.hidden?await T.index(digits(x.hidden[spec.index]??x.data[spec.index]).replace(/^0+/,''),mod):null})))});
+        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.hidden?await T.index(same(x),mod):null})))});
       return {rows:out}}
     throw new Refuse('bad request')}
 

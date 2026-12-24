@@ -46,7 +46,7 @@ function fields(o,x={}){const role=x.role||'staff',roles=['staff','external',...
   return `<div class="fl" style="margin-top:14px"><label class="f">סוג המשתמש<select data-k="role">${roles.map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLE[r]}${r==='manager'?' של '+(o.kind==='owner'?'הבעלות':'המוסד'):''}</option>`).join('')}</select></label>
     <label class="f">תפקיד, לתצוגה בלבד (לא חובה)<input data-k="title" maxlength="80" value="${esc(x.title)}" placeholder="למשל: מזכירות"></label>
     <label class="f">בתוקף עד (לא חובה)<input data-k="until" type="date" min="${L().todayIL()}" value="${esc(x.valid_until)}"></label></div>
-   <div data-perms><div class="fl" style="margin-top:14px">${live(o).map(m=>`<label class="f">${esc(name(m))}<select data-p="${m}"><option value="">בלי גישה</option>${['read','write'].map(p=>`<option value="${p}" ${(x.perms||{})[m]===p?'selected':''}>${PERM[p]}</option>`).join('')}</select></label>`).join('')||'<p class="note">עוד לא נפתחו כאן תחומים, ולכן אפשר להזמין רק מנהל.</p>'}</div></div>
+   <div data-perms><div class="fl" style="margin-top:14px">${live(o).map(m=>`<label class="f">${esc(name(m))}<select data-p="${m}"><option value="">בלי גישה</option>${(m==='myschedule'?['read']:['read','write']).map(p=>`<option value="${p}" ${(x.perms||{})[m]===p?'selected':''}>${PERM[p]}</option>`).join('')}</select></label>`).join('')||'<p class="note">עוד לא נפתחו כאן תחומים, ולכן אפשר להזמין רק מנהל.</p>'}</div></div>
    <p class="note" data-hint></p>`}
 function wireFields(b,o,x={}){const role=b.querySelector('[data-k=role]'),upd=()=>{const r=role.value;
     b.querySelector('[data-perms]').hidden=r==='manager';

@@ -1,4 +1,5 @@
--- Working data of an institution, kept encrypted and shared by whoever is allowed (M-077): suppliers and payees, staff, yearly budgets, transfers.
+-- Working data of an institution, kept encrypted and shared by whoever is allowed (M-077): suppliers and payees, staff, yearly
+-- budgets, transfers, the timetable and the pupils' list. A teacher sees only their own hours of the timetable (M-158).
 -- Run after orgs.sql and audit-log.sql; safe to run again. Adds new tables and functions only.
 -- It is OFF after this file runs: vault_config has no row, and every function that touches records refuses.
 --
@@ -28,11 +29,11 @@ create table if not exists public.vault_keys (
 create table if not exists public.vault_records (
   id         uuid primary key,
   org_id     uuid not null references public.orgs(id) on delete restrict,
-  module     text not null check (module in ('payees','team','budgets','transfers')),
+  module     text not null check (module in ('payees','team','budgets','transfers','schedule','pupils')),
   rev        integer not null default 1,
   body       text not null check (body   ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' and char_length(body)   <= 12000),   -- shown in the list
-  secret     text not null check (secret ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' -- identity, bank, salary, history of the account, and the whole of a yearly budget
-             and char_length(secret) <= case module when 'budgets' then 400000 else 32000 end),
+  secret     text not null check (secret ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' -- identity, bank, salary, history of the account, and the whole of a yearly budget or of a timetable
+             and char_length(secret) <= case when module in ('budgets','schedule') then 400000 else 32000 end),
   idx        text not null default '' check (idx ~ '^([0-9A-Za-z_-]{43})?$'),   -- keyed hash of the identity number, to find duplicates
   created_by uuid, created_at timestamptz not null default now(),
   updated_by uuid, updated_at timestamptz not null default now()
@@ -51,11 +52,22 @@ create table if not exists public.vault_log (
 create index if not exists vault_log_org on public.vault_log (org_id, id desc);
 create index if not exists vault_log_actor on public.vault_log (actor, at);
 create index if not exists vault_log_at on public.vault_log (at);
+-- Which person of the timetable a signed-in member is. person is a random id from inside the encrypted timetable, so nothing here
+-- tells anything about anybody. Only a manager of the institution writes it: it decides whose hours a teacher sees.
+create table if not exists public.vault_people (
+  org_id  uuid not null references public.orgs(id) on delete restrict,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  person  text not null check (person ~ '^[a-z0-9]{1,12}$'),
+  set_by  uuid,
+  set_at  timestamptz not null default now(),
+  primary key (org_id, user_id),
+  unique (org_id, person)
+);
 
 do $$
 declare t text;
 begin
-  foreach t in array array['vault_config','vault_keys','vault_records','vault_log'] loop
+  foreach t in array array['vault_config','vault_keys','vault_records','vault_log','vault_people'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('alter table public.%I force row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated, service_role', t);
@@ -66,12 +78,16 @@ end $$;
 create or replace function public.org_known_modules() returns text[]
 language sql immutable set search_path = '' as $$
   select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','docs','loan','vat','dates','custom',
-               'expenses','upkeep','payees','team','budgets','transfers'];
+               'expenses','upkeep','payees','team','budgets','transfers','schedule','pupils','myschedule'];
 $$;
 
 -- The kinds of records kept here
 create or replace function public.vault_modules() returns text[]
-language sql immutable set search_path = '' as $$ select array['payees','team','budgets','transfers'] $$;
+language sql immutable set search_path = '' as $$ select array['payees','team','budgets','transfers','schedule','pupils'] $$;
+
+-- The fields of permission that this file opens: the records, and a teacher's own hours, which are cut out of the timetable
+create or replace function public.vault_fields() returns text[]
+language sql immutable set search_path = '' as $$ select public.vault_modules() || 'myschedule'::text $$;
 
 -------------------------------------------------------------------------------
 -- Internal helpers. Not callable from the site.
@@ -82,7 +98,7 @@ returns table (can_write boolean, manages boolean)
 language sql stable security definer set search_path = '' as $$
   select a.can_write, exists (select 1 from public.org_reach() r where r.org_id = a.org_id and r.role = 'manager')
     from public.org_access() a
-   where a.org_id = target and a.module = mod and mod = any (public.vault_modules())
+   where a.org_id = target and a.module = mod and mod = any (public.vault_fields())
      and coalesce(auth.jwt()->>'aal', '') = 'aal2';
 $$;
 
@@ -159,8 +175,11 @@ begin
   end if;
   select coalesce(array_agg(r.id), '{}') into found_ from public.vault_records r
    where r.org_id = target and r.module = mod and (why = 'export' or r.id = any (ids));
+  -- the pupils' list is opened whole for working on it, so it is counted apart: three times the list, and not less than the rest
   if (select coalesce(sum(l.n), 0) from public.vault_log l where l.actor = auth.uid() and l.at > now() - interval '1 day'
-         and l.action in ('view','edit','pay')) + cardinality(found_) > 2000 and why <> 'export' then
+         and l.action in ('view','edit','pay') and (l.module = 'pupils') = (mod = 'pupils')) + cardinality(found_)
+     > (case when mod = 'pupils' then greatest(2000, 3 * (select count(*) from public.vault_records r where r.org_id = target and r.module = mod)) else 2000 end)
+     and why <> 'export' then
     raise exception 'daily limit reached' using errcode = '42501';
   end if;
   if why = 'export' and (select count(*) from public.vault_log l where l.actor = auth.uid() and l.at > now() - interval '1 day'
@@ -213,6 +232,25 @@ begin
   return out_;
 end $$;
 
+-- For a teacher: the timetables of the institution, and which person in them is the signed-in user. The function opens them and
+-- returns only that person's hours. No link: no timetable leaves here at all.
+create or replace function public.vault_mine(gate_secret text, target uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare who text; ids uuid[];
+begin
+  perform public.vault_check(gate_secret, target, 'myschedule', false);
+  select p.person into who from public.vault_people p where p.org_id = target and p.user_id = auth.uid();
+  if who is null then return jsonb_build_object('person', null, 'rows', '[]'::jsonb); end if;
+  select coalesce(array_agg(r.id), '{}') into ids from public.vault_records r where r.org_id = target and r.module = 'schedule';
+  if not exists (select 1 from public.vault_log l where l.actor = auth.uid() and l.org_id = target and l.module = 'myschedule'
+                    and l.action = 'mine' and l.at > now() - interval '10 minutes') then
+    perform public.vault_note(target, 'myschedule', 'mine', ids);
+  end if;
+  return jsonb_build_object('person', who, 'wrapped', (select k.wrapped from public.vault_keys k where k.org_id = target),
+    'rows', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'body', r.body, 'secret', r.secret)), '[]')
+               from public.vault_records r where r.id = any (ids)));
+end $$;
+
 -------------------------------------------------------------------------------
 -- For the site
 -------------------------------------------------------------------------------
@@ -227,7 +265,15 @@ language sql stable security definer set search_path = '' as $$
            join public.profiles u on u.id = m.user_id and u.status = 'approved'
            join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
           where m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
-            and o.modules && public.vault_modules() and (m.role = 'manager' or m.perms ?| public.vault_modules())),
+            and o.modules && public.vault_fields() and (m.role = 'manager' or m.perms ?| public.vault_fields())),
+      -- the fields that two-factor would open, so that the site offers only them
+      'waiting', case when coalesce(auth.jwt()->>'aal', '') = 'aal2' then '[]'::jsonb else (
+         select coalesce(jsonb_agg(distinct f.x), '[]') from public.org_members m
+           join public.profiles u on u.id = m.user_id and u.status = 'approved'
+           join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
+          cross join lateral unnest(o.modules) f(x)
+          where m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
+            and f.x = any (public.vault_fields()) and (m.perms ? f.x or (m.role = 'manager' and f.x <> 'myschedule'))) end,
       'orgs', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'module', a.module,
                        'can_write', v.can_write, 'manages', v.manages) order by o.name, o.id), '[]')
                  from public.org_access() a join public.orgs o on o.id = a.org_id
@@ -265,6 +311,7 @@ begin
   delete from public.vault_records where org_id = target;
   get diagnostics cnt = row_count;
   delete from public.vault_keys where org_id = target;
+  delete from public.vault_people where org_id = target;
   insert into public.vault_log (org_id, module, actor, action, n) values (target, '', auth.uid(), 'erase', cnt);
   perform public.audit_write('vault_erase', auth.uid(), null, jsonb_build_object('org', target, 'rows', cnt));
   return cnt;
@@ -284,6 +331,58 @@ begin
      where l.org_id = target and l.module in (mod, '') order by l.id desc limit 500) z);
 end $$;
 
+-- Which member is which person of the timetable. For the managers of the institution: the members who may see their own hours.
+create or replace function public.vault_people_list(target uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not coalesce((select a.manages from public.vault_access(target, 'schedule') a), false) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('user', m.user_id, 'name', p.full_name, 'email', p.email, 'person', v.person)
+                                    order by p.full_name, m.user_id), '[]')
+    from public.org_members m join public.profiles p on p.id = m.user_id
+    left join public.vault_people v on v.org_id = target and v.user_id = m.user_id
+   where m.org_id = target and (m.perms ? 'myschedule' or v.person is not null));
+end $$;
+
+-- person null = the member no longer sees anybody's hours
+create or replace function public.vault_people_set(target uuid, member uuid, person_id text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not coalesce((select a.manages from public.vault_access(target, 'schedule') a), false) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if person_id is null then
+    delete from public.vault_people where org_id = target and user_id = member;
+    if not found then return; end if;
+  else
+    if not exists (select 1 from public.org_members m where m.org_id = target and m.user_id = member and m.perms ? 'myschedule') then
+      raise exception 'no such member';
+    end if;
+    if exists (select 1 from public.vault_people v where v.org_id = target and v.person = person_id and v.user_id <> member) then
+      raise exception 'person already linked';
+    end if;
+    insert into public.vault_people (org_id, user_id, person, set_by) values (target, member, person_id, auth.uid())
+    on conflict (org_id, user_id) do update set person = excluded.person, set_by = excluded.set_by, set_at = now();
+  end if;
+  perform public.vault_note(target, 'schedule', case when person_id is null then 'unlink' else 'link' end, array[member]);
+end $$;
+
+-- A member who leaves the institution, or its timetable, is not linked again by coming back.
+create or replace function public.vault_people_left() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then
+    delete from public.vault_people where org_id = old.org_id and user_id = old.user_id;
+  elsif not new.perms ? 'myschedule' then
+    delete from public.vault_people where org_id = new.org_id and user_id = new.user_id;
+  end if;
+  return null;
+end $$;
+drop trigger if exists vault_people_left on public.org_members;
+create trigger vault_people_left after update or delete on public.org_members
+  for each row execute function public.vault_people_left();
+
 -------------------------------------------------------------------------------
 -- Permissions
 -------------------------------------------------------------------------------
@@ -293,7 +392,7 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.proname like 'vault\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname not in ('vault_access','vault_check','vault_note','vault_modules') then
+    if f.proname not in ('vault_access','vault_check','vault_note','vault_modules','vault_fields','vault_people_left') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;
@@ -306,7 +405,8 @@ commit;
 -- Check: is_off is true until the feature is switched on; the other columns are always true.
 select not exists (select 1 from public.vault_config where enabled) as is_off,
        (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class where oid in
-         ('public.vault_config'::regclass, 'public.vault_keys'::regclass, 'public.vault_records'::regclass, 'public.vault_log'::regclass)) as tables_protected,
+         ('public.vault_config'::regclass, 'public.vault_keys'::regclass, 'public.vault_records'::regclass, 'public.vault_log'::regclass,
+          'public.vault_people'::regclass)) as tables_protected,
        not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name like 'vault\_%'
          and grantee in ('anon','authenticated','service_role','PUBLIC')) as tables_closed,
        (select not bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p

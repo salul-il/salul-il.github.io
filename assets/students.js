@@ -10,7 +10,7 @@ const APP='mosdit-students';
 /* the school year chosen in the top bar, when it is one of the years this screen offers */
 const startYear=()=>{const n=MosditCohort.schoolYear(new Date()),w=MosditScope.schoolYear();return w&&Math.abs(w-n)<=2?w:n};
 const fresh=()=>({list:[],theirs:[],theirName:'',sacal:[],month:'',day:5,level:'',man:{},done:new Set(),year:startYear(),draft:false,next:null,dirty:false,imp:null,need:MosditStudentCard.cleanNeed(),tab:'list'});
-let S=null;
+const OWN={S:null};   // the list of this screen. The shared list of an institution has one of its own (org-school.js)
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const G=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג','יד'];
@@ -127,13 +127,17 @@ function load(o){const s=fresh(),d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
 /* ---------- screen ---------- */
 const TABS=[['list','המצבת'],['fund','מול התקצוב'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
 const SHOW=300;
-function students(m,t,H){
-  const {esc,num,nf,nf0,ils,ils0,toast,topicHead,readFile,sacalRows}=H;if(!S)S=fresh();
+const students=(m,t,H)=>{if(!OWN.S)OWN.S=fresh();board(m,t,H,OWN)};
+/* X: {S: what is shown}. For the list that an institution shares, also {org: true, head: what is above, touch(): after every change,
+   next(year, list): saves the list of the next year}. That list is of one year, is saved to the server and not to a file, and has
+   no marks of documents: whether a pupil handed in a health declaration does not leave this browser */
+function board(m,t,H,X){
+  const {esc,num,nf,nf0,ils,ils0,toast,topicHead,readFile,sacalRows}=H;let S=X.S;const put=v=>{S=X.S=v};
   let edit=null,last={g:'',p:'',track:'',from:''},filter={q:'',c:'',bad:false};
-  m.innerHTML=topicHead(t)+`<p class="note">פרטי התלמידים נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>
-   <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-st="${k}">${n}</button>`).join('')}</div><div id="sbody"></div>`;
+  m.innerHTML=(X.org?X.head:topicHead(t)+`<p class="note">פרטי התלמידים נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>`)+`
+   <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.filter(x=>!X.org||x[0]!=='cards').map(([k,n])=>`<button type="button" data-st="${k}">${n}</button>`).join('')}</div><div id="sbody"></div>`;
   const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,report,cards,next})[k](b)};
-  const touch=()=>{S.dirty=true};
+  const touch=()=>{if(X.org)X.touch();else S.dirty=true};
   const twice=(b,fn,txt)=>{if(!b)return;let armed=false;b.onclick=()=>{if(!armed){armed=true;b.textContent=txt||'ללחוץ שוב למחיקה';return}fn()}};
   const notes=c=>c.errors.map(x=>`<div><b>לתקן:</b> ${esc(x)}</div>`).join('')+c.warns.map(x=>`<div class="note">לבדוק: ${esc(x)}</div>`).join('')||'תקין';
   const dt=d=>d?d.split('-').reverse().join('.'):'';
@@ -165,17 +169,17 @@ function students(m,t,H){
       <div class="res"><div class="lab">תלמידים לומדים היום</div><div class="big">${nf0.format(on.length)}</div><dl><dt>כל הרשומים ברשימה</dt><dd>${nf0.format(S.list.length)}</dd><dt>עם פרט לתיקון</dt><dd>${nf0.format(bad)}</dd><dt>כיתות</dt><dd>${names.length}</dd></dl></div></div>
      <div class="sec panel tbi"><h2>קליטה מאקסל או CSV</h2><label class="f">קובץ<input id="sx" type="file" accept=".xlsx,.xls,.csv,text/csv"></label>
       <p class="note">אפשר לקלוט את הרשימה של המוסד או קובץ תלמידים ממשרד החינוך. תלמיד שכבר ברשימה מתעדכן לפי מספר הזהות. כתובות, טלפונים ומידע רפואי לא נקלטים.</p><div class="row"><button class="btn g" type="button" id="st">הורדת קובץ ריק למילוי</button></div><div id="sxr"></div></div>
-     <div class="sec"><h2>הרשימה</h2><div class="fl"><label class="f">שנת לימודים<select id="sy">${years()}</select></label><label class="f">כיתה<select id="fc"><option value="">כל הכיתות</option>${names.map(n=>`<option value="${esc(n)}" ${n===filter.c?'selected':''}>${esc(n)} (${cls[n].n})</option>`).join('')}</select></label><label class="f">חיפוש לפי שם או מספר<input id="fq" value="${esc(filter.q)}" autocomplete="off"></label><label class="check" style="align-self:end"><input type="checkbox" id="fb" ${filter.bad?'checked':''}> רק מי שיש אצלו מה לתקן או לבדוק</label></div><div id="sl" class="sec"></div></div>
-     <div class="sec panel"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את רשימת התלמידים, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p>
+     <div class="sec"><h2>הרשימה</h2><div class="fl">${X.org?'':`<label class="f">שנת לימודים<select id="sy">${years()}</select></label>`}<label class="f">כיתה<select id="fc"><option value="">כל הכיתות</option>${names.map(n=>`<option value="${esc(n)}" ${n===filter.c?'selected':''}>${esc(n)} (${cls[n].n})</option>`).join('')}</select></label><label class="f">חיפוש לפי שם או מספר<input id="fq" value="${esc(filter.q)}" autocomplete="off"></label><label class="check" style="align-self:end"><input type="checkbox" id="fb" ${filter.bad?'checked':''}> רק מי שיש אצלו מה לתקן או לבדוק</label></div><div id="sl" class="sec"></div></div>
+     ${X.org?'':`<div class="sec panel"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את רשימת התלמידים, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p>
       <div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="ep" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב, לשמירה<input id="ep2" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">קובץ לפתיחה<input id="ef" type="file" accept=".mosdit"></label></div>
-      <div class="row"><button class="btn" type="button" id="es">שמירת קובץ מוצפן</button><button class="btn g" type="button" id="eo">פתיחת הקובץ</button>${S.list.length?'<button class="btn g" type="button" id="ex">ניקוי הרשימה מהדף</button>':''}</div><p id="em" role="status"></p></div>`;
+      <div class="row"><button class="btn" type="button" id="es">שמירת קובץ מוצפן</button><button class="btn g" type="button" id="eo">פתיחת הקובץ</button>${S.list.length?'<button class="btn g" type="button" id="ex">ניקוי הרשימה מהדף</button>':''}</div><p id="em" role="status"></p></div>`}`;
     const draw=()=>{const q=filter.q.trim(),L=S.list.filter(s=>(!q||s.name.includes(q)||s.id.includes(q))&&(!filter.c||(label(s.g,s.p)||'בלי כיתה')===filter.c)&&(!filter.bad||C[s.key].errors.length||C[s.key].warns.length));
       $('#sl').innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>מספר זהות</th><th>שם</th><th>כיתה</th><th>מסלול</th><th>לידה</th><th>כניסה</th><th>עזיבה</th><th>בדיקה</th><th></th></tr></thead><tbody>${L.slice(0,SHOW).map(s=>`<tr class="${C[s.key].errors.length?'ch':''}"><td class="n">${esc(s.id)}${MosditValidate.badge('person',s.id)}</td><td>${esc(s.name)}</td><td>${esc(label(s.g,s.p)||s.raw)}</td><td>${esc(s.track)}</td><td>${dt(s.birth)}</td><td>${dt(s.from)}</td><td>${dt(s.to)}</td><td>${notes(C[s.key])}</td><td style="white-space:nowrap"><button class="btn g" type="button" data-e="${s.key}" aria-label="עריכה: ${esc(s.name)}">עריכה</button> <button class="btn g" type="button" data-d="${s.key}" aria-label="מחיקה: ${esc(s.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>${L.length>SHOW?`<p class="note">מוצגים ${SHOW} מתוך ${nf0.format(L.length)}. אפשר לסנן לפי כיתה או לחפש.</p>`:''}`:`<div class="empty">${S.list.length?'אין תלמידים שמתאימים לסינון.':'עוד אין תלמידים ברשימה.'}</div>`;
       $('#sl').querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=S.list.find(s=>s.key===x.dataset.e);go('list');m.querySelector('#sbody [data-s=id]').focus()});
       $('#sl').querySelectorAll('[data-d]').forEach(x=>twice(x,()=>{S.list=S.list.filter(s=>s.key!==x.dataset.d);if(edit&&edit.key===x.dataset.d)edit=null;touch();go('list')}))};
     draw();
     if($('#sdo'))$('#sdo').onclick=()=>{if(!MosditNewYear.licensed(S.year))return;S.draft=false;touch();toast('השנה הופעלה. שמרו שוב את הקובץ המוצפן');go('list')};
-    $('#fq').oninput=ev=>{filter.q=ev.target.value;draw()};$('#fc').onchange=ev=>{filter.c=ev.target.value;draw()};$('#fb').onchange=ev=>{filter.bad=ev.target.checked;draw()};$('#sy').onchange=ev=>{S.year=+ev.target.value;go('list')};
+    $('#fq').oninput=ev=>{filter.q=ev.target.value;draw()};$('#fc').onchange=ev=>{filter.c=ev.target.value;draw()};$('#fb').onchange=ev=>{filter.bad=ev.target.checked;draw()};if(!X.org)$('#sy').onchange=ev=>{S.year=+ev.target.value;go('list')};
     $('#sf').onsubmit=ev=>{ev.preventDefault();const v={};b.querySelectorAll('[data-s]').forEach(i=>v[i.dataset.s]=i.value.trim());
       const i=ident(v.id),say=x=>{$('#sfm').textContent=x};if(i.kind==='bad')return say('מספר הזהות לא תקין. כדאי לבדוק מול הספח.');if(!v.name&&!v.id)return say('צריך שם או מספר זהות.');if(!v.g)return say('צריך לבחור שכבה.');
       if(v.p&&!(+v.p>0))return say('מקבילה: מספר בלבד.');if(v.from&&v.to&&v.to<v.from)return say('תאריך העזיבה לפני תאריך הכניסה.');
@@ -186,12 +190,13 @@ function students(m,t,H){
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה');
     $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+TPL.join(',')+'\r\n'});
-    twice($('#ex'),()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list')},'ללחוץ שוב לניקוי');
+    if(X.org)return;
+    twice($('#ex'),()=>{const y=S.year;put(fresh());S.year=y;edit=null;go('list')},'ללחוץ שוב לניקוי');
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!S.list.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
-      em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}if(S)S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר.'}};
+      em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר.'}};
     $('#eo').onclick=async()=>{const f=$('#ef').files[0],em=$('#em');if(!f){em.textContent='בחרו קובץ לפתיחה.';return}
       if(S.list.length&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='הפתיחה תחליף את הרשימה שבדף. ללחוץ שוב כדי להמשיך.';return}
-      em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await f.text(),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;S=n;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
+      em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await f.text(),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;put(n);edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
 
   const cards=b=>MosditStudentCard.tab(b,{S,H,today:iso(new Date()),label,inOn,touch,redraw:()=>go('cards')});
 
@@ -246,26 +251,27 @@ function students(m,t,H){
     if(!S.next)S.next={top:0,by:{},f:''};
     const N=S.next,top=N.top||Math.max(1,...S.list.map(s=>s.g)),R=promote(S.list,S.year,top,N.by),early=iso(new Date())<S.year+'-05-01',GF=G.slice(1).map((g,i)=>[i+1,g]);
     const L=R.rows.filter(r=>!N.f||(N.f==='c'?N.by[r.s.key]||r.act==='fix':String(r.s.g)===N.f));
-    b.innerHTML=`<div class="calc"><div class="panel"><h2>העלאת כיתה ל${h[y2]}</h2><p>כל תלמיד עולה שכבה ונשאר באותה מקבילה. מתקנים רק את מי שלא, ושומרים את הטיוטה בקובץ מוצפן נפרד. הרשימה של ${h[S.year]} לא משתנה.</p>
+    b.innerHTML=`<div class="calc"><div class="panel"><h2>העלאת כיתה ל${h[y2]}</h2><p>כל תלמיד עולה שכבה ונשאר באותה מקבילה. מתקנים רק את מי שלא, ושומרים את ${X.org?'המצבת החדשה בשרת, כשנה נפרדת':'הטיוטה בקובץ מוצפן נפרד'}. הרשימה של ${h[S.year]} לא משתנה.</p>
        <div class="fl"><label class="f">השכבה הגבוהה במוסד<select id="nt">${GF.map(([v,n])=>`<option value="${v}" ${v===top?'selected':''}>${n}</option>`).join('')}</select></label></div>
-       <p class="note">תלמידי השכבה הגבוהה מסומנים „סיים”. מי שתאריך העזיבה שלו לפני 15.6 מסומן „עזב”. המסלול לא מועתק, כי בודקים אותו מול הקובץ החדש של משרד החינוך. תלמידים חדשים מוסיפים אחר כך, אחרי שפותחים את קובץ הטיוטה.</p></div>
+       <p class="note">תלמידי השכבה הגבוהה מסומנים „סיים”. מי שתאריך העזיבה שלו לפני 15.6 מסומן „עזב”. המסלול לא מועתק, כי בודקים אותו מול הקובץ החדש של משרד החינוך. תלמידים חדשים מוסיפים אחר כך, אחרי שפותחים את ${X.org?'השנה החדשה':'קובץ הטיוטה'}.</p></div>
       <div class="res"><div class="lab">תלמידים בטיוטה ל${h[y2]}</div><div class="big">${nf0.format(R.list.length)}</div><dl><dt>עולים כיתה</dt><dd>${nf0.format(R.n.up)}</dd><dt>נשארים בשכבה</dt><dd>${nf0.format(R.n.stay)}</dd><dt>סיימו</dt><dd>${nf0.format(R.n.done)}</dd><dt>עזבו</dt><dd>${nf0.format(R.n.left)}</dd>${R.n.fix?`<dt>בלי כיתה, לתקן קודם</dt><dd>${nf0.format(R.n.fix)}</dd>`:''}<dt>סה״כ ברשימה של ${h[S.year]}</dt><dd>${nf0.format(S.list.length)}</dd></dl></div></div>
      <div class="sec"><h2>מה קורה עם כל תלמיד</h2><div class="fl"><label class="f">הצגה<select id="nf"><option value="">כל התלמידים</option><option value="c" ${N.f==='c'?'selected':''}>רק מה ששיניתי או שצריך תיקון</option>${GF.filter(([v])=>S.list.some(s=>s.g===v)).map(([v,n])=>`<option value="${v}" ${N.f===String(v)?'selected':''}>שכבה ${n}</option>`).join('')}</select></label></div>
       ${L.length?`<div class="scroll sec"><table class="rt"><thead><tr><th>שם</th><th>כיתה ב${h[S.year]}</th><th>מה קורה</th><th>שכבה חדשה</th><th>מקבילה</th></tr></thead><tbody>${L.slice(0,SHOW).map(r=>{const n=esc(r.s.name||r.s.id),in2=r.act==='up'||r.act==='stay';return `<tr class="${N.by[r.s.key]||r.act==='fix'?'ch':''}"><td>${n}</td><td>${esc(label(r.s.g,r.s.p)||r.s.raw||'—')}</td><td><select data-na="${r.s.key}" aria-label="מה קורה: ${n}">${r.act==='fix'?'<option value="" selected>חסרה כיתה</option>':''}${ACTS.filter(([k])=>r.s.g||k==='left'||k==='done').map(([k,x])=>`<option value="${k}" ${k===r.act?'selected':''}>${x}</option>`).join('')}</select></td><td>${in2?G[r.g]:'—'}</td><td>${in2?`<input data-np="${r.s.key}" inputmode="numeric" dir="ltr" maxlength="2" value="${esc(r.p)}" aria-label="מקבילה: ${n}">`:'—'}</td></tr>`}).join('')}</tbody></table></div>${L.length>SHOW?`<p class="note">מוצגים ${SHOW} מתוך ${nf0.format(L.length)}. אפשר לבחור שכבה.</p>`:''}`:'<div class="empty sec">אין תלמידים להצגה.</div>'}</div>
-     <div class="sec panel"><h2>שמירת הטיוטה בקובץ מוצפן</h2>${early?`<p>טיוטה ל${h[y2]} אפשר לשמור מ-${dt(S.year+'-05-01')}. עד אז אפשר לראות כאן מה יקרה.</p>`:`<div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="np1" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב<input id="np2" type="password" autocomplete="new-password" dir="ltr"></label></div><div class="row"><button class="btn" type="button" id="ns">שמירת טיוטה ל${h[y2]}</button></div>`}<p id="nm" role="status"></p></div>`;
+     <div class="sec panel"><h2>${X.org?'שמירת המצבת החדשה בשרת':'שמירת הטיוטה בקובץ מוצפן'}</h2>${early?`<p>טיוטה ל${h[y2]} אפשר לשמור מ-${dt(S.year+'-05-01')}. עד אז אפשר לראות כאן מה יקרה.</p>`:X.org?`<div class="row"><button class="btn" type="button" id="ns" ${X.next?'':'disabled'}>יצירת המצבת של ${h[y2]}</button></div>`:`<div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="np1" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב<input id="np2" type="password" autocomplete="new-password" dir="ltr"></label></div><div class="row"><button class="btn" type="button" id="ns">שמירת טיוטה ל${h[y2]}</button></div>`}<p id="nm" role="status"></p></div>`;
     const back=s=>{go('next');const x=m.querySelector('#sbody '+s);if(x)x.focus()};
     $('#nt').onchange=e=>{N.top=+e.target.value;back('#nt')};$('#nf').onchange=e=>{N.f=e.target.value;back('#nf')};
     b.querySelectorAll('[data-na]').forEach(x=>x.onchange=()=>{const k=x.dataset.na;N.by[k]={...N.by[k],act:x.value};back(`[data-na="${k}"]`)});
     b.querySelectorAll('[data-np]').forEach(x=>x.onchange=()=>{const v=x.value.trim();if(v&&!(+v>0)){toast('מקבילה: מספר בלבד');x.value=R.rows.find(r=>r.s.key===x.dataset.np).p;return}N.by[x.dataset.np]={...N.by[x.dataset.np],p:v?String(+v):''};x.closest('tr').classList.add('ch')});
-    if($('#ns'))$('#ns').onclick=async()=>{const p=$('#np1').value,say=x=>{$('#nm').textContent=x},D=promote(S.list,S.year,top,N.by);
+    if($('#ns'))$('#ns').onclick=async()=>{const p=X.org?'':$('#np1').value,say=x=>{$('#nm').textContent=x},D=promote(S.list,S.year,top,N.by);
       if(D.n.fix)return say(`ל-${D.n.fix} תלמידים חסרה כיתה. מתקנים במצבת, או מסמנים כאן „עזב” או „סיים”.`);if(!D.list.length)return say('אין תלמידים שעוברים לשנה הבאה.');
+      if(X.org){const b2=$('#ns');b2.disabled=true;say('שומר…');const x=await X.next(y2,D.list);if(b2.isConnected){say(x);b2.disabled=false}return}
       if(p.length<10)return say('הסיסמה צריכה לפחות 10 תווים.');if(p!==$('#np2').value)return say('הסיסמאות לא זהות.');
       say('מצפין…');try{const f=await MosditPayments.seal({year:y2,need:S.need,draft:true,list:D.list.map(({key,...x})=>x)},p,APP);say(await MosditExport.file({what:'מצבת תלמידים, טיוטה לשנה חדשה, קובץ מוצפן',count:D.list.length,name:`mosdit-students-draft-${y2}.mosdit`,body:f})?'הטיוטה ירדה. כדי להמשיך לעבוד עליה, פותחים אותה בלשונית הראשונה.':'הקובץ לא ירד.')}catch(er){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}}}
 
   m.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{S.imp=null;go(x.dataset.st)});
   S.imp=null;go(S.tab);
 }
-window.addEventListener('beforeunload',e=>{if(S&&S.dirty)e.preventDefault()});
-window.MosditStudents={reset(){S=null;MosditStudentCard.reset()},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
+window.addEventListener('beforeunload',e=>{if(OWN.S&&OWN.S.dirty)e.preventDefault()});
+window.MosditStudents={reset(){OWN.S=null;MosditStudentCard.reset()},board,fresh,label,list:()=>OWN.S?OWN.S.list:[],year:()=>OWN.S?OWN.S.year:0,klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
 Object.assign(window.MosditCalcs,{students});
 })();
