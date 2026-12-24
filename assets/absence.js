@@ -41,7 +41,7 @@ function book(T,A){
   const cache=new Map(),V=((T&&T.versions)||[]).filter(v=>!v.draft&&v.staff.length);
   const open=v=>{if(!cache.has(v)){const by=new Map(),days=new Map(),teach=new Set(),own=new Map();MosditTimetable.slotsOf(v).forEach(x=>{by.set(x.s+'|'+x.d+'|'+x.h,x);const k=x.s+'|'+x.d;days.set(k,(days.get(k)||[]).concat(x.h));own.set(x.s,(own.get(x.s)||[]).concat(x));if(x.t==='front'||x.t==='ind')teach.add(x.s)});cache.set(v,{v,by,days,teach,own,all:[...by.values()]})}return cache.get(v)};
   /* the timetable in force on a date, and why there are no lessons on it. Days off that are not in the calendar are typed by the user */
-  function day(date){const u=parse(date),d=new Date(u).getUTCDay(),v=V.filter(x=>x.from<=date&&date<=x.to).pop(),off=A.off.find(x=>x.from<=date&&date<=x.to),hol=MosditVacation.holiday(u);
+  function day(date){const u=parse(date),d=new Date(u).getUTCDay(),v=MosditTimetable.inForce(V,date),off=A.off.find(x=>x.from<=date&&date<=x.to),hol=MosditVacation.holiday(u);
     const why=d===6?'שבת':hol||(off?off.name||'יום בלי לימודים':!v?'אין מערכת שעות בתוקף בתאריך הזה':!v.hours[d]?'אין שעות לימוד ביום הזה':'');
     return {date,d,why,...(v?open(v):{v:null,by:new Map(),days:new Map(),teach:new Set(),own:new Map(),all:[]})}}
   /* the absences of each person, once for each book: a year has thousands of them, and every hour asks about all the staff */
@@ -95,7 +95,7 @@ const jobDiff=(a,b)=>Object.keys(JOB).filter(k=>a[k]!==b[k]).map(k=>{const s=x=>
 /* One row for each person and each part of the month in which the job did not change, so that nothing is counted twice:
    {rows:[{id,name,from,to,job,month,was}], ext, gaps:[[from,to]], open, lost, prev: is there a previous month to compare with} */
 function payroll(T,A,mo,num){
-  const K=book(T,A),last=endOf(mo),V=T.versions.filter(v=>!v.draft&&v.staff.length),at=d=>V.filter(v=>v.from<=d&&d<=v.to).pop()||null,parts=[],gaps=[];
+  const K=book(T,A),last=endOf(mo),V=T.versions.filter(v=>!v.draft&&v.staff.length),at=d=>MosditTimetable.inForce(V,d),parts=[],gaps=[];
   for(const d of span(mo+'-01',last)){const v=at(d),p=parts[parts.length-1];if(p&&p.v===v)p.to=d;else parts.push({v,from:d,to:d})}
   parts.filter(p=>!p.v).forEach(p=>gaps.push([p.from,p.to]));
   const before=at(iso(parse(mo+'-01')-DAY)),rows=[],names={};V.forEach(v=>v.staff.forEach(p=>{names[p.id]=p.name}));

@@ -39,7 +39,7 @@ function mitar(m,t,H){
   const st={rows:[],cls:Object.assign({},MITAR_CLASS),year:''};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובצי תשלומים ממיתר (CSV או אקסל)<input id="mf" type="file" accept=".csv,.xlsx,.xls,text/csv" multiple></label><label class="f">שנה<select id="my"></select></label></div>
    <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר, או כמה קבצים חודשיים יחד. הם נקראים בדפדפן בלבד ולא נשמרים. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
-   <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span></div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
+   <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span>, לפי חודש תחולה</div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
    <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div><div class="sec panel tbi" id="mcmp"></div><div class="sec panel tbi" id="mrec"></div><div class="sec panel tbi" id="mgov"></div>`+topicHist(t);
   const rec=window.MitarReconcile.mount({el:$('#mrec'),H,rows:()=>st.rows,changed:()=>gov.refresh()}),gov=window.MosditMinistries.mount({el:$('#mgov'),H,shared:()=>rec.files()});
   const cmp=window.MitarMonths.mount({el:$('#mcmp'),H,rows:()=>st.rows});

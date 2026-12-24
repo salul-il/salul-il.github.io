@@ -60,7 +60,7 @@ function mount({el,H,rows,changed}){
         const g=d.accounts.filter(a=>a.k==='grants');if(g.length)notes.push(`במאזן רשומות הכנסות לקבל בסך ${ils(r2(g.reduce((s,a)=>s+a.net,0)))}. הן נכללות בהכנסות השנה, אבל לא שולמו בה, ולכן יכולות להסביר הפרש.`);
         d.confirm.forEach(c=>notes.push('לבדוק במאזן: '+c+'.'))}}
     if(st.book){const C=st.book.rows.filter(r=>r.net>0),on=C.filter(r=>st.pick.has(r.text)),inY=r2(on.filter(r=>+r.date.slice(0,4)===y).reduce((s,r)=>s+r.net,0));
-      line('בנק, הפקדות של משרד החינוך',st.pick.size?inY:null,st.pick.size?`${on.filter(r=>+r.date.slice(0,4)===y).length} הפקדות בשנה`:'סמנו למטה אילו הפקדות הן של המשרד');
+      line('בנק, הפקדות של משרד החינוך',st.pick.size?inY:null,st.pick.size?(n=>n===1?'הפקדה אחת בשנה':n+' הפקדות בשנה')(on.filter(r=>+r.date.slice(0,4)===y).length):'סמנו למטה אילו הפקדות הן של המשרד');
       const due=Object.keys(by).map(k=>{const [a,b]=k.split('|').map(Number);return{y:a,m:b,total:by[k]}}),M=window.BankBook.match(due,on),mm=M.months.filter(d=>d.y===y),rest=M.rest.filter(r=>+r.date.slice(0,4)===y);
       const names=Object.create(null);C.forEach(r=>{names[r.text]=(names[r.text]||0)+r.net});
       bank=`<h3>הפקדות לפי חודש</h3>`+(mm.length&&st.pick.size?table([['חודש חישוב'],['לפי מיתר',1],['בבנק',1],['הפרש',1],['הפקדות']],mm.map(d=>{const s=r2(d.hits.reduce((q,r)=>q+r.net,0));

@@ -19,15 +19,18 @@ function payTotals(rep,by,val){const L=rep.rows.filter(x=>!by||String(x[by]||'')
   return {cost:r2(L.reduce((s,x)=>s+(x.c||0),0)),gross:r2(L.reduce((s,x)=>s+(x.g||0),0)),n:new Set(L.map(x=>x.no||x.id||x.name)).size}}
 /* a period that was already taken in for the same part is replaced, so that loading a report again does not count twice */
 function addPay(b,p){b.pay=(b.pay||[]).filter(x=>!(x.part===p.part&&overlap(x,p))).concat(p).sort((x,y)=>x.from<y.from?-1:x.from>y.from?1:0)}
+/* what an item cost: its actual cost, also when it is 0, and until one is typed, its plan */
+const typed=v=>String(v??'').trim()!=='',spent=i=>val(i,typed(i.actual)?'actual':'plan');
 /* each part: its budget, planned and actual cost of the activities and salaries charged to it, and what is left.
    An item without an actual cost yet counts by its plan. */
-function summary(b){const used=p=>b.acts.filter(a=>a.part===p).flatMap(a=>a.items),spent=i=>String(i.actual??'').trim()!==''?val(i,'actual'):val(i,'plan');
+function summary(b){const used=p=>b.acts.filter(a=>a.part===p).flatMap(a=>a.items);
   const parts=b.parts.map(p=>{const it=used(p.name),budget=val(p,'amount'),pay=payOf(b,p.name).reduce((s,x)=>s+x.cost,0),exp=pay+it.reduce((s,i)=>s+spent(i),0);return {name:p.name,budget,plan:sum(it,'plan'),actual:pay+sum(it,'actual'),left:budget-exp}});
   const split=sum(b.parts,'amount'),frame=val(b,'frame');return {parts,frame,split,free:frame-split,left:parts.reduce((s,p)=>s+p.left,0)}}
-/* cost of each item in the same kind of activity, by year */
-function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).sort((a,b)=>a.year<b.year?-1:1),items={};
-  bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{const v=val(i,'actual')||val(i,'plan');if(!i.name.trim()||!v)return;const r=items[i.name.trim()]=items[i.name.trim()]||{};r[b.year]=(r[b.year]||0)+v})));
-  return {years:[...new Set(bs.map(b=>b.year))],items}}
+/* cost of each item in the same kind of activity, by year. One year, however its marks are typed, is one column */
+function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).sort((a,b)=>a.year<b.year?-1:1),items={},years={};
+  bs.forEach(b=>{years[bare(b.year)]=years[bare(b.year)]||b.year});
+  bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{if(!i.name.trim()||!typed(i.actual)&&!val(i,'plan'))return;const y=years[bare(b.year)];const r=items[i.name.trim()]=items[i.name.trim()]||{};r[y]=(r[y]||0)+spent(i)})));
+  return {years:Object.values(years),items}}
 
 let gen=0;
 /* ---------- a new school year (newyear.js) ---------- */
@@ -75,7 +78,7 @@ async function orgbudget(m,t,H){
      <div class="sec panel"><h2>השוואה בין שנים</h2><label class="f">סוג פעילות<select id="ox">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><div id="oxr" class="sec"></div></div>
      <div class="row"><button class="btn g" type="button" id="obd" data-ask="התקציב של ${esc(b.name)}, ${esc(b.year)}">מחיקת התקציב הזה</button></div>`:'<div class="empty sec">עוד אין תקציב. כותבים למעלה את שם המוסד ואת השנה, ולוחצים „תקציב חדש”. אחר כך מחלקים את הסכום לחלקים ומוסיפים פעילויות.</div>');
     const $=s=>box.querySelector(s);
-    $('#on').onsubmit=e=>{e.preventDefault();const name=$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year)return toast('צריך שם מוסד ושנה');if(data.some(x=>x.name===name&&x.year===year))return toast('כבר יש תקציב למוסד ולשנה האלה');
+    $('#on').onsubmit=e=>{e.preventDefault();const name=$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year)return toast('צריך שם מוסד ושנה');if(data.some(x=>x.name===name&&bare(x.year)===bare(year)))return toast('כבר יש תקציב למוסד ולשנה האלה');
       const old=data.filter(x=>x.name===name).pop();cur=uid();data.push({id:cur,name,year,frame:'',parts:(old?old.parts.map(p=>p.name):PARTS).map(n=>({name:n,amount:''})),acts:[]});store();draw()};
     if($('#oc'))$('#oc').onchange=e=>{cur=e.target.value;draw()};
     if(!b)return;
@@ -83,7 +86,7 @@ async function orgbudget(m,t,H){
       box.querySelectorAll('[data-p]').forEach(td=>{const [i,k]=td.dataset.p.split('.');td.textContent=ils(s.parts[i][k]);if(k==='left')td.closest('tr').classList.toggle('ch',s.parts[i].left<0)});
       box.querySelectorAll('[data-a]').forEach(td=>{const [i,k]=td.dataset.a.split('.');td.textContent=ils(sum(b.acts[i].items,k))});
       const c=compare(data,b.name,$('#ox').value),n=Object.keys(c.items);
-      $('#oxr').innerHTML=n.length?`<div class="scroll"><table><thead><tr><th>פריט</th>${c.years.map(y=>`<th class="n">${esc(y)}</th>`).join('')}</tr></thead><tbody>${n.map(k=>`<tr><td>${esc(k)}</td>${c.years.map(y=>`<td class="n">${c.items[k][y]?ils(c.items[k][y]):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p class="note">אין עדיין עלויות לסוג הזה.</p>'};
+      $('#oxr').innerHTML=n.length?`<div class="scroll"><table><thead><tr><th>פריט</th>${c.years.map(y=>`<th class="n">${esc(y)}</th>`).join('')}</tr></thead><tbody>${n.map(k=>`<tr><td>${esc(k)}</td>${c.years.map(y=>`<td class="n">${c.items[k][y]!=null?ils(c.items[k][y]):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p class="note">אין עדיין עלויות לסוג הזה.</p>'};
     box.oninput=e=>{const p=e.target.dataset.o;if(!p)return;const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],b)[last]=e.target.value;store();totals()};
     box.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{b.pay.splice(+x.dataset.px,1);store();draw()});
     $('#oq').onchange=async e=>{const f=e.target.files[0],out=$('#oqr');if(!f)return;out.innerHTML='<p class="note">קורא את הקובץ…</p>';let rep=null,err='';

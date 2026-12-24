@@ -81,6 +81,8 @@ function clean(d){
 /* ---------- a new school year (newyear.js) ---------- */
 /* the school year, by its ending year, that a version belongs to. A version from August is of the coming year */
 const yearNum=v=>{const [y,m]=v.from.split('-').map(Number);return m>=8?y+1:y};
+/* the version in force on a date. When the dates of two versions overlap, it is the one that started later, on every screen */
+const inForce=(versions,date)=>versions.filter(v=>!v.draft&&v.from<=date&&date<=v.to).reduce((a,v)=>!a||v.from>=a.from?v:a,null);
 const empty=v=>!v.staff.length&&!v.classes.length&&!(v.gan&&v.gan.gans.length);
 const isClosed=v=>!!v.lock&&iso(new Date())>=v.lock;
 /* key: only the versions of one body (MosditScope.bodyOf). Every body has a year of its own */
@@ -133,7 +135,7 @@ function timetable(m,t,H){
     <div class="sec panel"><h2>פעילות מחוץ לשעות הלימודים</h2><p class="note">מסיבות, אסיפות הורים וכדומה. מופיעה במערכת האישית, ולא נספרת בהיקף המשרה.</p>
     <div class="fl"><label class="f">שם הפעילות<input id="an"></label><label class="f">תאריך<input id="ad" type="date"></label><label class="f">שעות<input id="ah" inputmode="decimal"></label><label class="f">למי<select id="aw"><option value="">כל העובדים</option>${opt(v.staff.map(x=>[x.id,esc(x.name)]))}</select></label></div>
     <div class="row"><button class="btn g" id="aa" type="button">הוספה</button></div>${v.acts.length?`<ul class="vlist">${v.acts.map((a,i)=>`<li>${esc(a.name)}, ${show(a.date)}${num(a.hours)?', '+n2(num(a.hours))+' שעות':''}, ${a.who?esc((v.staff.find(x=>x.id===a.who)||{}).name||''):'כל העובדים'} <button class="link" type="button" data-ax="${i}" data-ask="${esc(a.name)}">הסרה</button></li>`).join('')}</ul>`:''}</div>`;
-    const over=()=>{const L1=near(v).filter(x=>x!==v&&x.from<=v.to&&v.from<=x.to);$('#vw').textContent=v.to<v.from?'תאריך הסיום מוקדם מתאריך ההתחלה.':L1.length?'התאריכים חופפים לגרסה אחרת.':''};over();
+    const over=()=>{const L1=near(v).filter(x=>x!==v&&x.from<=v.to&&v.from<=x.to);$('#vw').textContent=v.to<v.from?'תאריך הסיום מוקדם מתאריך ההתחלה.':L1.length?'התאריכים חופפים לגרסה אחרת. בימים האלה קובעת הגרסה שהתחילה מאוחר יותר.':''};over();
     $('#vf').onchange=e=>{if(e.target.value){v.from=e.target.value;save();head();over()}};$('#vt').onchange=e=>{if(e.target.value){v.to=e.target.value;save();head();over()}};
     $('#va').onclick=()=>{const d=$('#vn').value;if(!d||d<=v.from){toast('בחרו תאריך אחרי תחילת הגרסה הזו');return}
       const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;delete c.lock;if(c.to<d)c.to=d;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
@@ -269,12 +271,12 @@ function timetable(m,t,H){
   (async()=>{try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
     if(!m.isConnected||!$('#tb0'))return;
     if(!user)$('#tl').textContent='הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.';
-    D=D||{v:1,cur:'',versions:[]};start();const now=iso(new Date()),wy=MosditScope.schoolYear(),L1=wy?A().filter(v=>yearNum(v)===wy):[],c=(L1.length?L1:A()).find(v=>v.from<=now&&now<=v.to&&!v.draft)||L1[L1.length-1];if(c)D.cur=c.id;
+    D=D||{v:1,cur:'',versions:[]};start();const now=iso(new Date()),wy=MosditScope.schoolYear(),L1=wy?A().filter(v=>yearNum(v)===wy):[],c=inForce(L1.length?L1:A(),now)||L1[L1.length-1];if(c)D.cur=c.id;
     $('#tv').onchange=e=>{D.cur=e.target.value;save();draw()};m.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{tab=b.dataset.tt;draw()});draw();
     /* only the version's id is saved: the timetable itself, with the names, is in this browser */
     H.reopen(m,t,o=>{const v=D.versions.find(x=>x.id===o._ver);if(v&&!MosditScope.mine(v))return 'המערכת הזו שייכת לגוף אחר. כדי לראות אותה, בוחרים אותו בראש המסך.';if(!v)return 'מערכת השעות עצמה לא נמצאת בדפדפן הזה. אם יש גיבוי, אפשר לטעון אותו בלשונית „גיבוי”.';
       D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={DAYS,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={DAYS,inForce,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();

@@ -36,6 +36,9 @@ const yearKey=y=>OrgBudget.yearNum(y)||String(y).trim();   // the same year, how
 /* spent and planned together, as a share of the budget */
 const share=x=>x.budget>0?(x.budget-x.left)/x.budget*100:null;
 
+/* the same share as it is written everywhere: whole percents, but never 100% while something is left or after it was passed */
+const percent=x=>{const s=share(x);if(s==null)return '—';const r=Math.round(s);return (x.left>0?Math.min(r,99):x.left<0?Math.max(r,101):r)+'%'};
+
 /* every part on its own: one that cannot be read is reported as such, and the rest of the report still shows */
 async function gather(H,m){
   const b=body(),id=await Backend.uid(),today=MosditLicense.todayIL(),L=window.LocalFiles,on=!!(L&&L.available()),bad=[];
@@ -58,7 +61,7 @@ function decisions(d,ils,show){
   (d.bud||[]).forEach(b=>{const at=d.bud.length>1||!d.body.one?b.name+', ':'';
     b.parts.forEach(p=>{const s=share(p);
       if(p.left<0)add(1,`${at}${p.name}: חריגה של ${ils(-p.left)} מהתקציב. לאשר תוספת או לצמצם.`,'orgbudget');
-      else if(s>=NEAR)add(0,`${at}${p.name}: נוצלו או תוכננו ${Math.floor(s)}% מהתקציב, ונשארו ${ils(p.left)}.`,'orgbudget')});
+      else if(s>=NEAR)add(0,`${at}${p.name}: נוצלו או תוכננו ${percent(p)} מהתקציב, ונשארו ${ils(p.left)}.`,'orgbudget')});
     if(b.over)add(1,`${at}חולקו ${ils(b.over)} מעל המסגרת השנתית.`,'orgbudget')});
   const k=d.bank;if(k&&k.P){
     if(k.planned&&k.low.bal<-k.P.line)add(1,`בנקים: לפי האומדן, ב-${show(k.low.date)} תהיה יתרת חובה של ${ils(-k.low.bal)}${k.P.line?', יותר ממסגרת האשראי':''}.`,'cash');
@@ -86,8 +89,8 @@ function sheet(d,P,txt,{esc,ils}){
   let h=`<header><h2>דוח חודשי: ${esc(d.body.title)}</h2><p>${esc(monthName(d.m))}${P.to.trim()?' · אל: '+esc(P.to):''} · הופק ב-${show(d.today)}</p></header>`;
   h+=`<section><h3>מה דורש החלטה</h3>${own.length||auto.length?`<ul class="mdec">${own.map(t=>`<li>${pill(['להחלטה','st-pending'])} ${esc(t)}</li>`).join('')}${auto.slice(0,room).map(x=>`<li>${pill(x.now?['דחוף','st-blocked']:['לשים לב','st-pending'])} ${esc(x.t)} <a class="noprint" href="#${x.to}">למסך</a></li>`).join('')}</ul>${auto.length>room?`<p class="note">ועוד ${auto.length-room} נושאים, שמפורטים במסכים עצמם.</p>`:''}`:`<p>${bare(d)?'עוד לא הוזנו נתונים שהדוח נבנה מהם. ממלאים תקציב, יתרת בנק או מסמכים במסכים שלהם, והדוח יתמלא לבד.':'לא נמצא דבר שדורש החלטה בנתונים שבמערכת.'}</p>`}</section>`;
   if(on('budget')){const B=d.bud||[],one=B.length===1,R=one?B[0].parts:B,sum=k=>R.reduce((s,x)=>s+x[k],0);
-    h+=`<section><h3>${PARTS.budget}${one?` <small>${esc(B[0].name)}, ${esc(B[0].year)}</small>`:''}</h3>${no('budget')||(R.length?`<div class="scroll"><table><thead><tr><th>${one?'חלק':'מוסד'}</th><th class="n">תקציב</th><th class="n">בוצע</th><th class="n">מתוכנן שעוד לא בוצע</th><th class="n">נשאר</th><th class="n">נוצל או תוכנן</th></tr></thead><tbody>${R.slice().sort((a,b)=>(a.left<0?a.left:0)-(b.left<0?b.left:0)).slice(0,MAX.budget).map(x=>{const s=share(x);return `<tr><td>${esc(x.name)}${one||yearKey(B[0].year)===yearKey(x.year)?'':', '+esc(x.year)}</td><td class="n">${ils(x.budget)}</td><td class="n">${ils(x.actual)}</td><td class="n">${ils(x.budget-x.left-x.actual)}</td><td${neg(x.left)}>${ils(x.left)}</td><td class="n">${s==null?'—':Math.round(s)+'%'}</td></tr>`}).join('')}</tbody>
-      <tfoot><tr><td>סה״כ</td><td class="n">${ils(sum('budget'))}</td><td class="n">${ils(sum('actual'))}</td><td class="n">${ils(sum('budget')-sum('left')-sum('actual'))}</td><td class="n">${ils(sum('left'))}</td><td class="n">${sum('budget')>0?Math.round((sum('budget')-sum('left'))/sum('budget')*100)+'%':'—'}</td></tr></tfoot></table></div>${rest(R.length,MAX.budget,one?'חלקים':'מוסדות')}`:'<p class="note">אין תקציב שנתי לשנה הזו. <a class="noprint" href="#orgbudget">למילוי התקציב</a></p>')}</section>`}
+    h+=`<section><h3>${PARTS.budget}${one?` <small>${esc(B[0].name)}, ${esc(B[0].year)}</small>`:''}</h3>${no('budget')||(R.length?`<div class="scroll"><table><thead><tr><th>${one?'חלק':'מוסד'}</th><th class="n">תקציב</th><th class="n">בוצע</th><th class="n">מתוכנן שעוד לא בוצע</th><th class="n">נשאר</th><th class="n">נוצל או תוכנן</th></tr></thead><tbody>${R.slice().sort((a,b)=>(a.left<0?a.left:0)-(b.left<0?b.left:0)).slice(0,MAX.budget).map(x=>`<tr><td>${esc(x.name)}${one||yearKey(B[0].year)===yearKey(x.year)?'':', '+esc(x.year)}</td><td class="n">${ils(x.budget)}</td><td class="n">${ils(x.actual)}</td><td class="n">${ils(x.budget-x.left-x.actual)}</td><td${neg(x.left)}>${ils(x.left)}</td><td class="n">${percent(x)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>סה״כ</td><td class="n">${ils(sum('budget'))}</td><td class="n">${ils(sum('actual'))}</td><td class="n">${ils(sum('budget')-sum('left')-sum('actual'))}</td><td class="n">${ils(sum('left'))}</td><td class="n">${percent({budget:sum('budget'),left:sum('left')})}</td></tr></tfoot></table></div>${rest(R.length,MAX.budget,one?'חלקים':'מוסדות')}`:'<p class="note">אין תקציב שנתי לשנה הזו. <a class="noprint" href="#orgbudget">למילוי התקציב</a></p>')}</section>`}
   if(on('bank')){const k=d.bank,Q=k&&k.P;
     h+=`<section><h3>${PARTS.bank}${Q?` <small>יתרה נכון ל-${show(Q.date)}</small>`:''}</h3>${no('bank')||(Q?`<div class="scroll"><table aria-label="יתרות בבנקים"><tbody>${k.list.length>1?k.list.slice(0,MAX.bank).map(a=>`<tr><td>${esc(a.name)}</td><td class="n">${a.date?ils(a.bal):'אין יתרה'}</td></tr>`).join(''):''}</tbody><tfoot><tr><td>יתרה בכל החשבונות</td><td${neg(Q.bal)}>${ils(Q.bal)}</td></tr>
       ${k.mv.n?`<tr><td>נכנס ב${esc(monthName(d.m))}</td><td class="n">${ils(k.mv.in)}</td></tr><tr><td>יצא ב${esc(monthName(d.m))}</td><td class="n">${ils(k.mv.out)}</td></tr>`:''}${k.planned?`<tr><td>אומדן יתרה ל-${show(k.end)}</td><td${neg(k.close)}>${ils(k.close)}</td></tr>`:''}</tfoot></table></div>${rest(k.list.length,MAX.bank,'חשבונות')}
@@ -142,6 +145,6 @@ async function monthly(m,t,H){
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
   $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.xlsx`,table:rows(data,P,txt(),H)});
   fill();load()}
-window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},gather,decisions,budgets,share};
+window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},gather,decisions,budgets,share,percent};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;
 })();
