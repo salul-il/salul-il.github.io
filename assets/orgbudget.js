@@ -17,11 +17,13 @@ function compare(all,name,cat){const bs=all.filter(b=>b.name===name).sort((a,b)=
   bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{const v=val(i,'actual')||val(i,'plan');if(!i.name.trim()||!v)return;const r=items[i.name.trim()]=items[i.name.trim()]||{};r[b.year]=(r[b.year]||0)+v})));
   return {years:[...new Set(bs.map(b=>b.year))],items}}
 
+let gen=0;
 async function orgbudget(m,t,H){
   const {esc,ils,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="ob"><p class="note">טוען…</p></div>';
   const box=m.querySelector('#ob');
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'orgbudget'):null;D=Array.isArray(d)?d:[]}}catch(e){D=D||[];id=null}
+  const g=gen; // signed out meanwhile: what was read is dropped
+  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)return;D=Array.isArray(d)?d:[]}}catch(e){if(g!==gen)return;D=D||[];id=null}
   if(!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
   const B=()=>data.find(b=>b.id===cur),act=k=>B().acts.find(a=>a.id===k);
@@ -57,6 +59,6 @@ async function orgbudget(m,t,H){
     $('#obd').onclick=()=>{data.splice(data.indexOf(b),1);cur='';store();draw()};
     totals()}
   draw()}
-window.OrgBudget={reset(){D=null;cur=''},summary,compare};
+window.OrgBudget={reset(){gen++;D=null;cur=''},summary,compare};
 Object.assign(window.MosditCalcs,{orgbudget});
 })();
