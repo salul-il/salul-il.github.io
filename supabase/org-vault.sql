@@ -375,7 +375,7 @@ create or replace function public.vault_erase_ask(target uuid, confirm_name text
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.vault_erase_check(target, coalesce(confirm_name, ''));
-  perform 1 from public.orgs where id = target for update;
+  perform 1 from public.orgs where id = target for no key update;
   if (public.vault_erase_open(target)).org_id is not null then raise exception 'already asked'; end if;
   delete from public.vault_erasures where org_id = target;
   insert into public.vault_erasures (org_id, asked_by) values (target, auth.uid());
@@ -410,7 +410,7 @@ language plpgsql security definer set search_path = '' as $$
 declare cnt integer; e public.vault_erasures;
 begin
   perform public.vault_erase_check(target, coalesce(confirm_name, ''));
-  perform 1 from public.orgs where id = target for update;
+  perform 1 from public.orgs where id = target for no key update;
   e := public.vault_erase_open(target);
   if e.org_id is null then raise exception 'nothing to confirm'; end if;
   if e.asked_by = auth.uid() then raise exception 'another person confirms' using errcode = '42501'; end if;
