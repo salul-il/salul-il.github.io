@@ -88,6 +88,43 @@ select public.weekly_mail_switch(false); select public.job_watch();
 select t.ok(not exists (select 1 from cron.job where jobname='mosdit-weekly-mail'), 'switched off stays off');
 select cron.schedule('mosdit-mail-clean','20 1 * * *','select 1'); select public.job_watch(); select t.ok((select command='select 1' from cron.job where jobname='mosdit-mail-clean'), 'a command that is not ours is left alone');
 
+-- what the mailing service answered: a line for each day and code, and never an address or a text
+truncate net._http_response; delete from public.job_log where job='mail'; select public.job_watch();
+select t.ok((select count(*)=1 and max(n)=0 from public.job_log where job='mail' and outcome='ok'),'no answers: only how far it was read');
+select t.be('65656565-0000-0000-0000-000000000002','aal2');
+select t.ok(public.admin_jobs()->'mail'->'refused'='[]' and public.admin_jobs()->'mail'->>'checked' is not null and not exists (select 1 from jsonb_array_elements(public.admin_jobs()->'log') x where x->>'job'='mail'),'and nothing on the screen'); reset role;
+-- as if the last reading was an hour ago
+create function t.hour() returns void language sql as $$ update public.job_log set at=now()-interval '1 hour', last_at=now()-interval '1 hour' where job='mail' and outcome='ok'; select public.job_watch() $$;
+insert into net._http_response (id,status_code,content,timed_out,error_msg,created) values
+ (1,201,'{"messageId":"<1@test.invalid>"}',false,null,now()-interval '30 minutes'),(2,201,'{}',false,null,now()-interval '30 minutes'),
+ (3,401,'{"code":"unauthorized","message":"secret@test.invalid"}',false,null,now()-interval '20 minutes'),(4,401,'{}',false,null,now()-interval '10 minutes'),
+ (5,null,null,true,'Timeout of 5000 ms reached for secret@test.invalid',now()-interval '9 minutes'),(6,null,null,false,'Could not resolve host',now()-interval '8 minutes'),
+ (7,402,'{}',false,null,now()-interval '30 seconds'),(8,500,'{}',false,null,now()-interval '3 hours');
+select t.hour();
+select t.ok((select sum(n)=2 from public.job_log where job='mail' and outcome='ok'),'accepted: counted');
+select t.ok((select string_agg(err||' '||n, ',' order by err)='401 2,no_answer 1,timeout 1' from (select err,sum(n) n from public.job_log where job='mail' and outcome='error' group by err) q),'refused: by code. Not what was read before, and not what may still be written');
+select public.job_watch(); select t.ok((select sum(n)=6 from public.job_log where job='mail'),'an answer is counted once');
+insert into net._http_response (id,status_code,created) values (9,401,now()-interval '5 minutes'); select t.hour();
+select t.ok((select sum(n)>=3 from public.job_log where job='mail' and err='401') and (select count(*)<=2 from public.job_log where job='mail' and err='401'),'the same code on the same day: the same line');
+select t.ok((select string_agg(l::text,' ') from public.job_log l) !~ '@|secret|Timeout|resolve','no address and no text of an answer');
+select t.be('65656565-0000-0000-0000-000000000002','aal2');
+select t.ok((select count(*)=3 from jsonb_array_elements(public.admin_jobs()->'mail'->'refused')) and public.admin_jobs()->'mail'->'refused'->0->>'code'='401','on the screen of the admin'); 
+select t.no('select public.job_mails()','not called from the site'); reset role;
+update public.job_log set last_at=now()-interval '8 days' where job='mail' and outcome='error';
+select t.be('65656565-0000-0000-0000-000000000002','aal2'); select t.ok(public.admin_jobs()->'mail'->'refused'='[]' and exists (select 1 from jsonb_array_elements(public.admin_jobs()->'log') x where x->>'job'='mail' and x->>'err'='401'),'after a week: only in the journal'); reset role;
+alter table net._http_response rename to gone; set client_min_messages=error; select t.back('mail','1 hour');
+select t.ok(public.job_run('mosdit-mail-clean')='ok','answers that cannot be read do not stop a check'); set client_min_messages=warning; alter table net.gone rename to _http_response;
+-- a job that is installed only with a later file
+select t.be('65656565-0000-0000-0000-000000000002','aal2');
+select t.ok((t.st('mosdit-decision-mail') is null)=(to_regprocedure('public.send_decision_mails()') is null) and (t.st('mosdit-org-license-mail') is null)=(to_regprocedure('public.send_org_license_reminders()') is null),'left out until its file is run'); reset role;
+
+do $$ begin if to_regprocedure('public.decision_mail_switch(boolean)') is not null then
+  perform public.decision_mail_switch(true); perform public.org_license_mail_switch(true); perform public.job_run('mosdit-mail-clean');
+  perform t.ok((select count(*)=2 from cron.job where jobname in ('mosdit-decision-mail','mosdit-org-license-mail') and command like '%job_run%'),'switched on: connected');
+  perform t.ok(public.job_run('mosdit-decision-mail')<>'error' and public.job_run('mosdit-org-license-mail')<>'error','and they run');
+  perform public.decision_mail_switch(false); perform public.org_license_mail_switch(false);
+end if; end $$;
+
 -- forgets after 180 days
 insert into public.job_log (job,outcome,at,last_at) values ('mosdit-signins','ok',now()-interval '181 days',now()-interval '181 days'); update public.job_log set id=default where job='mosdit-signins' and outcome='on';
 select public.job_watch(); select t.ok((select count(*)=0 from public.job_log where last_at<now()-interval '180 days'), 'old lines are deleted');
