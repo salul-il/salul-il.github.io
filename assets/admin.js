@@ -36,7 +36,7 @@ function render(m){
   m.innerHTML=`<h1>ניהול משתמשים</h1>
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
-   <button id="arf" class="btn g">רענון</button> <button id="apk" class="btn g" hidden>חבילות</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button> <button id="aval" class="btn g">תוקף שיעורים${MosditValidity.need().length?` (${MosditValidity.need().length})`:''}</button></div>
+   <button id="arf" class="btn g">רענון</button> <button id="apk" class="btn g" hidden>חבילות</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="axw" class="btn g">הורדות חריגות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button> <button id="aval" class="btn g">תוקף שיעורים${MosditValidity.need().length?` (${MosditValidity.need().length})`:''}</button></div>
   <ul class="ulist">${list.map(u=>`<li class="urow">
     <div class="uinfo"><div><b>${esc(u.full_name||'ללא שם')}</b>${u.role==='admin'?' <span class="pill on">מנהל</span>':''}</div>
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
@@ -57,6 +57,7 @@ function render(m){
   $('#aud').onclick=()=>audit(m);
   MosditPackages.button($('#apk'),()=>{openId=null;return page(m)});
   $('#asig').onclick=()=>window.MosditSignins.page(m,()=>page(m));
+  $('#axw').onclick=()=>MosditExportWatch.page(m,()=>{openId=null;return page(m)});
   $('#aerr').onclick=()=>window.MosditErrors.page(m,()=>page(m));
   $('#aval').onclick=()=>MosditValidity.page(m,()=>page(m));
   MosditAccountData.adminRows(m,users,()=>page(m));

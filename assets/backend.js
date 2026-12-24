@@ -141,6 +141,12 @@ window.Backend=Object.freeze({
     if(beforeId)q=q.lt('id',beforeId);
     const {data,error}=await q;chk(error);return data||[]},
 
+  /* the exports only, for the unusual downloads screen (export-watch.js) */
+  async exportLog(since,beforeId,limit){
+    let q=sb.from('audit_log').select('id,at,actor,actor_email,detail').eq('action','export').gte('at',since).order('id',{ascending:false}).limit(limit);
+    if(beforeId)q=q.lt('id',beforeId);
+    const {data,error}=await q;chk(error);return data||[]},
+
   /* sign-in log and approved admin browsers (supabase/signins.sql). key: this browser's random key, see signins.js */
   async signinList(beforeId,flagged){const {data,error}=await sb.rpc('admin_list_signins',{before_id:beforeId||null,only_flagged:!!flagged});chk(error);return data||[]},
   async deviceCheckin(key){const {error}=await sb.rpc('admin_device_checkin',{device_key:key});chk(error)},
