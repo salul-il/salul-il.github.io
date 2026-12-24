@@ -107,6 +107,7 @@ const CATS=[
  {id:'mine',name:'נושאים אישיים',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
 const T=[
+ {id:'institution',cat:'inst',name:'עמוד המוסד',desc:'כל מוסד בעמוד אחד: רישוי, תקציב, שעות, הורים וספקים. העמוד מתמלא לבד ממה שהוזן במסכים האחרים.'},
  {id:'loan',cat:'fin',name:'הלוואה',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
  {id:'vat',cat:'misc',name:'אחוזים ומע״מ',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
  {id:'budget',cat:'inst',name:'תקציב חודשי ומיתר',desc:'תקציב כולל לחודש תחולה מקובצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
@@ -532,7 +533,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
-const FOLLOW=['absence','people','cash','parents','monthly','funds','docs','orgbudget','scenarios','timetable','search'];
+const FOLLOW=['institution','absence','people','cash','parents','monthly','funds','docs','orgbudget','scenarios','timetable','search'];
 function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
@@ -583,7 +584,7 @@ window.MosditApp={
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
   stop(){hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditAttention.reset();MosditSteps.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditMucarim.reset();MosditJobCheck.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditAttention.reset();MosditSteps.reset();MosditMonthly.reset();MosditInstitution.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditMucarim.reset();MosditJobCheck.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},

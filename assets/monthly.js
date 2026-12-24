@@ -40,17 +40,17 @@ const share=x=>x.budget>0?(x.budget-x.left)/x.budget*100:null;
 async function gather(H,m){
   const b=body(),id=await Backend.uid(),today=MosditLicense.todayIL(),L=window.LocalFiles,on=!!(L&&L.available()),bad=[];
   const part=async(k,f)=>{try{return await f()}catch(e){bad.push(k);return null}};
-  const [bud,bank,late,req]=await Promise.all([
+  const [bud,bank,sets,req]=await Promise.all([
     part('budget',async()=>budgets(on?await OrgBudget.data(id):[],b,m)),
     part('bank',()=>MosditCash.summary(m,true)),
-    part('parents',async()=>{const all=await MosditParents.data(id);return MosditParents.expected(all.filter(s=>MosditScope.bodyOf(s)?MosditScope.mine(s):inBody(b,s.name)),today).late/100}),
+    part('parents',async()=>{const all=await MosditParents.data(id);return all.filter(s=>MosditScope.bodyOf(s)?MosditScope.mine(s):inBody(b,s.name))}),
     part('req',async()=>{if(!MosditRequests.has('expenses'))return null;const r=await Backend.reqList('expenses',m+'-01'),name=i=>(r.orgs.find(o=>o.id===i)||{}).name;
       return {all:!!r.more,rows:r.rows.filter(x=>inBody(b,name(x.org))).map(x=>({kind:x.kind,status:x.status,amount:+x.amount||0,title:x.data.title||'',org:name(x.org)||'',paid_on:x.paid_on||''}))}})]);
   const rows=MosditLicense.has('docs')?H.items('docs').filter(r=>r.inst&&(!b.codes||b.codes.includes(r.inst))):null;
   const ready=rows&&rows.map(r=>({name:r.name||'מוסד '+r.inst,e:MosditDocs.evaluate(r,today)})).concat(b.insts.filter(i=>!rows.some(r=>r.inst===i.code)).map(i=>({name:i.name,e:null})));
   /* only tasks that are about other bodies. What the user noted for themselves is not for the owner */
   const tasks=H.items('task').filter(t=>!t.done&&t.due&&t.due<today&&(t.src==='ext'||String(t.key).startsWith('std-'))).map(t=>({name:t.name,due:t.due}));
-  return {m,today,body:b,bud,bank,late,req,ready,tasks,bad}}
+  return {m,today,body:b,bud,bank,sets,late:sets?MosditParents.expected(sets,today).late/100:null,req,ready,tasks,bad}}
 
 /* ---------- what needs a decision: [urgent, text, screen] ---------- */
 function decisions(d,ils,show){
@@ -142,6 +142,6 @@ async function monthly(m,t,H){
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
   $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.xlsx`,table:rows(data,P,txt(),H)});
   fill();load()}
-window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},decisions,budgets,share};
+window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},gather,decisions,budgets,share};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;
 })();

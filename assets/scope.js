@@ -127,7 +127,7 @@ window.MosditScope=Object.freeze({
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
   stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
-  draw,watch,assign,mine,mark,kept,own,ownLine,loose,take,bodies,ask,bodyOf,chosen,split:()=>!!S.body&&!one(),name:()=>label(mark())||'ללא שיוך לגוף',choose:body=>set({body}),
+  draw,watch,assign,mine,mark,kept,own,ownLine,loose,take,bodies,ask,bodyOf,chosen,insts,split:()=>!!S.body&&!one(),name:()=>label(mark())||'ללא שיוך לגוף',choose:body=>set({body}),
   target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),bodyOptions,
   /* {inst, amuta} of a choice of bodyOptions, or of the choice in the top bar */
   bodyTag:v=>tagOf({body:v===undefined?S.body:String(v),year:''}),all:()=>set({body:'',year:''}),

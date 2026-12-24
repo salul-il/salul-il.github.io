@@ -223,6 +223,8 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 .drawer .v{color:var(--acc);font-size:24px;font-weight:800;direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;margin-top:4px}
 .drawer small{font-size:14.5px;color:var(--mut)}
 .drawer small:last-child{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.drawer.inst{font:inherit;text-align:start;cursor:pointer}.drawer.inst b{font-size:16.5px}
+.row+.btabs{margin-top:14px}.ipan h3{margin:22px 0 10px}.ipan .kpis{margin:14px 0}.ipan .kpis div{box-shadow:none;padding:12px 16px}.ipan .kpis b{font-size:21px}.ipan .mdec{margin-bottom:14px}
 .drawer.add{background:transparent;border:1px dashed var(--line2);box-shadow:none;place-content:center;text-align:center;color:var(--mut)}
 .drawer.add h3{color:var(--ink2)}
 .drawer.add small:last-child{border:0;padding:0}
@@ -320,7 +322,7 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
   .res{position:static}
   /* tasks first, then the figures */
   .dtop .kpis{order:1;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:0}
-  .kpis div{padding:12px 14px}
+  .kpis div{padding:12px 14px}.ipan .kpis{grid-template-columns:1fr 1fr;gap:10px}.ipan .kpis b{font-size:18px}
 }
 @media(max-width:600px){
   .panel{padding:16px}
@@ -624,8 +626,8 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 .mrep h2{margin:0}
 .mrep h3{margin:20px 0 6px;font-size:17px}
 .mrep h3 small{font-weight:500;color:var(--mut)}
-.mrep .mdec{list-style:none;margin:0;padding:0}
-.mrep .mdec li{padding:6px 0;border-bottom:1px solid var(--line)}
+.mdec{list-style:none;margin:0;padding:0}
+.mdec li{padding:6px 0;border-bottom:1px solid var(--line)}
 .mrep td.ch{font-weight:700;color:var(--danger)}
 @media print{
   body:has(.mrep){background:none!important}

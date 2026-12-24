@@ -255,6 +255,10 @@ const EXAMPLES = {
     /* Sunday 27.12.2026: two lessons need a stand-in and the preparation hour does not. One is taken by b, in a preparation hour of b */
     assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1, [['a', '01', '31', 2, 3, 0], ['b', '01', '15', 1, 0, 0], ['b', '16', '31', 2, 0, 1], ['c', '01', '31', 1, 0, 0]]]);
   },
+  async institution(p) {
+    /* one institution in the license: its page opens at once, and every subject has a tab */
+    assert.deepEqual((await p.locator('[data-it]').allInnerTexts()).map(x => x.trim()), ['רישוי', 'תקציב', 'שעות', 'הורים', 'ספקים']);
+  },
   async monthly(p) {
     const r = await p.evaluate(() => {
       const M = window.MosditMonthly, part = (name, budget, left) => ({ name, budget, left });
