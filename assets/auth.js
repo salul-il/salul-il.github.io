@@ -358,7 +358,7 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את הפניות למנהל המערכת, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
-  MosditAccountData.account(m.querySelector('.acc'),isAdmin);
+  MosditAccountData.account(m.querySelector('.acc'),isAdmin);MosditReminders.account(m.querySelector('.acc'),u);
   const on=$('#mfa-on'),off=$('#mfa-off');
   if(on)on.onclick=async()=>{on.disabled=true;
     try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};

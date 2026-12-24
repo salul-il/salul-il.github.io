@@ -200,6 +200,7 @@ td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--a
 .ask{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;font-size:14px}
 .ask .btn{padding:6px 14px}
 .hist .ask,.tlist .ask{flex:1 1 100%}
+.tlist [data-cal]{flex:1 1 100%;text-align:start}
 .hist .t small{display:block;color:var(--mut);font-size:14px}
 .hist .v{font-weight:600;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
 .x{border:0;background:transparent;color:var(--mut);width:36px;height:36px;border-radius:var(--r2);cursor:pointer;font-size:18px}
