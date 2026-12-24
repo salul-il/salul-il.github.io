@@ -20,7 +20,8 @@ create table auth.mfa_factors (
   status text, secret text);
 create table auth.sessions (
   id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade,
-  created_at timestamptz default now(), aal text default 'aal1', user_agent text, ip inet);
+  created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp, not_after timestamptz,
+  aal text default 'aal1', user_agent text, ip inet);
 create table auth.mfa_challenges (
   id uuid primary key default gen_random_uuid(), factor_id uuid references auth.mfa_factors(id) on delete cascade,
   created_at timestamptz default now(), verified_at timestamptz, ip_address inet);

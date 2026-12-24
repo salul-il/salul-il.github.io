@@ -18,6 +18,7 @@ install site-content       # the structure only; the texts are private
 install docs-vault
 install requests           # needs orgs
 install signins
+install my-devices         # needs signins
 install mail-in
 install license-packages
 install weekly-mail        # installed switched off

@@ -330,6 +330,12 @@ function complete_join_request
 function delete_my_data
     x: visitor pending blocked expired half removed admin1
     yes: user staff external manager owner owner1 other ended left admin
+function end_my_session, own
+    x: visitor half
+    ended it: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
+function end_my_session, of another
+    x: visitor half
+    -: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
 function export_account, own
     x: visitor pending blocked expired half removed admin1
     items 1: user staff external manager owner owner1 other ended left admin
@@ -372,6 +378,9 @@ function mfa_ok
     x: visitor
     true: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
     false: half
+function my_sessions
+    x: visitor half
+    sees 1: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
 function org_accept_invite, sent to pending
     x: visitor blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
     yes: pending

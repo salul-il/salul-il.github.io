@@ -96,7 +96,7 @@ function show(v){
 function lock(view){
   if(view!=='setup')MosditSetup.reset();
   if(view!=='invite')$('#v-invite').innerHTML='';
-  hideWarn();
+  hideWarn();MosditConfirm.cancel();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
   if(started){started=false;MosditApp.stop()}
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
@@ -247,15 +247,16 @@ wire('v-newpass',async()=>{
   const p1=$('#np-pass').value,p2=$('#np-pass2').value,pr=await Backend.myProfile(),admin=!!pr&&pr.role==='admin';
   if(!strong(p1,admin))return msg(admin?'הסיסמה של מנהל צריכה '+PW_ADMIN:'הסיסמה צריכה '+PW_RULE);
   if(p1!==p2)return msg('הסיסמאות לא זהות.');
-  await Backend.updatePassword(p1);recovery=false;$('#np-pass').value='';$('#np-pass2').value='';toast('הסיסמה עודכנה');evaluate();
+  await Backend.updatePassword(p1);await others();recovery=false;$('#np-pass').value='';$('#np-pass2').value='';toast('הסיסמה עודכנה');evaluate();
 });
+
+/* whoever knew the old password does not stay signed in on another device */
+const others=()=>Backend.signOutOthers().catch(()=>{});
 
 wire('v-mfa',async()=>{
   const code=$('#mf-code').value.replace(/\D/g,'');if(code.length!==6)return msg('הקלידו 6 ספרות.');
   const fs=(await Backend.factors()).filter(f=>f.status==='verified');if(!fs.length)return evaluate();
-  // The code may come from any of the user's devices (for example the backup one).
-  for(let i=0;;i++)try{await Backend.verifyTotp(fs[i].id,code);break}
-    catch(e){if(e.code!=='mfa_verification_failed'||i===fs.length-1)throw e}
+  await MosditConfirm.verify(fs,code);
   $('#mf-code').value='';evaluate();
 });
 
@@ -362,26 +363,34 @@ window.MosditAccount=async function(m){
     <label class="f">סיסמה חדשה<input id="cp1" type="password" autocomplete="new-password" dir="ltr"></label>
     <label class="f">הסיסמה שוב<input id="cp2" type="password" autocomplete="new-password" dir="ltr"></label>
     <p class="note">${esc(isAdmin?PW_ADMIN+'.':PW_RULE+'. '+PW_TIP)} גם מי שנכנס עם Google או קוד יכול להגדיר סיסמה.</p>
-    <button class="btn" type="submit">שמירה</button></form></section>
+    <button class="btn" type="submit">שמירה</button></form><div id="cp-box"></div></section>
    <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב. בכל מקרה, אחרי ${MAX_HOURS} שעות מהכניסה צריך להיכנס מחדש. לפני כן תופיע התראה.</p>
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
-   <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
+   <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק אותו מכאן.</p><div id="devices"></div><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
    <section class="panel"><h2>${isAdmin?'פניות מהמשתמשים':'פנייה למנהל המערכת'}</h2><p>${isAdmin?'תקלות, שאלות והצעות ששלחו המשתמשים.':'תקלה, שאלה או הצעה? כתבו למנהל המערכת וקבלו תשובה כאן, באתר.'}</p><a class="btn g" href="#support">${isAdmin?'לרשימת הפניות':'כתיבת פנייה'}</a></section>
    <section class="panel"><h2>גיבוי הדפדפן</h2><p>מערכת השעות, התקציב השנתי, תחזית הבנקים ונתונים נוספים שמורים רק בדפדפן הזה. אפשר להוריד את כולם בקובץ מוצפן אחד, ולשחזר גם במכשיר אחר.</p><a class="btn g" href="#backup">לגיבוי ולשחזור</a></section>
    <section class="panel" data-deletion><h2>מחיקת נתונים</h2><p>מסך נפרד${isAdmin?' למחיקת כל הנתונים שלך':', למחיקת כל הנתונים שלך או לבקשה למחיקת החשבון'}. שום דבר לא נמחק לפני אישור.</p><a class="btn g" href="#delete-data">למסך המחיקה</a></section>
   </div>`;
   eyes(m);
   MosditAccountData.account(m.querySelector('.acc'),isAdmin);MosditReminders.account(m.querySelector('.acc'),u);
+  MosditConfirm.devices($('#devices'));
+  /* another device, or the first one, also needs proof: with a device of their own, a stranger could shut the owner out */
+  const box=$('#mfa-box'),prove=(why,factors)=>MosditConfirm.ask(box,{why,factors});
   const on=$('#mfa-on'),off=$('#mfa-off');
-  if(on)on.onclick=async()=>{on.disabled=true;
+  if(on)on.onclick=async()=>{if(!await prove('לפני חיבור מכשיר צריך לוודא שזה אתם.',fs)||!on.isConnected)return;on.disabled=true;
     try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};
-  for(const b of m.querySelectorAll('[data-rm]')){let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב לאישור ההסרה';return}
-    try{await Backend.unenroll(b.dataset.rm);toast('המכשיר הוסר');MosditAccount(m)}catch(er){toast(heb(er))}}}
-  if(off){let armed=false;off.onclick=async()=>{if(!armed){armed=true;off.textContent='ללחוץ שוב לאישור הכיבוי';return}
-    try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');MosditAccount(m)}catch(er){toast(heb(er))}}}
+  for(const b of m.querySelectorAll('[data-rm]'))b.onclick=async()=>{
+    /* The code comes from a device that stays, so nobody removes the only one that still works and is left outside. */
+    try{const now=(await Backend.factors()).filter(f=>f.status==='verified'),stay=now.filter(f=>f.id!==b.dataset.rm);
+      if(!stay.length||stay.length===now.length){toast('רשימת המכשירים השתנתה. בדקו שוב.');return MosditAccount(m)}
+      if(!await prove('להסרת המכשיר, הקלידו קוד ממכשיר אחר שנשאר מחובר.',stay))return;
+      await Backend.unenroll(b.dataset.rm);toast('המכשיר הוסר');MosditAccount(m)}catch(er){toast(heb(er))}};
+  if(off)off.onclick=async()=>{if(!await prove('אחרי הכיבוי תספיק הסיסמה לבדה כדי להיכנס לחשבון. לאישור הכיבוי הקלידו קוד.',fs))return;
+    try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');MosditAccount(m)}catch(er){toast(heb(er))}};
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
     if(!strong(p1,isAdmin))return toast('הסיסמה צריכה '+(isAdmin?PW_ADMIN:PW_RULE));if(p1!==p2)return toast('הסיסמאות לא זהות.');
-    try{await Backend.updatePassword(p1);$('#cp1').value='';$('#cp2').value='';toast('הסיסמה עודכנה')}catch(er){toast(heb(er))}};
+    const c1=$('#cp1'),c2=$('#cp2'),ok=await MosditConfirm.ask($('#cp-box'),{why:'לפני החלפת הסיסמה צריך לוודא שזה אתם.',factors:fs});if(!ok)return;
+    try{await Backend.updatePassword(p1,ok.password);await others();c1.value='';c2.value='';toast('הסיסמה עודכנה, ושאר המכשירים נותקו');MosditConfirm.devices($('#devices'))}catch(er){toast(heb(er))}};
   $('#idle-min').onchange=async ev=>{const v=+ev.target.value;if(!IDLE_CHOICES.includes(v))return;
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
@@ -404,7 +413,7 @@ async function restart(){if(!started)return;location.hash='dashboard';MosditApp.
 /* ---------- boot ---------- */
 const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,wipe,restart};
+window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,eyes,wipe,restart};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;

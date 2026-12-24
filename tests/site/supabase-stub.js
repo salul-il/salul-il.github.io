@@ -3,7 +3,7 @@
    It never contacts the real project. Tokens are not signed, and the authenticator code is always CODE. */
 'use strict';
 const crypto = require('crypto'), pg = require('pg');
-const CODE = '123456', PASSWORD = 'Test-only-12345';
+const CODE = '123456', MAIL_CODE = '654321', PASSWORD = 'Test-only-12345';
 pg.types.setTypeParser(1082, v => v);                     // date stays text, as Supabase returns it
 pg.types.setTypeParser(20, v => Number(v));               // bigint is a number in Supabase's JSON
 
@@ -34,7 +34,7 @@ async function start() {
     const p = { status: 'approved', role: 'user', license_until: '2099-01-01', ...profile }, k = Object.keys(p);
     await root.query(`update public.profiles set ${k.map((x, i) => `${name(x)}=$${i + 2}`).join(',')} where id=$1`,
       [id, ...k.map(x => x === 'institutions' ? JSON.stringify(p[x]) : p[x])]);
-    const u = { id, email, factors: [] }; users.set(id, u); return u;
+    const u = { id, email, password: PASSWORD, factors: [] }; users.set(id, u); return u;
   }
   /* what the link in the confirmation mail does: the address is verified, and the browser returns to the site with a code.
      Only the browser that asked to join can exchange the code for a sign-in, as in Supabase (PKCE) */
@@ -88,7 +88,12 @@ async function start() {
         links.delete(body.auth_code); return [200, await session(u, 'aal1')];
       }
       const s = refresh.get(body.refresh_token);
-      return s ? [200, await session(s.u, s.aal, s.sid)] : problem(400, 'refresh_token_not_found', 'refresh token');
+      return s && (await root.query('select 1 from auth.sessions where id=$1', [s.sid])).rowCount ? [200, await session(s.u, s.aal, s.sid)] : problem(400, 'refresh_token_not_found', 'refresh token');
+    }
+    if (action === 'otp') return [200, {}];
+    if (action === 'verify') {
+      const u = [...users.values()].find(x => x.email === body.email);
+      return u && body.token === MAIL_CODE ? [200, await session(u, 'aal1')] : problem(403, 'otp_expired', 'Token has expired or is invalid');
     }
     if (action === 'signup') {                            // the answer has no session: the address is not verified yet
       if (!(body.gotrue_meta_security || {}).captcha_token) return problem(400, 'captcha_failed', 'captcha');
@@ -100,9 +105,20 @@ async function start() {
     const u = claims && users.get(claims.sub); if (!u) return problem(401, 'no_authorization', 'not signed in');
     if (action === 'user') {
       if (method === 'PUT' && body.data) await root.query('update auth.users set raw_user_meta_data=raw_user_meta_data||$2 where id=$1', [u.id, body.data]);
+      if (method === 'PUT' && body.password) { u.password = body.password; u.sentCurrent = body.current_password; }
       return [200, await publicUser(u)];
     }
-    if (action === 'logout') return [204, null];
+    if (action === 'logout') {
+      const scope = q.get('scope') || 'global';
+      await root.query(`delete from auth.sessions where user_id=$1 and ($2='global' or (id=$3) = ($2='local'))`, [u.id, scope, claims.session_id]);
+      return [204, null];
+    }
+    const gone = method === 'DELETE' && /^factors\/([^/]+)$/.exec(action);
+    if (gone) {                                             // as Supabase: only a session that passed the second step
+      if (claims.aal !== 'aal2') return problem(422, 'insufficient_aal', 'AAL2 session is required to unenroll a verified factor');
+      u.factors = u.factors.filter(x => x.id !== gone[1]); await root.query('delete from auth.mfa_factors where id=$1', [gone[1]]);
+      return [200, { id: gone[1] }];
+    }
     if (action === 'factors') {
       const f = { id: crypto.randomUUID(), friendly_name: body.friendly_name, factor_type: 'totp', status: 'unverified', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
       u.factors.push(f);
@@ -111,7 +127,7 @@ async function start() {
     const m = /^factors\/([^/]+)\/(challenge|verify)$/.exec(action), f = m && u.factors.find(x => x.id === m[1]);
     if (f && m[2] === 'challenge') return [200, { id: 'challenge', type: 'totp', expires_at: seconds() + 300 }];
     if (f) {
-      if (body.code !== CODE) return problem(422, 'mfa_verification_failed', 'Invalid TOTP code entered');
+      if (body.code !== (f.code || CODE)) return problem(422, 'mfa_verification_failed', 'Invalid TOTP code entered');
       f.status = 'verified';
       await root.query("insert into auth.mfa_factors(id,user_id,status) values($1,$2,'verified') on conflict(id) do nothing", [f.id, u.id]);
       return [200, await session(u, 'aal2', claims.session_id)];
@@ -165,4 +181,4 @@ async function start() {
   }
   return { root, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
 }
-module.exports = { start, CODE, PASSWORD };
+module.exports = { start, CODE, MAIL_CODE, PASSWORD };

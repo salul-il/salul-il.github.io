@@ -81,6 +81,7 @@ insert into public.setup_requests (user_id, institutions) select id, '[]' from t
 insert into public.mail_boxes (user_id, inst, code) select id, '', left(replace(gen_random_uuid()::text, '-', ''), 20) from t.signed;
 insert into public.mail_drafts (user_id, kind, mark, data) select id, 'doc', md5(name) || md5(name), '{}' from t.signed;
 insert into public.task_reminders (user_id, key, due) select id, 'k', current_date from t.signed;
+insert into auth.sessions (user_id, user_agent, ip) select id, 'made up', '203.0.113.5' from t.signed;
 insert into public.signin_log (user_id, kind) select id, 'signin' from t.signed;
 insert into public.site_content (key, kind, data, visible) values ('screen:shown', 'screen', '{}', true), ('screen:hidden', 'screen', '{}', false);
 insert into public.client_errors (id, version, screen, place, message) values ('e', '1', 's', 'p', 'm');
@@ -135,6 +136,8 @@ insert into t.calls (fn, about, q) values
   ('mail_in_list', '', 'left(public.mail_in_list()::text, 0)'), ('mail_box_set', '', 'public.mail_box_set('''',''senders'',''{x@test.invalid}'')'),
   ('mail_draft_done', 'own', 't.done({me}, public.mail_draft_done((select id from t.drafts where user_id = {me}))::text)'),
   ('mail_draft_done', 'of another', 't.done({else}, public.mail_draft_done((select id from t.drafts where user_id = {else}))::text)'),
+  ('my_sessions', '', '(select ''sees ''||count(*) from public.my_sessions())'),
+  ('end_my_session', 'own', '(select ''ended it'' where public.end_my_session((select id from t.sessions where user_id = {me})))'), ('end_my_session', 'of another', '(select ''ended it'' where public.end_my_session((select id from t.sessions where user_id = {else})))'),
   ('mail_receive', 'wrong secret', 'left(public.mail_receive(''wrong'',''x@test.invalid'',''{}'')::text, 0)'),
   -- organizations
   ('org_known_modules', '', 'left(array_to_string(public.org_known_modules(),'',''), 0)'),
@@ -179,12 +182,13 @@ insert into t.calls (fn, about, q) values
   ('admin_list_devices', '', '(select left(count(*)::text, 0) from public.admin_list_devices(repeat(''d'',64)))'),
   ('admin_set_device', '', 'public.admin_set_device(repeat(''d'',64),''44444444-0000-0000-0000-000000000001'',true,''another name'')'),
   ('admin_save_org', '', 'left(public.admin_save_org(null,''owner'',null,''Owner N'','''','''',''{budget}'',current_date+9,1,5,true)::text, 0)');
+create view t.sessions as select id, user_id from auth.sessions;
 create view t.drafts as select id, user_id from public.mail_drafts;
 -- "closing" the suggestion of somebody else passes in silence, so look at what happened to it
 create function t.done(u uuid, done text) returns text language sql volatile security definer as $$ select case when open then '-' else 'closed it' end from public.mail_drafts where user_id = u $$;
 create view t.msgs as select id from public.support_messages;
 grant usage on schema t to anon, authenticated;
-grant select on t.drafts, t.msgs to anon, authenticated;
+grant select on t.drafts, t.msgs, t.sessions to anon, authenticated;
 
 do $$ declare x text; begin
   select string_agg(c.relname, ', ') into x from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r','p','v','m') and not exists (select 1 from t.tables where tab = c.relname);

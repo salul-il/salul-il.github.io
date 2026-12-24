@@ -285,7 +285,7 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
 .acc .panel{display:grid;gap:12px;align-content:start}
 .acc .panel p{margin:0;color:var(--ink2);font-size:14.5px}
-.acc form{display:grid;gap:12px}
+.acc form,#devices:not(:empty){display:grid;gap:12px}
 .pill{display:inline-block;padding:1px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--sunk);color:var(--ink2);border:1px solid var(--line)}
 .pill.on,.pill.st-approved{background:var(--acc-soft);color:var(--acc);border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
 .pill.st-pending{background:var(--warn-soft);color:var(--warn);border-color:light-dark(#f3d98a,#5b4a16)}

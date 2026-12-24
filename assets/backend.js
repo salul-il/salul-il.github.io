@@ -12,6 +12,9 @@ const chk=e=>{if(e)throw e};
 let noTopic=false; // activity_log without the column topic
 const noColumn=e=>!!e&&(e.code==='PGRST204'||e.code==='42703');
 const myId=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.id};
+const myEmail=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.email};
+const beside=()=>window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{auth:{flowType:'pkce',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'mosdit-confirm'}});
+const endBeside=async c=>{try{await c.auth.signOut({scope:'local'})}catch(e){}};
 
 /* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
    A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
@@ -56,9 +59,21 @@ window.Backend=Object.freeze({
     const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}});chk(error)},
   async resetPassword(email,captchaToken){
     const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:redirect,captchaToken});chk(error)},
-  async updatePassword(password){const {error}=await sb.auth.updateUser({password});chk(error)},
+  /* current: the password that was just confirmed. Supabase checks it only when "Require current password" is on. */
+  async updatePassword(password,current){const {error}=await sb.auth.updateUser(current?{password,current_password:current}:{password});chk(error)},
   async signOut(){await sb.auth.signOut({scope:'local'})},
+  async signOutOthers(){const {error}=await sb.auth.signOut({scope:'others'});chk(error)},
   async signOutEverywhere(){const {error}=await sb.auth.signOut({scope:'global'});chk(error)},
+
+  /* ---- proving again who sits here (confirm.js). The sign-in happens beside the real one, is kept in memory only, and ends at once,
+     so the session of the page does not change. ---- */
+  async confirmPassword(password,captchaToken){const c=beside(),{error}=await c.auth.signInWithPassword({email:await myEmail(),password,options:{captchaToken}});chk(error);await endBeside(c)},
+  async confirmSend(captchaToken){const {error}=await beside().auth.signInWithOtp({email:await myEmail(),options:{shouldCreateUser:false,emailRedirectTo:redirect,captchaToken}});chk(error)},
+  async confirmCode(token){const c=beside(),{error}=await c.auth.verifyOtp({email:await myEmail(),token,type:'email'});chk(error);await endBeside(c)},
+
+  /* ---- the user's own signed-in devices (supabase/my-devices.sql) ---- */
+  async mySessions(){const {data,error}=await sb.rpc('my_sessions');chk(error);return data||[]},
+  async endSession(id){const {error}=await sb.rpc('end_my_session',{target:id});chk(error)},
 
   /* ---- two-factor (authenticator app, TOTP) ---- */
   async aal(){const {data,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();chk(error);return data},
