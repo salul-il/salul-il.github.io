@@ -44,7 +44,7 @@ function checkFile(id,f,name,no){
   if(f.fmt==='other')out.push(bad('סוג הקובץ לא מתאים. צריך PDF'+(d.both||d.aux?' או Excel.':'.')));
   if(f.fmt==='word')out.push(bad('קובץ Word אינו מסמך חתום. מדפיסים, חותמים וסורקים ל-PDF.'));
   if(f.fmt==='img')out.push(warn('תמונה ולא PDF. התוכן לא נבדק.'));
-  if(f.fmt==='pdf'&&d.aux)out.push(bad('לחישוב צריך את הדוח באקסל או CSV. מ-PDF לא קוראים את הטבלה.'));
+  if(f.fmt==='pdf'&&d.aux&&!d.pdf)out.push(bad('לחישוב צריך את הדוח באקסל או CSV. מ-PDF לא קוראים את הטבלה.'));
   if(f.fmt==='pdf'&&f.blank)out.push(warn(f.text?`${f.blank===1?'עמוד אחד סרוק':f.blank+' עמודים סרוקים'} והתוכן שלהם לא נבדק.`:'הקובץ סרוק ולכן התוכן שלו לא נבדק. צריך לעבור עליו בעין.'));
   if(f.text){const digits=f.text.replace(/[^\d]+/g,' '),n=String(no||'').replace(/\D/g,'');
     if(n&&!d.aux&&f.fmt==='pdf'&&!digits.includes(n)&&!f.blank)out.push(warn('מספר הבעלות לא נמצא במסמך. לוודא שהוא שייך לגוף הזה.'));
