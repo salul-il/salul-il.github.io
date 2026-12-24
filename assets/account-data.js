@@ -21,6 +21,8 @@ function toRows(d){
     i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,x.detail]:
     i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
+  for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
+  for(const o of d.memberships||[])rows.push(['שיוך למוסד',dt(o.created_at),'',o.org,o.role,o.title]);
   for(const a of d.activity)rows.push(['יומן פעילות',dt(a.at),'',a.action,'',a.detail]);
   return rows}
 async function download(userId,kind){
@@ -34,7 +36,7 @@ async function account(acc,isAdmin){
   let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
   if(!acc.isConnected)return;
   const x=document.createElement('section');x.className='panel';
-  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>כל מה שהמערכת שומרת עליך: פרטי החשבון, החישובים, הנושאים, המשימות והיומנים. הקובץ לאקסל נוח לקריאה, והקובץ המלא כולל הכול. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
+  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>כל מה שהמערכת שומרת עליך: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל והיומנים. הקובץ לאקסל נוח לקריאה, והקובץ המלא כולל הכול. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
   x.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,null));acc.appendChild(x);
   if(isAdmin)return;
   const s=document.createElement('section');s.className='panel';acc.appendChild(s);
@@ -66,7 +68,7 @@ async function adminRows(m,users,reload){
       const d=document.createElement('div');d.className='udata';d.dataset.acctbox='';
       d.innerHTML=`${at.has(u.id)?`<p>המשתמש ביקש למחוק את החשבון ב-${esc(dt(at.get(u.id)))}.</p>`:''}
         <h3>ייצוא כל הנתונים</h3><div class="row">${XBTN}</div>${u.role==='admin'?'':`
-        <h3>מחיקת החשבון</h3><p class="note">נמחקים החשבון, ${Number(u.items)||0} הפריטים השמורים ויומן הפעילות. אי אפשר לשחזר, ולכן כדאי לייצא קודם. יומן הפעולות נשאר, עם כתובת המייל. קבצים בדפדפן של המשתמש לא נמחקים מכאן.</p>
+        <h3>מחיקת החשבון</h3><p class="note">נמחקים החשבון, ${Number(u.items)||0} הפריטים השמורים, הפניות ויומן הפעילות. אי אפשר לשחזר, ולכן כדאי לייצא קודם. יומן הפעולות נשאר, עם כתובת המייל. קבצים בדפדפן של המשתמש לא נמחקים מכאן.</p>
         <label class="f">כדי לאשר, הקלידו את המייל של החשבון<input type="email" dir="ltr" autocomplete="off" spellcheck="false"></label>
         <div class="row"><button class="btn danger" type="button" data-kill disabled>מחיקה סופית של החשבון</button></div>`}`;
       li.appendChild(d);d.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,u.id));

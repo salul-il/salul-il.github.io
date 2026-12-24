@@ -16,15 +16,27 @@ function mitarRows(rows,H){
   const {num,xlDate,findCol}=H,h=rows[0]||[],ci={y:findCol(h,['חודש תחולה']),c:findCol(h,['חודש חישוב']),s:findCol(h,['סמל מוטב']),t:findCol(h,['תאור נושא','תיאור נושא']),due:findCol(h,['סך הכל מגיע']),paid:findCol(h,['שולם']),ex:findCol(h,['יתרת ביצוע החודש'])};
   if(ci.y<0||ci.t<0||ci.ex<0)return null;
   const yr=s=>{s=String(s||'').trim();let x;const xd=xlDate(s);if(xd)return xd.getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
-  const mo=s=>{const xd=xlDate(s),x=/^\s*(\d{1,2})[\/.\-]/.exec(String(s||''));return xd?xd.getMonth()+1:x?+x[1]:0};
+  /* a CSV saved again from Excel writes the month as a word: אוג-19, Aug-19 */
+  const MON=['ינו|jan','פבר|feb','מרץ|מרס|mar','אפר|apr','מאי|may','יונ|jun','יול|jul','אוג|aug','ספט|sep','אוק|oct','נוב|nov','דצמ|dec'].map(x=>new RegExp('^\\s*('+x+')','i'));
+  const mo=s=>{const xd=xlDate(s),t=String(s||''),x=/^\s*(\d{1,2})[\/.\-]/.exec(t);return xd?xd.getMonth()+1:x?+x[1]:MON.findIndex(r=>r.test(t))+1};
   return rows.slice(1).map(r=>({y:yr(r[ci.y]),cy:ci.c>=0?yr(r[ci.c]):'',cm:ci.c>=0?mo(r[ci.c]):0,sym:ci.s>=0?String(r[ci.s]||'').trim():'',topic:String(r[ci.t]||'').trim(),due:ci.due>=0?num(r[ci.due]):0,paid:ci.paid>=0?num(r[ci.paid]):0,exec:num(r[ci.ex])})).filter(r=>r.topic)}
+/* several monthly files together; a month that repeats in another file is counted once.
+   Codes are compared without leading zeros, which Excel drops */
+async function mitarLoad(files,H){
+  const o={rows:[],files:0,dup:0,bad:[]},seen=new Set(),key=r=>[r.cy,r.cm,r.sym.replace(/^0+/,'')].join('|');
+  for(const f of files){let rows=null;try{rows=mitarRows(await H.readFile(f),H)}catch(e){}
+    if(!rows||!rows.length||files.length>1&&!rows[0].cy){o.bad.push(f.name);continue}
+    const ks=[...new Set(rows.map(key))];if(rows[0].cy&&ks.every(k=>seen.has(k))){o.dup++;continue}
+    o.rows.push(...rows.filter(r=>!seen.has(key(r))));ks.forEach(k=>seen.add(k));o.files++}
+  return o}
 function mitar(m,t,H){
-  const {reopen,esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast,readFile}=H;const $=s=>m.querySelector(s);
+  const {reopen,esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
   const st={rows:[],cls:Object.assign({},MITAR_CLASS),year:''};
-  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובץ תשלומים ממיתר (CSV)<input id="mf" type="file" accept=".csv,text/csv"></label><label class="f">שנה<select id="my"></select></label></div>
-   <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר. הקובץ נקרא בדפדפן בלבד ולא נשמר. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
+  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובצי תשלומים ממיתר (CSV או אקסל)<input id="mf" type="file" accept=".csv,.xlsx,.xls,text/csv" multiple></label><label class="f">שנה<select id="my"></select></label></div>
+   <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר, או כמה קבצים חודשיים יחד. הם נקראים בדפדפן בלבד ולא נשמרים. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
    <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span></div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
-   <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div>`+topicHist(t);
+   <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div><div class="sec panel tbi" id="mrec"></div>`+topicHist(t);
+  const rec=window.MitarReconcile.mount({el:$('#mrec'),H,rows:()=>st.rows});
   let out={},want='';
   const calc=()=>{const R=st.rows.filter(r=>String(r.y)===String(st.year));const by={};
     R.forEach(r=>{const k=r.topic;by[k]=by[k]||{due:0,paid:0,exec:0};by[k].due+=r.due;by[k].paid+=r.paid;by[k].exec+=r.exec});
@@ -37,9 +49,10 @@ function mitar(m,t,H){
     $('#mdl').innerHTML=st.rows.length?`<dt>מוכרים</dt><dd>${ils0(tot['מוכרים'])}</dd><dt>שירותים</dt><dd>${ils0(tot['שירותים'])}</dd><dt>לא מסווג</dt><dd>${ils0(tot['לא מסווג'])}</dd>`:'';
     out={all,tot}};
   const fillYears=()=>{const ys=[...new Set(st.rows.map(r=>r.y))].filter(Boolean).sort();const w=ys.find(y=>String(y)===String(want));if(w)st.year=w;want='';if(!ys.includes(st.year))st.year=ys[ys.length-1]||'';$('#my').innerHTML=ys.map(y=>`<option ${String(y)===String(st.year)?'selected':''}>${y}</option>`).join('');calc()};
-  $('#mf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const rows=mitarRows(await readFile(f),H);if(!rows){toast('לא נמצאו הכותרות הצפויות בקובץ');return}
-      st.rows=rows;
-      $('#msrc').textContent=`נטענו ${st.rows.length} שורות מהקובץ. הנתונים בדפדפן בלבד.`;fillYears();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
+  let load=0;
+  $('#mf').onchange=async e=>{const fs=[...e.target.files],id=++load;e.target.value='';if(!fs.length)return;
+    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(fs.length>1?'אף קובץ לא נקרא':'לא נמצאו הכותרות הצפויות בקובץ');return}
+    st.rows=d.rows;$('#msrc').textContent=`נטענו ${d.rows.length} שורות מ-${d.files===1?'קובץ אחד':d.files+' קבצים'}. הנתונים בדפדפן בלבד.`+(d.dup?` ${d.dup===1?'קובץ כפול אחד לא נספר':d.dup+' קבצים כפולים לא נספרו'}.`:'')+(d.bad.length?` לא נקראו: ${d.bad.join(', ')}.`:'');fillYears();rec.refresh();toast('הנתונים נטענו')};
   $('#my').onchange=e=>{st.year=e.target.value;calc()};
   m.addEventListener('change',e=>{const k=e.target.dataset.k;if(k!=null){if(e.target.value==='לא מסווג')delete st.cls[k];else st.cls[k]=e.target.value;calc()}});
   $('#msv').onclick=()=>{if(!st.rows.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'ביצוע מיתר '+st.year,ils0(out.all),'מוכרים '+ils0(out.tot['מוכרים'])+' · שירותים '+ils0(out.tot['שירותים']),{_year:st.year,_cls:Object.fromEntries([...new Set(Object.keys(MITAR_CLASS).concat(Object.keys(st.cls)))].filter(k=>st.cls[k]!==MITAR_CLASS[k]).map(k=>[k,st.cls[k]||'']))})};
@@ -226,6 +239,6 @@ function strength(m,t,H){
   reopen(form,t,o=>{files.restore(o._marks);clear('הנתונים של החישוב השמור מולאו. לחצו על חישוב.')});
 }
 
-window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows};
+window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows,load:mitarLoad};
 window.MosditCalcs={mitar,staff,salary,cohort,ids,strength};
 })();

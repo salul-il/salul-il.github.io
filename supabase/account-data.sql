@@ -1,5 +1,6 @@
 -- Export of everything kept about an account, and account deletion on request (M-112).
 -- Run once, after schema.sql, activity-log.sql, audit-log.sql and privacy.sql; safe to run again.
+-- support.sql and orgs.sql may be installed before or after: their tables are included as soon as they exist.
 -- Nothing is deleted by running this file. Until it runs, the site hides the export and deletion buttons.
 --
 -- Deletion takes two people: the user asks (and may cancel), and an admin deletes after typing the account's email.
@@ -80,6 +81,17 @@ begin
     execute 'select jsonb_agg(at order by at) from strength.calls where user_id = $1' into runs using t;
   end if;
   res := res || jsonb_build_object('strength_runs', coalesce(runs, '[]'));
+  if to_regclass('public.support_messages') is not null then   -- installed by support.sql
+    execute $q$select jsonb_agg(jsonb_build_object('at', created_at, 'topic', topic, 'body', body, 'reply', reply,
+      'closed', closed, 'answered_at', answered_at) order by id) from public.support_messages where user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('support', coalesce(runs, '[]'));
+  end if;
+  if to_regclass('public.org_members') is not null then   -- installed by orgs.sql
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'role', m.role, 'title', m.title, 'perms', m.perms,
+      'valid_until', m.valid_until, 'created_at', m.created_at) order by m.created_at)
+      from public.org_members m join public.orgs o on o.id = m.org_id where m.user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('memberships', coalesce(runs, '[]'));
+  end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));
   return res;
@@ -104,6 +116,8 @@ begin
   -- Data first, while the profile still exists, so audit_log can name the account in each row.
   delete from public.items        where user_id = target;
   delete from public.activity_log where user_id = target;
+  if to_regclass('public.support_messages') is not null then delete from public.support_messages where user_id = target; end if;
+  if to_regclass('public.org_members') is not null then delete from public.org_members where user_id = target; end if;
   delete from auth.users          where id = target;   -- the profile, sign-in methods and sessions go with it
 end $$;
 
