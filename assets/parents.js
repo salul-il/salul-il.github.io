@@ -113,9 +113,8 @@ async function parents(m,t,H){
       $('#skc').onclick=()=>{open='';card()};
       b.querySelectorAll('[data-o]').forEach(x=>x.onchange=()=>{const v=x.value.trim(),key=k.id+'|'+x.dataset.o,n=zero(v)?0:ag(v);if(v&&Number.isNaN(n))return toast('סכום לא תקין');if(v)s.over[key]=n;else delete s.over[key];store();draw()})};
     $('#sc').onchange=e=>{cls=e.target.value;rows()};$('#so').onchange=e=>{only=e.target.value;rows()};
-    $('#sx').onclick=async()=>{const R=shown(),x=$('#sxm'),{cell,save}=MosditAccountData;if(!R.length){x.textContent='אין מה להוריד.';return}
-      try{await Backend.logExport('תשלומי הורים, מצב הגבייה',R.length)}catch(e){x.textContent='הקובץ לא הופק: לא ניתן לרשום את הייצוא ביומן.';return}
-      const f=v=>(v/100).toFixed(2);save(`mosdit-parents-${now}.csv`,'\uFEFF'+[['תלמיד','כיתה','הורה','סך החיוב','שולם','עתידי','פתוח','באיחור','שולם מעבר לחיוב'],...R.map(({k,a})=>[k.name,k.cls,k.parent,f(a.total),f(a.paid),f(a.wait),f(a.open),f(a.late),f(a.credit)])].map(r=>r.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');x.textContent=`הקובץ ירד, ${R.length} תלמידים. הוא לא מוצפן ויש בו שמות, אז שומרים אותו במקום מוגן.`};
+    $('#sx').onclick=async()=>{const R=shown(),x=$('#sxm');if(!R.length){x.textContent='אין מה להוריד.';return}
+      const f=v=>(v/100).toFixed(2);if(!await MosditExport.file({what:'תשלומי הורים, מצב הגבייה',name:`mosdit-parents-${now}.csv`,table:[['תלמיד','כיתה','הורה','סך החיוב','שולם','עתידי','פתוח','באיחור','שולם מעבר לחיוב'],...R.map(({k,a})=>[k.name,k.cls,k.parent,f(a.total),f(a.paid),f(a.wait),f(a.open),f(a.late),f(a.credit)])]})){x.textContent='הקובץ לא ירד.';return}x.textContent=`הקובץ ירד, ${R.length} תלמידים. הוא לא מוצפן ויש בו שמות, אז שומרים אותו במקום מוגן.`};
     rows();card()}
 
   /* ---- pupils ---- */
@@ -166,7 +165,7 @@ async function parents(m,t,H){
     b.innerHTML=`<div class="panel sec"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את כל הרשימות, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p><div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="fp" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב, לשמירה<input id="fp2" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">קובץ לפתיחה<input id="ff" type="file" accept=".mosdit"></label></div><div class="row"><button class="btn" type="button" id="fs">שמירת קובץ מוצפן</button><button class="btn g" type="button" id="fo">פתיחת הקובץ</button></div><p id="fm" role="status"></p></div>`;
     const say=x=>{$('#fm').textContent=x};
     $('#fs').onclick=async()=>{const p=$('#fp').value;if(!all.length)return say('אין עדיין מה לשמור.');if(p.length<10)return say('הסיסמה צריכה לפחות 10 תווים.');if(p!==$('#fp2').value)return say('הסיסמאות לא זהות.');say('מצפין…');
-      try{const x=await MosditPayments.seal({kind:'parents',sets:all},p);await Backend.logExport('תשלומי הורים, קובץ מוצפן',all.reduce((n,s)=>n+s.kids.length,0));MosditAccountData.save('mosdit-parents-'+today()+'.mosdit',x,'application/octet-stream');say('הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.')}catch(e){say('הקובץ לא נשמר: לא ניתן לרשום את הייצוא ביומן.')}};
+      try{const x=await MosditPayments.seal({kind:'parents',sets:all},p);say(await MosditExport.file({what:'תשלומי הורים, קובץ מוצפן',count:all.reduce((n,s)=>n+s.kids.length,0),name:'mosdit-parents-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}};
     let sure=false;$('#ff').onchange=()=>{sure=false};
     $('#fo').onclick=async()=>{const f=$('#ff').files[0];if(!f)return say('בחרו קובץ לפתיחה.');if(all.length&&!sure){sure=true;return say('הפתיחה תחליף את כל הרשימות שכאן. ללחוץ שוב כדי להמשיך.')}say('פותח…');
       let n;try{n=load(await MosditPayments.unseal(await f.text(),$('#fp').value))}catch(e){return say('הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}

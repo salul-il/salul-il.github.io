@@ -93,8 +93,7 @@ function people(m,t,H){
       $('#nm').innerHTML=out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הסעיפים מלאים.</p>'};
     bind(p,d=>{if(d.k==='fixed')$('#ne').hidden=!p.fixed;calc()});calc();
     $('#np').onclick=()=>{p.pays.push({name:p.pays.length?'':'שכר יסוד',var:false,amount:'',when:'עד 9 לחודש'});touch();draw()};m.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{p.pays.splice(+b.dataset.px,1);touch();draw()});
-    const log=async()=>{try{await Backend.logExport('הודעה לעובד',1);return true}catch(e){toast('הייצוא לא נרשם ביומן, ולכן המסמך לא הופק. נסו שוב.');return false}};
-    $('#nw').onclick=async()=>{if(await log())save(N.docx(out.blocks),'הודעה לעובד '+(p.name.replace(/[\\/:*?"<>|]/g,'')||'')+'.docx')};$('#nr').onclick=async()=>{if(await log())window.print()}},
+    $('#nw').onclick=()=>MosditExport.file({what:'הודעה לעובד',count:1,name:'הודעה לעובד '+p.name.replace(/[\\/:*?"<>|]/g,'')+'.docx',body:l=>N.docx([...out.blocks,{c:l}])});$('#nr').onclick=()=>MosditExport.print('הודעה לעובד',1)},
 
   file(){const e=D.emp,g=(k,l,x='')=>`<label class="f">${l}<input data-e="${k}" value="${esc(e[k])}" maxlength="${EMP[k]}" autocomplete="off" ${x}></label>`;
     B().innerHTML=`<div class="panel"><h2>פרטי המעסיק</h2><div class="fl">${g('name','שם העמותה או החברה')}${g('num','מספר עמותה או חברה','data-check="corp" inputmode="numeric" dir="ltr"')}${g('addr','מען')}${g('union','ארגון העובדים שצד להסכם הקיבוצי, אם יש')}${g('unionaddr','מען ארגון העובדים')}</div></div>
@@ -102,12 +101,11 @@ function people(m,t,H){
       <div class="fl"><label class="f">סיסמת הגיבוי<input id="bp" type="password" autocomplete="off" dir="ltr"></label><label class="f">טעינת גיבוי<input id="bf" type="file" accept=".mosdit"></label></div><p class="note" id="bm" role="status">טעינה מחליפה את כל העובדים שכאן.</p></div>
      <div class="sec panel"><h2>מחיקת כל פרטי העובדים מהדפדפן</h2><div class="row"><button class="btn g" type="button" id="bx">מחיקה</button></div></div>`;
     bind(null);
-    $('#bd').onclick=async()=>{const n=D.staff.length;try{const s=await seal(D,pass);await Backend.logExport('פרטי עובדים, קובץ מוצפן',n);save(new Blob([s],{type:'application/octet-stream'}),'mosdit-people-'+C.todayIL()+'.mosdit')}catch(er){toast('הייצוא לא נרשם ביומן, ולכן הקובץ לא ירד. נסו שוב.')}};
+    $('#bd').onclick=async()=>{const n=D.staff.length;const s=await seal(D,pass);await MosditExport.file({what:'פרטי עובדים, קובץ מוצפן',count:n,name:'mosdit-people-'+C.todayIL()+'.mosdit',body:s})};
     $('#bf').onchange=async ev=>{const fl=ev.target.files[0],w=$('#bp').value,x=$('#bm'),g0=gen;ev.target.value='';if(!fl)return;if(!w){x.textContent='קודם מקלידים את סיסמת הגיבוי, ואז בוחרים את הקובץ.';return}
       x.textContent='פותח…';let d=null;try{d=clean(await unseal(await fl.text(),w))}catch(er){}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום. דבר לא השתנה.';return}D=d;who='';touch();draw();toast('הגיבוי נטען')};
     $('#bx').onclick=async ev=>{if(!sure(ev.target))return;const u=user;clearTimeout(timer);dirty=false;gen++;D=null;pass='';q=q.then(()=>LocalFiles.delNote(u,NOTE)).catch(()=>toast('המחיקה נכשלה'));await q;if(m.isConnected)people(m,t,H)}}
   };
-  const save=(blob,name)=>{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
   const draw=()=>{if(!D)return;m.querySelectorAll('[data-pt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pt===tab));const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};
   const open=()=>{$('#pt0').hidden=false;$('#pl').textContent='נשמר בדפדפן הזה בלבד, מוצפן בסיסמה שלך, ולא נשלח לשרת. יציאה מהמערכת נועלת.';draw()};
   const gate=saved=>{B().innerHTML=`<form class="panel" id="pg"><h2>${saved?'פתיחת פרטי העובדים':'בחירת סיסמה'}</h2><p>${saved?'פרטי העובדים שמורים בדפדפן הזה בצורה מוצפנת.':'פרטי העובדים נשמרים בדפדפן הזה בלבד, מוצפנים בסיסמה שתבחרו כאן. בלי הסיסמה אי אפשר לפתוח אותם, גם לא אנחנו.'}</p>

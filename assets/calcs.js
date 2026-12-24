@@ -133,13 +133,15 @@ function salary(m,t,H){
 /* ===================================================================== */
 const GRADES=['גן טרום חובה 3','גן טרום חובה 4','גן חובה','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג','יד'];
 const HEB={2011:'תשע״א',2012:'תשע״ב',2013:'תשע״ג',2014:'תשע״ד',2015:'תשע״ה',2016:'תשע״ו',2017:'תשע״ז',2018:'תשע״ח',2019:'תשע״ט',2020:'תש״פ',2021:'תשפ״א',2022:'תשפ״ב',2023:'תשפ״ג',2024:'תשפ״ד',2025:'תשפ״ה',2026:'תשפ״ו',2027:'תשפ״ז',2028:'תשפ״ח',2029:'תשפ״ט',2030:'תש״ץ',2031:'תשצ״א',2032:'תשצ״ב',2033:'תשצ״ג',2034:'תשצ״ד',2035:'תשצ״ה'};
+/* Shared: birth year of most pupils in grade i of GRADES, and the school year (by its ending year) at a date */
+const birthYear=(y,i)=>y-4-i,schoolYear=d=>d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
 function cohort(m,t,H){
   const {esc,topicHead}=H;const $=s=>m.querySelector(s);
-  const d=new Date(),cur=d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
+  const cur=schoolYear(new Date());
   m.innerHTML=topicHead(t)+`<div class="panel"><div class="fl"><label class="f">שנת לימודים<select id="sy">${Object.keys(HEB).map(y=>`<option value="${y}" ${+y===cur?'selected':''}>${HEB[y]} - ${y}</option>`).join('')}</select></label></div>
    <p class="note">שנתון = שנת הלידה הלועזית של רוב תלמידי השכבה. השנה הלועזית של שנת הלימודים היא השנה שבה היא מסתיימת.</p>
    <div class="scroll" style="margin-top:14px"><table><thead><tr><th>שכבה</th><th class="n">שנתון</th></tr></thead><tbody id="ct"></tbody></table></div></div>`;
-  const calc=()=>{const y=+$('#sy').value;$('#ct').innerHTML=GRADES.map((g,i)=>`<tr><td>${esc(g)}</td><td class="n">${y-4-i}</td></tr>`).join('')};
+  const calc=()=>{const y=+$('#sy').value;$('#ct').innerHTML=GRADES.map((g,i)=>`<tr><td>${esc(g)}</td><td class="n">${birthYear(y,i)}</td></tr>`).join('')};
   $('#sy').onchange=calc;calc();
 }
 
@@ -242,5 +244,6 @@ function strength(m,t,H){
 }
 
 window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows,load:mitarLoad};
+window.MosditCohort={GRADES,HEB,birthYear,schoolYear};
 window.MosditCalcs={mitar,staff,salary,cohort,ids,strength};
 })();

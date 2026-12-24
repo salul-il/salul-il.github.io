@@ -141,7 +141,7 @@ function meter(box,i){const esc=H.esc,today=Lic().todayIL(),rec=i.rec||{type:'sc
    <p class="note">המד מבוסס רק על מה שסימנתם. הוא לא בודק את תוכן המסמכים, ולא מבטיח שהמוסד יעבור ביקורת או יקבל רישיון.</p></div>`;
   box.querySelector('#dc').onclick=async()=>{const txt=[`מוכנות מסמכים: ${i.name} (${i.inst}), ${show(today)}`,`${scoreText(e)}, ${LEVEL[e.level][0]}. ${e.good.length} מתוך ${e.counted.length} מסמכים קיימים ובתוקף.`,
      ...GROUPS.filter(([k])=>e[k].length).map(([k,n])=>`${n}: ${e[k].map(d=>d.name+(d.x?' ('+show(d.x)+')':'')).join(', ')}`),...e.notes].join('\n');
-    try{await navigator.clipboard.writeText(txt);H.toast('הסיכום הועתק')}catch(x){H.toast('ההעתקה נחסמה')}}}
+    MosditExport.copy(txt,'הסיכום הועתק')}}
 
 const ORDER={red:0,yellow:1,none:2,green:3};
 const network=(box,draw)=>{const esc=H.esc,today=Lic().todayIL(),rows=insts().map(i=>({i,e:evaluate(i.rec||{type:'school'},today)})).sort((a,b)=>ORDER[a.e.level]-ORDER[b.e.level]||(a.e.score??0)-(b.e.score??0));

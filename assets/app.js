@@ -64,7 +64,7 @@ const CATS=[
  {id:'ops',name:'אחזקה ולוגיסטיקה',c:'#8a5a2b',desc:'קריאות לאב הבית, בקשות הזמנה ומעקב.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
  {id:'lic',name:'רישוי ומסמכים',c:'#0369a1',desc:'מסמכי הרישוי של כל מוסד, תאריכי תוקף ומוכנות.'},
- {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
+ {id:'year',name:'תלמידים',c:'#b7791f',desc:'מצבת תלמידים מול התקצוב, ושנתונים לפי שכבה.'},
  {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
  {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
@@ -90,6 +90,7 @@ const T=[
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
  {id:'docs',cat:'lic',name:'מסמכים, רישוי ומוכנות',c:'#0369a1',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
+ {id:'students',cat:'year',name:'מצבת תלמידים ותקצוב',c:'#c2410c',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, ורשימת העדכונים לדיווח. פרטי התלמידים נשארים בדף בלבד.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
  {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
 ];
@@ -275,7 +276,8 @@ function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i
 /* First sheet of an Excel file, or the rows of a CSV file. */
 async function readFile(file){return (await readBook(file))[0].rows}
 /* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
-async function readBook(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
+async function readBook(file){return (await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}))} // a file that was downloaded from here reads like the original
+async function sheets(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
@@ -384,7 +386,7 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind)});
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
 window.MosditDocs.init(H());
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
@@ -441,7 +443,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditParents.reset();window.MosditSearch.clear();MosditInfo.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditParents.reset();MosditStudents.reset();window.MosditSearch.clear();MosditInfo.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* used by the calendar (info.js) */
   tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),

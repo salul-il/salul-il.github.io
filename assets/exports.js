@@ -20,6 +20,9 @@ const toBits=code=>{const b=[...code].map(c=>ABC.indexOf(c).toString(2).padStart
 const fromBits=s=>{const b=s.slice(0,40);return sum(b)===s.slice(40,LEN)?b.match(/.{5}/g).map(x=>ABC[parseInt(x,2)]).join(''):''};
 /* Way 1: characters without width, after a heading. Stays when the file is saved again in Excel. */
 const ZW=['\u200c','\u200d'],zw=code=>toBits(code).replace(/./g,x=>ZW[x]);
+/* A file that comes back in: without the hidden characters in the headings and without the visible line */
+const strip=rows=>{const out=rows.filter(r=>!String(r[0]??'').startsWith('הופק ממוסדית · ')).map((r,i)=>i?r:r.map(c=>typeof c==='string'?bare(c):c));
+  if(out.length<rows.length)while(out.length&&out[out.length-1].every(c=>c===''||c==null))out.pop();return out};
 const bare=s=>String(s??'').replace(/[\u200c\u200d]/g,'');
 /* Way 2: which cells are written inside quotes. The values are the same either way, and any part of the file will do.
    The bits go round and round; before each round comes START, which tells where a round begins. */
@@ -80,12 +83,13 @@ function save(name,body,type){
   const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=name;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 /* o: {what: kind of file for the log (no names), name: file name, and one of
-     table: rows for a marked CSV, or body + type: a file that another system reads, recorded but not changed;
+     table: rows for a marked CSV, or body + type: a file that another system reads, recorded but not changed
+       (body may be a function that gets the visible line, for a document that can carry it);
      count: how many people or lines it holds (default: the rows of the table)}
    Resolves to true when the file was handed over. */
 async function file(o){
   const k=await start(o.what,o.count??(o.table?Math.max(0,o.table.length-1):0),'download');if(!k)return false;
-  if(o.table)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');else save(o.name,o.body,o.type||'application/octet-stream');
+  if(o.table)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
   return true}
 /* The user's own data (account-data.js): a right by law, so a limit on downloads does not stop it. The server has already
    recorded it; the number is an extra, and without it the file still goes out. */
@@ -146,5 +150,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say('לא ניתן לקרוא את הקובץ.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,load,clear,adminForm,finder,bare,csv,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,may,load,clear,adminForm,finder,bare,strip,csv,decode});
 })();

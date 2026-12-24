@@ -29,6 +29,7 @@ function clashes(list){const by={},out={};const add=(k,s)=>{(by[k]=by[k]||[]).pu
 const ITER=600000,b64=u=>{let s='';u=new Uint8Array(u);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function keyOf(pass,salt,iter){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+/* app names the screen the file belongs to, so a file of one screen does not open in another */
 async function seal(obj,pass,app='mosdit-payments'){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyOf(pass,salt,ITER),new TextEncoder().encode(JSON.stringify(obj)));
   return JSON.stringify({app,v:1,iter:ITER,salt:b64(salt),iv:b64(iv),data:b64(data)})}
@@ -46,10 +47,11 @@ function load(o){if(o.kind)throw new Error('format');const p=fresh(),keys=new Se
 const COLS=[['','לא לקלוט'],['name','שם'],['id','מספר מזהה'],['bank','בנק'],['branch','סניף'],['account','חשבון'],['iban','IBAN'],['address','כתובת'],['amount','סכום'],['ref','אסמכתה']];
 const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת\.?ז|ח\.?פ|ע\.?ר|ע\.?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
 const hn=h=>String(h??'').replace(/[״”“]/g,'"').replace(/[׳’:*]/g,'').replace(/\s+/g,' ').trim();
-/* finds the header row in the first rows and maps each column by its title */
-function detect(rows){let best={at:0,map:[],n:0};
-  rows.slice(0,15).forEach((r,at)=>{const used=new Set(),map=r.map(h=>{h=hn(h);if(!h||h.length>40)return '';const k=Object.keys(ALIAS).find(k=>!used.has(k)&&ALIAS[k].test(h));if(k)used.add(k);return k||''});
-    const n=used.has('name')?used.size:0;if(n>best.n)best={at,map,n}});
+/* finds the header row in the first rows and maps each column by its title. alias: {field: pattern}, must: the field
+   without which a row is not a header */
+function detect(rows,alias=ALIAS,must='name'){let best={at:0,map:[],n:0};
+  rows.slice(0,15).forEach((r,at)=>{const used=new Set(),map=r.map(h=>{h=hn(h);if(!h||h.length>40)return '';const k=Object.keys(alias).find(k=>!used.has(k)&&alias[k].test(h));if(k)used.add(k);return k||''});
+    const n=used.has(must)?used.size:0;if(n>best.n)best={at,map,n}});
   return best.n>=2?best:{at:-1,map:(rows[0]||[]).map(()=>''),n:0}}
 function readRows(rows,at,map){return rows.slice(at+1).map(r=>{const o={};map.forEach((k,i)=>{if(k)o[k]=String(r[i]??'').trim().replace(/^(\d+)\.0+$/,'$1')});
     /* "12-345-678901" in one cell */
