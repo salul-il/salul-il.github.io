@@ -263,6 +263,14 @@ for f in (f"org_send_invite('{i}')", f"org_check_quota('{A}', 1)", f"org_drop_in
           f"org_check_grant('{A1}', 'staff', '{P}', null)", "org_check_modules(array['budget'])"):
     no(f'helper closed: {f[:20]}', as_('ownerA', f'select public.{f}', M2), 'permission denied')
 eq('nothing is open to visitors', psql(r"select count(*) from pg_proc p where p.pronamespace='public'::regnamespace and (p.proname like 'org\_%' or p.proname in ('admin_save_org','audit_orgs')) and has_function_privilege('anon', p.oid, 'execute')"), '0')
+for _ in range(5): invite('headB1', B1, 'often', 'staff', P)
+no('one address gets at most five invitations a day', invite('headB1', B1, 'often', 'staff', P), 'invited too often')
+eq('the last invitation stays open', psql("select count(*) from public.org_invites where email='often@example.test' and accepted_at is null and cancelled_at is null"), '1')
+old = db(f"select name from public.orgs where id='{B1}'")
+db(f"update public.orgs set name='go https://evil.test/x a@b.test' where id='{B1}'")
+invite('headB1', B1, 'plain', 'staff', P)
+eq('typed names do not become links in the mail', psql("select body->>'htmlContent' like '%go https evil test x a b test%' and body->>'htmlContent' not like '%evil.test%' from net.sent order by id desc limit 1"), 't')
+db(f"update public.orgs set name='{old}' where id='{B1}'")
 eq('audit has every kind', psql("select string_agg(distinct action, ',' order by action) from public.audit_log where action ~ '^(org|member|invite)_'"),
    'invite_add,invite_change,member_add,member_change,member_delete,org_add,org_change,org_item_add,org_item_change,org_view')
 eq('audit holds no typed names or values', psql("select count(*) from public.audit_log where detail::text ~ 'School|Owner A|\"v\": *[0-9]'"), '0')

@@ -95,6 +95,7 @@ function show(v){
 }
 function lock(view){
   if(view!=='setup')MosditSetup.reset();
+  if(view!=='invite')$('#v-invite').innerHTML='';
   hideWarn();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
   if(started){started=false;MosditApp.stop()}
@@ -388,6 +389,7 @@ window.MosditAccount=async function(m){
 async function wipe(){
   const uid=await Backend.uid();await Backend.deleteAllData();
   let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+  if(!started)return; // locked meanwhile: the data is gone, and the system stays closed
   toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');
   location.hash='dashboard';MosditApp.stop();started=false;await unlock();
 }
