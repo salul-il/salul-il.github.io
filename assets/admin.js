@@ -16,10 +16,14 @@ async function refreshBadge(){
 }
 
 async function page(m){
+  if(!m.isConnected)return; // the user already moved to another screen
   if(!window.MosditAuth||!MosditAuth.isAdmin()){m.innerHTML='<div class="empty">אין לך הרשאה לעמוד הזה.</div>';return}
   m.innerHTML='<h1>ניהול משתמשים</h1><p class="note">טוען…</p>';
+  const wait=m.firstElementChild,gone=()=>!wait.isConnected; // another screen, or signed out, while loading
   try{users=await Backend.adminListUsers()}catch(e){
+    if(gone())return;
     m.innerHTML=`<h1>ניהול משתמשים</h1><div class="empty">כדי לאשר משתמשים ולצפות בנתונים צריך אימות דו-שלבי פעיל.<br><a href="#account">הפעילו אותו בעמוד „חשבון ואבטחה”</a> וחזרו לכאן.</div>`;return}
+  if(gone())return;
   if(!users.some(u=>u.status===filter)&&filter!=='all')filter=users.some(u=>u.status==='pending')?'pending':'all';
   render(m);
 }
@@ -116,6 +120,7 @@ async function audit(m){
   const load=async()=>{
     const rows=await Backend.auditList(last,PAGE);if(rows.length)last=rows[rows.length-1].id;return rows};
   let rows;try{rows=await load()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את היומן. ייתכן שהוא עוד לא הופעל במסד הנתונים.</div>';return}
+  if(!box.isConnected)return;
   if(!rows.length){box.innerHTML='<div class="empty">עוד אין פעולות ביומן.</div>';return}
   box.innerHTML=`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>בחשבון של</th><th>פרטים</th></tr></thead><tbody>${rows.map(arow).join('')}</tbody></table></div><p><button id="amore" class="btn g">הצגת פעולות ישנות יותר</button></p>`;
   const more=$('#amore');more.hidden=rows.length<PAGE;

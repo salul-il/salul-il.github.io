@@ -341,8 +341,10 @@ setInterval(capTick,5000);
 
 /* ---------- account & security page (route #account) ---------- */
 window.MosditAccount=async function(m){
-  m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';
-  let u,fs=[];try{u=await Backend.user();fs=(await Backend.factors()).filter(f=>f.status==='verified')}catch(e){m.innerHTML='<div class="empty">'+esc(heb(e))+'</div>';return}
+  if(!m.isConnected)return; // the user already moved to another screen
+  m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';const wait=m.firstElementChild;
+  let u,fs=[];try{u=await Backend.user();fs=(await Backend.factors()).filter(f=>f.status==='verified')}catch(e){if(wait.isConnected)m.innerHTML='<div class="empty">'+esc(heb(e))+'</div>';return}
+  if(!wait.isConnected)return;
   const prov=((u.app_metadata&&u.app_metadata.providers)||[]).map(p=>p==='email'?'אימייל':p==='google'?'Google':p).join(', ');
   m.innerHTML=`<h1>חשבון ואבטחה</h1><p class="lead">${esc(u.email)} · שיטות כניסה: ${esc(prov||'אימייל')}</p>
   <div class="acc">

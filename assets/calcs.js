@@ -160,12 +160,14 @@ function ids(m,t,H){const {esc,topicHead}=H;const V=window.MosditValidate;const 
    <label class="f">רשימת מספרים<textarea id="vl" rows="5" dir="ltr"></textarea></label></div>
    <div class="res"><div class="lab">תוצאה</div><div class="big" id="vr">—</div><div class="note" id="vd"></div></div></div>
    <div class="sec" id="vt"></div>`;
-  const one=()=>{const k=$('#vk').value,v=$('#vn').value;$('#vn').dataset.check=k;V.mark($('#vn'));const r=V.check(k,v);
+  /* while typing, a short number is not called wrong; the answer comes when leaving the field. validate.js marks the field itself */
+  const one=typing=>{const k=$('#vk').value,v=$('#vn').value;$('#vn').dataset.check=k;if(!typing)V.mark($('#vn'));let r=V.check(k,v);if(typing&&!r.ok&&V.partial(v))r={empty:true};
     $('#vr').textContent=r.empty?'—':r.ok?'תקין':'לא תקין';$('#vd').textContent=r.empty?'':r.ok?(r.value||''):r.msg};
-  const many=()=>{const k=$('#vk').value,ls=$('#vl').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const many=typing=>{const k=$('#vk').value,ls=$('#vl').value.split(/\n+/).map(x=>x.trim()).filter(Boolean),end=ls[ls.length-1];
+    if(typing&&end&&V.partial(end)&&!V.check(k,end).ok&&!/\n\s*$/.test($('#vl').value))ls.pop();
     if(!ls.length){$('#vt').innerHTML='';return}const rs=ls.map(x=>[x,V.check(k,x)]),bad=rs.filter(x=>!x[1].ok).length;
     $('#vt').innerHTML=`<h2>${ls.length} מספרים, ${bad} לא תקינים</h2><table class="rt"><tbody>${rs.map(([x,r])=>`<tr><td dir="ltr">${esc(x)}</td><td>${r.ok?'תקין':'לא תקין'}</td></tr>`).join('')}</tbody></table>`};
-  $('#vk').onchange=()=>{one();many()};$('#vn').oninput=one;$('#vl').oninput=many;
+  $('#vk').onchange=()=>{one();many()};$('#vn').oninput=()=>one(true);$('#vn').onchange=()=>one();$('#vl').oninput=()=>many(true);$('#vl').onchange=()=>many();
 }
 
 /* ===================================================================== */

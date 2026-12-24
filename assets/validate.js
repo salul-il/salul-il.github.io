@@ -25,11 +25,13 @@ function check(kind,v){const k=KINDS[kind];if(!k)return {ok:true};const s=digits
   return {ok:true,value:kind!=='corp'&&kind!=='amuta'?s.padStart(9,'0'):s}}
 /* what is written under the field. `typing`: a short number is not called wrong before the user leaves the field */
 let seq=0;
-function say(el,r,typing){const s=digits(el.value),wait=typing&&!r.ok&&/^\d{1,8}$/.test(s);let m=el.nextElementSibling;
+function say(el,r,typing){const s=digits(el.value),wait=typing&&!r.ok&&partial(s);let m=el.nextElementSibling;
   if(!m||!m.classList.contains('vmsg')){if(r.empty)return wait;m=document.createElement('small');m.className='vmsg';m.id='vmsg'+ ++seq;m.setAttribute('aria-hidden','true');el.after(m);el.setAttribute('aria-describedby',((el.getAttribute('aria-describedby')||'')+' '+m.id).trim())}
   m.className='vmsg '+(r.empty||wait||r.pass?'':r.ok?'yes':'no');
   m.textContent=r.empty||wait?'':r.pass?'דרכון, אין לו ספרת ביקורת לבדיקה':r.ok?'✓ המספר תקין':'✗ המספר שגוי: '+(/\D/.test(s)?'צריך ספרות בלבד':s.length>9?'יש יותר מ-9 ספרות':s.length<9&&!KINDS[el.dataset.check].test(s.padStart(9,'0'))?'חסרה ספרה, או שיש טעות בהקלדה':s.length<9?'צריך 9 ספרות':'ספרת הביקורת לא מתאימה');
   return wait}
+/* a short number that may still be in the middle of typing */
+const partial=v=>/^\d{1,8}$/.test(digits(v));
 function mark(el){return run(el,false)}
 function run(el,typing){const r=check(el.dataset.check,el.value),wait=say(el,r,typing);el.setCustomValidity(r.ok?'':r.msg);el.classList.toggle('bad',!r.ok&&!wait);if(r.ok||wait)el.removeAttribute('aria-invalid');else el.setAttribute('aria-invalid','true');el.title=r.ok||wait?'':r.msg;return r}
 document.addEventListener('input',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.check)run(el,true)},true);
@@ -40,5 +42,5 @@ if(window.MutationObserver)new MutationObserver(l=>l.forEach(m=>m.addedNodes.for
 /* HTML to put after a number in a table or a card. Fixed text only, nothing of the value */
 const badge=(kind,v)=>{const r=check(kind,v);return r.empty?'':r.pass?' <span class="vtag">דרכון</span>':r.ok?' <span class="vtag yes">✓ תקין</span>':' <span class="vtag no">✗ שגוי</span>'};
 document.addEventListener('submit',e=>{const bad=[...e.target.querySelectorAll('[data-check]')].filter(el=>!(KINDS[el.dataset.check]||{}).own).map(mark).find(r=>!r.ok);if(bad){e.preventDefault();e.stopImmediatePropagation();if(window.MosditAuth&&MosditAuth.toast)MosditAuth.toast(bad.msg)}},true);
-window.MosditValidate={israeliId:luhnIL,passport,check,KINDS,mark,badge};
+window.MosditValidate={israeliId:luhnIL,passport,check,KINDS,mark,partial,badge};
 })();

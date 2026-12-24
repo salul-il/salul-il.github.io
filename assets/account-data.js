@@ -41,7 +41,7 @@ async function account(acc,isAdmin){
   let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
   if(!acc.isConnected)return;
   const x=document.createElement('section');x.className='panel';
-  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>כל מה שהמערכת שומרת עליך: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל והיומנים. הקובץ לאקסל נוח לקריאה, והקובץ המלא כולל הכול. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
+  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>הנתונים שלך בשרת: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל, יומן הפעילות ויומן הפעולות. ${isAdmin?'כמנהל, הקובץ כולל גם את יומן הכניסות שלך.':'יומן הכניסות לא נכלל בקובץ. לקבלת הכניסות שלך אפשר <a href="#support">לפנות למנהל המערכת</a>.'} הקובץ לאקסל נוח לקריאה, והקובץ המלא מפורט יותר. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
   x.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,null));acc.appendChild(x);
   if(asked&&!isAdmin)acc.querySelector('[data-deletion] p').textContent=`ביקשת למחוק את החשבון ב-${dt(asked)}. אפשר לבטל את הבקשה במסך המחיקה.`}
 
