@@ -3,7 +3,7 @@
 # SITE=https://... checks another address. HEADERS=1 also requires the Cloudflare security headers.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-SITE="${SITE:-https://salul-il.github.io}"; SITE="${SITE%/}"
+SITE="${SITE:-https://mosdit.com}"; SITE="${SITE%/}"
 URL=$(sed -n 's/^ *supabaseUrl: *"\([^"]*\)".*/\1/p' config.js)
 KEY=$(sed -n 's/^ *supabaseAnonKey: *"\([^"]*\)".*/\1/p' config.js)
 bad=0

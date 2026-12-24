@@ -18,7 +18,7 @@
 | Cloudflare Turnstile | בדיקה נגד בוטים בטופסי הכניסה וההרשמה (מומלץ) |
 
 בכל מקום במדריך:
-- כתובת האתר: `https://salul-il.github.io/` (מאגר `salul-il/salul-il.github.io` בארגון salul-il)
+- כתובת האתר: `https://mosdit.com/` (מאגר `salul-il/salul-il.github.io` בארגון salul-il)
 - `REF` = מזהה פרויקט ה-Supabase (מופיע בכתובת שלו, למשל `abcdefghijklmnop`)
 
 ---
@@ -39,9 +39,9 @@
    - בשם הקובץ מקלידים בדיוק: `.github/workflows/keepalive.yml`
    - מדביקים את התוכן של הקובץ עם אותו שם מהתיקייה.
    - **Commit changes**.
-5. מפעילים את האתר: **Settings → Pages**.
-   - ב-Source בוחרים **Deploy from a branch**, ענף `main`, תיקייה `/ (root)`, ולוחצים **Save**.
-   - אחרי דקה-שתיים האתר זמין בכתובת `https://salul-il.github.io/`.
+5. מפעילים את האתר ב-Cloudflare Pages: **Workers & Pages → Create application → Pages → Import an existing Git repository**.
+   - Production branch: `main`. Build command: `bash scripts/build-site.sh`. Build output directory: `dist`.
+   - אחר כך **Custom domains → Set up a custom domain**: `mosdit.com`, ושוב עם `www.mosdit.com`.
 
 ## שלב 2: Supabase, הפרויקט ומסד הנתונים
 
@@ -68,8 +68,8 @@
    - `supabaseAnonKey: "..."` (המפתח מהשלב הקודם)
 3. **Commit changes**.
 4. ב-Supabase, בתפריט **Authentication → URL Configuration**:
-   - **Site URL**: `https://salul-il.github.io/`
-   - **Redirect URLs** → Add URL: `https://salul-il.github.io/**`
+   - **Site URL**: `https://mosdit.com/`
+   - **Redirect URLs** → Add URL: `https://mosdit.com/`
 
 ## שלב 4: שליחת מיילים (Brevo)
 
@@ -125,7 +125,7 @@
    - שומרים, ולוחצים **Publish app**.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - סוג **Web application**.
-   - **Authorized JavaScript origins**: `https://salul-il.github.io`
+   - **Authorized JavaScript origins**: `https://mosdit.com`
    - **Authorized redirect URIs**: `https://REF.supabase.co/auth/v1/callback`
    - לוחצים **Create** ומעתיקים את ה-Client ID ואת ה-Client secret.
 4. ב-Supabase: **Authentication → Sign In / Providers → Google**.
@@ -135,7 +135,7 @@
 
 1. נרשמים ב-https://dash.cloudflare.com ונכנסים ל-**Turnstile → Add widget**.
    - שם: `Mosdit`
-   - Hostname: `salul-il.github.io`
+   - Hostname: `mosdit.com` ו-`www.mosdit.com`
    - מצב: **Managed**
 2. מקבלים שני מפתחות:
    - את ה-**Site key** שמים ב-`config.js`: `captchaSiteKey: "..."`.
@@ -206,7 +206,7 @@
 
 ## שלב 11: בדיקה
 
-פותחים את `https://salul-il.github.io/` ובודקים:
+פותחים את `https://mosdit.com/` ובודקים:
 - [ ] בקשת הצטרפות עם מייל אחר (למשל בחלון גלישה בסתר). מגיע מייל אישור, ואחרי הכניסה מופיע „ממתינה לאישור”.
 - [ ] אחרי שהמשתמש השני אימת את המייל, מגיעה אליך התראה במייל על בקשה חדשה.
 - [ ] בעמוד הניהול מאשרים את הבקשה. אחרי „בדיקה שוב” המשתמש השני נכנס.

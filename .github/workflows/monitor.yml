@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Site and database answer
+        env:
+          HEADERS: 1   # the security headers of Cloudflare Pages must be there
         run: bash scripts/check-site.sh
       # GitHub switches a schedule off after 60 days without changes in the repository.
       - name: Keep this schedule enabled

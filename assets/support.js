@@ -4,7 +4,7 @@
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TOPICS={bug:'תקלה',question:'שאלה',idea:'הצעה לשיפור',license:'חשבון ורישיון',other:'אחר'};
-const MAIL='salulpost@gmail.com';
+const MAIL='support@mosdit.com';
 const dt=v=>new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
 const missing=e=>['PGRST202','PGRST205','42P01'].includes(e&&e.code); // function or table not installed yet
 const mail=`<div class="empty">אפשר לפנות למנהל המערכת במייל: <a dir="ltr" href="mailto:${MAIL}">${MAIL}</a></div>`;
