@@ -40,7 +40,9 @@ function book(T,A){
   function day(date){const u=parse(date),d=new Date(u).getUTCDay(),v=V.filter(x=>x.from<=date&&date<=x.to).pop(),off=A.off.find(x=>x.from<=date&&date<=x.to),hol=MosditVacation.holiday(u);
     const why=d===6?'שבת':hol||(off?off.name||'יום בלי לימודים':!v?'אין מערכת שעות בתוקף בתאריך הזה':!v.hours[d]?'אין שעות לימוד ביום הזה':'');
     return {date,d,why,...(v?open(v):{v:null,by:new Map(),days:new Map(),teach:new Set(),own:new Map(),all:[]})}}
-  const out=(who,date,h)=>A.rows.find(r=>r.who===who&&r.from<=date&&date<=r.to&&(!r.h1||h>=r.h1&&h<=r.h2));
+  /* the absences of each person, once for each book: a year has thousands of them, and every hour asks about all the staff */
+  let own=null;const of=who=>{if(!own){own=new Map();A.rows.forEach(r=>{const l=own.get(r.who);l?l.push(r):own.set(r.who,[r])})}return own.get(who)||[]};
+  const out=(who,date,h)=>of(who).find(r=>r.from<=date&&date<=r.to&&(!r.h1||h>=r.h1&&h<=r.h2));
   /* what a person does at an hour: 'front' is teaching */
   function status(x,who,h){const s=x.by.get([who,x.d,h].join('|'));if(s)return s.t;const l=x.days.get(who+'|'+x.d);return !l?'off':h>Math.min(...l)&&h<Math.max(...l)?'win':'edge'}
   /* The hours lost to one absence on one day. need: somebody has to be with the pupils.

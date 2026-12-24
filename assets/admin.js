@@ -6,7 +6,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STAT={pending:'ממתין לאישור',approved:'מאושר',blocked:'חסום'};
 const BUILTIN={budget:'תקציב חודשי (מוכרים + שכ״ל)',vat:'אחוזים ומע״מ',loan:'הלוואה',dates:'תאריכים וימי עבודה',custom:'נושאים אישיים'};
-const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'—';
+const DTF=new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short'}),dt=v=>v?DTF.format(new Date(v)):'—'; // made once: a formatter is slow to make
 let users=[],filter='pending',openId=null,mode='data'; // mode: what the open row shows, 'data' or 'license'
 /* came in with Google and has not filled in the join details yet */
 const partial=u=>u.status==='pending'&&!u.org_name;
@@ -37,7 +37,7 @@ function render(m){
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
    <button id="arf" class="btn g">רענון</button> <button id="apk" class="btn g" hidden>חבילות</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button> <button id="aval" class="btn g">תוקף שיעורים${MosditValidity.need().length?` (${MosditValidity.need().length})`:''}</button></div>
-  <ul class="ulist">${list.map(u=>`<li class="urow">
+  <ul class="ulist ${list.length>100?'long':''}">${list.map(u=>`<li class="urow">
     <div class="uinfo"><div><b>${esc(u.full_name||'ללא שם')}</b>${u.role==='admin'?' <span class="pill on">מנהל</span>':''}</div>
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
       <span class="uemail"><span dir="ltr">${esc(u.email)}</span>${u.phone?` · <a dir="ltr" href="tel:${esc(u.phone)}">${esc(u.phone)}</a>`:''}</span>
