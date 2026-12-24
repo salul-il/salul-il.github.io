@@ -100,7 +100,7 @@ function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Err
   return o.sets.map(s=>{const kids=(s.kids||[]).map(k=>({id:str(k.id,40),name:str(k.name),cls:str(k.cls,20),parent:str(k.parent)})).filter(k=>k.id&&k.name),K=new Set(kids.map(k=>k.id));
     const charges=(s.charges||[]).filter(c=>str(c.id)&&(int(c.ag)||c.own===true)&&isDate(c.due)).map(c=>({id:str(c.id,40),name:str(c.name),type:TYPES.includes(c.type)?c.type:'אחר',ag:int(c.ag)||0,...(c.own===true?{own:true}:{}),due:c.due,n:Math.min(12,Math.max(1,int(c.n)||1)),cls:str(c.cls,200),...(MosditFeeCaps.part(c.item)?{item:c.item}:{})})),C=new Set(charges.map(c=>c.id));
     const over={};Object.entries(s.over||{}).forEach(([k,v])=>{const [a,b]=k.split('|');if(K.has(a)&&C.has(b)&&int(v)!=null)over[k]=v});
-    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:uid(),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:''}))}})}
+    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),...MosditParentsBank.kept(s,K),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:uid(),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:'',...MosditParentsBank.key(p)}))}})}
 
 /* ---------- screen ---------- */
 const TABS=[['st','מצב הגבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
@@ -184,7 +184,7 @@ async function parents(m,t,H){
       if(edit)s.kids[s.kids.findIndex(x=>x.id===k.id)]=k;else s.kids.push(k);edit=null;store();draw()};
     if($('#kx'))$('#kx').onclick=()=>{edit=null;draw()};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=s.kids.find(k=>k.id===x.dataset.e);draw();m.querySelector('#kn').focus()});
-    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{const k=x.dataset.x;s.kids=s.kids.filter(y=>y.id!==k);s.pays=s.pays.filter(p=>p.kid!==k);Object.keys(s.over).forEach(o=>{if(o.startsWith(k+'|'))delete s.over[o]});edit=null}));
+    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{const k=x.dataset.x;s.kids=s.kids.filter(y=>y.id!==k);MosditParentsBank.forget(s,k);s.pays=s.pays.filter(p=>p.kid!==k);Object.keys(s.over).forEach(o=>{if(o.startsWith(k+'|'))delete s.over[o]});edit=null}));
     drop($('#kall'),()=>{all.splice(all.indexOf(s),1);cur='';open=''});
     intake(s,$('#kin'),{id:'ki',title:'קליטת תלמידים מאקסל',note:'נקלטים רק שם, כיתה ושם ההורה. עמודות אחרות, כמו מספר זהות וכתובת, לא נקלטות.',what:'תלמידים לתשלומי הורים',file:'תלמידים לדוגמה',unit:'תלמידים',head:['תלמיד','כיתה','הורה'],
       cols:[...NAME,{k:'parent',name:'שם ההורה',re:/^(שם ה?(הורה|אב|אם|משלם)|ה?הורה|ה?משלם)$/},FULL],need:[NEED],sample:[['דוגמה','נועה','ג1','דוגמה יעל']],
@@ -214,10 +214,12 @@ async function parents(m,t,H){
   function pay(b,s){const $=q=>b.querySelector(q),now=today(),name=Object.fromEntries(s.kids.map(k=>[k.id,k])),cn=Object.fromEntries(s.charges.map(c=>[c.id,c.name])),P=s.pays.slice().sort((x,y)=>x.date<y.date?1:-1);
     b.innerHTML=`<form class="panel sec" id="yf" novalidate><h2>תשלום חדש</h2><div class="fl"><label class="f">תלמיד<select id="yk">${kidOpts(s,open)||'<option value="">עוד אין תלמידים</option>'}</select></label><label class="f">סכום (₪)<input id="ya" inputmode="decimal" dir="ltr" maxlength="12"></label><label class="f">תאריך (בשיק דחוי: מועד הפירעון)<input id="yd" type="date" value="${now}"></label><label class="f">אמצעי תשלום<select id="yh">${opt(HOW)}</select></label><label class="f">עבור<select id="yc"><option value="">החוב הישן ביותר קודם</option>${s.charges.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div><p id="ym" role="status"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>
      <div class="sec panel" id="yin"></div>
+      <div id="ybk"></div>
      <div class="sec"><h2>תשלומים שנרשמו <small class="note">${P.length}</small></h2>${P.length?`<div class="scroll"><table><thead><tr><th>תאריך</th><th>תלמיד</th><th class="n">סכום</th><th>אמצעי</th><th>עבור</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${P.slice(0,300).map(p=>`<tr><td>${dmy(p.date)}${p.date>now?' (עתידי)':''}</td><td>${esc(name[p.kid].name)}</td><td class="n">${money(p.ag)}</td><td>${esc(p.how)}</td><td>${esc(cn[p.c]||'')}</td><td><button class="btn g" type="button" data-x="${esc(p.id)}" data-ask="התשלום של ${esc(name[p.kid].name)}, ${money(p.ag)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>${P.length>300?'<p class="note">מוצגים 300 האחרונים.</p>':''}<p class="note">שיק שחזר: מוחקים את התשלום, והחוב נפתח מחדש.</p>`:'<div class="empty">עוד לא נרשמו תשלומים.</div>'}</div>`;
     $('#yf').onsubmit=ev=>{ev.preventDefault();const p={id:uid(),kid:$('#yk').value,date:$('#yd').value,ag:ag($('#ya').value),how:$('#yh').value,c:$('#yc').value},say=x=>{$('#ym').textContent=x};if(!p.kid)return say('קודם מוסיפים תלמידים.');if(!p.ag)return say('הסכום צריך להיות גדול מאפס.');if(!isDate(p.date))return say('צריך תאריך.');
       s.pays.push(p);open=p.kid;store();draw();toast('התשלום נרשם')};
-    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
+    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{MosditParentsBank.removed(s,s.pays.find(p=>p.id===x.dataset.x));s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
+    MosditParentsBank.panel($('#ybk'),{set:s,sets:all,id,H,uid,save(){store();draw()}});
     intake(s,$('#yin'),{id:'yi',title:'קליטת תשלומים מאקסל',note:'כיתה דרושה רק כשיש שני תלמידים באותו שם. תשלום שכבר נרשם (אותו תלמיד, תאריך וסכום) לא נקלט שוב.',what:'תשלומים של הורים',file:'תשלומים לדוגמה',unit:'תשלומים',head:['תלמיד','תאריך','סכום (₪)','אמצעי תשלום'],
       cols:[...NAME,{k:'amount',name:'סכום',re:AMOUNT},{k:'date',name:'תאריך',re:/^תאריך( ה?(תשלום|פי?רעון|ערך))?$/},{k:'how',name:'אמצעי תשלום',re:/^(אמצעי|אופן|סוג|צורת) ה?תשלום$/},{k:'charge',name:'עבור',re:/^(עבור|(שם )?ה?חיוב)$/},FULL],need:[NEED,['amount'],['date']],sample:[['דוגמה','נועה','ג1',180,'15/01/2027','אשראי','טיול שנתי']],
       read:r=>readPays(s,r,H),put:L=>{s.pays.push(...L)}})}
@@ -235,6 +237,6 @@ async function parents(m,t,H){
       let n;try{n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value))}catch(e){return say(e.user||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
       if(!m.isConnected||D!==all)return;D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
-window.MosditParents={reset(){gen++;MosditLetters.reset();D=null;cur='';tab='st';open=''},data,dues,account,expected,match,readKids,readPays,readCharges,readOpening,putOpening,load,later};
+window.MosditParents={reset(){gen++;MosditLetters.reset();MosditParentsBank.reset();D=null;cur='';tab='st';open=''},data,dues,account,expected,match,readKids,readPays,readCharges,readOpening,putOpening,load,later};
 Object.assign(window.MosditCalcs,{parents});
 })();
