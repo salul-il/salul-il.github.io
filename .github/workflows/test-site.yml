@@ -1,0 +1,37 @@
+# Opens the site in a browser on every pull request: an example with a known result for every calculator, and every screen
+# on a computer and on a phone, with automatic accessibility checks (tests/site). Invented data only, on a database that is
+# built here from supabase/*.sql and thrown away. It has no secrets, keeps no files, and never contacts the real project.
+# No "paths" filter on purpose: a check that is required for merging must always report a result.
+name: Site
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: tests/site
+      - run: npx playwright install --with-deps --only-shell chromium
+        working-directory: tests/site
+      - run: scripts/test-db.sh --keep
+      - run: npm test
+        working-directory: tests/site
