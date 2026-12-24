@@ -48,9 +48,9 @@ const COLS=[['','לא לקלוט'],['name','שם'],['id','מספר מזהה'],['
 const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת[."]?ז|ח[."]?פ|ע[."]?ר|ע[."]?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
 const hn=h=>String(h??'').replace(/[״”“]/g,'"').replace(/[׳’:*]/g,'').replace(/\s+/g,' ').trim();
 /* finds the header row in the first rows and maps each column by its title. alias: {field: pattern}, must: the field
-   without which a row is not a header */
-function detect(rows,alias=ALIAS,must='name'){let best={at:0,map:[],n:0};
-  rows.slice(0,15).forEach((r,at)=>{const used=new Set(),map=r.map(h=>{h=hn(h);if(!h||h.length>40)return '';const k=Object.keys(alias).find(k=>!used.has(k)&&alias[k].test(h));if(k)used.add(k);return k||''});
+   without which a row is not a header. max: longest title that still counts as one */
+function detect(rows,alias=ALIAS,must='name',max=40){let best={at:0,map:[],n:0};
+  rows.slice(0,15).forEach((r,at)=>{const used=new Set(),map=r.map(h=>{h=hn(h);if(!h||h.length>max)return '';const k=Object.keys(alias).find(k=>!used.has(k)&&alias[k].test(h));if(k)used.add(k);return k||''});
     const n=used.has(must)?used.size:0;if(n>best.n)best={at,map,n}});
   return best.n>=2?best:{at:-1,map:(rows[0]||[]).map(()=>''),n:0}}
 function readRows(rows,at,map){return rows.slice(at+1).map(r=>{const o={};map.forEach((k,i)=>{if(k)o[k]=String(r[i]??'').trim().replace(/^(\d+)\.0+$/,'$1')});
