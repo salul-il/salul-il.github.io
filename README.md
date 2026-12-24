@@ -31,6 +31,7 @@
 | `assets/contrib.js` | שיעורי ההפרשות לפי סוג משרה, עם מקור ותאריך |
 | `assets/timetable.js`, `assets/timetable.css` | מערכת שעות, תפקידים ותכנון משרה. נשמר בדפדפן בלבד, כי יש בו שמות עובדים |
 | `assets/students.js` | מצבת תלמידים: קליטה, השוואה לתקצוב ורשימת עדכונים לדיווח. פרטי התלמידים בזיכרון הדף בלבד |
+| `assets/student-card.js` | כרטיס תלמיד: אילו מסמכים התקבלו ומה חסר. בלי המסמכים עצמם |
 | `assets/reforms.js` | טבלאות הרכב משרה לפי רפורמה (עוז לתמורה, אופק חדש) |
 | `supabase/schema.sql` | טבלאות, כללי האבטחה, פונקציות הניהול, והרישיונות (תוקף, מודולים, מוסדות ותזכורות במייל) |
 | `supabase/make-admin.sql` | הופך אותך למנהל (מריצים פעם אחת) |
@@ -48,10 +49,12 @@
 | `supabase/privacy.sql` | פרטיות: „מחיקת כל הנתונים שלי” מוחקת גם את יומן הפעילות, ותמונת הפרופיל מ-Google לא נשמרת (מריצים פעם אחת, אחרי `audit-log.sql` ולפני פרסום גרסה 1.5.6) |
 | `supabase/setup-request.sql` | אשף הכניסה הראשונה (M-083): הטבלה של המוסדות שמשתמש חדש ביקש. מריצים אחרי `audit-log.sql`. עד אז האשף לא מוצג |
 | `supabase/site-content.sql` | הסברים למסכים, מרכז מידע, מועדים ועזרה. המבנה בלבד: התוכן נשמר במסד ולא במאגר |
-| `supabase/requests.sql` | אישורי הוצאות, הזמנות וקריאות אחזקה של מוסד. מריצים רק אחרי `orgs.sql`. עד אז שני המסכים מוסתרים |
+| `supabase/requests.sql` | אישורי הוצאות, חוזים ודיווחים, הזמנות וקריאות אחזקה של מוסד. מריצים רק אחרי `orgs.sql`, ואחריו שוב את `export-control.sql`. עד אז שני המסכים מוסתרים |
 | `supabase/docs-vault.sql` | סוג שורה ומודול למסמכים, וסיכום במייל למי שביקש (מריצים פעם אחת, לפני שהגרסה באתר) |
+| `supabase/mail-in.sql` | כתובת מייל לכל מוסד והצעות למשימה (M-165). מריצים אחרי `audit-log.sql`, ואחריו שוב את `account-data.sql` ואת `support.sql`. לא פותח כתובת: ההפעלה מתוארת ב-`workers/mail-in/README.md` |
 | `supabase/account-data.sql` | הורדת כל הנתונים ומחיקת חשבון (מריצים פעם אחת, אחרי `privacy.sql`). טבלה חדשה עם מידע של משתמש צריכה להתווסף גם לכאן: ל-`export_account`, ועם `on delete cascade` |
 | `supabase/require-admin-2fa.sql` | אימות דו-שלבי חובה למנהלים, על מסד קיים (מריצים פעם אחת, אחרי שגרסה 1.5.7 באוויר) |
+| `supabase/close-keepalive.sql` | סגירת הפונקציה `keepalive` למבקרים ולמשתמשים (M-142). מריצים **רק אחרי** המעבר לתוכנית Pro, ושוב אחרי כל הרצה של `schema.sql` |
 | `supabase/orgs.sql` | בעלויות, מוסדות, תפקידים והזמנות (M-061, M-109). מוסיף טבלאות ופונקציות בלבד. עוד לא הופעל במסד החי, והאתר עוד לא משתמש בו |
 | `supabase/tests/run.sh` | בדיקות ההפרדה של `orgs.sql`: מקים PostgreSQL זמני, מתקין את כל הסקריפטים ובודק מי רואה מה. לא נוגע במסד החי |
 | `supabase/join-details.sql` | השלמת פרטי הצטרפות למי שנכנס לראשונה עם Google, על מסד קיים (מריצים פעם אחת, אחרי שגרסה 1.6 באוויר) |
@@ -78,7 +81,7 @@
 - [x] שלב 3.4: ‏URL Configuration ‏(Site URL ו-Redirect URL)
 - [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
 - [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
-- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות, קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
+- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות (מגרסה 1.34 האתר דורש 12, ויש לעדכן גם ב-Supabase), קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
 - [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
 - [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה #5 (15.12.2026): „SMTP key works.” ו-„API key works.”
 - [x] חשבון Google נפרד לסלול: `salulpost@gmail.com`. הוא Owner בפרויקט Google Cloud, השולח ב-Brevo וב-Custom SMTP של Supabase, ו-`NOTIFY_EMAIL` ב-GitHub

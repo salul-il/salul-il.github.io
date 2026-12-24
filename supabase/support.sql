@@ -108,6 +108,11 @@ begin
   if to_regclass('public.support_messages') is not null then   -- installed by support.sql
     delete from public.support_messages where user_id = auth.uid();
   end if;
+  if to_regclass('public.mail_boxes') is not null then   -- installed by mail-in.sql
+    delete from public.mail_boxes     where user_id = auth.uid();
+    delete from public.mail_drafts    where user_id = auth.uid();
+    delete from public.task_reminders where user_id = auth.uid();
+  end if;
 end $$;
 revoke all on function public.delete_my_data() from public, anon;
 grant execute on function public.delete_my_data() to authenticated;

@@ -99,11 +99,23 @@ begin
     execute 'select institutions from public.setup_requests where user_id = $1' into runs using t;
     res := res || jsonb_build_object('setup_request', runs);
   end if;
+  if to_regclass('public.mail_boxes') is not null then   -- installed by mail-in.sql. Without the code: it is a secret
+    execute $q$select jsonb_build_object(
+      'addresses', (select coalesce(jsonb_agg(jsonb_build_object('inst', inst, 'senders', senders, 'created_at', created_at) order by inst), '[]') from public.mail_boxes where user_id = $1),
+      'waiting', (select coalesce(jsonb_agg(data || jsonb_build_object('inst', inst, 'created_at', created_at) order by created_at), '[]') from public.mail_drafts where user_id = $1 and open),
+      'reminders_sent', (select coalesce(jsonb_agg(due order by due), '[]') from public.task_reminders where user_id = $1))$q$ into runs using t;
+    res := res || jsonb_build_object('mail', runs);
+  end if;
   if to_regclass('public.org_requests') is not null then   -- installed by requests.sql: only what this user submitted
     execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'kind', r.kind, 'status', r.status, 'amount', r.amount,
       'data', r.data, 'paid_on', r.paid_on, 'created_at', r.created_at) order by r.created_at)
       from public.org_requests r join public.orgs o on o.id = r.org_id where r.created_by = $1$q$ into runs using t;
     res := res || jsonb_build_object('requests', coalesce(runs, '[]'));
+  end if;
+  if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
+    execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)
+      from public.signin_log where user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('signins', coalesce(runs, '[]'));
   end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));

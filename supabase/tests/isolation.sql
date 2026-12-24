@@ -132,7 +132,7 @@ select t.ok(t.n($$public.items where user_id='eeeeeeee-0000-0000-0000-0000000000
 -- 7. Nothing new was left open (also catches tables and functions added later)
 select t.ok((select count(*)=0 from pg_class where relnamespace='public'::regnamespace and relkind in ('r','p') and not (relrowsecurity and relforcerowsecurity)), 'every table has row level security');
 select t.ok((select count(*)=0 from pg_class c, lateral aclexplode(c.relacl) a where relnamespace='public'::regnamespace and relkind in ('r','p','v','m') and a.grantee in (0,'anon'::regrole)), 'visitors have no permission on any table');
-select t.ok((select coalesce(string_agg(proname,','),'')='keepalive' from pg_proc where pronamespace='public'::regnamespace and prosecdef and has_function_privilege('anon',oid,'execute')), 'visitors can run only keepalive');
+select t.ok((select coalesce(string_agg(proname,',' order by proname),'')='keepalive,mail_receive' from pg_proc where pronamespace='public'::regnamespace and prosecdef and has_function_privilege('anon',oid,'execute')), 'visitors can run only keepalive, and mail_receive which needs a secret');
 select t.ok((select count(*)=0 from pg_proc where pronamespace='public'::regnamespace and prosecdef and not coalesce(proconfig::text like '%search_path=%',false)), 'every privileged function has a fixed search_path');
 \o
 \pset tuples_only on

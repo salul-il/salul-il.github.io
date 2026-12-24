@@ -1,5 +1,6 @@
 -- Downloads: a number for every file, and what each user may take out (M-033, M-034).
 -- Run once, after schema.sql and audit-log.sql; safe to run again. Changes no existing data and no existing function.
+-- If it ran before members of an institution without a personal license were let in (version 1.33), run it again with orgs.sql.
 -- Until it runs, the site works as before: files carry a visible line without a number, and nothing is blocked.
 --
 -- Limit, stated plainly: most files are made in the user's browser from data that user may already read. These rules
@@ -20,8 +21,11 @@ declare
   abc constant text := '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   -- no I, L, O, U: easy to read from paper
   b bytea := uuid_send(gen_random_uuid()); code text := ''; i integer;
 begin
-  if not public.is_approved() or not public.mfa_ok() then
-    raise exception 'not allowed' using errcode = '42501';
+  if not public.mfa_ok() then raise exception 'not allowed' using errcode = '42501'; end if;
+  if not public.is_approved() then
+    -- no personal license: a member of an institution with a valid license is fine too. orgs.sql may not be installed yet.
+    if to_regprocedure('public.org_access()') is null then raise exception 'not allowed' using errcode = '42501'; end if;
+    if not exists (select 1 from public.org_access()) then raise exception 'not allowed' using errcode = '42501'; end if;
   end if;
   if coalesce(char_length(btrim(what)), 0) not between 1 and 80 or coalesce(row_count, -1) < 0
      or coalesce(how, '') not in ('download', 'print') then

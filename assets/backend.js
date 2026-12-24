@@ -20,6 +20,9 @@ window.Backend=Object.freeze({
   /* ---- session ---- */
   onAuth(cb){if(!sb)return;sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>cb(ev,session),0))},
   async session(){if(!sb)return null;const {data}=await sb.auth.getSession();return data.session},
+  /* Seconds between the sign-in and the last token refresh, both by the server's clock. 0 when the token does not say. */
+  sessionAge(s){try{const c=JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    const t=(c.amr||[]).map(a=>a.timestamp).filter(Number.isFinite);return t.length&&Number.isFinite(c.iat)?c.iat-Math.min(...t):0}catch(e){return 0}},
   async user(){const {data,error}=await sb.auth.getUser();chk(error);return data.user},
   async uid(){return myId()},
   async setPrefs(prefs){const {error}=await sb.auth.updateUser({data:prefs});chk(error)},
@@ -87,6 +90,11 @@ window.Backend=Object.freeze({
   async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
   async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
 
+  /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */
+  async mailList(){const {data,error}=await sb.rpc('mail_in_list');chk(error);return data},
+  async mailBox(inst,act,senders){const {error}=await sb.rpc('mail_box_set',{box_inst:inst,act,box_senders:senders||null});chk(error)},
+  async mailDone(id){const {error}=await sb.rpc('mail_draft_done',{draft:id});chk(error)},
+
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
 
@@ -113,6 +121,12 @@ window.Backend=Object.freeze({
     let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);
     if(beforeId)q=q.lt('id',beforeId);
     const {data,error}=await q;chk(error);return data||[]},
+
+  /* sign-in log and approved admin browsers (supabase/signins.sql). key: this browser's random key, see signins.js */
+  async signinList(beforeId,flagged){const {data,error}=await sb.rpc('admin_list_signins',{before_id:beforeId||null,only_flagged:!!flagged});chk(error);return data||[]},
+  async deviceCheckin(key){const {error}=await sb.rpc('admin_device_checkin',{device_key:key});chk(error)},
+  async deviceList(key){const {data,error}=await sb.rpc('admin_list_devices',{device_key:key});chk(error);return data||[]},
+  async deviceSet(key,id,approve,name){const {error}=await sb.rpc('admin_set_device',{device_key:key,target:id,approve,device_name:name});chk(error)},
 
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
