@@ -14,9 +14,10 @@ async function open() {
   const server = await stub.start(), browser = await chromium.launch();
   const problems = [];                                   // everything that went wrong in any page
 
-  async function context(options = {}) {
+  /* realClock: for a test that goes back and forth with dates of the database, whose clock cannot be stopped */
+  async function context({ realClock, ...options } = {}) {
     const c = await browser.newContext({ locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options });
-    await c.clock.setFixedTime(NOW);
+    if (!realClock) await c.clock.setFixedTime(NOW);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', r => {
       const file = path.join(SITE, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
