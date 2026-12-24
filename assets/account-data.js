@@ -91,5 +91,5 @@ async function adminBadge(){
   if(!b){b=document.createElement('span');b.id='delBadge';b.className='badge';a.appendChild(b)}
   b.hidden=!n;b.textContent=n;b.title='בקשות למחיקת חשבון'}
 
-window.MosditAccountData=Object.freeze({account,adminRows,adminBadge});
+window.MosditAccountData=Object.freeze({account,adminRows,adminBadge,cell,save});
 })();

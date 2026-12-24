@@ -14,9 +14,16 @@ const COLS={date:['תאריך','תאריך פעולה','תאריך הפעולה'
 
 /* does the running balance follow from the movements? returns the opening balance and the number of breaks */
 function follow(rows,open){
-  let at=open,sum=0,breaks=0,seen=0;
-  rows.forEach(r=>{sum=r2(sum+r.net);if(r.bal==null)return;seen++;if(at==null){at=r2(r.bal-sum);open=at}else if(Math.abs(at+sum-r.bal)>.02)breaks++;at=r.bal;sum=0});
-  return{open,breaks,seen,close:at==null?null:r2(at+sum)}}
+  let at=open,sum=0,seen=0;const gaps=[];
+  rows.forEach(r=>{sum=r2(sum+r.net);if(r.bal==null)return;seen++;if(at==null){at=r2(r.bal-sum);open=at}else if(Math.abs(at+sum-r.bal)>.02)gaps.push(r.date);at=r.bal;sum=0});
+  return{open,breaks:gaps.length,gaps,seen,close:at==null?null:r2(at+sum)}}
+/* another file of the same account. Files overlap, so each day is taken whole from the file that has more movements
+   on it (a day may be cut in the middle at the edge of a file), and nothing is counted twice */
+function merge(a,b){
+  const by=l=>{const m=new Map();l.forEach(r=>{if(!m.has(r.date))m.set(r.date,[]);m.get(r.date).push(r)});return m},A=by(a),B=by(b);
+  B.forEach((l,d)=>{if(!A.has(d)||l.length>=A.get(d).length)A.set(d,l)});
+  return [...A.keys()].sort().flatMap(d=>A.get(d))}
+
 function finish(rows,open,kind,warn){
   let f=follow(rows,open);
   if(f.breaks){const b=rows.slice().reverse(),g=follow(b,open);if(g.breaks<f.breaks){rows=b;f=g}}
@@ -58,13 +65,15 @@ async function read(file,H){
 const RULES=[[/ריבית|עמל(ה|ת|ות)|דמי ניהול/,{k:'finance'}],[/הלו+אה|הלוואות/,{k:'bank',why:'קבלה או החזר של הלוואה. היתרה מתחילת השנה לא מופיעה בדף הבנק'}],
   [/פי?קדו|^פקמ/,{k:'deposits',why:'הפקדה לפיקדון או פירעון שלו. היתרה מתחילת השנה לא מופיעה בדף הבנק'}],[/משכורות/,{k:'ex_teach',why:'אם כלול כאן שכר מינהלה, להעביר את חלקו לשורת שכר מינהלה'}],
   [/^(משיכת שיק|שיק|העברה|העברת|הפקדה|משיכה|זיכוי|חיוב)/,{k:'',why:'לפי התיאור בבנק אי אפשר לדעת על מה התשלום'}]];
+/* a description without numbers and dates, so the same payment gets the same name every month */
+const plain=s=>flat(s).replace(/[\d\/().,:*\-]+/g,' ').replace(/\s+/g,' ').trim()||'ללא תיאור';
 function toTrial(book){
   const TB=window.TrialBalance,year=+Object.keys(book.years).sort((a,b)=>book.years[b]-book.years[a])[0],R=book.rows.filter(r=>+r.date.slice(0,4)===year),early=book.rows.filter(r=>+r.date.slice(0,4)<year);
   const G=new Map();
-  R.forEach(r=>{const plain=flat(r.text).replace(/[\d\/().,:*\-]+/g,' ').replace(/\s+/g,' ').trim()||'ללא תיאור';
+  R.forEach(r=>{const name=plain(r.text);
     /* without the user's own account or category, money in and money out are never set off against each other */
-    const key=r.acct?'a'+r.acct:r.cat?'c'+r.cat:(r.net>0?'+':'-')+plain;let g=G.get(key);
-    if(!g)G.set(key,g={code:r.acct||'',net:0,n:0,cat:r.acct?'':r.cat,names:{}});g.net-=r.net;g.n++;g.names[plain]=(g.names[plain]||0)+1});
+    const key=r.acct?'a'+r.acct:r.cat?'c'+r.cat:(r.net>0?'+':'-')+name;let g=G.get(key);
+    if(!g)G.set(key,g={code:r.acct||'',net:0,n:0,cat:r.acct?'':r.cat,names:{}});g.net-=r.net;g.n++;g.names[name]=(g.names[name]||0)+1});
   const accounts=[];let sum=0;
   G.forEach(g=>{const net=r2(g.net);sum+=net;if(!net)return;const name=g.cat||Object.keys(g.names).sort((a,b)=>g.names[b]-g.names[a])[0],a={code:g.code,name,net,sec:net<0?'inc':'act',srt:''},r=RULES.find(x=>x[0].test(name));
     Object.assign(a,r?r[1]:TB.classify(a));if(a.k&&!a.why)a.why='שויך לפי התיאור בבנק בלבד';accounts.push(a)});
@@ -93,5 +102,5 @@ function match(due,credits,tol){
   /* not matched: the deposits that arrived when this month is usually paid, for the user to look at */
   out.forEach(d=>{if(d.ok||d.total<=0)return;const a=mi(d.y,d.m),near=free().filter(c=>{const x=rm(c),q=+c.date.slice(8);return x===a&&q>=20||x===a+1&&q<20});d.hits=near;near.forEach(c=>used.add(c))});
   return{months:out,rest:free()}}
-window.BankBook={read,parse,toTrial,match};
+window.BankBook={read,parse,toTrial,match,merge,follow,day,plain};
 })();

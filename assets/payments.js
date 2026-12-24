@@ -36,7 +36,7 @@ async function unseal(text,pass){const o=JSON.parse(text);if(o.app!=='mosdit-pay
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},await keyOf(pass,un64(o.salt),o.iter),un64(o.data))))}
 const str=(v,n)=>String(v??'').slice(0,n||200);
 /* a file is input like any other: only known fields come in, as text */
-function load(o){const p=fresh(),keys=new Set();
+function load(o){if(o.kind)throw new Error('format');const p=fresh(),keys=new Set(); // a file of another screen
   for(const s of o.suppliers||[]){const key=str(s.key,40);if(!key||keys.has(key))continue;keys.add(key);p.suppliers.push({key,kind:KINDS[s.kind]?s.kind:'other',name:str(s.name),id:str(s.id,20),address:str(s.address),bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.account,20),iban:str(s.iban,40)})}
   for(const x of o.pays||[])if(keys.has(x.sid)&&/^\d{4}-\d{2}$/.test(x.month))p.pays.push({key:uid(),sid:x.sid,month:x.month,amount:str(x.amount,20),ref:str(x.ref,20),on:x.on!==false,filed:/^\d{4}-\d{2}-\d{2}$/.test(x.filed)?x.filed:''});
   const s=o.set||{};p.set={inst:str(s.inst,8),sender:str(s.sender,5),name:str(s.name),enc:Masav.ENC[s.enc]?s.enc:'cp862',order:s.order==='logical'?'logical':'visual'};
@@ -164,6 +164,8 @@ function payments(m,t,H){
   m.querySelectorAll('[data-pt]').forEach(x=>x.onclick=()=>go(x.dataset.pt));go('list')}
 
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
-window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),agorot,detect,readRows,seal,unseal,load,checkSupplier};
+/* what is marked for payment, by month, in agorot: {'2027-01': 125000} */
+const byMonth=()=>P.pays.reduce((o,p)=>{const a=agorot(p.amount);if(p.on&&a)o[p.month]=(o[p.month]||0)+a;return o},{});
+window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier};
 Object.assign(window.MosditCalcs,{payments});
 })();
