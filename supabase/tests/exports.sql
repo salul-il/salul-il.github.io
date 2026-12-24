@@ -16,6 +16,7 @@ select t.no($$select public.export_start('x',null)$$, 'no row count', 'bad expor
 select t.no($$select public.export_start('x',1,'fax')$$, 'an unknown way out', 'bad export details');
 select t.no($$select public.admin_set_export_rules(auth.uid(),'{}')$$, 'A cannot change limits');
 select t.no($$update public.profiles set export_blocked='{}'$$, 'A cannot write the limits directly');
+select t.no($$select count(public.export_start('x',1)) from generate_series(1,1000)$$, 'a day has a limit', 'export limit reached');
 select t.be(:ADM); select t.no($$select public.admin_set_export_rules('aaaaaaaa-0000-0000-0000-000000000001','{print}')$$, 'admin without the code cannot change limits');
 select t.be(:ADM,'aal2');
 select t.no($$select public.admin_set_export_rules('aaaaaaaa-0000-0000-0000-000000000001','{fly}')$$, 'only known limits', 'profiles_export_blocked_ok');

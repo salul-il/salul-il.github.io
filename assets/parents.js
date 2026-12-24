@@ -69,12 +69,14 @@ function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Err
 
 /* ---------- screen ---------- */
 const TABS=[['st','מצב הגבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
-const data=async id=>{if(!D){const L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(!D)D=Array.isArray(d)?d:[]}return D};
+/* gen: a sign-out while the browser is still reading drops what was read, so it never reaches the next user */
+let gen=0;
+const data=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D)D=Array.isArray(d)?d:[]}return D};
 async function parents(m,t,H){
   const {esc,ils,toast,topicHead,readFile}=H,L=window.LocalFiles,money=a=>ils(a/100);let id=null,timer=0,edit=null,only='',cls='';
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();await data(id)}catch(e){D=D||[];id=null}
-  if(!m.isConnected)return;
+  const g=gen;try{id=await Backend.uid();if(g===gen)await data(id)}catch(e){if(g===gen){D=D||[];id=null}}
+  if(g!==gen||!m.isConnected)return;
   let all=D;const store=()=>{clearTimeout(timer);const x=all;timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
   const S=()=>all.find(s=>s.id===cur),box=()=>m.querySelector('#pb');
   const twice=(b,fn)=>{let armed=false;b.onclick=()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}fn();store();draw()}};
@@ -171,6 +173,6 @@ async function parents(m,t,H){
       let n;try{n=load(await MosditPayments.unseal(await f.text(),$('#fp').value))}catch(e){return say('הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
       if(!m.isConnected||D!==all)return;D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
-window.MosditParents={reset(){D=null;cur='';tab='st';open=''},data,dues,account,expected,table,match,readPays,load,later,KCOL,PCOL};
+window.MosditParents={reset(){gen++;D=null;cur='';tab='st';open=''},data,dues,account,expected,table,match,readPays,load,later,KCOL,PCOL};
 Object.assign(window.MosditCalcs,{parents});
 })();

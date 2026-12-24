@@ -78,7 +78,7 @@ const clear=()=>set([]);
 async function start(what,rows,how){
   if(!may(how))return null;
   try{return await Backend.exportStart(what,rows,how)}
-  catch(e){toast(/export blocked/.test(e.message)?NO[how]:'הפעולה לא נרשמה ביומן, ולכן היא לא בוצעה. נסו שוב.');return null}}
+  catch(e){toast(/export blocked/.test(e.message)?NO[how]:/export limit/.test(e.message)?'הגעת למספר ההורדות וההדפסות המרבי ליום. נסו שוב מחר.':'הפעולה לא נרשמה ביומן, ולכן היא לא בוצעה. נסו שוב.');return null}}
 function save(name,body,type){
   const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=name;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}

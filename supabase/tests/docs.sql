@@ -8,6 +8,7 @@ insert into auth.users (id, email, email_confirmed_at) values (:U,'docs@test.inv
 update public.profiles set status='approved', license_until=public.today_il()+90, modules='{vat}', institutions='[{"code":"123","name":"x"}]' where id=:U;
 select t.be(:U);
 select t.no($$insert into public.items(key,kind,ts,data) values ('docs-123','docs',1,'{"topic":"docs","inst":"123"}')$$,'no module, no saving','module not licensed');
+select t.no($$insert into public.items(key,kind,ts,data) values ('docs-123','docs',1,'{"topic":"vat","inst":"123"}')$$,'a documents row under another topic','module not licensed');
 select t.be('ffffffff-0000-0000-0000-000000000006','aal2');
 select public.admin_set_license(:U, public.today_il()+90, '{docs}', '[{"code":"123","name":"x"}]', 1);
 select t.be(:U);

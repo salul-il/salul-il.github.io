@@ -164,6 +164,15 @@ begin
   return v;
 end $$;
 
+-- A real calendar date or ''. The type itself also accepts words such as infinity or yesterday.
+create or replace function public.req_date(d jsonb, k text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare v text := public.req_text(d, k, 10);
+begin
+  if v <> '' and v !~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$' then raise exception 'bad date'; end if;
+  return v;
+end $$;
+
 create or replace function public.req_money(v text) returns numeric
 language plpgsql immutable set search_path = '' as $$
 begin
@@ -214,13 +223,13 @@ begin
   if req_kind = 'activity' then
     if total <= 0 then raise exception 'bad amount'; end if;
     clean := clean || jsonb_build_object('title', public.req_text(d, 'title', 100), 'category', public.req_text(d, 'category', 60),
-      'part', public.req_text(d, 'part', 60), 'date', nullif(public.req_text(d, 'date', 10), '')::date, 'items', items);
+      'part', public.req_text(d, 'part', 60), 'date', nullif(public.req_date(d, 'date'), '')::date, 'items', items);
     st := 'submitted';
   elsif req_kind = 'expense' then
     total := public.req_money(d->>'amount');
     if total <= 0 then raise exception 'bad amount'; end if;
-    clean := clean || jsonb_build_object('title', public.req_text(d, 'title', 100), 'supplier', public.req_text(d, 'supplier', 100),
-      'part', public.req_text(d, 'part', 60), 'date', public.req_text(d, 'date', 10)::date, 'doc_kind', d->>'doc_kind',
+    clean := clean || jsonb_build_object('title', public.req_text(d, 'title', 100), 'supplier', regexp_replace(public.req_text(d, 'supplier', 100), '\s+', ' ', 'g'),
+      'part', public.req_text(d, 'part', 60), 'date', public.req_date(d, 'date')::date, 'doc_kind', d->>'doc_kind',
       'doc_no', public.req_text(d, 'doc_no', 30), 'pay_to', d->>'pay_to', 'invoice_no', '');
     if clean->>'doc_kind' is null or clean->>'doc_kind' not in ('invoice','demand','receipt','none')
        or clean->>'pay_to' is null or clean->>'pay_to' not in ('supplier','me','none') then
@@ -237,7 +246,7 @@ begin
     if st = 'submitted' and (clean->>'pay_to' = 'none' or clean->>'doc_kind' = 'none') then raise exception 'document missing'; end if;
   elsif req_kind = 'order' then
     clean := clean || jsonb_build_object('items', items, 'urgent', coalesce(d->'urgent' = 'true', false),
-      'date', nullif(public.req_text(d, 'date', 10), '')::date);
+      'date', nullif(public.req_date(d, 'date'), '')::date);
     st := 'submitted';
   else
     clean := clean || jsonb_build_object('title', public.req_text(d, 'title', 100), 'place', public.req_text(d, 'place', 100),
@@ -301,7 +310,7 @@ begin
     if r.kind <> 'expense' or not a.pays then raise exception 'not allowed' using errcode = '42501'; end if;
     if r.status <> (case act when 'pay' then 'approved' else 'paid' end) then raise exception 'locked'; end if;
     if act = 'pay' then
-      paid := (x->>'paid_on')::date;
+      paid := nullif(public.req_date(x, 'paid_on'), '')::date;
       if paid is null or paid > public.today_il() or paid < (r.data->>'date')::date - 366 then raise exception 'bad date'; end if;
       next := 'paid';
     else

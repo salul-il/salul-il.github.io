@@ -73,12 +73,13 @@ const endOf=(k,today)=>{const y=+today.slice(0,4);return k==='cal'?y+'-12-31':k=
 
 /* ---------- screen ---------- */
 const TABS=[['fc','תחזית'],['bank','חשבונות ודפי בנק'],['plan','צפוי להיכנס ולצאת']];
+let gen=0;
 async function cash(m,t,H){
   const {esc,num,ils,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,edit=null;
   m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-ct="${k}">${esc(n)}</button>`).join('')}</div><div id="cb"><p class="note">טוען…</p></div>`;
-  let parents=null;
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;D=Object.assign(fresh(),d||{})}parents=await MosditParents.data(id)}catch(e){D=D||fresh();id=null}
-  if(!m.isConnected)return;
+  let parents=null;const g=gen; // signed out meanwhile: what was read is dropped
+  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{})}parents=await MosditParents.data(id)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  if(g!==gen||!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'cash',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
   const go=k=>{tab=k;m.querySelectorAll('[data-ct]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ct===k));const o=m.querySelector('#cb'),b=o.cloneNode(false);o.replaceWith(b);({fc,bank,plan})[k](b)};
   const twice=(b,fn)=>{let armed=false;b.onclick=()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}fn();store();go(tab)}};
@@ -183,6 +184,6 @@ async function cash(m,t,H){
       sug.mitar=s;data.plan.filter(l=>l.src==='mitar').forEach(l=>l.src='');go('plan');say(`הוצע ממוצע של ${s.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. היום בחודש הוא הנחה. בדקו אותו מול הבנק.`)}}
 
   m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;go(x.dataset.ct)});go(data.accounts.length?tab:'bank')}
-window.MosditCash={reset(){D=null;sug=null;tab='fc'},balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money};
+window.MosditCash={reset(){gen++;D=null;sug=null;tab='fc'},balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money};
 Object.assign(window.MosditCalcs,{cash});
 })();

@@ -203,7 +203,7 @@ const api=window.MosditInfo={
   start(redraw){C=[];api.installed=false;onLoad=redraw;const me=run+1;
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
   stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';if(eye)eye.disconnect()},
-  watch,head,has:id=>!!PAGES[id],
+  watch,head,has:id=>Object.hasOwn(PAGES,id),
   nav:a=>open().map(([id,[,n]])=>a(id,n,'#718096')).join(''),
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},

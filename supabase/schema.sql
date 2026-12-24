@@ -196,7 +196,8 @@ begin
   new.updated_at := now();
   select role, modules, institutions into r, mods, insts from public.profiles where id = new.user_id;
   if coalesce(r, '') <> 'admin' and new.kind <> 'task' then
-    m := case when new.kind = 'topic' or coalesce(new.data->>'topic', '') like 't-%' then 'custom'
+    m := case when new.kind = 'docs' then 'docs'
+              when new.kind = 'topic' or coalesce(new.data->>'topic', '') like 't-%' then 'custom'
               else coalesce(new.data->>'topic', '') end;
     if not (m = any(coalesce(mods, '{}'))) then
       raise exception 'module not licensed' using errcode = '42501';

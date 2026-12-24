@@ -28,6 +28,12 @@ begin
     if position('if m = ''budget'' and new.kind = ''calc'' and' in src) = 0 then raise exception 'institution check not found in items_guard'; end if;
     execute replace(src, 'if m = ''budget'' and new.kind = ''calc'' and', 'if (m = ''docs'' or m = ''budget'' and new.kind = ''calc'') and');
   end if;
+  -- a row of this kind belongs to this module, whatever topic is written in it
+  src := pg_get_functiondef('public.items_guard()'::regprocedure);
+  if position('new.kind = ''docs''' in src) = 0 then
+    if position('m := case when new.kind = ''topic''' in src) = 0 then raise exception 'module check not found in items_guard'; end if;
+    execute replace(src, 'm := case when new.kind = ''topic''', 'm := case when new.kind = ''docs'' then ''docs'' when new.kind = ''topic''');
+  end if;
 end $$;
 
 -- 3. The email summary. How often is the user's own choice, saved in their row 'docs-mail'; without it nothing is sent.

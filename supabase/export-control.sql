@@ -30,6 +30,9 @@ begin
   if not public.is_admin() and exists (select 1 from public.profiles p where p.id = auth.uid() and how = any (p.export_blocked)) then
     raise exception 'export blocked' using errcode = '42501';
   end if;
+  if (select count(*) from public.audit_log where actor = auth.uid() and action = 'export' and at > now() - interval '1 day') >= 1000 then
+    raise exception 'export limit reached';   -- the log cannot be deleted, so it must not be flooded
+  end if;
   foreach i in array array[0, 1, 2, 3, 4, 5, 10, 11] loop   -- the bytes of a uuid that are fully random
     code := code || substr(abc, 1 + get_byte(b, i) % 32, 1);
   end loop;
