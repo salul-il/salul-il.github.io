@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8"><title>מוסדית: מילוי פרטי כניסה</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><b>מוסדית</b><button id="lock" class="link" hidden>נעילה</button></header>
+<main>
+  <form id="v-new" hidden>
+    <h1>בחירת סיסמת נעילה</h1>
+    <p>הסיסמה מצפינה את הפרטים במחשב הזה. היא לא נשמרת בשום מקום, ולכן אי אפשר לשחזר אותה. אם תישכח, מוחקים ומקלידים את הפרטים מחדש.</p>
+    <label>סיסמת נעילה, לפחות 10 תווים<input id="p1" type="password" autocomplete="new-password" required></label>
+    <label>שוב, לאימות<input id="p2" type="password" autocomplete="new-password" required></label>
+    <button class="main">התחלה</button>
+  </form>
+  <form id="v-locked" hidden>
+    <h1>נעול</h1>
+    <label>סיסמת נעילה<input id="p" type="password" autocomplete="off" required></label>
+    <button class="main">פתיחה</button>
+    <button type="button" class="link danger" data-wipe>שכחתי. מחיקת כל הפרטים</button>
+  </form>
+  <section id="v-open" hidden>
+    <p id="where"></p>
+    <ul id="people"></ul>
+    <button id="add" class="second">הוספת אדם</button>
+    <button type="button" class="link danger" data-wipe>מחיקת כל הפרטים</button>
+  </section>
+  <form id="v-edit" hidden>
+    <h1 id="edit-title">הוספת אדם</h1>
+    <label>שם, כדי לזהות ברשימה<input id="name" maxlength="40" autocomplete="off" required></label>
+    <label>מספר זהות<input id="tz" inputmode="numeric" dir="ltr" autocomplete="off" required></label>
+    <label>טלפון נייד<input id="mob" type="tel" dir="ltr" autocomplete="off" required></label>
+    <div class="row"><button class="main">שמירה</button><button type="button" id="cancel" class="second">ביטול</button><button type="button" id="del" class="link danger">מחיקה</button></div>
+  </form>
+  <p id="msg" role="status" aria-live="polite"></p>
+</main>
+<footer>הפרטים נשמרים מוצפנים בדפדפן הזה בלבד. התוסף לא שולח אותם לשום שרת, ולא לוחץ על כפתורים באתר.</footer>
+<script src="validate.js"></script><script src="vault.js"></script><script src="fill.js"></script><script src="popup.js"></script>
+</body></html>

@@ -1,0 +1,9 @@
+<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>דף ניסיון, לא אתר אמיתי</title>
+<body style="font:16px Arial;max-width:640px;margin:30px auto;display:grid;grid-template-columns:1fr 1fr;gap:40px">
+<!-- Local test page, built from the ministry's public guide (M_OTP_ONLY.pdf, page 4). Not a copy of the site. -->
+<form id="old"><h3>קוד משתמש וסיסמה</h3><div><div>קוד משתמש</div><input id="user"></div><div><div>סיסמה</div><input id="pw" type="password"></div></form>
+<form id="otp"><h3>כניסה עם קוד חד פעמי לנייד</h3><p>עבור משתמשים שמספר הטלפון הנייד שלהם מעודכן</p>
+<div><div>מספר תעודת הזהות שלך</div><input id="tz" maxlength="9"></div>
+<div><div>מספר הטלפון הנייד שלך</div><div><input id="mob" type="tel" maxlength="7"><select id="pre"><option></option><option>050</option><option>052</option><option>054</option><option>058</option></select></div></div>
+<button>שלחו לי קוד</button></form>
+<script>window.log=[];document.addEventListener('submit',e=>{e.preventDefault();log.push('submit')});document.addEventListener('click',()=>log.push('click'));document.addEventListener('input',e=>log.push('input:'+e.target.id))</script>

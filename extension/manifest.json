@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "מוסדית: מילוי פרטי כניסה",
+  "short_name": "מוסדית",
+  "description": "ממלא מספר זהות ונייד במסך הכניסה של משרד החינוך, בלחיצה. הפרטים נשמרים מוצפנים בדפדפן הזה בלבד.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "111",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "action": { "default_popup": "popup.html", "default_title": "מוסדית: מילוי פרטי כניסה" },
+  "background": { "service_worker": "background.js" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+  }
+}
