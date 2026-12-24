@@ -22,12 +22,12 @@ const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמי�
 const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
-  try{await Backend.put(obj)}catch(e){toast(/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':'השמירה נכשלה. נסו שוב.');return false}
+  try{await Backend.put(obj)}catch(e){toast(/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':'השמירה נכשלה. נסו שוב.');return false}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   refresh();return true;
 }
 async function del(key){
-  try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return}
+  try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return false}
   S.items=S.items.filter(x=>x.key!==key);refresh();return true;
 }
 /* ---------- deleting asks first ---------- */
@@ -49,8 +49,9 @@ async function saveCalc(topic,label,value,detail,inputs){
   logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
   /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
   let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
-  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),ts:Date.now()}))toast(big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק');
+  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...Scope.tag(),ts:Date.now()})){const w=Scope.label(Scope.tag());toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''))}
 }
+const Scope=window.MosditScope;
 /* ---------- opening a saved calculation again ---------- */
 /* What the user typed under root, to pass to saveCalc: {field: value}. Files are never included, and empty fields
    are left out. Keys that start with _ are free for the calculator's own state (for example which button is pressed). */
@@ -78,9 +79,11 @@ function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)ret
 const CATS=[
   {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי, תשלומים ממיתר, הפעלה בחופשות ותל״ן.'},
  {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
- {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, ותשלומים.'},
+ {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, תשלומי הורים, ומצב הבנקים.'},
+ {id:'ops',name:'אחזקה ולוגיסטיקה',c:'#8a5a2b',desc:'קריאות לאב הבית, בקשות הזמנה ומעקב.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
- {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
+ {id:'lic',name:'רישוי ומסמכים',c:'#0369a1',desc:'מסמכי הרישוי של כל מוסד, תאריכי תוקף ומוכנות.'},
+ {id:'year',name:'תלמידים',c:'#b7791f',desc:'מצבת תלמידים מול התקצוב, ושנתונים לפי שכבה.'},
  {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
  {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
@@ -92,13 +95,23 @@ const T=[
  {id:'vacation',cat:'moe',name:'חופשות וימי פעילות',c:'#0369a1',desc:'חינוך מיוחד: תכנון ההפעלה בחופשות ודוח ביצוע. חינוך טכנולוגי: ימי הזנה והסעה ועלותם.'},
  {id:'tln',cat:'moe',name:'תל״ן',c:'#7c3aed',desc:'שעות מעבר לתקן לפי שעות הסיום, צורך בוועדת חריגים, וסכום מרבי לגבייה מההורים.'},
  {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
+ /* needs: the module of the license that opens the screen, when it is not a module of its own */
+ {id:'audit',cat:'fin',needs:'strength',name:'הכנה לביקורת איתנות',c:'#155e75',desc:'מעלים את המסמכים לבדיקת האיתנות של משרד החינוך, ורואים מה נמצא, מה חסר, מה תקין ומה לא. כולל חישובי משרות, עלות שכר והפקדות.'},
  {id:'payments',cat:'pay',name:'תשלומים וקובץ מס״ב',c:'#2f6f4f',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
+ /* org: opened by the user's role in an organization (requests.js), not by the personal license */
+ {id:'expenses',cat:'pay',org:true,name:'אישורים והוצאות',c:'#1f7a5c',desc:'אישור פעילות לפני ביצוע, רישום הוצאות, אישור לתשלום ומעקב העברות לפי מוסדות.'},
+ {id:'upkeep',cat:'ops',org:true,name:'קריאות והזמנות',c:'#8a5a2b',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
  {id:'orgbudget',cat:'pay',name:'תקציב שנתי ופעילויות',c:'#5a7d2a',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
+ {id:'cash',cat:'pay',name:'מצב הבנקים ותחזית',c:'#0f766e',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה.'},
+ {id:'parents',cat:'pay',name:'תשלומי הורים',c:'#b7791f',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',c:'#0369a1',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
  {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',c:'#7c3aed',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
- {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
+ {id:'people',cat:'staff',name:'פרטי עובדים והודעה לעובד',c:'#0f766e',desc:'פרטים אישיים, דירוג, פנסיה וקרן השתלמות, הפרשות לפי סוג המשרה, והודעה לעובד על תנאי העבודה להורדה. מוצפן ונשמר בדפדפן בלבד.'},
+ {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
+ {id:'docs',cat:'lic',name:'מסמכים, רישוי ומוכנות',c:'#0369a1',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
+ {id:'students',cat:'year',name:'מצבת תלמידים ותקצוב',c:'#c2410c',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, ורשימת העדכונים לדיווח. פרטי התלמידים נשארים בדף בלבד.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
  {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
 ];
@@ -115,7 +128,7 @@ function versions(m){const V=window.MOSDIT_VERSIONS||[];
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
 /* Topics outside the user's license are not listed. A screen with tabs opens if the license has any of them. */
 const Lic=window.MosditLicense;
-const allowed=t=>Lic.has(t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
+const allowed=t=>t.org?MosditRequests.has(t.id):Lic.has(t.needs||t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
 const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside&&allowed(t));
 const cats=()=>CATS.filter(k=>k.id==='mine'?Lic.has('custom'):catTopics(k.id).length);
 const topicById=id=>allTopics().find(t=>t.id===id);
@@ -123,7 +136,8 @@ const topicById=id=>allTopics().find(t=>t.id===id);
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  Scope.draw();
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים','#718096')+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */
@@ -137,21 +151,24 @@ function taskWin(){const T=tasks();
     win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
     win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
 function dashboard(m){
-  const cs=calcs(),tp=allTopics().filter(allowed);
+  const cs=calcs().filter(Scope.fits),tp=allTopics().filter(allowed);
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}
+  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}${window.MosditDocs.notice(S.items)}
   ${taskWin()}<div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
   ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
-  <div class="sec"><h2>חישובים אחרונים</h2>${histList(cs.slice(0,12),true)}</div>`;
+  <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
-    return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}<small>${mine.length} חישובים שמורים</small></a>`}).join('')}
-function catPage(m,k){const cs=calcs();
+    return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${t.org?'':`<small>${mine.length} חישובים שמורים</small>`}</a>`}).join('')}
+function catPage(m,k){const cs=calcs().filter(Scope.fits);
   m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
-  <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(cs.filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}).slice(0,12),true)}</div>`}
-function histList(list,showTopic){
-  if(!list.length)return '<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>';
-  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}" aria-label="מחיקת ${esc(c.label)}">×</button></li>`}).join('')+'</ul>';
+  <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(calcs().filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}),true,12)}</div>`}
+/* Only what belongs to the body and year chosen in the top bar, and a line that says how many others there are. */
+function histList(all,showTopic,limit){
+  const fit=all.filter(Scope.fits),list=limit?fit.slice(0,limit):fit,n=all.length-fit.length;
+  const rest=n?`<p class="note">${n===1?'חישוב אחד לא מוצג':n+' חישובים לא מוצגים'}, לפי הבחירה של הגוף והשנה בראש המסך. <button class="link" type="button" data-scope-all>הצגת הכול</button></p>`:'';
+  if(!list.length)return (n?'<div class="empty">אין חישובים שמורים לבחירה הזו.</div>':'<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>')+rest;
+  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small><small>${esc(Scope.label(c)||'ללא שיוך')} <button class="link" type="button" data-assign="${esc(c.key)}" aria-label="שינוי השיוך: ${esc(c.label)}">שינוי</button></small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}" aria-label="מחיקת ${esc(c.label)}">×</button></li>`}).join('')+'</ul>'+rest;
 }
 function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
@@ -283,7 +300,8 @@ function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i
 /* First sheet of an Excel file, or the rows of a CSV file. */
 async function readFile(file){return (await readBook(file))[0].rows}
 /* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
-async function readBook(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
+async function readBook(file){return (await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}))} // a file that was downloaded from here reads like the original
+async function sheets(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
@@ -294,7 +312,7 @@ async function readBook(file){const R=window.MosditReaders,buf=await file.arrayB
 /* Excel serial date (e.g. 45658) -> Date, or null when the text is not a serial number. */
 const xlDate=s=>{s=String(s??'').trim();return /^\d{5}(\.\d+)?$/.test(s)?new Date(1899,11,30+Math.floor(+s)):null};
 /* Index of the first header in hdr that matches one of names (spaces normalised), or -1. */
-const findCol=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>String(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
+const findCol=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>MosditExport.bare(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
 function mk(s){s=String(s||'').trim();let m;const xd=xlDate(s);
   if(xd)return String(xd.getMonth()+1).padStart(2,'0')+'/'+xd.getFullYear();
   if(m=s.match(/^(\d{4})-(\d{1,2})/))return m[2].padStart(2,'0')+'/'+m[1];
@@ -345,7 +363,7 @@ function budget(m,t){
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
   $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before})};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
-    try{await navigator.clipboard.writeText(txt);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה')}};
+    MosditExport.copy(txt,'הסיכום הועתק')};
   fill();
   reopen(m,t,o=>{want=o;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}});fill();$('#bopen').textContent=`נפתח חישוב שמור לחודש ${o._month}. בחרו שוב את הקבצים של החודש, והשינויים שעשיתם יוחזרו.`});
 }
@@ -353,7 +371,7 @@ function budget(m,t){
 /* ---------- routing ---------- */
 /* The monthly budget and מיתר share one screen, in tabs. #mitar opens the same screen on the מיתר tab. */
 const BTABS=[['calc','תקציב חודשי (מוכרים + שכ״ל)'],['mitar','תשלומי מיתר'],['files','דוחות לפי חודש']];
-const FTYPES={mitar:'דוח מיתר',summary:'הדפסת ריכוז תשלומים',other:'מסמך אחר'};
+const FTYPES={mitar:'דוח מיתר',summary:'הדפסת ריכוז תשלומים',moe:'אישור תשלום של משרד החינוך',bank:'דף בנק',other:'מסמך אחר'};
 const monthName=k=>{const [y,mo]=String(k).split('-');return mo?new Date(+y,+mo-1,1).toLocaleDateString('he-IL',{month:'long',year:'numeric'}):k};
 async function budgetFiles(m){
   const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
@@ -373,7 +391,7 @@ async function budgetFiles(m){
     if(!fs.length){q('#lfl').innerHTML='<div class="empty">עדיין לא נשמרו קבצים במכשיר הזה.</div>';return}
     const months=[...new Set(fs.map(f=>f.month))].sort().reverse();
     q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><div class="scroll"><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}" data-ask="${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div></div>`).join('');
-    m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=async()=>{const f=await L.get(uid,b.dataset.lfo);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)});
+    m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=()=>L.download(uid,b.dataset.lfo));
     m.querySelectorAll('[data-lfd]').forEach(b=>b.onclick=async()=>{await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()})};
   q('#lfs').onclick=async()=>{const f=q('#lff').files[0],mo=q('#lfm').value,ty=q('#lft').value;
     if(!f)return toast('בחרו קובץ');if(!/^\d{4}-\d{2}$/.test(mo))return toast('בחרו חודש');
@@ -391,7 +409,8 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol});
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
+window.MosditDocs.init(H());window.MosditNewYear.init(H());
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
@@ -401,12 +420,18 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   else if(id==='versions')versions(m);
   else if(id==='search')window.MosditSearch.page(m);
   else if(id==='support')window.MosditSupport.page(m);
+  else if(MosditInfo.has(id))MosditInfo.page(m,id);
+  else if(id==='new-year')window.MosditNewYear.page(m);
   else if(id==='activity')activity(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
-  arrived(m);
+  arrived(m);MosditInfo.watch(m);Scope.watch(m,id);
   window.scrollTo(0,0)}
+/* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
+   screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
+const FOLLOW=['docs','orgbudget','timetable','search'];
+function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the tab title, the keyboard focus, and the current item in the phone menu. */
 let first=true;
 function arrived(m){
@@ -421,7 +446,9 @@ function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
   if(!e.dataset.wide){e.dataset.wide='1';e.tabIndex=0;e.setAttribute('role','group');e.setAttribute('aria-label','טבלה, אפשר לגלול לצדדים')}})}
 let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
 new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
-document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
+document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);
+  if(e.target.closest('[data-scope-all]'))Scope.all();const g=e.target.closest('[data-assign]'),x=g&&calcs().find(c=>c.key===g.dataset.assign);if(x)Scope.assign(g.closest('li'),x,async v=>{if(await put(v))toast('השיוך נשמר')});
+  const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
 const taskOf=k=>tasks().find(x=>x.key===k);
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.tk){const o=taskOf(el.dataset.tk)||{kind:'task',key:el.dataset.tk,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{done:el.checked}))}
@@ -433,19 +460,24 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 
 /* ---------- entry points used by auth.js ---------- */
 window.MosditApp={
-  async start(){S.items=[];$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
+  async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
+    const org=MosditRequests.load();
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
-    route()},
+    await Scope.start({items:()=>S.items,changed:scopeChanged});
+    MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await org;route()},
   /* what search.js looks in: only this user's rows, and only topics their license includes */
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
-      {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
+      {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
+      {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
-  stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
+  stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
+  /* used by the calendar (info.js) */
+  tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),
   route:()=>route()
 };
 

@@ -152,7 +152,7 @@ create policy "profiles: require 2FA when enabled" on public.profiles as restric
 create table if not exists public.items (
   user_id    uuid   not null default auth.uid() references auth.users(id) on delete cascade,
   key        text   not null check (char_length(key) between 1 and 80),
-  kind       text   not null check (kind in ('calc','topic','task')),
+  kind       text   not null check (kind in ('calc','topic','task','docs')),
   data       jsonb  not null default '{}'::jsonb check (pg_column_size(data) < 20000),
   ts         bigint not null,
   updated_at timestamptz not null default now(),
@@ -196,12 +196,13 @@ begin
   new.updated_at := now();
   select role, modules, institutions into r, mods, insts from public.profiles where id = new.user_id;
   if coalesce(r, '') <> 'admin' and new.kind <> 'task' then
-    m := case when new.kind = 'topic' or coalesce(new.data->>'topic', '') like 't-%' then 'custom'
+    m := case when new.kind = 'docs' then 'docs'
+              when new.kind = 'topic' or coalesce(new.data->>'topic', '') like 't-%' then 'custom'
               else coalesce(new.data->>'topic', '') end;
     if not (m = any(coalesce(mods, '{}'))) then
       raise exception 'module not licensed' using errcode = '42501';
     end if;
-    if m = 'budget' and new.kind = 'calc' and coalesce(new.data->>'inst', '') <> '' and not exists (
+    if (m = 'docs' or m = 'budget' and new.kind = 'calc') and coalesce(new.data->>'inst', '') <> '' and not exists (
          select 1 from jsonb_array_elements(coalesce(insts, '[]')) e
           where e->>'code' = ltrim(new.data->>'inst', '0')) then
       raise exception 'institution not licensed' using errcode = '42501';
@@ -278,7 +279,7 @@ begin
     raise exception 'bad date';
   end if;
   if exists (select 1 from unnest(coalesce(mods, '{}')) m
-              where m not in ('budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom')) then
+              where m not in ('budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','docs','loan','vat','dates','custom')) then
     raise exception 'unknown module';
   end if;
   if jsonb_typeof(coalesce(insts, '[]')) <> 'array' or jsonb_array_length(coalesce(insts, '[]')) > 200 then

@@ -111,9 +111,10 @@ function salary(m,t,H){
   const ER=[['ni','ביטוח לאומי'],['pen','קרן פנסיה'],['sev','פיצויים'],['edu','קרן השתלמות'],['oth','אחר']];
   const inp=(p,k,l)=>`<label class="f">${esc(l)} %<input type="number" step="0.01" inputmode="decimal" id="${p}-${k}"></label>`;
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">סוג עבודה<input id="wk"></label><label class="f">היקף משרה<input id="sc" type="number" step="0.01" inputmode="decimal"></label><label class="f">שכר ברוטו (₪)<input id="gr" type="number" inputmode="decimal"></label></div>
+   <div id="cjob"></div>
    <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl">${EMP.map(x=>inp('e',...x)).join('')}</div>
    <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl">${ER.map(x=>inp('r',...x)).join('')}</div>
-   <p class="note">את האחוזים ממלאים לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
+   <p class="note">את האחוזים ממלאים לפי סוג המשרה, לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
    <div class="res"><div class="lab">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
   let out={};
   const calc=()=>{const g=num($('#gr').value);const p=k=>num($('#'+k).value)/100;
@@ -121,6 +122,7 @@ function salary(m,t,H){
     const net=g-ded,cost=g+er;out={g,net,cost};
     $('#nb').textContent=g?ils(net):'—';
     $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt>סך ניכויים</dt><dd>${ils(ded)}</dd><dt>הפרשות מעביד</dt><dd>${ils(er)}</dd><dt>עלות שכר למעביד</dt><dd>${ils(cost)}</dd>`:''};
+  window.MosditContrib.attach(m,H,()=>calc());
   m.querySelectorAll('input').forEach(i=>i.oninput=calc);
   $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו','עלות '+ils(out.cost),formState(m))};
   calc();reopen(m,t);
@@ -131,13 +133,15 @@ function salary(m,t,H){
 /* ===================================================================== */
 const GRADES=['גן טרום חובה 3','גן טרום חובה 4','גן חובה','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג','יד'];
 const HEB={2011:'תשע״א',2012:'תשע״ב',2013:'תשע״ג',2014:'תשע״ד',2015:'תשע״ה',2016:'תשע״ו',2017:'תשע״ז',2018:'תשע״ח',2019:'תשע״ט',2020:'תש״פ',2021:'תשפ״א',2022:'תשפ״ב',2023:'תשפ״ג',2024:'תשפ״ד',2025:'תשפ״ה',2026:'תשפ״ו',2027:'תשפ״ז',2028:'תשפ״ח',2029:'תשפ״ט',2030:'תש״ץ',2031:'תשצ״א',2032:'תשצ״ב',2033:'תשצ״ג',2034:'תשצ״ד',2035:'תשצ״ה'};
+/* Shared: birth year of most pupils in grade i of GRADES, and the school year (by its ending year) at a date */
+const birthYear=(y,i)=>y-4-i,schoolYear=d=>d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
 function cohort(m,t,H){
   const {esc,topicHead}=H;const $=s=>m.querySelector(s);
-  const d=new Date(),cur=d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
+  const cur=MosditScope.schoolYear()||schoolYear(new Date());
   m.innerHTML=topicHead(t)+`<div class="panel"><div class="fl"><label class="f">שנת לימודים<select id="sy">${Object.keys(HEB).map(y=>`<option value="${y}" ${+y===cur?'selected':''}>${HEB[y]} - ${y}</option>`).join('')}</select></label></div>
    <p class="note">שנתון = שנת הלידה הלועזית של רוב תלמידי השכבה. השנה הלועזית של שנת הלימודים היא השנה שבה היא מסתיימת.</p>
    <div class="scroll" style="margin-top:14px"><table><thead><tr><th>שכבה</th><th class="n">שנתון</th></tr></thead><tbody id="ct"></tbody></table></div></div>`;
-  const calc=()=>{const y=+$('#sy').value;$('#ct').innerHTML=GRADES.map((g,i)=>`<tr><td>${esc(g)}</td><td class="n">${y-4-i}</td></tr>`).join('')};
+  const calc=()=>{const y=+$('#sy').value;$('#ct').innerHTML=GRADES.map((g,i)=>`<tr><td>${esc(g)}</td><td class="n">${birthYear(y,i)}</td></tr>`).join('')};
   $('#sy').onchange=calc;calc();
 }
 
@@ -240,5 +244,6 @@ function strength(m,t,H){
 }
 
 window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows,load:mitarLoad};
+window.MosditCohort={GRADES,HEB,birthYear,schoolYear};
 window.MosditCalcs={mitar,staff,salary,cohort,ids,strength};
 })();

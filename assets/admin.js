@@ -67,8 +67,10 @@ function render(m){
 /* The list is read again first: the user may have added an institution since the page was opened. */
 async function showLicense(id,m){
   try{users=await Backend.adminListUsers()}catch(e){const b=$('#udata');if(b)b.textContent=MosditAuth.heb(e);return}
-  const box=$('#udata'),u=users.find(x=>x.id===id);if(!box||!u||openId!==id||mode!=='license')return;
-  MosditLicense.form(box,u,()=>{openId=null;return page(m)});
+  const row=users.find(x=>x.id===id);if(!row)return;
+  const u=await MosditSetup.withRequest(row),box=$('#udata');if(!box||openId!==id||mode!=='license')return;
+  MosditLicense.form(box,u,()=>{openId=null;return page(m)});MosditExport.adminForm(box,u);
+  if(u.requested){const d=document.createElement('div');box.prepend(d);MosditSetup.check(d,u.institutions)}
 }
 
 async function showData(id){
@@ -82,15 +84,18 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה'};
-const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה'},ROLE={admin:'מנהל',user:'משתמש'};
-const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד'};
+const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'},ROLE={admin:'מנהל',user:'משתמש'};
+const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
 const topicName=id=>{const t=window.MosditApp&&MosditApp.topicName&&MosditApp.topicName(id);return t||BUILTIN[id]||(/^t-/.test(id)?'נושא אישי':id)};
-const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ריק':v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(x=>typeof x==='string'?topicName(x):x).join(', '):STAT[v]||ROLE[v]||String(v);
+const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ריק':v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(x=>({download:'הורדה',copy:'העתקה',print:'הדפסה'})[x]||(typeof x==='string'?topicName(x):x)).join(', '):STAT[v]||ROLE[v]||String(v);
 function what(r){const d=r.detail||{};
   if(r.action==='account_change')return Object.keys(d).map(k=>`${FIELD[k]||k}: ${val((d[k]||[])[0])} ← ${val((d[k]||[])[1])}`).join(' · ');
-  if(r.action==='export')return `${d.what} (${d.rows} שורות)`;
+  if(r.action==='export')return `${d.what} (${d.how==='print'?'הדפסה':d.rows+' שורות'})${d.code?' · מספר '+d.code:''}`;
+  if(r.action==='setup_request')return `${FIELD.institutions}: ${val(d.institutions)}`;
+  if(/^content_/.test(r.action))return String(d.content||'');
+  if(/^request_/.test(r.action)){const s=[].concat(d.status||[]).map(MosditRequests.statusName);return MosditRequests.kindName(d.kind)+' · '+s.reverse().join(' ← ')}
   if(/^support_/.test(r.action))return MosditSupport.topicName(d.support);
   if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;
   return [KIND[d.kind]||d.kind,d.topic?topicName(d.topic):'',(d.fields||[]).length?'שונו: '+d.fields.map(k=>FIELD[k]||k).join(', '):''].filter(Boolean).join(' · ')}
@@ -101,7 +106,7 @@ async function audit(m){
   m.innerHTML=`<h1>יומן פעולות</h1><p class="lead">מי שינה מה ומתי. המסד רושם כל שינוי בעצמו, ואי אפשר לשנות או למחוק שורות מהאתר. נרשמים שמות השדות ששונו, לא התוכן שלהם.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות"><button id="aback" class="btn g">חזרה לניהול משתמשים</button></div><div id="alist"><p class="note">טוען…</p></div>`;
   $('#aback').onclick=()=>page(m);
-  const box=$('#alist');
+  const box=$('#alist'),fnd=document.createElement('div');box.after(fnd);MosditExport.finder(fnd);
   const load=async()=>{
     const rows=await Backend.auditList(last,PAGE);if(rows.length)last=rows[rows.length-1].id;return rows};
   let rows;try{rows=await load()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את היומן. ייתכן שהוא עוד לא הופעל במסד הנתונים.</div>';return}

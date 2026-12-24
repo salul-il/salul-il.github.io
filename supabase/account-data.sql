@@ -67,6 +67,7 @@ begin
       'request_note', p.request_note, 'status', p.status, 'role', p.role, 'created_at', p.created_at,
       'approved_at', p.approved_at, 'license_until', p.license_until, 'modules', p.modules,
       'institutions', p.institutions, 'max_institutions', p.max_institutions,
+      'export_blocked', to_jsonb(p)->'export_blocked',   -- null until export-control.sql is run
       'last_sign_in_at', u.last_sign_in_at, 'sign_in_methods', u.raw_app_meta_data->'providers',
       'sign_up_details', u.raw_user_meta_data),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('key', i.key, 'kind', i.kind, 'ts', i.ts,
@@ -93,6 +94,16 @@ begin
       'valid_until', m.valid_until, 'created_at', m.created_at) order by m.created_at)
       from public.org_members m join public.orgs o on o.id = m.org_id where m.user_id = $1$q$ into runs using t;
     res := res || jsonb_build_object('memberships', coalesce(runs, '[]'));
+  end if;
+  if to_regclass('public.setup_requests') is not null then   -- the first-entry wizard, while the account is pending
+    execute 'select institutions from public.setup_requests where user_id = $1' into runs using t;
+    res := res || jsonb_build_object('setup_request', runs);
+  end if;
+  if to_regclass('public.org_requests') is not null then   -- installed by requests.sql: only what this user submitted
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'kind', r.kind, 'status', r.status, 'amount', r.amount,
+      'data', r.data, 'paid_on', r.paid_on, 'created_at', r.created_at) order by r.created_at)
+      from public.org_requests r join public.orgs o on o.id = r.org_id where r.created_by = $1$q$ into runs using t;
+    res := res || jsonb_build_object('requests', coalesce(runs, '[]'));
   end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));

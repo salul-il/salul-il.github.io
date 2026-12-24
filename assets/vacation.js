@@ -167,12 +167,11 @@ function vacation(m,t,H){
       const c={};for(const k in N)c[k]=H.findCol(rows[hi],N[k]);const g=(r,k)=>c[k]<0?'':String(r[c[k]]??'').trim();
       const L=rows.slice(hi+1).filter(r=>g(r,'name')&&!/^סה["״]?כ/.test(g(r,'name'))).map(r=>({name:g(r,'name'),id:g(r,'id'),role:/פרא|רפואי|טיפול/.test(g(r,'role'))?'para':'general',hours:String(num(g(r,'hours'))||'')}));
       if(!L.length)return toast('לא נמצאו עובדים בקובץ');S.workers=L;draw();toast('נטענו '+L.length+' עובדים')};
-    /* the file holds names and identity numbers, so the export is logged first (kind and row count only) */
+    /* the file holds names and identity numbers, so the export is recorded first (kind and row count only) and the file is marked */
     q('#rcsv').onclick=async()=>{if(!o.W.length)return toast('אין עדיין עובדים בטבלה');
-      try{await Backend.logExport('דוח ביצוע חופשה',o.W.length)}catch(e){return toast('ההורדה לא נרשמה ביומן, ולכן הקובץ לא נוצר. נסו שוב.')}
-      const cell=v=>{v=String(v);if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;
+      const rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;
       const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)']].concat(o.W.map((w,i)=>[i+1,w.name.trim(),w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate)]),[['סה"כ','','','',o.total,r2(o.pay)]]);
-      const u=URL.createObjectURL(new Blob(['\uFEFF'+L.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
+      await MosditExport.file({what:'דוח ביצוע חופשה',count:o.W.length,name:'דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.csv',table:L})};
     q('#rsave').onclick=()=>{if(!o.total)return toast('אין עדיין נתונים לשמירה');saveCalc(t.id,'דוח ביצוע · '+vname(S.vacs[S.rv],S.rv),o.pay?ils0(o.pay):nf.format(o.total)+' שעות',nf.format(o.total)+' שעות · '+o.W.length+' עובדים',{_tab:'report',...typed(),_rv:S.rv})};
     draw();
   }

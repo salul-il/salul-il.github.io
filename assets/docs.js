@@ -1,0 +1,166 @@
+/* docs.js: documents with expiry dates, licensing documents, the readiness meter and the owner's view of all institutions.
+   The server keeps one row per institution (kind 'docs'): its code, name and list type, and for each document its type,
+   status and expiry date. The files themselves stay in this browser (LocalFiles) and are never sent.
+   Everything on screen is computed from that row; nothing computed is stored. */
+(function(){
+"use strict";
+const SOON=30,LOW=60,L=window.MOSDIT_LICENSING;
+const ST={'':'לא סומן',have:'יש',missing:'חסר',na:'לא רלוונטי'};
+const MAIL={off:'בלי מייל',alert:'רק לפני שמסמך פג (חודש, שבוע, ואחרי שפג)',day:'סיכום פעם ביום (לא בשבת)',week:'סיכום פעם בשבוע, ביום ראשון',month:'סיכום פעם בחודש'};
+const VIEW={ok:['בתוקף','on'],soon:['פג בקרוב','st-pending'],expired:['פג','st-blocked'],missing:['חסר','st-blocked'],unset:['לא סומן','st-pending'],nodate:['חסר תאריך','st-pending'],na:['לא רלוונטי',''],skip:['לא נספר','']};
+const LEVEL={green:['ירוק','on'],yellow:['צהוב','st-pending'],red:['אדום','st-blocked'],none:['עוד לא מולא','']};
+const Lic=()=>window.MosditLicense,show=d=>Lic().show(d);
+const typeOf=r=>L.TYPES[r&&r.type]||L.TYPES.other;
+const docsOf=r=>typeOf(r).docs.concat(Object.entries(r&&r.own||{}).map(([id,name])=>({id,name,own:true})));
+const nextAug=t=>{const y=+t.slice(0,4);return (t<=y+'-08-31'?y:y+1)+'-08-31'};
+
+/* Pure: a row and today's date (yyyy-mm-dd) in, everything the screens show out. */
+function evaluate(r,today){
+  const lim=Lic().addDays(today,SOON),marks=r&&r.docs||{};
+  const rows=docsOf(r).map(d=>{const m=marks[d.id]||{},s=m.s||'',x=m.x||'';
+    const st=s==='na'||s==='missing'?s:s==='have'?(!x?(d.exp?'nodate':'ok'):x<today?'expired':x<=lim?'soon':'ok'):d.must?'unset':'skip';
+    return {...d,s,x,st}});
+  const counted=rows.filter(d=>d.st!=='na'&&d.st!=='skip'),good=counted.filter(d=>d.st==='ok'||d.st==='soon');
+  const is=k=>counted.filter(d=>d.st===k),started=rows.some(d=>d.s);
+  const score=counted.length&&started?Math.floor(good.length/counted.length*100):null;
+  const level=score===null?'none':counted.some(d=>d.must&&d.st==='expired')||score<LOW?'red':score===100&&!is('soon').length?'green':'yellow';
+  const next=good.map(d=>d.x).filter(Boolean).sort()[0]||'';
+  return {rows,counted,good,score,level,next,expired:is('expired'),soon:is('soon'),missing:is('missing'),unset:is('unset'),nodate:is('nodate'),na:rows.filter(d=>d.must&&d.st==='na'),notes:notes(r,rows,today)}}
+/* Checks of the dates against the procedure of this kind of institution. */
+function notes(r,rows,today){
+  const t=typeOf(r),up=nextAug(today),y=up.slice(0,4),out=[],by=id=>rows.find(d=>d.id===id)||{},src=t.src&&L.SRC[t.src];
+  const lic=by('license'),use=by('use');
+  /* The next application is for the school year after the coming 31 August (a deadline that has passed moves to the year after). */
+  if(src){const a=today.slice(5)<=t.apply?+today.slice(0,4):+today.slice(0,4)+1;
+    if(a+1>src.ends)out.push(`הרשימה לפי הנוהל לשנת הלימודים ${src.ends-1}/${src.ends}, האחרון שנמצא. לפני הגשת בקשה לשנה שאחריה יש לבדוק אם פורסם נוהל חדש.`)}
+  if(t.yearly&&lic.s==='have'&&lic.x){const by1=y+'-'+t.apply,by2=y+'-'+t.yearly;
+    if(lic.x<=up)out.push(today<=by1?`הרישיון מסתיים ב-${show(lic.x)}. לפי הנוהל מגישים בקשה לחידוש עד ${show(by1)}.`:`הרישיון מסתיים ב-${show(lic.x)}, והמועד להגשת הבקשה לפי הנוהל (${show(by1)}) עבר.`);
+    else if(today<=by2)out.push(`גם כשהרישיון בתוקף, מגישים עד ${show(by2)} אישור בטיחות שנתי, טופס התחייבות ואישור שימוש כדין.`)}
+  if(!t.yearly&&t.apply){const a=(today.slice(5)<=t.apply?+today.slice(0,4):+today.slice(0,4)+1)+'-'+t.apply;out.push(`לפי הנוהל, הבקשה וכל הצרופות נסרקות עד ${show(a)}. בקשה שחסר בה מסמך נדחית.`)}
+  if(src&&use.s==='have'&&use.x&&use.x>=today&&use.x<up)out.push(`הוכחת השימוש במבנה מסתיימת ב-${show(use.x)}, לפני סוף שנת הלימודים. הנוהל דורש חוזה עד 31.8.`);
+  rows.filter(d=>d.s==='have'&&d.x>Lic().addDays(today,3650)).forEach(d=>out.push(`${d.name}: התאריך ${show(d.x)} רחוק מעשר שנים. כדאי לבדוק שהוא נכון.`));
+  return out}
+
+/* ---------- saved rows ---------- */
+let H=null;
+const all=()=>H?H.items('docs'):[];
+const recs=()=>all().filter(x=>x.inst);
+const prefs=()=>all().find(x=>x.key==='docs-mail')||{};
+/* The institutions in the license, and whatever was saved. The admin has no license, so adds institutions by hand. */
+function insts(){
+  const p=MosditAuth.profile()||{},list=(MosditAuth.isAdmin()?[]:p.institutions||[]).map(i=>({inst:i.code,name:i.name}));
+  recs().forEach(r=>{if(!list.some(i=>i.inst===r.inst))list.push({inst:r.inst,name:r.name})});
+  return list.map(i=>({...i,name:i.name||'מוסד '+i.inst,rec:recs().find(r=>r.inst===i.inst)}))}
+/* Edits are saved one after the other, each on top of the previous one. */
+let line=Promise.resolve(),cur='';
+function save(i,change){const run=async()=>{const old=recs().find(r=>r.inst===i.inst)||{kind:'docs',key:'docs-'+i.inst,topic:'docs',inst:i.inst,name:i.name,type:'school',docs:{},own:{}};
+    const r={...old,docs:{...old.docs},own:{...old.own},ts:Date.now()};change(r);return H.put(r)};
+  return line=line.then(run,run)}
+
+/* ---------- files on this device ---------- */
+const ftype=(inst,id)=>'docs:'+inst+':'+id;
+let uid='',files=[];
+async function loadFiles(){files=[];const F=window.LocalFiles;if(!F||!F.available())return;
+  try{uid=await Backend.uid();files=(await F.list(uid)).filter(f=>String(f.type).startsWith('docs:'))}catch(e){uid=''}}
+
+async function dropFiles(which){for(const f of files.filter(which))await LocalFiles.del(uid,f.id);await loadFiles()}
+
+/* ---------- screens ---------- */
+const pill=([t,c])=>`<span class="pill ${c}">${t}</span>`;
+const srcLink=(d,esc)=>{const s=L.SRC[d.src];return s?`<a href="${esc(s.url)}" target="_blank" rel="noopener">הנוהל</a>, סעיף ${esc(d.sec)}`:d.own?'מסמך שהוספתם':'לא מנוהל הרישוי, לא אומת מול מקור רשמי'};
+const TABS=[['docs','מסמכים ותוקף'],['ready','מד מוכנות'],['all','כל המוסדות']];
+let tab='docs';
+
+async function page(m,t,h){
+  H=h;const esc=H.esc;m.innerHTML=H.topicHead(t)+'<p class="note">טוען…</p>';await loadFiles();if(!m.isConnected)return;
+  if(insts().some(i=>i.inst===MosditScope.inst()))cur=MosditScope.inst();
+  const draw=focus=>{const L0=insts();if(!L0.some(i=>i.inst===cur))cur=L0[0]?L0[0].inst:'';
+    m.innerHTML=H.topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-dt="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>
+     ${L0.length&&tab!=='all'?`<div class="panel"><div class="fl"><label class="f">מוסד<select id="di">${L0.map(i=>`<option value="${esc(i.inst)}" ${i.inst===cur?'selected':''}>${esc(i.name)} (${esc(i.inst)})</option>`).join('')}</select></label>
+      <label class="f">רשימת המסמכים<select id="dy">${Object.entries(L.TYPES).map(([k,y])=>`<option value="${k}" ${k===((L0.find(i=>i.inst===cur).rec||{}).type||'school')?'selected':''}>${esc(y.name)}</option>`).join('')}</select></label></div></div>`:''}
+     <div class="sec" id="db"></div>`;
+    m.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{tab=b.dataset.dt;draw(`[data-dt="${tab}"]`)});
+    const di=m.querySelector('#di');if(di)di.onchange=()=>{cur=di.value;draw('#di')};
+    const dy=m.querySelector('#dy');if(dy)dy.onchange=async()=>{const v=dy.value;await save(L0.find(i=>i.inst===cur),r=>{r.type=v});draw('#dy')};
+    const box=m.querySelector('#db'),i=L0.find(x=>x.inst===cur);
+    if(tab==='all')network(box,draw);else if(!i)empty(box,draw);else if(tab==='ready')meter(box,i);else list(box,i,draw);
+    const f=focus&&m.querySelector(focus);if(f)f.focus({preventScroll:true})};
+  draw()}
+
+const addForm=()=>MosditAuth.isAdmin()?`<form class="panel sec" id="da" novalidate><h2>הוספת מוסד</h2><div class="fl"><label class="f">סמל מוסד<input id="dac" inputmode="numeric" maxlength="9" dir="ltr"></label><label class="f">שם המוסד<input id="dan" maxlength="120"></label></div><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`:'';
+function bindAdd(box,draw){const f=box.querySelector('#da');if(!f)return;
+  f.onsubmit=async e=>{e.preventDefault();const code=box.querySelector('#dac').value.trim().replace(/^0+/,''),name=box.querySelector('#dan').value.trim();
+    if(!/^\d{1,9}$/.test(code))return H.toast('סמל המוסד צריך להיות מספר, עד 9 ספרות.');
+    if(!name)return H.toast('מלאו את שם המוסד.');
+    if(insts().some(i=>i.inst===code))return H.toast('המוסד הזה כבר ברשימה.');
+    if(await save({inst:code,name},()=>{})){cur=code;tab='docs';draw('#di')}}}
+function empty(box,draw){box.innerHTML='<div class="empty">עוד אין מוסדות. '+(MosditAuth.isAdmin()?'הוסיפו מוסד כדי להתחיל.':'מוסיפים מוסד בעמוד <a href="#license">הרישיון והמוסדות שלי</a>.')+'</div>'+addForm();bindAdd(box,draw)}
+
+function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic().todayIL()),t=typeOf(i.rec||{type:'school'}),src=L.SRC[t.src];
+  const fileCell=d=>{const fs=files.filter(f=>f.type===ftype(i.inst,d.id));
+    return fs.map(f=>`<div><button class="link" type="button" data-fo="${esc(f.id)}">${esc(f.name)}</button> <button class="x" type="button" data-fd="${esc(f.id)}" aria-label="מחיקת הקובץ ${esc(f.name)} מהמכשיר">×</button></div>`).join('')+
+      (uid?`<label class="link">צירוף קובץ<input class="vh" type="file" data-fa="${esc(d.id)}" aria-label="צירוף קובץ: ${esc(d.name)}"></label>`:'')};
+  box.innerHTML=`<p class="note">במערכת נשמרים רק סוג המסמך, הסטטוס ותאריך התוקף. קובץ שמצרפים נשאר בדפדפן הזה במכשיר הזה בלבד: הוא לא נשלח לשרת ולא נקרא, במכשיר אחר הוא לא יופיע, וניקוי נתוני הגלישה מוחק אותו.</p>
+  ${src?`<p class="note">הרשימה לפי <a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.name)}</a>, נבדק ${esc(src.checked)}. הנוהל מתחלף כל שנה, והקובע הוא הנוהל העדכני של משרד החינוך.</p>`:''}
+  <div class="scroll"><table class="rt"><thead><tr><th>מסמך</th><th>סטטוס</th><th>בתוקף עד</th><th>מצב</th><th>קובץ במכשיר</th></tr></thead><tbody>
+  ${e.rows.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.own?` <button class="x" type="button" data-od="${esc(d.id)}" aria-label="הסרת ${esc(d.name)}">×</button>`:''}<div class="note">${d.rule?esc(d.rule)+' ':''}${srcLink(d,esc)}</div></td>
+   <td><select data-s="${esc(d.id)}" aria-label="סטטוס: ${esc(d.name)}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===d.s?'selected':''}>${n}</option>`).join('')}</select></td>
+   <td><input type="date" data-x="${esc(d.id)}" value="${esc(d.x)}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}" ${d.s==='have'?'':'disabled'}></td>
+   <td>${pill(d.st==='ok'&&!d.x?['קיים','on']:VIEW[d.st])}</td><td>${fileCell(d)}</td></tr>`).join('')}</tbody></table></div>
+  <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל ״אישור מעלית״. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?'<div class="row"><button class="btn g" type="button" id="dr">מחיקת רשימת המסמכים של המוסד</button></div>':''}${addForm()}`;
+  bindAdd(box,draw);
+  const redraw=f=>draw(f);
+  box.querySelectorAll('[data-s]').forEach(s=>s.onchange=async()=>{const id=s.dataset.s,v=s.value,d=e.rows.find(x=>x.id===id);
+    await save(i,r=>{const old=r.docs[id]||{};if(!v)delete r.docs[id];else r.docs[id]=v==='have'?{s:v,x:old.x||(d.annual?nextAug(Lic().todayIL()):'')}:{s:v,x:''}});redraw(`[data-s="${id}"]`)});
+  box.querySelectorAll('[data-x]').forEach(x=>x.onchange=async()=>{const id=x.dataset.x,v=x.value;if(v&&!/^20\d\d-/.test(v))return; // a year still being typed
+    await save(i,r=>{r.docs[id]={s:'have',x:v}});redraw(`[data-x="${id}"]`)});
+  box.querySelectorAll('[data-od]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב להסרה';return}
+    const id=b.dataset.od;if(await save(i,r=>{delete r.own[id];delete r.docs[id]}))await dropFiles(f=>f.type===ftype(i.inst,id));redraw('#don')}});
+  const rm=box.querySelector('#dr');if(rm){let armed=false;rm.onclick=async()=>{if(!armed){armed=true;rm.textContent='ללחוץ שוב למחיקה';return}
+    await line;if(await H.del('docs-'+i.inst)===false)return;await dropFiles(f=>f.type.startsWith(ftype(i.inst,'')));H.toast('הנתונים נמחקו');redraw('#di')}}
+  box.querySelector('#do').onsubmit=async ev=>{ev.preventDefault();const n=box.querySelector('#don').value.trim();if(!n)return H.toast('כתבו את סוג המסמך.');
+    if(Object.keys(i.rec&&i.rec.own||{}).length>=60)return H.toast('אפשר להוסיף עד 60 מסמכים למוסד.');
+    const id='o'+Date.now().toString(36);await save(i,r=>{r.own[id]=n;r.docs[id]={s:'missing',x:''}});redraw(`[data-s="${id}"]`)};
+  box.querySelectorAll('[data-fa]').forEach(a=>a.onchange=async()=>{const f=a.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB');
+    try{await LocalFiles.add(uid,{month:'',type:ftype(i.inst,a.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');redraw(`[data-fa="${a.dataset.fa}"]`)}
+    catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
+  box.querySelectorAll('[data-fo]').forEach(b=>b.onclick=()=>LocalFiles.download(uid,b.dataset.fo));
+  box.querySelectorAll('[data-fd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}
+    await LocalFiles.del(uid,b.dataset.fd);await loadFiles();H.toast('הקובץ נמחק מהמכשיר');redraw()}})}
+
+const GROUPS=[['expired','פג תוקף'],['missing','חסר'],['nodate','חסר תאריך תוקף'],['unset','עוד לא סומן'],['soon','פג בחודש הקרוב'],['na','מסמך חובה שסומן כלא רלוונטי, ולא נספר']];
+const scoreText=e=>e.score===null?'—':e.score+'%';
+function meter(box,i){const esc=H.esc,today=Lic().todayIL(),rec=i.rec||{type:'school'},e=evaluate(rec,today),t=typeOf(rec);
+  const li=d=>`<li>${esc(d.name)}${d.x?' · '+esc(show(d.x)):''}</li>`;
+  box.innerHTML=`<div class="calc"><div class="panel"><h2>מה צריך כדי להגיע לירוק</h2>
+   ${GROUPS.map(([k,n])=>e[k].length?`<h3>${n} (${e[k].length})</h3><ul class="vlist">${e[k].map(li).join('')}</ul>`:'').join('')||(e.score===null?'<p>סמנו את המסמכים בלשונית ״מסמכים ותוקף״.</p>':'<p>כל המסמכים שנספרים קיימים ובתוקף.</p>')}
+   ${e.notes.length?`<h2 class="sec">הערות</h2><ul class="vlist">${e.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+   ${t.more.length?`<h2 class="sec">נבדק ברישוי ולא נמדד כאן</h2><ul class="vlist">${t.more.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
+   <div class="res"><div class="lab">מסמכים מוכנים, ${esc(i.name)}</div><div class="big">${scoreText(e)}</div><dl><dt>מצב</dt><dd>${LEVEL[e.level][0]}</dd><dt>קיימים ובתוקף</dt><dd><bdi dir="rtl">${e.good.length} מתוך ${e.counted.length}</bdi></dd><dt>התוקף הקרוב</dt><dd>${e.next?esc(show(e.next)):'—'}</dd></dl><div class="row"><button class="btn l" type="button" id="dc">העתקת סיכום</button></div></div></div>
+  <div class="sec panel"><h2>איך זה מחושב</h2><p>הציון הוא מספר המסמכים שקיימים ובתוקף, חלקי מספר המסמכים שנספרים. נספרים מסמכי החובה ברשימה של המוסד, וכל מסמך אחר שסימנתם ״יש״ או ״חסר״. לכל מסמך משקל שווה.</p>
+   <ul class="vlist"><li>ירוק: כל המסמכים קיימים, ואף אחד לא פג ב-${SOON} הימים הקרובים.</li><li>אדום: מסמך חובה פג, או שהציון נמוך מ-${LOW}%.</li><li>צהוב: כל השאר.</li></ul>
+   <p class="note">המד מבוסס רק על מה שסימנתם. הוא לא בודק את תוכן המסמכים, ולא מבטיח שהמוסד יעבור ביקורת או יקבל רישיון.</p></div>`;
+  box.querySelector('#dc').onclick=async()=>{const txt=[`מוכנות מסמכים: ${i.name} (${i.inst}), ${show(today)}`,`${scoreText(e)}, ${LEVEL[e.level][0]}. ${e.good.length} מתוך ${e.counted.length} מסמכים קיימים ובתוקף.`,
+     ...GROUPS.filter(([k])=>e[k].length).map(([k,n])=>`${n}: ${e[k].map(d=>d.name+(d.x?' ('+show(d.x)+')':'')).join(', ')}`),...e.notes].join('\n');
+    MosditExport.copy(txt,'הסיכום הועתק')}}
+
+const ORDER={red:0,yellow:1,none:2,green:3};
+const network=(box,draw)=>{const esc=H.esc,today=Lic().todayIL(),rows=insts().map(i=>({i,e:evaluate(i.rec||{type:'school'},today)})).sort((a,b)=>ORDER[a.e.level]-ORDER[b.e.level]||(a.e.score??0)-(b.e.score??0));
+  if(!rows.length)return empty(box,draw);
+  const n=k=>rows.filter(r=>r.e.level===k).length;
+  box.innerHTML=`<div class="kpis"><div><b>${n('red')}</b><span>אדום, לטפל קודם</span></div><div><b>${n('yellow')}</b><span>צהוב</span></div><div><b>${n('green')}</b><span>ירוק</span></div><div><b>${n('none')}</b><span>עוד לא מולא</span></div></div>
+  <div class="scroll"><table><thead><tr><th>מוסד</th><th>מצב</th><th class="n">מוכנות</th><th class="n">פגו</th><th class="n">פגים בחודש הקרוב</th><th class="n">חסרים או לא סומנו</th><th>התוקף הקרוב</th></tr></thead><tbody>
+  ${rows.map(({i,e})=>`<tr><td><button class="link" type="button" data-net="${esc(i.inst)}">${esc(i.name)}</button></td><td>${pill(LEVEL[e.level])}</td><td class="n">${scoreText(e)}</td>${e.score===null?'<td class="n">—</td><td class="n">—</td><td class="n">—</td><td>—</td>':`<td class="n">${e.expired.length}</td><td class="n">${e.soon.length}</td><td class="n">${e.missing.length+e.unset.length+e.nodate.length}</td><td>${e.next?esc(show(e.next)):'—'}</td>`}</tr>`).join('')}</tbody></table></div>
+  <div class="panel sec"><h2>סיכום במייל</h2><div class="fl"><label class="f">מתי לשלוח<select id="dm">${Object.entries(MAIL).map(([k,v])=>`<option value="${k}" ${k===(prefs().mail||'off')?'selected':''}>${v}</option>`).join('')}</select></label></div><p class="note">במייל: שם כל מוסד, כמה מסמכים פגו וכמה יפוגו בחודש הקרוב. בלי שמות המסמכים.</p></div>${addForm()}`;
+  bindAdd(box,draw);
+  box.querySelectorAll('[data-net]').forEach(b=>b.onclick=()=>{cur=b.dataset.net;tab='ready';draw('#di')});
+  box.querySelector('#dm').onchange=async e=>{const v=e.target.value;if(await H.put({kind:'docs',key:'docs-mail',topic:'docs',mail:v,ts:Date.now()}))H.toast('נשמר');draw('#dm')}};
+
+/* ---------- the dashboard and the search ---------- */
+function notice(items){const today=Lic().todayIL(),esc=H&&H.esc;if(!esc||!Lic().has('docs'))return '';
+  const l=items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({r,e:evaluate(r,today)})).filter(x=>x.e.score!==null).sort((a,b)=>ORDER[a.e.level]-ORDER[b.e.level]||a.e.score-b.e.score);
+  if(!l.length)return '';
+  return `<p>${l.slice(0,3).map(({r,e})=>`<span class="pill ${LEVEL[e.level][1]}">${esc(r.name||r.inst)}: מוכנות ${e.score}%, ${LEVEL[e.level][0]}${e.expired.length?' · פגו '+e.expired.length:''}${e.soon.length?' · פגים בחודש הקרוב '+e.soon.length:''}</span>`).join(' ')} <a href="#docs">${l.length>3?`כל ${l.length} המוסדות`:'פרטים'}</a></p>`}
+window.MosditDocs=Object.freeze({evaluate,notice,init:h=>{H=h},clear(){cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
+window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.docs=page;
+})();

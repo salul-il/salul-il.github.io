@@ -29,28 +29,29 @@ function clashes(list){const by={},out={};const add=(k,s)=>{(by[k]=by[k]||[]).pu
 const ITER=600000,b64=u=>{let s='';u=new Uint8Array(u);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function keyOf(pass,salt,iter){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function seal(obj,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+/* app names the screen the file belongs to, so a file of one screen does not open in another */
+async function seal(obj,pass,app='mosdit-payments'){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyOf(pass,salt,ITER),new TextEncoder().encode(JSON.stringify(obj)));
-  return JSON.stringify({app:'mosdit-payments',v:1,iter:ITER,salt:b64(salt),iv:b64(iv),data:b64(data)})}
-async function unseal(text,pass){const o=JSON.parse(text);if(o.app!=='mosdit-payments'||o.v!==1||!(o.iter>=1e5&&o.iter<=5e6))throw new Error('format');
+  return JSON.stringify({app,v:1,iter:ITER,salt:b64(salt),iv:b64(iv),data:b64(data)})}
+async function unseal(text,pass,app='mosdit-payments'){const o=JSON.parse(text);if(o.app!==app||o.v!==1||!(o.iter>=1e5&&o.iter<=5e6))throw new Error('format');
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},await keyOf(pass,un64(o.salt),o.iter),un64(o.data))))}
 const str=(v,n)=>String(v??'').slice(0,n||200);
 /* a file is input like any other: only known fields come in, as text */
-function load(o){const p=fresh(),keys=new Set();
+function load(o){if(o.kind)throw new Error('format');const p=fresh(),keys=new Set(); // a file of another screen
   for(const s of o.suppliers||[]){const key=str(s.key,40);if(!key||keys.has(key))continue;keys.add(key);p.suppliers.push({key,kind:KINDS[s.kind]?s.kind:'other',name:str(s.name),id:str(s.id,20),address:str(s.address),bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.account,20),iban:str(s.iban,40)})}
-  for(const x of o.pays||[])if(keys.has(x.sid)&&/^\d{4}-\d{2}$/.test(x.month))p.pays.push({key:uid(),sid:x.sid,month:x.month,amount:str(x.amount,20),ref:str(x.ref,20),on:x.on!==false,filed:/^\d{4}-\d{2}-\d{2}$/.test(x.filed)?x.filed:''});
+  for(const x of o.pays||[])if(keys.has(x.sid)&&/^\d{4}-\d{2}$/.test(x.month))p.pays.push({key:uid(),sid:x.sid,month:x.month,amount:str(x.amount,20),ref:str(x.ref,20),on:x.on!==false,req:str(x.req,40),filed:/^\d{4}-\d{2}-\d{2}$/.test(x.filed)?x.filed:''});
   const s=o.set||{};p.set={inst:str(s.inst,8),sender:str(s.sender,5),name:str(s.name),enc:Masav.ENC[s.enc]?s.enc:'cp862',order:s.order==='logical'?'logical':'visual'};
   return p}
-function save(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 
 /* ---------- file import ---------- */
 const COLS=[['','לא לקלוט'],['name','שם'],['id','מספר מזהה'],['bank','בנק'],['branch','סניף'],['account','חשבון'],['iban','IBAN'],['address','כתובת'],['amount','סכום'],['ref','אסמכתה']];
-const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת\.?ז|ח\.?פ|ע\.?ר|ע\.?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
+const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת[."]?ז|ח[."]?פ|ע[."]?ר|ע[."]?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
 const hn=h=>String(h??'').replace(/[״”“]/g,'"').replace(/[׳’:*]/g,'').replace(/\s+/g,' ').trim();
-/* finds the header row in the first rows and maps each column by its title */
-function detect(rows){let best={at:0,map:[],n:0};
-  rows.slice(0,15).forEach((r,at)=>{const used=new Set(),map=r.map(h=>{h=hn(h);if(!h||h.length>40)return '';const k=Object.keys(ALIAS).find(k=>!used.has(k)&&ALIAS[k].test(h));if(k)used.add(k);return k||''});
-    const n=used.has('name')?used.size:0;if(n>best.n)best={at,map,n}});
+/* finds the header row in the first rows and maps each column by its title. alias: {field: pattern}, must: the field
+   without which a row is not a header. max: longest title that still counts as one */
+function detect(rows,alias=ALIAS,must='name',max=40){let best={at:0,map:[],n:0};
+  rows.slice(0,15).forEach((r,at)=>{const used=new Set(),map=r.map(h=>{h=hn(h);if(!h||h.length>max)return '';const k=Object.keys(alias).find(k=>!used.has(k)&&alias[k].test(h));if(k)used.add(k);return k||''});
+    const n=used.has(must)?used.size:0;if(n>best.n)best={at,map,n}});
   return best.n>=2?best:{at:-1,map:(rows[0]||[]).map(()=>''),n:0}}
 function readRows(rows,at,map){return rows.slice(at+1).map(r=>{const o={};map.forEach((k,i)=>{if(k)o[k]=String(r[i]??'').trim().replace(/^(\d+)\.0+$/,'$1')});
     /* "12-345-678901" in one cell */
@@ -91,7 +92,7 @@ function payments(m,t,H){
     $('#sx').onchange=async ev=>{const fl=ev.target.files[0];if(!fl)return;try{const rows=await readFile(fl);if(!m.isConnected)return;P.imp={rows,...detect(rows)};preview($('#sxr'))}catch(er){$('#sxr').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!P.suppliers.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
       const {suppliers,pays,set}=P;em.textContent='מצפין…';
-      try{const s=await seal({suppliers,pays,set},p);await Backend.logExport('ספקים ומוטבים, קובץ מוצפן',suppliers.length);save(new Blob([s],{type:'application/octet-stream'}),'mosdit-payments-'+iso(new Date())+'.mosdit');P.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='הקובץ לא נשמר: לא ניתן לרשום את הייצוא ביומן.'}};
+      try{const s=await seal({suppliers,pays,set},p);if(!await MosditExport.file({what:'ספקים ומוטבים, קובץ מוצפן',count:suppliers.length,name:'mosdit-payments-'+iso(new Date())+'.mosdit',body:s})){em.textContent='הקובץ לא ירד.';return}P.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='הקובץ לא נשמר: לא ניתן לרשום את הייצוא ביומן.'}};
     $('#eo').onclick=async()=>{const fl=$('#ef').files[0],em=$('#em');if(!fl){em.textContent='בחרו קובץ לפתיחה.';return}
       if(P.dirty&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='יש שינויים שלא נשמרו, והפתיחה תחליף אותם. ללחוץ שוב כדי להמשיך.';return}
       em.textContent='פותח…';try{const p=load(await unseal(await fl.text(),$('#ep').value));if(!m.isConnected)return;p.month=P.month;P=p;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}};
@@ -120,7 +121,7 @@ function payments(m,t,H){
     $('#pm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('pay')}};
     $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=$('#pa').value.replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();if(!sid)return toast('קודם מוסיפים כרטיס');if(Number.isNaN(agorot(amount)))return toast('סכום לא תקין');if(ref&&!/^\d+$/.test(ref))return toast('אסמכתה: ספרות בלבד');
       P.pays.push({key:uid(),sid,month:P.month,amount,ref,on:true,filed:''});touch();go('pay')};
-    $('#pc').onclick=()=>{for(const p of prev)P.pays.push({...p,key:uid(),month:P.month,ref:'',filed:''});touch();go('pay')};
+    $('#pc').onclick=()=>{for(const p of prev)P.pays.push({...p,key:uid(),month:P.month,ref:'',filed:'',req:''});touch();go('pay')};
     b.oninput=e=>{const k=e.target.dataset.pf;if(!k)return;const p=P.pays.find(x=>x.key===e.target.closest('tr').dataset.pk);p[k]=k==='on'?e.target.checked:e.target.value.trim();touch();upd()};
     b.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{P.pays=P.pays.filter(p=>p.key!==x.dataset.px);touch();go('pay')});
     upd()}
@@ -148,8 +149,8 @@ function payments(m,t,H){
       if(R.bad){x.textContent='יש תשלומים לתיקון. הרשימה למטה.';return}if(d&&d<now){x.textContent='תאריך התשלום כבר עבר.';return}
       let o;try{o=Masav.build({...S,payDate:d,created:now,from:P.month,to:P.month,rows:R.on.map(p=>{const {c,a}=R.by[p.key],s=sup(p.sid);return {bank:c.b.bank,branch:c.b.branch,account:c.b.account,id:idOk(s.id),name:s.name,agorot:a,ref:p.ref}})})}catch(e){x.textContent=e.user||'ההפקה נכשלה.';return}
       $('#fg').disabled=true;
-      try{await Backend.logExport('קובץ מס״ב לניסיון',o.count)}catch(e){x.textContent='הקובץ לא הופק: לא ניתן לרשום את הייצוא ביומן.';$('#fg').disabled=false;return}
-      save(new Blob([o.data],{type:'application/octet-stream'}),'NISAYON-masav-'+d+'.txt');R.on.forEach(p=>p.filed=now);touch();$('#fg').disabled=false;
+      if(!await MosditExport.file({what:'קובץ מס״ב לניסיון',count:o.count,name:'NISAYON-masav-'+d+'.txt',body:o.data})){x.textContent='הקובץ לא הופק.';$('#fg').disabled=false;return}
+      R.on.forEach(p=>p.filed=now);touch();$('#fg').disabled=false;
       const day=new Date(d+'T12:00').getDay();x.textContent=`הקובץ ירד: ${o.count} תשלומים, ${money(o.total)}.${day>4?' תאריך התשלום הוא שישי או שבת, כדאי לבדוק.':''} הוא לא מוצפן ויש בו פרטי בנק, אז מוחקים אותו אחרי הבדיקה.`}}
 
   function checker(b){const $=s=>b.querySelector(s);
@@ -161,7 +162,17 @@ function payments(m,t,H){
       $('#cd').innerHTML=r.errors.concat(r.warns).map(x=>`<div>${esc(x)}</div>`).join('')||`${esc(r.name)}, סניף ${esc(r.branch)}, חשבון <bdi>${esc(r.account)}</bdi>`}}
   m.querySelectorAll('[data-pt]').forEach(x=>x.onclick=()=>go(x.dataset.pt));go('list')}
 
+/* approved requests (requests.js) become payments of the chosen month. A payee without a card gets one without bank
+   details, so it is marked for completion. Each request is added once. Returns how many were added. */
+function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
+  for(const x of list){if(!x.name||P.pays.some(p=>p.req===x.id))continue;
+    let s=P.suppliers.find(s=>s.name===x.name);if(!s){s={key:uid(),kind:x.kind,name:x.name,id:'',address:'',bank:'',branch:'',account:'',iban:''};P.suppliers.push(s)}
+    P.pays.push({key:uid(),sid:s.key,month:P.month,amount:String(x.amount),ref:/^\d{1,20}$/.test(x.ref||'')?x.ref:'',on:true,filed:'',req:x.id});n++}
+  if(n)P.dirty=true;return n}
+
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
-window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),agorot,detect,readRows,seal,unseal,load,checkSupplier};
+/* what is marked for payment, by month, in agorot: {'2027-01': 125000} */
+const byMonth=()=>P.pays.reduce((o,p)=>{const a=agorot(p.amount);if(p.on&&a)o[p.month]=(o[p.month]||0)+a;return o},{});
+window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

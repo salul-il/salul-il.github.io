@@ -23,3 +23,9 @@
   .ttprint,.ttg td div{print-color-adjust:exact;-webkit-print-color-adjust:exact}
   .ttg tr{break-inside:avoid}
 }
+/* the notice to an employee, on the screen and in print */
+.notice{border:1px solid var(--line);border-radius:8px;padding:18px;max-width:52em}
+.notice h3{margin:14px 0 4px;font-size:15px}.notice p{margin:4px 0}
+.notice .nt,.notice .nc{text-align:center}
+.notice .ns{display:flex;gap:40px;flex-wrap:wrap;margin-top:28px}
+@media print{.notice{border:0;padding:0;font-size:12px}.notice h3{font-size:13px;margin-top:8px}.notice :is(td,th){padding:3px 6px}.notice h3{break-after:avoid}.notice tr{break-inside:avoid}}

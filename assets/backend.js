@@ -68,6 +68,10 @@ window.Backend=Object.freeze({
   /* join details of someone who first came in with Google (supabase/join-details.sql). Only then is the admin notified. */
   async completeJoin(d){const {error}=await sb.rpc('complete_join_request',{full_name:d.full_name,org_name:d.org_name,org_role:d.org_role,phone:d.phone,request_note:d.note});chk(error)},
 
+  /* the first-entry wizard (supabase/setup-request.sql): the institutions asked for, or null. An admin may read anyone's. */
+  async setupRequest(userId){const id=userId||await myId();const {data,error}=await sb.from('setup_requests').select('institutions').eq('user_id',id).maybeSingle();chk(error);return data?data.institutions:null},
+  async submitSetupRequest(insts){const {error}=await sb.rpc('submit_setup_request',{insts});chk(error)},
+
   /* ---- admin only (the database refuses these for everyone else) ---- */
   async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
   async adminSetStatus(userId,status){const {error}=await sb.rpc('admin_set_status',{target:userId,new_status:status});chk(error)},
@@ -76,6 +80,12 @@ window.Backend=Object.freeze({
   async adminUserItems(userId){
     const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
     return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
+
+  /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
+  async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
+  async reqList(mod,since){const {data,error}=await sb.rpc('req_list',{mod,since:since||null});chk(error);return data},
+  async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
+  async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
 
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
@@ -90,6 +100,13 @@ window.Backend=Object.freeze({
   async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
   async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
   async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
+
+  /* ---- explanations, information center, calendar, help (supabase/site-content.sql). A client receives only exposed items ---- */
+  async contentList(asAdmin){
+    const {data,error}=asAdmin?await sb.rpc('admin_list_content'):await sb.from('site_content').select('key,kind,data,status,sort').order('kind').order('sort').order('key').limit(1000);chk(error);return data||[]},
+  async contentSave(x){const {error}=await sb.rpc('admin_save_content',{item_key:x.key,item_kind:x.kind,item_data:x.data,item_status:x.status,item_note:x.note});chk(error)},
+  async contentExpose(key,expose){const {error}=await sb.rpc('admin_expose_content',{item_key:key,expose});chk(error)},
+  async contentDelete(key){const {error}=await sb.rpc('admin_delete_content',{item_key:key});chk(error)},
 
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){
@@ -112,6 +129,15 @@ window.Backend=Object.freeze({
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
+  /* a file or a print about to leave the site; returns {at, code}. Called by exports.js, which also marks the file.
+     Before supabase/export-control.sql is run there is no number, only the older record of a download. */
+  async exportStart(what,rows,how){const {data,error}=await sb.rpc('export_start',{what,row_count:rows,how});
+    if(error&&error.code==='PGRST202'){if(how==='download')await this.logExport(what,rows);return {at:new Date().toISOString()}}
+    chk(error);return data},
+  /* what is switched off for a user (admin: for any user); throws before export-control.sql is run */
+  async exportRules(userId){const {data,error}=await sb.from('profiles').select('export_blocked').eq('id',userId||await myId()).maybeSingle();chk(error);return data&&data.export_blocked||[]},
+  async adminSetExportRules(userId,blocked){const {error}=await sb.rpc('admin_set_export_rules',{target:userId,blocked});chk(error)},
+  async auditByCode(code){const {data,error}=await sb.from('audit_log').select('at,actor,actor_email,detail').eq('action','export').eq('detail->>code',code).limit(5);chk(error);return data||[]},
   /* ---- export and account deletion (supabase/account-data.sql) ---- */
   async exportAccount(userId){const {data,error}=await sb.rpc('export_account',userId?{target:userId}:{});chk(error);return data},
   async deletionRequest(){const id=await myId();const {data,error}=await sb.from('deletion_requests').select('requested_at').eq('user_id',id).maybeSingle();chk(error);return data?data.requested_at:null},

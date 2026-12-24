@@ -108,7 +108,6 @@ function convCheck(r,num){
   [0,2,8,10,11,16,25,33].forEach(i=>{if(r[i]==='')e.push('חסר: '+CONV[i])});
   r.forEach((v,i)=>{if(i>=TEXTCOLS&&v!==''&&!/^-?[\d,]+(\.\d+)?$/.test(v))e.push(CONV[i]+': לא מספר');if(v.includes('|'))e.push(CONV[i]+': אסור שיופיע בו הסימן |')});
   return e}
-const download=(name,text)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 function conv(m,t,H){
   const {esc,num,toast,readFile}=H,$=s=>m.querySelector(s);let good=[];
   m.innerHTML=`<div class="panel"><p>הכנת הקובץ שממנו נקבעת הדרגה למורה שמצטרף לאופק חדש. המערכת בודקת את הנתונים ומסדרת אותם לשליחה, <b>ולא קובעת את הדרגה עצמה</b>.</p>
@@ -117,7 +116,7 @@ function conv(m,t,H){
    <p class="note" id="cm" role="status">בקובץ יש מספרי זהות ונתוני שכר. הוא נקרא בדפדפן בלבד, ולא נשמר ולא נשלח.</p>
    <div class="row"><button class="btn" id="cd" type="button" disabled>הורדת הקובץ לשליחה</button></div>
    <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי הגיליון „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
-  $('#ct').onclick=()=>download('תבנית המרה לאופק חדש.csv',CONV.map(c=>`"${c}"`).join(',')+'\r\n');
+  $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+CONV.map(c=>`"${c}"`).join(',')+'\r\n'});
   $('#cf').onchange=async e=>{const f=e.target.files[0];good=[];$('#cd').disabled=true;$('#cr').innerHTML='';if(!f)return;
     try{const d=convRows(await readFile(f),H);
       if(!d){$('#cm').textContent='לא מצאתי בקובץ את העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}
@@ -127,8 +126,7 @@ function conv(m,t,H){
       $('#cr').innerHTML=bad.length?`<h2>לתיקון לפני שליחה</h2><div class="scroll"><table class="rt"><thead><tr><th>מורה</th><th>מה לתקן</th></tr></thead><tbody>${bad.map(([r,er,i])=>`<tr><td>${esc(r[2]||'שורה '+(i+1))}</td><td>${er.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'';
       $('#cd').disabled=!good.length;$('#cd').textContent=bad.length&&good.length?`הורדת ${good.length} התקינים לשליחה`:'הורדת הקובץ לשליחה'
     }catch(er){$('#cm').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
-  $('#cd').onclick=async()=>{try{await window.Backend.logExport('קובץ המרה לאופק חדש',good.length)}catch(e){toast('הייצוא לא נרשם ביומן, ולכן הקובץ לא ירד. נסו שוב.');return}
-    download('המרה לאופק חדש.txt',[CONV.join('|'),...good.map(r=>r.join('|'))].join('\r\n'))};
+  $('#cd').onclick=async()=>{await window.MosditExport.file({what:'קובץ המרה לאופק חדש',count:good.length,name:'המרה לאופק חדש.txt',type:'text/plain;charset=utf-8',body:'\uFEFF'+[CONV.join('|'),...good.map(r=>r.join('|'))].join('\r\n')})};
 }
 
 function ofek(m,t,H){
