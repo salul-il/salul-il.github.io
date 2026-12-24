@@ -111,6 +111,7 @@ const T=[
  {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
  {id:'people',cat:'staff',name:'פרטי עובדים והודעה לעובד',desc:'פרטים אישיים, דירוג, פנסיה וקרן השתלמות, הפרשות לפי סוג המשרה, והודעה לעובד על תנאי העבודה להורדה. מוצפן ונשמר בדפדפן בלבד.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
+ {id:'funds',cat:'staff',also:'fin',name:'מעקב הפקדות לקופות',desc:'לכל קופה ולכל חודש: מה דווח, מה הופקד, מה נקלט ומה חזר לתיקון, עם סימון איחורים. מעקב בלבד, בלי פרטי עובדים.'},
  {id:'docs',cat:'inst',name:'מסמכים, רישוי ומוכנות',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות. כולל תיק עמותה: אסיפה, פרוטוקולים והדיווח לרשם העמותות.'},
  {id:'cohort',cat:'inst',name:'שנתונים לפי שכבה',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
  {id:'students',cat:'inst',name:'מצבת תלמידים ותקצוב',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, רשימת העדכונים לדיווח, ומעקב אחרי הצהרות בריאות ומסמכים שחסרים. פרטי התלמידים נשארים בדף בלבד.'},
@@ -494,7 +495,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
-const FOLLOW=['monthly','docs','orgbudget','scenarios','timetable','search'];
+const FOLLOW=['monthly','funds','docs','orgbudget','scenarios','timetable','search'];
 function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
@@ -536,7 +537,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},
