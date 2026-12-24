@@ -74,53 +74,12 @@
 | `supabase/join-details.sql` | השלמת פרטי הצטרפות למי שנכנס לראשונה עם Google, על מסד קיים (מריצים פעם אחת, אחרי שגרסה 1.6 באוויר) |
 | `.github/workflows/keepalive.yml` | שומר על פרויקט ה-Supabase פעיל |
 
-## איפה עצרנו (20.12.2026)
+## מצב העבודה
 
-חדש היום:
-- [ ] **כתובת האתר באנגלית mosdit**: לשנות את שם הארגון ב-GitHub מ-`salul-il` (ואת המאגר ל-`<שם>.github.io`). אחר כך לעדכן את הכתובת ב: `cnet_site_url` בכספת, Supabase URL Configuration, ‏Google OAuth (JavaScript origins), ‏Google Search Console (אימות בעלות מחדש), Turnstile (Hostname), ‏privacy.html, ‏SETUP.md
-- [ ] **אימות דו-שלבי בשתי דרכים**: Google Authenticator (קיים) או SMS לנייד, עם קישור בהודעה שמאשר את הכניסה במחשב. ממתין לבחירת ספק SMS
-- [x] פונקציות הרישיונות והמוסדות שהיו רק במסד החי (`admin_set_license`, ‏`send_license_reminders`, ‏`user_add_institution`, ‏`today_il`) נמצאות עכשיו ב-`schema.sql`, זהות למסד החי (23.12.2026)
-- [x] משתמש רגיל עם רישיון יכול לשמור בכל נושא שכלול ברישיון שלו, ומשימות תמיד (`fix-license-modules.sql`, גרסה 1.5.5). נושא חדש ששומר בתיק צריך להתווסף גם לרשימת המודולים ב-`admin_set_license`
-- [ ] **אישור משתמש לא נותן מודולים**: אישור בעמוד הניהול פותח רישיון לשנה בלי אף מודול, ואין עוד מסך לבחירת מודולים (`admin_set_license` נקראת רק מ-SQL)
-- [x] יש כבר שני מנהלים מאושרים במסד
+רשימת המשימות, פרטי החשבונות וההגדרות של השירותים אינם נמצאים במאגר, כי הוא ציבורי. לא כותבים כאן מי המנהל, איזה חשבון מחזיק איזה שירות, או איפה שמור סוד.
 
-## היסטוריה (עד 15.12.2026, 16:50)
-
-בוצע:
-- [x] האתר באוויר: https://salul-il.github.io/ (ארגון salul-il; עד 12.2026 היה cnet-work)
-- [x] פרויקט Supabase (פרנקפורט), `schema.sql` הורץ בהצלחה
-- [x] `config.js` מחובר לפרויקט
-- [x] עיצוב מקצועי חדש וטופס הצטרפות מורחב (שם פרטי/משפחה, ארגון, תפקיד, נייד)
-- [x] `add-org-fields.sql` הורץ בהצלחה
-- [x] שלב 3.4: ‏URL Configuration ‏(Site URL ו-Redirect URL)
-- [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
-- [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
-- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות (האתר דורש גם סימן, וממנהל 12 תווים), קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
-- [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
-- [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה #5 (15.12.2026): „SMTP key works.” ו-„API key works.”
-- [x] חשבון Google נפרד לסלול: כתובת המערכת. הוא Owner בפרויקט Google Cloud, השולח ב-Brevo וב-Custom SMTP של Supabase, ו-`NOTIFY_EMAIL` ב-GitHub
-- [x] שלב 6 (כניסה עם Google): פרויקט Google Cloud ‏Salul (`salul-517811`), OAuth client ‏Salul web, הספק Google מופעל ב-Supabase, `googleEnabled: true` ב-`config.js`. ה-Client ID וה-secret שמורים במנהל הסיסמאות של Chrome
-- [x] דף מדיניות פרטיות: https://salul-il.github.io/privacy.html (יצירת קשר: כתובת המערכת)
-- [x] האפליקציה ב-Google פורסמה (Audience: In production). User support email ו-Developer contact: כתובת המערכת
-- [x] Google Search Console: הבעלות על https://salul-il.github.io/ אומתה עם הקובץ `google3487139e01c28d9b.html`. **אסור למחוק את הקובץ**
-- [x] שלב 9: החשבון של כתובת המערכת נרשם עם Google, הוא המנהל (`make-admin.sql`), `notify-setup.sql` הורץ (השולח: כתובת המערכת), אימות דו-שלבי הופעל (Google Authenticator), עמוד הניהול נטען
-- [x] תיקון: כלל האימות הדו-שלבי ב-`schema.sql` קרא ישירות מ-`auth.mfa_factors` וחסם כל טעינת נתונים. הוחלף בפונקציה `public.mfa_ok()` (גם במסד החי). ב-`app.js` התפריט עובד גם אם הטעינה נכשלת
-- [x] שלב 11 (חלק): בקשת הצטרפות לניסיון מהמנהל השני (15.12.2026). מייל ההתראה הגיע לכתובת המערכת לדואר הנכנס (לא לספאם) עם כל השדות, והבקשה אושרה בעמוד הניהול
-- [x] Brevo: ‏Anonymous email tracking = Yes. אי אפשר לכבות לגמרי את מעקב הקליקים (רק ב-Enterprise), ולכן הקישורים במיילים עוברים דרך `sendibt3.com`
-- [x] הנוסח „למערכת סלול” ב-`schema.sql` (נושא וכותרת מייל ההתראה) וב-`SETUP.md` (תבנית Confirm signup)
-- [x] Supabase (אחרי התחזוקה, 15.12.2026): תבנית Confirm signup עם „ברוכים הבאים למערכת סלול”, והפונקציה `notify_admin_new_request` במסד החי עם „בקשת הצטרפות חדשה למערכת סלול” (נושא וכותרת)
-
-נשאר:
-- [x] גם בתבניות קוד הכניסה ואיפוס הסיסמה (ב-Supabase וב-SETUP.md) כתוב „מערכת סלול”
-- [ ] **16.12.2026 אחרי 15:30**: אימות המיתוג ב-Google. ‏Google Auth Platform → Branding → View issues → I have fixed the issues → Proceed. הניסיון הראשון (15.12) נכשל כי הבעלות על האתר אומתה רק באותו יום. עד שהאימות יעבור, במסך הכניסה של Google מופיע `eqobahftwykbnggteyvx.supabase.co` במקום Salul
-- [ ] מנהל שני. גם גיבוי אם הטלפון עם אפליקציית האימות ילך לאיבוד. לפי ההחלטה מ-23.12.2026 שני המנהלים מקבלים התראה במייל. לכן **לא מריצים כרגע** את `supabase/notify-selected-admins.sql`. הוא שמור למקרה שירצו לצמצם בהמשך (M-088)
-- [x] השם מוסדית בקוד: `MOSDIT_CONFIG`, ‏`MosditAuth`/`MosditAdmin`/`MosditAccount`/`MosditApp`, שם האימות באפליקציה (Mosdit), מייל הבדיקה החודשי, SETUP.md (20.12.2026)
-- [ ] שמות הסודות `cnet_*` בכספת של Supabase: להחליף ל-`mosdit_*` **רק יחד** עם כל הפונקציות שקוראות אותם (`notify_admin_new_request`, `send_license_reminders`), אחרת המיילים נעצרים
-- [ ] מי שנכנס לראשונה עם Google ימלא את פרטי בקשת ההצטרפות (ארגון, תפקיד, נייד והסיבה לבקשה) לפני שהבקשה מגיעה למנהל. כרגע מגיעים ממנו רק השם והמייל מ-Google
-- [ ] דומיין משלנו (בעתיד, אם יהיה צורך): יפתור את אזהרת Brevo על כתובת Gmail כשולח
-- [ ] אפשר למחוק את השולח הישן (misrad456) ב-Brevo
-- [ ] שלב 7: ‏Cloudflare Turnstile
-- [ ] שלב 11: בדיקות
-- [x] קטגוריות ומסך לכל קטגוריה; כל החישובים נכנסו למערכת כתבניות ריקות, בלי נתונים של מוסד מסוים (ענף `calcs-templates`, 19.12.2026)
-- [ ] חישוב תל"ן (מהגיליון של תשפ"ב) עדיין לא במערכת
-- [ ] בדיקת איתנות פיננסית: החישוב ירוץ בשרת (Supabase) ולא בקוד האתר, כי המאגר והאתר ציבוריים. מוסד יראה רק ניקוד, רמה וסיכומים
+לא למחוק ולא לשנות בלי לבדוק:
+- `google3487139e01c28d9b.html` מאמת את הבעלות על האתר ב-Google.
+- כלל האימות הדו-שלבי עובר דרך `public.mfa_ok()`. קריאה ישירה מ-`auth.mfa_factors` בתוך כלל גישה חוסמת כל טעינת נתונים.
+- `supabase/notify-selected-admins.sql` לא מריצים כרגע (M-088).
+- את שם הסוד בכספת מחליפים יחד עם כל הפונקציות שקוראות אותו, אחרת המיילים נעצרים.
