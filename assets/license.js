@@ -8,7 +8,8 @@ const MODULES=['budget','mitar','strength','vacation','tln','staff','timetable',
 const MAX_INST=200,YEAR=365;
 const name=id=>id==='custom'?'נושאים אישיים':(window.MosditApp&&MosditApp.topicName(id))||id;
 /* Dates are yyyy-mm-dd text in Israel time, like today_il() in the database, so they compare as text. */
-const todayIL=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+/* the formatter is kept: making one takes a phone about a millisecond, and the menu asks for every topic */
+const IL=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem'}),todayIL=()=>IL.format(new Date());
 const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const daysLeft=p=>Math.round((Date.parse(p.license_until)-Date.parse(todayIL()))/864e5);
 const show=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';

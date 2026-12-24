@@ -105,9 +105,10 @@ function lock(view){
 let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
-  try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
+  const who=Backend.user().then(u=>{$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}).catch(()=>{}); // together with the data, not before it
   if(!started){started=true;seenNow();try{if(LocalFiles.heal&&LocalFiles.available())await LocalFiles.heal(await Backend.uid())}catch(e){} // before any screen reads
     if(!started)return;await MosditApp.start()}
+  await who;
   capTick();
 }
 
@@ -172,7 +173,7 @@ async function doEvaluate(){
   isAdmin=pr.role==='admin';profile=pr;
   $('#adminLink').hidden=!isAdmin;
   await unlock();
-  if(isAdmin){MosditSignins.checkin();window.MosditAdmin.refreshBadge();MosditAccountData.adminBadge()}
+  if(isAdmin){MosditSignins.checkin();MosditLater.run(()=>{if(!isAdmin)return;MosditAdmin.refreshBadge();MosditAccountData.adminBadge()})}
 }
 
 async function fillName(){
@@ -425,7 +426,8 @@ Backend.onAuth(ev=>{
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');
   evaluate();
 });
-evaluate().then(async()=>{if(urlErr)return msg(heb({message:urlErr}));
+evaluate().then(async()=>{MosditLater.start(); // the first screen is open: now the rest
+  if(urlErr)return msg(heb({message:urlErr}));
   // A mail link opened in another browser, for example on the phone: the address is verified, but only the browser that asked can sign in.
   if(/[?&]code=/.test(bootSearch)&&!await Backend.session())msg('אם זה הקישור לאימות הכתובת, היא אומתה, ואפשר להיכנס כאן עם המייל והסיסמה. קישור לאיפוס סיסמה צריך לפתוח באותו דפדפן שבו ביקשתם אותו.',true)});
 })();

@@ -1,0 +1,73 @@
+/* Keeps the site light on a phone: how much is downloaded before the first screen, how long the first screen and the menu
+   take to draw, and that the site opens without the files that load later (assets/later.js).
+   When a limit fails, first move the new file to the "later" list in index.html. Raise a limit only when the first screen
+   itself needs the new code, and say in the pull request why. */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), fs = require('fs'), path = require('path'), zlib = require('zlib'), H = require('./harness.js');
+const KB = 1024, FIRST = 260 * KB, ALL = 780 * KB;        // compressed, as GitHub Pages and Cloudflare send them
+const DRAW = 60;                                          // milliseconds, on a computer. A slow phone takes about six times more
+
+let S, user;
+before(async () => { S = await H.open(); user = await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3 }, { full_name: 'משתמש לדוגמה' }) });
+after(async () => { if (S) await S.stop(); });
+
+const list = () => [...fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8').matchAll(/<(script|link)\b[^>]*?\b(data-src|src|href)="((?:assets\/|config\.js)[^"?]*)[^>]*>/g)].map(m => ({ later: m[2] === 'data-src', file: m[3], tag: m[0] }));
+const size = f => { const b = fs.readFileSync(path.join(S.files.root, f)); return /\.woff2$/.test(f) ? b.length : zlib.gzipSync(b).length; };
+
+test('download: what comes before the first screen, and everything together, stay within the limit', () => {
+  const L = list(), sum = l => l.reduce((s, x) => s + size(x.file), 0) + size('index.html'), kb = n => Math.round(n / KB) + ' KB';
+  const first = L.filter(x => !x.later), big = l => l.map(x => [x.file, size(x.file)]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([f, n]) => f + ' ' + kb(n)).join(', ');
+  assert.ok(L.some(x => x.later), 'no file loads later');
+  assert.ok(sum(first) <= FIRST, `${kb(sum(first))} before the first screen, the limit is ${kb(FIRST)}. The largest: ${big(first)}`);
+  assert.ok(sum(L) <= ALL, `${kb(sum(L))} in all, the limit is ${kb(ALL)}. The largest: ${big(L)}`);
+  for (const x of L) if (x.later) assert.match(x.tag, /^<script type="later" defer data-src="[^"]+\?v=\d+">$/, 'a line that loads later is not written as the others');
+});
+
+test('drawing: the first screen, a field and the menu are drawn quickly', async () => {
+  const c = await S.context(), p = await S.signIn(c, user), slow = [];
+  for (const id of ['dashboard', 'cat-inst']) {
+    await S.show(p, id);
+    const ms = await p.evaluate(() => { const t = []; for (let i = 0; i < 15; i++) { const a = performance.now(); window.MosditApp.route(); t.push(performance.now() - a); } return t.sort((a, b) => a - b)[7]; });
+    if (ms > DRAW) slow.push(`${id}: ${Math.round(ms)} milliseconds, the limit is ${DRAW}`);
+  }
+  await c.close(); assert.deepEqual(slow, []);
+});
+
+test('without the files that load later, the first screens work, and any other screen waits, says when it failed and tries again', async () => {
+  const c = await S.context({ viewport: { width: 390, height: 800 } }), later = new Set(list().filter(x => x.later).map(x => '/' + x.file)); let blocked = true;
+  await c.route(S.HOME + 'assets/**', r => blocked && later.has(new URL(r.request().url()).pathname) ? r.abort() : r.fallback());
+  const p = await c.newPage(), text = () => p.locator('#main').innerText(), go = id => p.evaluate(id => { location.hash = id; }, id);
+  await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o);
+  await p.fill('#li-email', user.email); await p.fill('#li-pass', 'Test-only-12345'); await p.click('#v-login button[type=submit]');
+  await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1');
+  for (const id of ['cat-inst', 'cat-mine', 'support', 'license', 'info', 'calendar', 'help', 'dashboard']) {
+    await p.evaluate(id => { document.querySelector('#main').before_ = true; location.hash = id; }, id);
+    await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
+    assert.doesNotMatch(await text(), /undefined|NaN/, id);
+  }
+  assert.equal(await p.evaluate(() => window.MosditLater.done), false);
+  const own = S.problems.filter(x => !/Failed to load resource|preload/.test(x)); assert.deepEqual(own, []);
+  await go('loan'); await p.waitForSelector('#main .empty[role=alert] button'); assert.match(await text(), /המסך לא נטען/);
+  /* leaving in the middle: the screen that was asked for first does not come back over the one that is open now */
+  blocked = false; await p.click('#main .empty button'); await go('timetable'); await go('support');
+  await S.loaded(p); await S.settle(p); assert.match(await p.locator('#main h1').innerText(), /פנייה/);
+  await S.show(p, 'loan'); assert.equal(await p.locator('#main h1').innerText(), 'הלוואה');
+  await S.show(p, 'dashboard'); await p.waitForSelector('#attn', { state: 'attached' });
+  /* each file ran once */
+  assert.equal(await p.evaluate(() => { const l = [...document.querySelectorAll('head script[src*="assets/"]')].map(s => s.src.replace(/&try=\d/, '')); return l.length - new Set(l).size; }), 0);
+  S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/Failed to load resource|preload/.test(x)));
+  await c.close();
+});
+
+test('signing out while the files are still loading, and a direct link to a screen that waits for them', async () => {
+  const c = await S.context(), p = await S.signIn(c, user);
+  await c.route(S.HOME + 'assets/calcs.js**', async r => { await new Promise(ok => setTimeout(ok, 1500)); return r.fallback(); });
+  await p.goto(S.HOME + '#loan'); await p.reload();
+  await p.waitForFunction(() => /הלוואה/.test((document.querySelector('#main h1') || {}).textContent)); await S.loaded(p);
+  await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('#main [role=status]');
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); await S.loaded(p);
+  assert.equal(await p.locator('#main').evaluate(m => m.innerHTML), '');
+  await c.close();
+});
+
+test('nothing failed in the browser', () => S.clean());

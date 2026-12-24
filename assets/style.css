@@ -689,3 +689,13 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* ---------- a file in place of typing (intake.js) ---------- */
 .intake h3{margin:18px 0 8px}
 .intake details{margin-top:16px}
+/* under a finger: buttons, tabs and fields are at least 44 pixels high, as Apple and Google recommend. With a mouse nothing changes */
+@media screen and (pointer:coarse){
+  #main button:not(.link),#main td :is(input:not([type=checkbox],[type=radio],.vh),select){min-height:44px}
+  #main .x{min-width:44px}
+  nav :is(.sub,.ver){min-height:44px}
+  #main summary{padding-block:10px}#main .tmore summary{padding-block:4px} /* one in every task: the list stays short */
+  #main label:has(>input:is([type=checkbox],[type=radio])){padding-block:8px}
+  #main .tlist .due{min-height:44px}
+  #main .tlist .due[value=""]{width:44px}
+}

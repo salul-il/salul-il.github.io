@@ -24,7 +24,7 @@ const fields=()=>app?app.fields():[];
 const off=id=>S.hide.includes(id);
 const fieldOff=id=>off('cat-'+id);
 /* a topic that is listed in two fields is hidden only when neither shows it */
-const topicOff=id=>off(id)||(l=>l.length>0&&l.every(f=>fieldOff(f.id)))(fields().filter(f=>f.topics.some(t=>t.id===id)));
+const topicOff=id=>S.hide.length>0&&(off(id)||(l=>l.length>0&&l.every(f=>fieldOff(f.id)))(fields().filter(f=>f.topics.some(t=>t.id===id))));
 function hidden(){const seen=new Map();if(S.hide.length)fields().forEach(f=>f.topics.forEach(t=>{if(topicOff(t.id))seen.set(t.id,t)}));return [...seen.values()]}
 const urgent=()=>hidden().filter(t=>hot.has(t.id)).map(t=>({id:t.id,name:t.name,why:hot.get(t.id)}));
 
@@ -33,6 +33,8 @@ const urgent=()=>hidden().filter(t=>hot.has(t.id)).map(t=>({id:t.id,name:t.name,
 const n=(k,one,many)=>k===1?one:k+' '+many;
 /* only for screens that are hidden, so whoever hid nothing pays nothing */
 async function check(){const g=gen,out=new Map();
+  if(hidden().length)await new Promise(MosditLater.run); // the checks belong to files that load later
+  if(g!==gen)return false;
   for(const t of hidden()){
     try{const w=MosditAttention.text(await MosditAttention.of(t.id,uid,app.items()));if(g!==gen)return false;if(w)out.set(t.id,w)}catch(e){if(g!==gen)return false;if(hot.has(t.id))out.set(t.id,hot.get(t.id))}}
   const same=out.size===hot.size&&[...out].every(([k,v])=>hot.get(k)===v);hot=out;return !same}

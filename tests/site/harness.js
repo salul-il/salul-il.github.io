@@ -62,8 +62,10 @@ async function open() {
     if (user.admin) {
       await p.click('#en-start'); await p.fill('#en-box input', stub.CODE); await p.click('#en-box button');
     }
-    await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); return p;
+    await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await loaded(p); return p;
   }
+  /* the files that load after the first screen (assets/later.js). A version from before 1.43 has none */
+  const loaded = p => p.waitForFunction(() => !window.MosditLater || window.MosditLater.done);
   /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
   async function show(p, id) {
     await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);
@@ -77,7 +79,7 @@ async function open() {
     look();
   }));
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, files, context, signIn, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
+  return { server, files, context, signIn, loaded, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */

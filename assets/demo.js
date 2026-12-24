@@ -21,7 +21,7 @@ if(on){
   const PASS=['configured','captchaSiteKey','googleEnabled','allowSignupRequests','onAuth','session','sessionSpan','aal','factors','verifyTotp',
     'signIn','sendCode','verifyCode','google','resetPassword','signOut'];
   ready=new Promise((res,rej)=>{const s=document.createElement('script');s.src='assets/demo-data.js'+(document.currentScript.src.match(/\?v=\d+$/)||[''])[0];
-    /* the data uses the school years of calcs.js, so it is built only after every script of the page has run */
+    /* the data uses the school years (years.js), so it is built only after every script of the page has run */
     const ran=new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true}));
     s.onload=async()=>{await ran;try{res(data=window.MosditDemoData(new Date()))}catch(e){rej(e)}};s.onerror=()=>rej(new Error('demo data'));document.head.appendChild(s)});
   ready.catch(()=>{});
