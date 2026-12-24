@@ -77,6 +77,12 @@ window.Backend=Object.freeze({
     const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
     return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
 
+  /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
+  async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
+  async reqList(mod,since){const {data,error}=await sb.rpc('req_list',{mod,since:since||null});chk(error);return data},
+  async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
+  async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
+
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
 

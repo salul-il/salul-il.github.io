@@ -134,7 +134,8 @@ async function doEvaluate(){
     return;
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
-  if(!MosditLicense.valid(pr)){
+  // Someone who works in an organization needs no personal license: its license opens the organization's screens.
+  if(!MosditLicense.valid(pr)&&!await MosditRequests.load()){
     lock('pending');
     $('#pe-title').textContent=pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
     $('#pe-text').textContent=pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';

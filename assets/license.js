@@ -15,7 +15,7 @@ const show=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
 const valid=p=>p.role==='admin'||!!p.license_until&&p.license_until>=todayIL();
 const mine=()=>window.MosditAuth&&MosditAuth.profile()||{};
 function has(topic){const p=mine(),m=String(topic).startsWith('t-')?'custom':topic;
-  return p.role==='admin'||!MODULES.includes(m)||(p.modules||[]).includes(m)}
+  return p.role==='admin'||!MODULES.includes(m)||valid(p)&&(p.modules||[]).includes(m)}
 
 /* ---------- institutions ---------- */
 const clean=v=>String(v||'').replace(/[\s\-–\/]/g,'');
@@ -36,6 +36,7 @@ const instFields=(e={})=>`<div class="fl" data-inst>
 function page(m){
   const p=mine(),list=p.institutions||[],max=p.max_institutions||0,left=daysLeft(p),mods=MODULES.filter(x=>(p.modules||[]).includes(x));
   if(p.role==='admin'){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">מנהל המערכת לא צריך רישיון. רישיונות של משתמשים מנהלים <a href="#admin">בעמוד הניהול</a>.</div>';return}
+  if(!valid(p)){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">אין לך רישיון אישי בתוקף. מה שפתוח לך הוא דרך המוסד או הבעלות שצירפו אותך.</div>';return}
   m.innerHTML=`<h1>הרישיון והמוסדות שלי</h1><p class="lead">מה כלול ברישיון שלך ועד מתי הוא בתוקף. לשינוי או לחידוש פונים למנהל המערכת.</p>
   <div class="acc"><section class="panel"><h2>תוקף</h2><p><span class="pill ${left>30?'on':'st-pending'}">בתוקף עד ${esc(show(p.license_until))}</span></p>
     <p>${left===0?'הרישיון מסתיים היום.':left===1?'נשאר יום אחד.':`נשארו ${left} ימים.`} אחרי התאריך הזה לא תהיה גישה למערכת עד לחידוש.</p></section>
@@ -55,7 +56,7 @@ function page(m){
 }
 const notIncluded=(m,t)=>{m.innerHTML=`<h1>${esc(t)}</h1><div class="empty">המודול הזה לא כלול ברישיון שלך. להוספה פונים למנהל המערכת.<br><a href="#license">מה כלול ברישיון שלי</a></div>`};
 /* a line for the dashboard in the last 30 days */
-const notice=()=>{const p=mine();if(p.role==='admin'||!p.license_until||daysLeft(p)>30)return '';
+const notice=()=>{const p=mine();if(p.role==='admin'||!valid(p)||daysLeft(p)>30)return '';
   return `<p><span class="pill st-pending">הרישיון שלך בתוקף עד ${esc(show(p.license_until))}</span> <a href="#license">פרטים</a></p>`};
 
 /* ---------- the admin's form ---------- */

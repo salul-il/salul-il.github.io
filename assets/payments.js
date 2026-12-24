@@ -38,7 +38,7 @@ const str=(v,n)=>String(v??'').slice(0,n||200);
 /* a file is input like any other: only known fields come in, as text */
 function load(o){const p=fresh(),keys=new Set();
   for(const s of o.suppliers||[]){const key=str(s.key,40);if(!key||keys.has(key))continue;keys.add(key);p.suppliers.push({key,kind:KINDS[s.kind]?s.kind:'other',name:str(s.name),id:str(s.id,20),address:str(s.address),bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.account,20),iban:str(s.iban,40)})}
-  for(const x of o.pays||[])if(keys.has(x.sid)&&/^\d{4}-\d{2}$/.test(x.month))p.pays.push({key:uid(),sid:x.sid,month:x.month,amount:str(x.amount,20),ref:str(x.ref,20),on:x.on!==false,filed:/^\d{4}-\d{2}-\d{2}$/.test(x.filed)?x.filed:''});
+  for(const x of o.pays||[])if(keys.has(x.sid)&&/^\d{4}-\d{2}$/.test(x.month))p.pays.push({key:uid(),sid:x.sid,month:x.month,amount:str(x.amount,20),ref:str(x.ref,20),on:x.on!==false,req:str(x.req,40),filed:/^\d{4}-\d{2}-\d{2}$/.test(x.filed)?x.filed:''});
   const s=o.set||{};p.set={inst:str(s.inst,8),sender:str(s.sender,5),name:str(s.name),enc:Masav.ENC[s.enc]?s.enc:'cp862',order:s.order==='logical'?'logical':'visual'};
   return p}
 function save(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
@@ -122,7 +122,7 @@ function payments(m,t,H){
     $('#pm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('pay')}};
     $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=$('#pa').value.replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();if(!sid)return toast('קודם מוסיפים כרטיס');if(Number.isNaN(agorot(amount)))return toast('סכום לא תקין');if(ref&&!/^\d+$/.test(ref))return toast('אסמכתה: ספרות בלבד');
       P.pays.push({key:uid(),sid,month:P.month,amount,ref,on:true,filed:''});touch();go('pay')};
-    $('#pc').onclick=()=>{for(const p of prev)P.pays.push({...p,key:uid(),month:P.month,ref:'',filed:''});touch();go('pay')};
+    $('#pc').onclick=()=>{for(const p of prev)P.pays.push({...p,key:uid(),month:P.month,ref:'',filed:'',req:''});touch();go('pay')};
     b.oninput=e=>{const k=e.target.dataset.pf;if(!k)return;const p=P.pays.find(x=>x.key===e.target.closest('tr').dataset.pk);p[k]=k==='on'?e.target.checked:e.target.value.trim();touch();upd()};
     b.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{P.pays=P.pays.filter(p=>p.key!==x.dataset.px);touch();go('pay')});
     upd()}
@@ -163,7 +163,15 @@ function payments(m,t,H){
       $('#cd').innerHTML=r.errors.concat(r.warns).map(x=>`<div>${esc(x)}</div>`).join('')||`${esc(r.name)}, סניף ${esc(r.branch)}, חשבון <bdi>${esc(r.account)}</bdi>`}}
   m.querySelectorAll('[data-pt]').forEach(x=>x.onclick=()=>go(x.dataset.pt));go('list')}
 
+/* approved requests (requests.js) become payments of the chosen month. A payee without a card gets one without bank
+   details, so it is marked for completion. Each request is added once. Returns how many were added. */
+function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
+  for(const x of list){if(!x.name||P.pays.some(p=>p.req===x.id))continue;
+    let s=P.suppliers.find(s=>s.name===x.name);if(!s){s={key:uid(),kind:x.kind,name:x.name,id:'',address:'',bank:'',branch:'',account:'',iban:''};P.suppliers.push(s)}
+    P.pays.push({key:uid(),sid:s.key,month:P.month,amount:String(x.amount),ref:/^\d{1,20}$/.test(x.ref||'')?x.ref:'',on:true,filed:'',req:x.id});n++}
+  if(n)P.dirty=true;return n}
+
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
-window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),agorot,detect,readRows,seal,unseal,load,checkSupplier};
+window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

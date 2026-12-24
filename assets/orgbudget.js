@@ -58,6 +58,6 @@ async function orgbudget(m,t,H){
     twice($('#obd'),()=>{data.splice(data.indexOf(b),1);cur=''});
     totals()}
   draw()}
-window.OrgBudget={reset(){D=null;cur=''},summary,compare};
+window.OrgBudget={PARTS,CATS,reset(){D=null;cur=''},summary,compare};
 Object.assign(window.MosditCalcs,{orgbudget});
 })();

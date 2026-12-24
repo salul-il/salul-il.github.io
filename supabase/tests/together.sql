@@ -22,7 +22,11 @@ select t.no($$select public.export_account('bbbbbbbb-0000-0000-0000-000000000002
 reset role;
 insert into public.orgs(kind,name,modules,license_until) values ('owner','Test owner','{vat}',public.today_il()+30);
 insert into public.org_members(org_id,user_id,role,perms) select id,:B,'staff','{"vat":"read"}' from public.orgs;
+insert into public.org_requests(org_id,kind,status,data,created_by,changed_by)
+  select id,'repair','open',jsonb_build_object('title',x.n),x.u,x.u from public.orgs, (values ('mine',:B::uuid),('not mine',:ADM::uuid)) x(n,u);
 select t.be(:B);
+select t.ok((select jsonb_array_length(x->'requests')=1 and x->'requests'->0->'data'->>'title'='mine' from (select public.export_account() x) q),
+  'the download includes the requests this user submitted, and only those');
 select t.ok((select x->'support'->0->>'body'='hello admin' and jsonb_array_length(x->'support')=1 and x->'memberships'->0->>'org'='Test owner'
   and jsonb_array_length(x->'items')=6 from (select public.export_account() x) q), 'the download includes messages and organizations');
 -- Every table of ours that names a user is either in the download or listed here on purpose

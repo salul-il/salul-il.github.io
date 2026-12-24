@@ -91,6 +91,12 @@ begin
       from public.org_members m join public.orgs o on o.id = m.org_id where m.user_id = $1$q$ into runs using t;
     res := res || jsonb_build_object('memberships', coalesce(runs, '[]'));
   end if;
+  if to_regclass('public.org_requests') is not null then   -- installed by requests.sql: only what this user submitted
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'kind', r.kind, 'status', r.status, 'amount', r.amount,
+      'data', r.data, 'paid_on', r.paid_on, 'created_at', r.created_at) order by r.created_at)
+      from public.org_requests r join public.orgs o on o.id = r.org_id where r.created_by = $1$q$ into runs using t;
+    res := res || jsonb_build_object('requests', coalesce(runs, '[]'));
+  end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));
   return res;
