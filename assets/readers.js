@@ -66,8 +66,8 @@ async function workbook(buf){
   for(const s of els(wb,'sheet')){
     G.sheet();const t=rel[s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')]||'';
     const doc=await xml(t.startsWith('/')?t.slice(1):'xl/'+t);if(!doc)continue;
-    const rows=[];let at=performance.now();
-    for(const r of els(doc,'row')){const row=[],cs=kids(r,'c');if(!cs.length)continue;
+    const rows=[],line={};let at=performance.now();
+    for(const r of els(doc,'row')){const row=[],cs=kids(r,'c');if(!cs.length)continue;line[r.getAttribute('r')]=rows.length;
       if(performance.now()-at>200){await rest();at=performance.now()}
       G.row();cs.forEach(c=>{const m=/^[A-Z]+/.exec(c.getAttribute('r')||'');let i=row.length;
         if(m)i=[...m[0]].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
@@ -76,7 +76,10 @@ async function workbook(buf){
         while(row.length<i)row.push('');
         row[i]=G.text(ty==='inlineStr'?text(c):!v||ty==='e'?'':ty==='s'?strs[+v.textContent]||'':v.textContent)});
       rows.push(row)}
-    sheets.push({name:s.getAttribute('name')||'',rows})}
+    /* merged cells, [row, column, last row, last column] in rows. n: how many rows there were, to know that none was removed since */
+    const col=a=>[...a].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1,list=[];
+    els(doc,'mergeCell').slice(0,20000).forEach(g=>{const m=/^([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$/.exec(g.getAttribute('ref')||'');if(m&&line[m[2]]!=null&&line[m[4]]!=null)list.push([line[m[2]],col(m[1]),line[m[4]],col(m[3])])});
+    sheets.push({name:s.getAttribute('name')||'',rows,merges:{n:rows.length,list}})}
   return sheets;
 }
 

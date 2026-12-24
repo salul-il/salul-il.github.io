@@ -17,6 +17,8 @@
 .ttg .k-front{background:var(--k-front);color:var(--k-ink)}.ttg .k-ind{background:var(--k-ind);color:var(--k-ink)}.ttg .k-stay{background:var(--k-stay);color:var(--k-ink)}.ttg .k-role{background:var(--k-role);color:var(--k-ink)}
 .ttg [class*="k-"] small{color:var(--k-ink2)}
 .msgt{white-space:pre-wrap;font:inherit;margin:0}
+/* reading a file */
+.tti :is(h3,details){margin:18px 0 8px}
 @media print{
   html:has(.ttprint),body:has(.ttprint){height:auto}
   body:has(.ttprint) :is(.top,nav,.noprint,.toast,h1,.lead){display:none!important}

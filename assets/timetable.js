@@ -6,12 +6,14 @@
 const S=window.MosditStaff,NOTE='timetable';
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
 const TYPES=[['front','פרונטלי'],['ind','פרטני'],['stay','שהייה'],['role','תפקיד']],TN=Object.fromEntries(TYPES);
-const TABS=[['setup','הגדרות'],['staff','עובדים וגמולים'],['place','שיבוץ'],['views','תצוגות'],['plan','תכנון משרה'],['gan','מערכת לגן ילדים'],['msg','הודעה על שינוי'],['file','גיבוי']];
+const TABS=[['setup','הגדרות'],['staff','עובדים וגמולים'],['load','קליטה מאקסל'],['place','שיבוץ'],['views','תצוגות'],['plan','תכנון משרה'],['gan','מערכת לגן ילדים'],['msg','הודעה על שינוי'],['file','גיבוי']];
 const uid=()=>Math.random().toString(36).slice(2,9);
 const opt=(L,v)=>L.map(([k,n])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${n}</option>`).join('');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const show=d=>d?d.split('-').reverse().join('/'):'';
 const newVersion=()=>{const d=new Date(),y=d.getMonth()>=7?d.getFullYear():d.getFullYear()-1;return {id:uid(),from:y+'-09-01',to:(y+1)+'-06-30',hours:[8,8,8,8,8,0],classes:[],staff:[],slots:{},acts:[]}};
+/* the one place that adds a staff member to a version */
+function addStaff(v,name,o={}){const p={id:uid(),name:String(name).slice(0,80),table:String(o.table??-1),base:'',others:'',roles:[],bagrut:[]};v.staff.push(p);return p}
 const newData=()=>{const v=newVersion();return {v:1,cur:v.id,versions:[v]}};
 
 /* ---------- calculations on one version (no screen) ---------- */
@@ -129,7 +131,7 @@ function timetable(m,t,H){
     B().querySelectorAll('[data-ax]').forEach(b=>b.onclick=()=>{v.acts.splice(+b.dataset.ax,1);save();draw()})},
 
   staff(){const v=V(),p=person(),T=S.tables();
-    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
+    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. רשימה שלמה קולטים בלשונית „קליטה מאקסל”. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
     <div class="sec panel"><h2>פרטי המשרה</h2><div class="fl"><label class="f">שם<input data-p="name" maxlength="80" value="${esc(p.name)}"></label><label class="f">רפורמה וגיל<select data-p="table">${opt([['-1','ללא רפורמה'],...T.map((x,i)=>[i,x.name])],p.table)}</select></label>${+p.table<0?`<label class="f">שעות למשרה מלאה<input data-p="base" inputmode="decimal" value="${esc(p.base)}"></label>`:''}<label class="f">היקף משרה במוסדות אחרים, באחוזים<input data-p="others" inputmode="decimal" value="${esc(p.others)}"></label></div>
      <div class="row"><button class="btn g" id="sd" type="button" data-ask="${esc(p.name)} וכל השיבוצים שלו">מחיקה</button></div></div>
     <div class="sec panel"><h2>תפקידים וגמולי תפקיד</h2><div class="scroll"><table class="rt stt"><thead><tr><th>תפקיד</th><th>אחוז גמול</th><th>שעות תפקיד</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.roles.map((r,i)=>`<tr><td>${esc(r.name)}${note(p,r)}</td><td><input data-r="${i}" data-k="pct" inputmode="decimal" value="${esc(r.pct)}" aria-label="אחוז גמול, ${esc(r.name)}"></td><td><input data-r="${i}" data-k="hours" inputmode="decimal" value="${esc(r.hours)}" aria-label="שעות תפקיד, ${esc(r.name)}"></td><td><button class="btn g" type="button" data-rx="${i}" data-ask="${esc(r.name)}">הסרה</button></td></tr>`).join('')||'<tr><td colspan="4" class="note">אין תפקידים.</td></tr>'}</tbody></table></div>
@@ -139,7 +141,7 @@ function timetable(m,t,H){
     <div class="sec panel"><h2>גמול הכנה לבגרות</h2><div class="scroll"><table class="rt stt"><thead><tr><th>מקצוע</th><th>יח״ל במקצוע</th><th>יח״ל שמכינים</th><th>תלמידים בקבוצה</th><th>חלק בהוראה, %</th><th>שעות לשאלון</th><th class="n">שעות גמול</th><th class="n">אחוז</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.bagrut.map((b,i)=>`<tr>${['subj','total','taught','pupils','share','hours'].map((k,j)=>`<td><input data-b="${i}" data-k="${k}" ${j?'inputmode="decimal" style="width:5em"':'maxlength="80"'} value="${esc(b[k])}" aria-label="${['מקצוע','יחידות במקצוע','יחידות שמכינים','תלמידים','חלק בהוראה','שעות לשאלון'][j]}, שורה ${i+1}"></td>`).join('')}<td class="n" data-bh="${i}"></td><td class="n" data-bp="${i}"></td><td><button class="btn g" type="button" data-bx="${i}" data-ask="שורה ${i+1}">הסרה</button></td></tr>`).join('')||'<tr><td colspan="9" class="note">אין הכנה לבגרות.</td></tr>'}</tbody></table></div>
      <div class="row"><button class="btn g" id="ba" type="button">הוספת מקצוע</button></div>
      <p class="note">לפי ${S.cite('bagrut')}: 1, 1.5, 2, 3 או 3.5 שעות ל-1 עד 5 יח״ל, ועוד 2%. קבוצה של 6 עד 9 תלמידים מקבלת חצי, ועד 5 תלמידים רבע. במתמטיקה ובאנגלית הגמול הוא לפי שאלון, ולכן ממלאים „שעות לשאלון”. <b>לא אומת שהטבלה בתוקף גם השנה.</b></p></div>`:'');
-    $('#sa').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;const x={id:uid(),name:n,table:'-1',base:'',others:'',roles:[],bagrut:[]};v.staff.push(x);who=x.id;save();draw()};
+    $('#sa').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;who=addStaff(v,n).id;save();draw()};
     if(!p)return;who=p.id;$('#sw').onchange=e=>{who=e.target.value;draw()};
     B().querySelectorAll('[data-p]').forEach(i=>i.onchange=()=>{const k=i.dataset.p;if(k==='name'&&!i.value.trim()){i.value=p.name;return}p[k]=i.value.trim();save();if(k!=='others'&&k!=='base')draw()});
     $('#sd').onclick=()=>{v.staff=v.staff.filter(x=>x!==p);for(const k in v.slots)if(k.startsWith(p.id+'|'))delete v.slots[k];v.acts=v.acts.filter(a=>a.who!==p.id);who=null;save();draw()};
@@ -151,6 +153,9 @@ function timetable(m,t,H){
     $('#ba').onclick=()=>{p.bagrut.push({subj:'',total:'',taught:'',pupils:'',share:'',hours:''});save();draw()};
     B().querySelectorAll('[data-b]').forEach(i=>i.oninput=()=>{p.bagrut[+i.dataset.b][i.dataset.k]=i.value.trim();save();bc()});
     B().querySelectorAll('[data-bx]').forEach(b=>b.onclick=()=>{p.bagrut.splice(+b.dataset.bx,1);save();draw()})},
+
+  /* timetable-import.js. put: the version with what was read replaces the one on the screen, under the same id */
+  load(){MosditTimetableImport.screen({box:B(),H,tables:S.tables(),v:V,put:n=>{D.versions[D.versions.indexOf(V())]=n;who=null;save();head()}})},
 
   place(){const v=V(),p=person();if(need(p,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;who=p.id;
     if(!v.classes.some(c=>c.id===brush.c))brush.c=(v.classes[0]||{}).id||'';
@@ -238,7 +243,7 @@ function timetable(m,t,H){
     const v=V(),y=MosditCohort.HEB[yearNum(v)]||'';$('#tdl').innerHTML=v.draft?`<p><span class="pill st-pending">טיוטה ל${y}</span> כאן מעדכנים מה שהשתנה מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>`:isClosed(v)?'<p>השנה הזו נסגרה לעריכה. <button class="link" type="button" id="tdo">פתיחה לעריכה</button></p>':'';
     if($('#tdo'))$('#tdo').onclick=()=>{delete v.lock;save();draw()}};
   /* a closed year is for viewing: choosing whom to see still works */
-  const freeze=()=>{if(isClosed(V())&&['setup','staff','place','gan'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
+  const freeze=()=>{if(isClosed(V())&&['setup','staff','load','place','gan'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
   const draw=()=>{m.querySelectorAll('[data-tt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tt===tab));head();const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]();freeze()};
   m.innerHTML=topicHead(t)+`<p class="note noprint" id="tl" role="status">שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.</p><div class="fl noprint"><label class="f">גרסה<select id="tv"></select></label></div><div class="noprint" id="tdl"></div><div id="tfree"></div>
    <div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-tt="${k}">${n}</button>`).join('')}</div><div id="tb0"></div><div class="noprint">${topicHist(t)}</div>`;
@@ -252,5 +257,5 @@ function timetable(m,t,H){
       D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={DAYS,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={DAYS,addStaff,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();
