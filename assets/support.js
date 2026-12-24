@@ -12,6 +12,7 @@ const text=s=>esc(s).replace(/\n/g,'<br>');
 const state=x=>`<span class="pill ${x.closed?'on':'st-pending'}">${x.closed?'טופלה':x.reply?'נענתה':'פתוחה'}</span>`;
 const failed=(m,title,e)=>{m.innerHTML=`<h1>${title}</h1>`+(missing(e)?mail:`<div class="empty">אי אפשר לטעון את הפניות. נסו שוב.</div>`+mail)};
 
+let draft='';   // text prepared for a report of a fault
 async function mine(m){
   const title='פנייה למנהל המערכת';
   m.innerHTML=`<h1>${title}</h1><p class="note">טוען…</p>`;
@@ -27,6 +28,7 @@ async function mine(m){
    <div class="row"><button class="btn" type="submit">שליחה</button></div><p class="msg" id="sfe" role="alert"></p></form>
   <div class="sec"><h2>הפניות שלי</h2>${list.length?`<ul class="ulist">${list.map(x=>`<li class="urow"><div class="uinfo"><div><b>${esc(TOPICS[x.topic]||x.topic)}</b></div><div>${text(x.body)}</div>${x.reply?`<div class="unote"><b>תשובת מנהל המערכת:</b><br>${text(x.reply)}</div>`:''}<small>נשלחה ${esc(dt(x.created_at))}</small></div>${state(x)}</li>`).join('')}</ul>`:'<div class="empty">עוד לא נשלחו פניות.</div>'}</div>`;
   const $=s=>m.querySelector(s);
+  if(draft){$('#sft').value='bug';$('#sfb').value=draft;draft='';$('#sfb').focus()}
   MosditDrafts.track($('#sf'),'support',{again:()=>mine(m),put:o=>MosditApp.fill($('#sf'),o)});
   $('#sf').onsubmit=async e=>{e.preventDefault();const b=$('#sf button'),v=$('#sfb').value.trim();
     if(v.length<5){$('#sfe').textContent='כתבו את תוכן הפנייה.';$('#sfb').focus();return}
@@ -51,6 +53,8 @@ async function all(m){
     catch(e){b.disabled=false;MosditAuth.toast(MosditAuth.heb(e))}});
 }
 window.MosditSupport=Object.freeze({mail:MAIL,
+  /* opens the screen with a fault already described; the user completes and sends it */
+  report(text){draft=String(text).slice(0,500);if(location.hash==='#support')window.MosditApp.route();else location.hash='support'},
   topicName:k=>TOPICS[k]||k||'',
   page:m=>MosditAuth.isAdmin()?all(m):mine(m),
   /* number of open messages for the admin screen, or null when it is not known */

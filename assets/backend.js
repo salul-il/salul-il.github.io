@@ -8,7 +8,7 @@ const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey
   auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
 }):null;
 const redirect=location.origin+location.pathname;
-const chk=e=>{if(e)throw e};
+const chk=e=>{if(e){if(window.MosditErrors)window.MosditErrors.server(e);throw e}};
 let noTopic=false; // activity_log without the column topic
 const noColumn=e=>!!e&&(e.code==='PGRST204'||e.code==='42703');
 const myId=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.id};

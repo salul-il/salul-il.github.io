@@ -229,6 +229,7 @@ function dashboard(m){
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
   MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:S.items,tasks:tasks()});
   MosditSteps.show(m.querySelector('#steps'),{may:id=>{const t=topicById(id);return !t||allowed(t)&&!View.topicOff(id)},items:S.items,toast});
+  window.MosditErrors.notice(m.querySelector('.dtop'));
   if(allowed(topicById('cash'))&&(!View.topicOff('cash')||View.hot('cash')))MosditBankCard.show(m.querySelector('.wins'),H());
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
@@ -522,7 +523,7 @@ window.MosditDrafts.init({formState,fieldKey,route,toast});window.MosditDocs.ini
 function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave(id);renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(MosditDemo.off(m,id));else if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='backup')window.MosditBackup.page(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
+  try{if(MosditDemo.off(m,id));else if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='backup')window.MosditBackup.page(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
   else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
   else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
@@ -533,10 +534,12 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='new-year')window.MosditNewYear.page(m);
   else if(id==='activity')activity(m);
+  else if(id==='errors')window.MosditErrors.page(m);
   else if(id==='menu')View.page(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
+  }catch(e){window.MosditErrors.failed(m,e)}
   arrived(m);MosditDemo.screen(m,id);MosditInfo.watch(m);Scope.watch(m,id);
   View.check().then(x=>{if(!x)return;if(location.hash.slice(1)==='dashboard'||!location.hash.slice(1))refresh();else renderNav()});
   const t=topicById(id),top=t&&(t.inside?topicById(t.inside):t),own=t&&allowed(top)?[top,...T.filter(x=>x.inside===top.id)]:null;

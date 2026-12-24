@@ -62,6 +62,7 @@ function render(m){
   $('#aval').onclick=()=>MosditValidity.page(m,()=>page(m));
   MosditAccountData.adminRows(m,users,()=>page(m));
   $('#asup').onclick=()=>{location.hash='support'};
+  window.MosditErrors.recent().then(n=>{const b=$('#aerr');if(b&&n)b.textContent=`תקלות באתר (${n})`});
   MosditSupport.open().then(n=>{const b=$('#asup');if(b&&n)b.textContent=`פניות (${n})`});
   m.querySelectorAll('[data-s]').forEach(x=>x.onclick=async()=>{
     x.disabled=true;
