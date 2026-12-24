@@ -23,7 +23,7 @@ function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fr
     p.pays=(Array.isArray(s.pays)?s.pays:[]).slice(0,30).map(x=>({name:tx(x.name,80),var:!!x.var,amount:tx(x.amount,60),when:tx(x.when,60)}));d.staff.push(p)}
   return d}
 /* the staff member's contributions. The ceiling belongs to the extension order only. */
-function contrib(p,num){const j=C.rates(p.job),R=Object.fromEntries(C.FIELDS.map(k=>[k,num(p.r[k])]));R.cap=j?j.cap:0;return C.calc({gross:num(p.gross),base:p.base===''?'':num(p.base),rates:R,status:p.status})}
+function contrib(p,num,later){const j=C.rates(p.job),R=Object.fromEntries(C.FIELDS.map(k=>[k,num(p.r[k])]));R.cap=j?j.cap:0;return C.calc({gross:num(p.gross),base:p.base===''?'':num(p.base),rates:R,status:p.status,later})}
 
 /* ---------- encrypted copy in the browser ---------- */
 let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
@@ -36,7 +36,7 @@ function reset(){flush();gen++;D=null;pass='';user=null}
 
 /* ---------- screen ---------- */
 function people(m,t,H){
-  const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='';
+  const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='',later=C.stale(C.todayIL());
   const opt=(L,v)=>L.map(x=>{const [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('');
   const person=()=>D.staff.find(x=>x.id===who)||D.staff[0]||null,B=()=>$('#pb0');
   const f=(p,k,l,x='')=>`<label class="f">${l}<input data-k="${k}" value="${esc(p[k])}" ${TEXT[k]?`maxlength="${TEXT[k]}"`:''} autocomplete="off" ${x}></label>`,dt=(p,k,l)=>f(p,k,l,'type="date"'),nm='inputmode="decimal"';
@@ -66,17 +66,18 @@ function people(m,t,H){
 
   contrib(){if(none())return;const p=person();
     const row=(l,k)=>`<label class="f">${l}, %<input data-r="${k}" inputmode="decimal" value="${esc(p.r[k])}" maxlength="8" autocomplete="off"></label>`;
-    B().innerHTML=`<div class="calc"><div class="panel">${pick(p)}<div class="fl"><label class="f">סוג המשרה<select data-k="job" id="pj">${C.jobOptions(p.job)}</select></label><label class="f">מצב בביטוח לאומי<select data-k="status">${C.statusOptions(p.status)}</select></label>${f(p,'gross','שכר ברוטו לחודש (₪)',nm)}${f(p,'base','שכר קובע לפנסיה (₪), אם שונה',nm)}</div>
+    B().innerHTML=`<div class="calc"><div class="panel">${pick(p)}<div class="fl"><label class="f">סוג המשרה<select data-k="job" id="pj">${C.jobOptions(p.job)}</select></label><label class="f">מצב בביטוח לאומי<select data-k="status">${C.statusOptions(p.status)}</select></label>${f(p,'gross','שכר ברוטו לחודש (₪)',nm)}${f(p,'base','שכר קובע לפנסיה (₪), אם שונה',nm)}${C.stale(C.todayIL())?`<label class="f">השכר הוא של<select id="py">${C.monthOptions(later)}</select></label>`:''}</div>
       <h2 class="sec">ניכויים מהעובד</h2><div class="fl">${row('פנסיה','pen')}${row('קרן השתלמות','edu')}</div><h2 class="sec">הפרשות המעסיק</h2><div class="fl">${row('פנסיה','rpen')}${row('פיצויים','sev')}${row('קרן השתלמות','redu')}</div>
       <div id="cn"></div></div><div class="res"><div class="lab">עלות שכר למעסיק</div><div class="big" id="cc">—</div><dl id="cd"></dl></div></div>
      <div class="sec"><h2>כל העובדים</h2><div class="scroll"><table><thead><tr><th>עובד</th><th>סוג המשרה</th><th class="n">ברוטו</th><th class="n">ניכוי פנסיה והשתלמות</th><th class="n">ביטוח לאומי ובריאות</th><th class="n">הפרשות לקופות</th><th class="n">ביטוח לאומי מעסיק</th><th class="n">עלות</th></tr></thead><tbody id="ct"></tbody><tfoot id="cf0"></tfoot></table></div></div>`;
-    const calc=()=>{const x=contrib(p,num);$('#cc').textContent=x.gross?ils(x.cost):'—';
-      $('#cd').innerHTML=x.gross?[['פנסיה, עובד',x.pen],['קרן השתלמות, עובד',x.edu],['ביטוח לאומי, עובד',x.ni],['מס בריאות, עובד',x.health],['פנסיה, מעסיק',x.rpen],['פיצויים, מעסיק',x.sev],['קרן השתלמות, מעסיק',x.redu],['ביטוח לאומי, מעסיק',x.rni],['סך הפרשות המעסיק',x.er]].map(([a,b])=>`<dt>${a}</dt><dd>${ils(b)}</dd>`).join(''):'';
-      $('#cn').innerHTML=C.about(p.job)+(x.capped&&x.gross?'<p class="note">השכר הקובע גבוה מהתקרה שבצו, ולכן הפנסיה חושבה עד התקרה. חוזה יכול לקבוע הפרשה על כל השכר.</p>':'')+C.staleNote(C.todayIL())+`<p class="note">מס הכנסה לא מחושב כאן. ביטוח לאומי: ${C.cite('btl')}, למי שזה מקום העבודה היחיד שלו.</p>`;
-      const R=D.staff.map(s=>[s,contrib(s,num)]),k=[x=>x.gross,x=>x.pen+x.edu,x=>x.ni+x.health,x=>x.rpen+x.sev+x.redu,x=>x.rni,x=>x.cost],td=v=>`<td class="n">${ils(v)}</td>`;
+    const money=v=>v==null?'—':ils(v),plus=(...v)=>v.includes(null)?null:v.reduce((a,b)=>a+b,0);
+    const calc=()=>{const x=contrib(p,num,later);$('#cc').textContent=x.gross?money(x.cost):'—';
+      $('#cd').innerHTML=x.gross?[['פנסיה, עובד',x.pen],['קרן השתלמות, עובד',x.edu],['ביטוח לאומי, עובד',x.ni],['מס בריאות, עובד',x.health],['פנסיה, מעסיק',x.rpen],['פיצויים, מעסיק',x.sev],['קרן השתלמות, מעסיק',x.redu],['ביטוח לאומי, מעסיק',x.rni],['סך הפרשות המעסיק',x.er]].map(([a,b])=>`<dt>${a}</dt><dd>${money(b)}</dd>`).join(''):'';
+      $('#cn').innerHTML=C.about(p.job)+(x.capped&&x.gross?'<p class="note">השכר הקובע גבוה מהתקרה שבצו, ולכן הפנסיה חושבה עד התקרה. חוזה יכול לקבוע הפרשה על כל השכר.</p>':'')+(later?C.LATER.replace(/<\/b>.*<\/p>/,'</b> לכן גם עלות השכר לא מוצגת.</p>'):C.staleNote(C.todayIL()))+`<p class="note">מס הכנסה לא מחושב כאן. ביטוח לאומי: ${C.cite('btl')}, למי שזה מקום העבודה היחיד שלו.</p>`;
+      const R=D.staff.map(s=>[s,contrib(s,num,later)]),k=[x=>x.gross,x=>plus(x.pen,x.edu),x=>plus(x.ni,x.health),x=>plus(x.rpen,x.sev,x.redu),x=>x.rni,x=>x.cost],td=v=>`<td class="n">${money(v)}</td>`;
       $('#ct').innerHTML=R.map(([s,x])=>`<tr class="${s===p?'ch':''}"><td>${esc(s.name)}</td><td>${esc((C.JOBS.find(j=>j.id===s.job)||{name:'לא נבחר'}).name)}</td>${k.map(g=>td(g(x))).join('')}</tr>`).join('');
-      $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(R.reduce((a,x)=>a+g(x[1]),0))).join('')}</tr>`};
-    bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});calc()},
+      $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(plus(...R.map(x=>g(x[1]))))).join('')}</tr>`};
+    bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});const y=$('#py');if(y)y.onchange=()=>{later=!!y.value;calc()};calc()},
 
   notice(){if(none())return;const p=person(),pay=(x,i)=>`<tr><td><input data-p="name" data-i="${i}" value="${esc(x.name)}" maxlength="80" aria-label="סוג התשלום, שורה ${i+1}"></td><td><select data-p="var" data-i="${i}" aria-label="קבוע או לא, שורה ${i+1}">${opt([['0','קבוע'],['1','לא קבוע']],x.var?'1':'0')}</select></td><td><input data-p="amount" data-i="${i}" value="${esc(x.amount)}" maxlength="60" aria-label="סכום, שורה ${i+1}"></td><td><input data-p="when" data-i="${i}" value="${esc(x.when)}" maxlength="60" aria-label="מועד התשלום, שורה ${i+1}"></td><td><button class="btn g" type="button" data-px="${i}" data-ask="${esc(x.name||'שורה '+(i+1))}">הסרה</button></td></tr>`;
     B().innerHTML=`<div class="panel noprint">${pick(p)}<div class="fl">${dt(p,'start','תאריך תחילת העבודה')}${dt(p,'given','תאריך ההודעה')}${f(p,'boss','הממונה הישיר, שם או תפקיד')}${f(p,'scope','היקף משרה, %',nm)}${f(p,'gross','שכר קבוע ברוטו לחודש (₪)',nm)}<label class="f">בסיס השכר<select data-k="basis">${opt(N.BASIS,p.basis)}</select></label>${f(p,'basisx','בסיס אחר, אם נבחר „אחר”')}${f(p,'dayh','שעות ביום עבודה רגיל',nm)}${f(p,'weekh','שעות בשבוע עבודה רגיל',nm)}${f(p,'rest','יום המנוחה השבועי')}</div>

@@ -135,4 +135,5 @@ function job(o){
 /* link to a source, for a note under a table */
 const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel="noopener">${s.t}</a>`:s.t)+` (${s.d})`};
 window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,bagrut,groupShare,tables,composition,job,cite};
+window.MosditStaff.SRC=SRC; // read by validity.js
 })();
