@@ -145,6 +145,12 @@ const EXAMPLES = {
     });
     /* on the same day the payment is counted first: 100 - 170 = -70 at the lowest, + 50 + 60 = 40. March is after the forecast */
     assert.deepEqual(r, { dates: ['2027-01-31', '2027-02-28', '2027-03-31'], school: '2027-08-31', close: 40, low: { bal: -70, date: '2026-12-30' } });
+    /* a quarterly rent from 31 January that ends on 1 August: three payments. It is offered, and does not enter the forecast alone */
+    assert.deepEqual(await p.evaluate(() => {
+      const c = { id: 'r', type: 'lease', name: 'דוגמה', end: '2027-08-01', after: 'no', before: 30, amount: 900, freq: '3', pay: '2027-01-31' }, data = { plan: [], commits: [c] };
+      const offers = window.MosditCommit.offers(data, []);
+      return [offers.length, data.plan.length, window.MosditCash.dates(offers[0].l, '2026-12-24', '2028-12-31'), window.MosditCommit.state(c, '2027-07-02', []).st, window.MosditCommit.state(c, '2027-06-01', []).st];
+    }), [1, 0, ['2027-01-31', '2027-04-30', '2027-07-31'], 'now', 'ok']);
   },
   async parents(p) {
     const r = await p.evaluate(() => {

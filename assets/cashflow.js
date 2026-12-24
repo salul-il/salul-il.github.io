@@ -7,7 +7,7 @@
 "use strict";
 const KINDS={moe:['in','תקציב משרד החינוך'],parents:['in','תשלומי הורים'],inc:['in','הכנסות שונות'],salary:['out','שכר'],supp:['out','ספקים'],loan:['out','החזר הלוואות'],exp:['out','הוצאות שונות']};
 const ENDS={school:'סוף שנת הלימודים (31 באוגוסט)',cal:'סוף השנה האזרחית (31 בדצמבר)',y12:'שנה קדימה'};
-const fresh=()=>({accounts:[],plan:[],end:'school',parents:false,rate:'100',supp:false,suppDay:'10'});
+const fresh=()=>({accounts:[],plan:[],commits:[],end:'school',parents:false,rate:'100',supp:false,suppDay:'10'});
 let D=null,sug=null,tab='fc';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8),r2=n=>Math.round(n*100)/100;
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -56,9 +56,11 @@ function fromMitar(rows){
 
 /* ---------- the estimate ---------- */
 /* dates of an expected line after one date and up to another. A day that a month does not have becomes its last day */
+const apart=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+ +b.slice(5,7)-+a.slice(5,7); // months
+/* step: every how many months, counted from l.from */
 function dates(l,after,end){
   if(l.freq==='o')return l.date>after&&l.date<=end?[l.date]:[];
-  const out=[];for(let mo=after.slice(0,7);mo<=end.slice(0,7);mo=next(mo)){if(l.from&&mo<l.from||l.to&&mo>l.to)continue;
+  const out=[];for(let mo=after.slice(0,7);mo<=end.slice(0,7);mo=next(mo)){if(l.from&&mo<l.from||l.to&&mo>l.to||l.step>1&&apart(l.from,mo)%l.step)continue;
     const e=eom(mo),d=Math.min(l.day,+e.slice(8)),x=mo+'-'+String(d).padStart(2,'0');if(x>after&&x<=end)out.push(x)}
   return out}
 const events=(plan,after,end)=>plan.flatMap(l=>dates(l,after,end).map(date=>({date,net:l.dir==='in'?l.amount:-l.amount,kind:l.kind})));
@@ -99,7 +101,7 @@ async function summary(mo){
     list:data.accounts.map(a=>{const b=balance(a);return{name:a.name,bal:b&&b.bal,date:b&&b.date,typed:!!(b&&b.typed)}})}}
 
 /* ---------- screen ---------- */
-const TABS=[['fc','תחזית'],['bank','חשבונות ודפי בנק'],['plan','צפוי להיכנס ולצאת']];
+const TABS=[['fc','תחזית'],['bank','חשבונות ודפי בנק'],['plan','צפוי להיכנס ולצאת'],['com','התחייבויות']];
 let gen=0;
 async function cash(m,t,H){
   const {esc,ils,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,edit=null;
@@ -108,10 +110,13 @@ async function cash(m,t,H){
   try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{});D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind))}parents=await MosditParents.data(id)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'cash',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
-  const go=k=>{tab=k;m.querySelectorAll('[data-ct]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ct===k));const o=m.querySelector('#cb'),b=o.cloneNode(false);o.replaceWith(b);({fc,bank,plan})[k](b)};
+  const go=k=>{tab=k;m.querySelectorAll('[data-ct]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ct===k));const o=m.querySelector('#cb'),b=o.cloneNode(false);o.replaceWith(b);({fc,bank,plan,com})[k](b)};
   /* the question before a deletion is asked by app.js (data-ask) */
   const drop=(b,fn)=>{b.onclick=()=>{fn();store();go(tab)}};
   const today=()=>iso(new Date()),where=id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.';
+
+  /* rent, contracts, insurance and loans, with their renewal dates */
+  const com=b=>MosditCommit.tab(b,{data,store,go,H,today:today(),where,money,dmy,uid});
 
   /* ---- estimate ---- */
   function fc(b){const $=s=>b.querySelector(s),P=position(data.accounts),now=today();
@@ -138,12 +143,13 @@ async function cash(m,t,H){
       if(age>7)A.push(`היתרה בת ${age} ימים. כדאי להעלות דף בנק חדש.`);
       P.old.forEach(o=>A.push(`היתרה של „${o.a.name}” היא מ-${dmy(o.b.date)}, ישנה יותר. תנועות שהיו בו מאז לא נכללות.`));
       if(P.none.length)A.push(`לא נכללו, כי אין להם יתרה: ${P.none.map(a=>a.name).join(', ')}.`);
-      const mon=data.plan.filter(l=>l.freq==='m').length;if(data.plan.length)A.push(`${data.plan.length} שורות צפויות, מהן ${mon} חודשיות שחוזרות באותו סכום בכל חודש, בלי התייקרות.`);
+      const mon=data.plan.filter(l=>l.freq==='m').length;if(data.plan.length)A.push(`${data.plan.length} שורות צפויות, מהן ${mon} קבועות שחוזרות באותו סכום, בלי התייקרות.`);
+      const stop=data.plan.filter(l=>String(l.src).startsWith('c:')&&l.to&&l.to<end.slice(0,7)).length;if(stop)A.push(`${stop===1?'התחייבות אחת מסתיימת':stop+' התחייבויות מסתיימות'} לפני סוף התקופה, והתשלום לא נספר אחרי הסיום. אם היא תתחדש, מעדכנים אותה במרשם.`);
       if(!data.plan.some(l=>l.dir==='out')&&!data.supp)A.push('לא הוזנה אף הוצאה צפויה, ולכן היתרה בתחזית גבוהה מדי.');
       if(!data.plan.some(l=>l.kind==='moe'))A.push('לא הוזן תקציב צפוי ממשרד החינוך.');
       if(data.plan.filter(l=>l.kind==='moe'&&l.freq==='m').length>1)A.push('יש יותר משורה חודשית אחת של משרד החינוך. בדקו שאותו כסף לא נספר פעמיים.');
       if(data.parents&&par){A.push(`תשלומי הורים: ${rate}% ממה שעוד לא הגיע מועדו, לפי מועדי התשלום. חוב שבאיחור לא נספר.`);if(data.plan.some(l=>l.kind==='parents'))A.push('תשלומי הורים נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
-      if(data.supp){A.push(`תשלומים לספקים לפי מסך התשלומים, ב-${day} בכל חודש.`);if(data.plan.some(l=>l.kind==='supp'))A.push('ספקים נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
+      if(data.supp){A.push(`תשלומים לספקים לפי מסך התשלומים, ב-${day} בכל חודש.`);if(data.plan.some(l=>l.kind==='supp'||String(l.src).startsWith('c:')))A.push('ספקים או התחייבויות נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
       A.push('פעילויות ממסך „תקציב שנתי ופעילויות” לא נכללות לבד, כי אין להן תאריך.');
       A.push('ביום שבו כסף גם נכנס וגם יוצא, מניחים שהוא יוצא קודם.');
       $('#cas').innerHTML=A.map(x=>`<li>${esc(x)}</li>`).join('')};
@@ -183,32 +189,39 @@ async function cash(m,t,H){
     if(!sug){const R=recurring(data.accounts.flatMap(a=>a.rows||[]));sug={bank:R,mitar:null}}
     const have=new Set(data.plan.map(l=>l.src)),S=[...(sug.mitar?[sug.mitar]:[]),...sug.bank.list].filter(s=>!have.has(s.key));
     const opts=Object.entries(KINDS).map(([k,[d,n]])=>`<option value="${k}" ${k===e.kind?'selected':''}>${d==='in'?'נכנס':'יוצא'}: ${n}</option>`).join('');
-    const when=l=>l.freq==='o'?'חד-פעמי, '+dmy(l.date):`כל חודש ב-${l.day}${l.from?', מ-'+l.from.split('-').reverse().join('/'):''}${l.to?', עד '+l.to.split('-').reverse().join('/'):''}`;
+    const EVERY=Object.entries(MosditCommit.FREQ).filter(([k])=>k!=='o'),wait=MosditCommit.offers(data,MosditCommit.fromDocs(H.items('docs')));
+    const when=l=>l.freq==='o'?'חד-פעמי, '+dmy(l.date):`${MosditCommit.FREQ[l.step||1]} ב-${l.day}${l.from?', מ-'+l.from.split('-').reverse().join('/'):''}${l.to?', עד '+l.to.split('-').reverse().join('/'):''}`;
     b.innerHTML=`<form class="panel" id="cp" novalidate><h2>${edit?'עריכת שורה':'שורה חדשה'}</h2><div class="fl"><label class="f">סוג<select id="ck">${opts}</select></label><label class="f">תיאור (לא חובה)<input id="cn" maxlength="80" value="${esc(e.name||'')}"></label><label class="f">סכום (₪)<input id="cam" inputmode="decimal" dir="ltr" maxlength="16" value="${esc(e.amount??'')}"></label>
-       <label class="f">מתי<select id="cf"><option value="m">כל חודש</option><option value="o" ${e.freq==='o'?'selected':''}>פעם אחת</option></select></label>
+       <label class="f">מתי<select id="cf">${EVERY.map(([k,n])=>`<option value="${k}" ${e.freq!=='o'&&+k===(e.step||1)?'selected':''}>${n}</option>`).join('')}<option value="o" ${e.freq==='o'?'selected':''}>פעם אחת</option></select></label>
        <label class="f" data-w="m">יום בחודש<input id="cd" inputmode="numeric" dir="ltr" maxlength="2" value="${esc(e.day??'')}"></label><label class="f" data-w="m">מחודש (לא חובה)<input id="cfr" type="month" placeholder="למשל 09/2026" value="${esc(e.from||'')}"></label><label class="f" data-w="m">עד חודש (לא חובה)<input id="cto" type="month" placeholder="למשל 09/2026" value="${esc(e.to||'')}"></label><label class="f" data-w="o">תאריך<input id="cdt" type="date" value="${esc(e.date||'')}"></label></div>
        <p id="cpm" role="status"></p><div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה'}</button>${edit?'<button class="btn g" type="button" id="cx">ביטול</button>':''}</div><p class="note">${where}</p></form>
      <div class="sec"><h2>מה צפוי</h2>${data.plan.length?`<div class="scroll"><table><thead><tr><th>סוג</th><th>תיאור</th><th>מתי</th><th class="n">נכנס</th><th class="n">יוצא</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${data.plan.map(l=>`<tr><td>${KINDS[l.kind][1]}</td><td>${esc(l.name)}</td><td>${esc(when(l))}</td><td class="n">${l.dir==='in'?ils(l.amount):''}</td><td class="n">${l.dir==='out'?ils(l.amount):''}</td><td><button class="btn g" type="button" data-e="${esc(l.id)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(l.id)}" data-ask="${esc(l.name||KINDS[l.kind][1])}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא הוזן מה צפוי להיכנס ולצאת.</div>'}</div>
+     ${wait.length?`<div class="sec"><h2>הצעות ממרשם ההתחייבויות</h2><p class="note">לא נכנסות לתחזית לפני שמוסיפים אותן.</p><div class="scroll"><table><thead><tr><th>תיאור</th><th>מתי</th><th class="n">סכום</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${wait.map(o=>`<tr><td>${esc(o.l.name)}${o.old?'<div class="note">כבר בתחזית, אבל שונה ממה שבמרשם.</div>':o.twin?`<div class="note">לבדוק: יש כבר בתחזית הוצאה בסכום דומה, „${esc(o.twin.name||KINDS[o.twin.kind][1])}”.</div>`:''}</td><td>${esc(when(o.l))}</td><td class="n">${ils(o.l.amount)}</td><td><button class="btn g" type="button" data-sc="${esc(o.c.id)}" aria-label="${o.old?'עדכון התחזית':'הוספה לתחזית'}: ${esc(o.l.name)}">${o.old?'עדכון התחזית':'הוספה לתחזית'}</button></td></tr>`).join('')}</tbody></table></div></div>`:''}
      <div class="sec"><h2>הצעות לפי העבר</h2><p class="note">${sug.bank.months.length<3?'כדי להציע סכומים חוזרים צריך דפי בנק של שלושה חודשים מלאים לפחות.':`תנועות שחזרו בכל אחד מהחודשים ${sug.bank.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. הסכום הוא הממוצע החודשי. שום הצעה לא נכנסת לתחזית לפני שמוסיפים אותה.`}</p>
       <label class="f">תקציב משרד החינוך לפי קובצי מיתר (שלושה חודשים רצופים לפחות)<input id="cmi" type="file" accept=".csv,.xlsx,.xls" multiple></label><p id="cmm" role="status"></p>
       ${S.length?`<div class="scroll"><table><thead><tr><th>תיאור</th><th>סוג</th><th>יום</th><th class="n">ממוצע לחודש</th><th class="n">הנמוך והגבוה</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${S.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.dir==='in'?'נכנס':'יוצא'}: ${KINDS[s.kind][1]}</td><td>${s.day}</td><td class="n">${ils(s.amount)}</td><td class="n">${ils(s.min)} – ${ils(s.max)}</td><td><button class="btn g" type="button" data-s="${esc(s.key)}">הוספה לתחזית</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
-    const vis=()=>b.querySelectorAll('[data-w]').forEach(x=>x.hidden=x.dataset.w!==$('#cf').value);vis();$('#cf').onchange=vis;
-    $('#cp').onsubmit=ev=>{ev.preventDefault();const kind=$('#ck').value,freq=$('#cf').value,amount=money($('#cam').value),say=x=>{$('#cpm').textContent=x};
+    const vis=()=>b.querySelectorAll('[data-w]').forEach(x=>x.hidden=x.dataset.w!==($('#cf').value==='o'?'o':'m'));vis();$('#cf').onchange=vis;
+    $('#cp').onsubmit=ev=>{ev.preventDefault();const kind=$('#ck').value,step=+$('#cf').value||1,freq=$('#cf').value==='o'?'o':'m',amount=money($('#cam').value),say=x=>{$('#cpm').textContent=x};
       if(!(amount>0))return say('הסכום צריך להיות מספר גדול מאפס. הסוג קובע אם הכסף נכנס או יוצא.');
       const l={id:edit?edit.id:uid(),dir:KINDS[kind][0],kind,name:$('#cn').value.trim(),amount,freq,src:edit&&edit.src||''};
       if(freq==='o'){l.date=$('#cdt').value;if(!isDate(l.date))return say('צריך תאריך.')}
-      else{const d=$('#cd').value.trim();if(!/^\d{1,2}$/.test(d)||+d<1||+d>31)return say('יום בחודש: מספר בין 1 ל-31.');l.day=+d;l.from=$('#cfr').value;l.to=$('#cto').value;if(l.from&&l.to&&l.from>l.to)return say('חודש הסיום לפני חודש ההתחלה.')}
+      else{const d=$('#cd').value.trim();if(!/^\d{1,2}$/.test(d)||+d<1||+d>31)return say('יום בחודש: מספר בין 1 ל-31.');l.day=+d;l.from=$('#cfr').value;l.to=$('#cto').value;if(l.from&&l.to&&l.from>l.to)return say('חודש הסיום לפני חודש ההתחלה.');if(step>1){if(!l.from)return say('כשלא משלמים בכל חודש צריך לבחור מאיזה חודש, כדי לדעת מתי התשלום הבא.');l.step=step}}
       const i=edit?data.plan.findIndex(x=>x.id===edit.id):-1;if(i>=0)data.plan[i]=l;else data.plan.push(l);edit=null;store();go('plan')};
     if($('#cx'))$('#cx').onclick=()=>{edit=null;go('plan')};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=data.plan.find(l=>l.id===x.dataset.e);go('plan');m.querySelector('#cam').focus()});
     b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{data.plan=data.plan.filter(l=>l.id!==x.dataset.x);edit=null}));
     b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.find(o=>o.key===x.dataset.s);data.plan.push({id:uid(),dir:s.dir,kind:s.kind,name:s.name,amount:s.amount,freq:'m',day:s.day,from:'',to:'',src:s.key});store();go('plan')});
+    b.querySelectorAll('[data-sc]').forEach(x=>x.onclick=()=>{const o=wait.find(y=>y.c.id===x.dataset.sc),l={from:'',to:'',...o.l,id:o.old?o.old.id:uid()};if(o.old)data.plan[data.plan.indexOf(o.old)]=l;else data.plan.push(l);store();go('plan')});
     $('#cmi').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const say=x=>{const p=m.querySelector('#cmm');if(p)p.textContent=x};say('קורא את הקבצים…');
       const d=await MitarData.load(fs,H);if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;
       if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':'לא נמצאו בקבצים הכותרות של מיתר.');
       sug.mitar=s;data.plan.filter(l=>l.src==='mitar').forEach(l=>l.src='');go('plan');say(`הוצע ממוצע של ${s.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. היום בחודש הוא הנחה. בדקו אותו מול הבנק.`)}}
 
-  m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;go(x.dataset.ct)});go(data.accounts.length?tab:'bank')}
-window.MosditCash={reset(){gen++;D=null;sug=null;tab='fc'},balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
+  m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;MosditCommit.leave();go(x.dataset.ct)});go(data.accounts.length||tab==='com'?tab:'bank')}
+/* for the dashboard: commitments whose reminder date has come. docs: the rows of the documents screen */
+async function renewals(docs){
+  const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
+  return g!==gen||!d?null:MosditCommit.due(d.commits,iso(new Date()),MosditCommit.fromDocs(docs))}
+window.MosditCash={reset(){gen++;D=null;sug=null;tab='fc';MosditCommit.reset()},openAt(k){tab=k},renewals,balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
 Object.assign(window.MosditCalcs,{cash});
 })();
