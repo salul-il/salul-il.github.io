@@ -630,3 +630,31 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 .twho{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-bottom:14px;font-size:14.5px}
 .twho [aria-pressed=true]{font-weight:700;text-decoration:underline}
 @media print{.trail{display:none!important}}
+
+/* ---------- high contrast (Windows contrast themes): the browser replaces every colour, so whatever was shown only by a
+   background or a transparent border needs a line or a system colour. System colours only, never a colour of ours ---------- */
+@media screen and (forced-colors:active){
+  :is(nav a,nav button.sub):not([aria-current]){border-inline-start-color:Canvas}
+  nav a[aria-current],.seg button[aria-pressed=true],.mi-dates .btn[aria-pressed=true],:is(.pk-i,.pk-h)[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
+  nav a[aria-current] svg{color:HighlightText}
+  :is(nav a.field,.logo) svg{color:LinkText}
+  nav a.field[aria-current] svg{color:HighlightText}
+  .logo svg rect{fill:currentColor}
+  .tabs button:not([aria-selected=true]){border-bottom-color:Canvas}
+  .tabs button[aria-selected=true]{border-bottom:4px solid Highlight}
+  .res,.toast,.capwarn{border:2px solid CanvasText}
+  .bar{border:1px solid CanvasText;height:12px}
+  .bar span{forced-color-adjust:none;background:Highlight}
+  :is(button,a,summary,.scroll):focus-visible{outline:3px solid Highlight;outline-offset:2px}
+  :is(input,select,textarea):is(:focus,:focus-within){outline:3px solid Highlight}
+  input.bad{border-width:3px;border-style:dashed}
+}
+/* a large zoom leaves a low window (400% on a computer is 320 by 256): nothing may stay stuck over the content */
+@media screen and (max-height:480px){
+  .top,.res,.tbar{position:static}
+  .top.slim{clip-path:none}
+}
+/* more contrast, as chosen in macOS, iOS or Android: fuller lines, and grey text as dark as the rest */
+@media screen and (prefers-contrast:more) and (forced-colors:none){
+  :root{--line:var(--field);--line2:var(--field);--mut:var(--ink2);--fline:var(--fline2);--fmut:var(--fink)}
+}
