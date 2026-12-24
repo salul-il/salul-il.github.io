@@ -30,6 +30,7 @@ update t.day set d='2026-12-27'; select t.ok(public.send_weekly_mail()=1,'only w
 select t.ok((select body->'to'->0->>'email'='week@test.invalid' and body->>'subject' like '%2 באיחור, 2 השבוע%' and h like '%פתוחות: 7<%' and h like '%הישנה ביותר מ-01/12/2026%'
   and h like '%משבועיים: 1<%' and h like '%27/12, 02/01<%' and h like '%בלי תאריך: 2<%' and h like '%מחכות לגורם אחר: 3 (משרד החינוך 2, גורם אחר 1)%' and body::text not like '%סודי%' and body::text not like '%פרטי%' and h not like '%<b>x%' from (select body, body->>'htmlContent' h from net.sent) s),'numbers and dates, without names');
 select t.ok(public.send_weekly_mail()=0,'once a day');
+select set_config('request.jwt.claims','',false);   -- from here the changes are of the server itself (limits.sql)
 update public.items set data=data-'st'-'wait'-'by';
 truncate net.sent; update public.profiles set weekly_mail_on=null where id=:U; update auth.users set email='moved@test.invalid' where id=:U;
 insert into public.items(user_id,key,kind,ts,data) select :U,'same'||g,'task',1,'{"name":"x","due":"2026-12-28"}' from generate_series(1,50) g;
