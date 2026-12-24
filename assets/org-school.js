@@ -69,7 +69,7 @@ async function schedule(m,t,H){const TT=window.MosditTimetable;
     who=new Map(L.map(x=>[x.user,x.name||x.email]));
     el.querySelectorAll('[data-u]').forEach(s=>s.onchange=()=>{s.disabled=true;run($('#obp'),async()=>{try{await Backend.vaultPeopleSet(O.id,s.dataset.u,s.value||null);toast(s.value?'נשמר. המורה רואה את השעות של '+names.get(s.value):'נשמר. המורה לא רואה שעות')}catch(e){await people();throw e}finally{s.disabled=false}})})}
   let who=new Map();if(O.manages)people();
-  MosditVault.boss.wire(box,O,'schedule',{act:run,toast,esc,name:id=>{const v=w.D.versions.find(v=>(w.base.get(v.id)||{}).id===id);return v?'מ-'+show(v.from):who.get(id)||'נמחק'},done:again,file:async()=>{const R=(await call('open',{why:'export'})).rows,L=TT.clean({v:1,versions:R.map(toVersion)});
+  MosditVault.boss.wire(box,O,'schedule',{act:run,toast,esc,name:id=>{const v=w.D.versions.find(v=>(w.base.get(v.id)||{}).id===id);return v?'מ-'+show(v.from):who.get(id)||'נמחק'},done:again,file:async()=>{const R=(await MosditVault.boss.all(call,toast)),L=TT.clean({v:1,versions:R.map(toVersion)});
     return {what:'מערכת השעות של המוסד',name:'מערכת שעות',table:[['גרסה מתאריך','עד','עובד','יום','שעה','סוג','כיתה','מקצוע או פירוט'],...(L?L.versions:[]).flatMap(v=>{const n=new Map(v.staff.map(p=>[p.id,p.name])),c=new Map(v.classes.map(x=>[x.id,x.name]));return TT.slotsOf(v).map(s=>[show(v.from),show(v.to),n.get(s.s),TT.DAYS[s.d],s.h,TT.TN[s.t],c.get(s.c)||'',s.b])})]}}})}
 
 /* ---------- a teacher: their own hours ---------- */
@@ -82,8 +82,8 @@ async function myschedule(m,t,H){const TT=window.MosditTimetable;
   let i=L.findIndex(v=>v.from<=now&&(!v.to||now<=v.to));if(i<0)i=Math.max(0,L.findIndex(v=>v.from>now));
   const text=s=>[s.t==='front'?s.cls:TT.TN[s.t],s.b].filter(Boolean).join(', ');
   const draw=()=>{const v=L[i],n=k=>v.slots.filter(s=>s.t===k).length;
-    box.innerHTML=`<div class="fl noprint">${L.length>1?`<label class="f">מערכת<select id="mv">${L.map((x,k)=>`<option value="${k}" ${k===i?'selected':''}>מ-${show(x.from)}${x.to?' עד '+show(x.to):''}</option>`).join('')}</select></label>`:''}</div><div class="ttprint"><h2>המערכת השבועית שלי</h2><p class="note">בתוקף מ-${show(v.from)}${v.to?' עד '+show(v.to):''}. ${v.slots.length} שעות בשבוע: ${Object.entries(TT.TN).filter(([k])=>n(k)).map(([k,l])=>n(k)+' '+l).join(', ')||'עוד לא שובצו'}.</p>
-      ${TT.gridOf(v.hours,(d,h)=>v.slots.filter(s=>s.d===d&&s.h===h).map(s=>`<div class="k-${s.t}">${esc(text(s))}</div>`).join(''))}${v.acts.length?`<h2>פעילות מחוץ לשעות הלימודים</h2><ul class="vlist">${v.acts.map(a=>`<li>${show(a.date)}: ${esc(a.name)}${a.hours?', '+esc(a.hours)+' שעות':''}</li>`).join('')}</ul>`:''}</div><div class="row noprint"><button class="btn g" type="button" id="mp">הדפסה</button></div>`;
+    box.innerHTML=`<div class="fl noprint">${L.length>1?`<label class="f">מערכת<select id="mv">${L.map((x,k)=>`<option value="${k}" ${k===i?'selected':''}>מ-${esc(show(x.from))}${x.to?' עד '+esc(show(x.to)):''}</option>`).join('')}</select></label>`:''}</div><div class="ttprint"><h2>המערכת השבועית שלי</h2><p class="note">בתוקף מ-${esc(show(v.from))}${v.to?' עד '+esc(show(v.to)):''}. ${v.slots.length} שעות בשבוע: ${Object.entries(TT.TN).filter(([k])=>n(k)).map(([k,l])=>n(k)+' '+l).join(', ')||'עוד לא שובצו'}.</p>
+      ${TT.gridOf(v.hours,(d,h)=>v.slots.filter(s=>s.d===d&&s.h===h).map(s=>`<div class="k-${s.t}">${esc(text(s))}</div>`).join(''))}${v.acts.length?`<h2>פעילות מחוץ לשעות הלימודים</h2><ul class="vlist">${v.acts.map(a=>`<li>${esc(show(a.date))}: ${esc(a.name)}${a.hours?', '+esc(a.hours)+' שעות':''}</li>`).join('')}</ul>`:''}</div><div class="row noprint"><button class="btn g" type="button" id="mp">הדפסה</button></div>`;
     const s=box.querySelector('#mv');if(s)s.onchange=()=>{i=+s.value;draw();box.querySelector('#mv').focus()};
     box.querySelector('#mp').onclick=()=>MosditExport.print('המערכת שלי',1)};
   draw()}
@@ -119,7 +119,7 @@ function pupils(m,t,H){const ST=window.MosditStudents,HEB=MosditCohort.HEB;
       run(li,async()=>{const [x]=(await call('open',{ids:[id],why:'view'})).rows;if(!at.isConnected)return;if(!x)throw new Error('changed meanwhile');const h=x.hidden;
         at.innerHTML=`<dl class="vdl">${[h.id&&`<dt>מספר זהות או דרכון</dt><dd><bdi>${esc(h.id)}</bdi>${MosditValidate.badge('person',h.id)}</dd>`,h.birth&&`<dt>תאריך לידה</dt><dd><bdi>${esc(show(h.birth))}</bdi></dd>`].filter(Boolean).join('')||'<dt>אין פרטים נוספים</dt><dd></dd>'}</dl>`;setTimeout(()=>{if(at.isConnected)at.innerHTML=''},SHOW)})};
     $('#pw').onclick=()=>run($('#po'),()=>begin([]));if($('#pb'))$('#pb').onclick=()=>run($('#po'),()=>begin(ST.list()));
-    MosditVault.boss.wire(box,O,'pupils',{act:run,toast,esc,name:id=>(rows.find(r=>r.id===id)||{data:{name:'תלמיד שנמחק'}}).data.name,done:again,file:async()=>{const X=(await call('open',{why:'export'})).rows;
+    MosditVault.boss.wire(box,O,'pupils',{act:run,toast,esc,name:id=>(rows.find(r=>r.id===id)||{data:{name:'תלמיד שנמחק'}}).data.name,done:again,file:async()=>{const X=(await MosditVault.boss.all(call,toast));
       return {what:'מצבת התלמידים של המוסד',name:'מצבת תלמידים',table:[['שנת לימודים','מספר זהות','שם','כיתה','מסלול','תאריך לידה','תאריך כניסה','תאריך עזיבה'],...X.map(({data:d,hidden:h})=>[HEB[d.year]||d.year,h.id,d.name,cls(d),d.track,show(h.birth),show(d.from),show(d.to)].map(txt))]}}})}
 
   /* opens one year for work, in the page's memory. add: pupils of this browser's list */

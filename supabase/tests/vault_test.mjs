@@ -72,10 +72,10 @@ r=await call('v_other',{action:'save',module:'payees',org:B1,rows:[{id,rev:1,dat
 
 /* ---- around the function ---- */
 const direct=(who,q)=>as(who,q);
-for(const t of ['vault_config','vault_keys','vault_records','vault_log','vault_people'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
+for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_log','vault_people','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
 check('the records cannot be read around the function',/vault closed/.test(direct('v_head',`select public.vault_open('guess','${A1}','payees','{${id}}','view')`).err||''));
 check('nor with no gate at all',/vault closed/.test(direct('v_head',`select public.vault_list(null,'${A1}','payees')`).err||''));
-for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()'])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
+for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()',"vault_marked('a','b')","vault_erase_check('"+A1+"','x')","vault_erase_open('"+A1+"')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
 check('visitors have nothing',db("select count(*) from pg_proc p where p.proname like 'vault\\_%' and has_function_privilege('anon',p.oid,'execute')")==='0');
 
 /* ---- what is stored ---- */
@@ -92,24 +92,35 @@ db(`update public.vault_records set secret=(select secret from public.vault_reco
 check('nor on another card of the same institution',(await open('v_head',[id3])).error==='failed');
 db(`update public.vault_records set body=(select body from public.vault_records where id='${id}') where id='${id3}'`);
 r=await list('v_head');check('a damaged card does not hide the others',r.rows.length===2&&r.rows.filter(x=>x.broken).length===1,r);
-check('and can be deleted',as('v_office',`select public.vault_delete('${A1}','payees','{${id3}}')`).out==='1');
+check('staff cannot delete a payee',/not allowed/.test(as('v_office',`select public.vault_delete('${A1}','payees','{${id3}}')`).err||''));
+check('a manager can',as('v_head',`select public.vault_delete('${A1}','payees','{${id3}}')`).out==='1');
 r=await call('v_office',{action:'save',module:'payees',org:A1,rows:[{data:{...P,health:'אלרגיה',card:'4580',note:'x'},hidden:{...H,password:'p'}}]});const id4=r.rows[0].id;
 check('duplicate identity number is reported',r.rows[0].same===1,r);
 r=await open('v_head',[id4]);const seen=(await list('v_head')).rows.find(x=>x.id===id4);check('unknown fields are dropped',!('password' in r.rows[0].hidden)&&!('health' in seen.data)&&!('card' in seen.data)&&!('note' in seen.data),seen);
-as('v_office',`select public.vault_delete('${A1}','payees','{${id4}}')`);
+as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
 /* the change of account that waits for a phone call, and its history (assets/payguard.js) */
 {const bank={bank:'10',branch:'800',account:'55554444'},chg={at:'2026-12-20',from:bank,phone:'0300000000',other:false},log=[{t:'phone',at:'2026-12-01',from:'0300000000',to:''},{t:'ok',at:'2026-12-02',from:bank,to:bank,src:'old',phone:'0300000000',who:'דוגמה',by:'בודק'}];
  r=await call('v_office',add('payees',{name:'מוטב שהחליף',phone:'0300000000'},{...H,id:'',chg:{...chg,extra:'x'},log}));const g=r.rows[0].id,row=async()=>(await list('v_head')).rows.find(x=>x.id===g);
  let c=await row();check('the list marks a waiting change and shows no account of it',c.data.last.chg==='1'&&c.data.phone==='0300000000'&&!JSON.stringify(c).includes('5555'),c);
  let o=(await open('v_head',[g])).rows[0].hidden;check('the change and its history open whole, without unknown parts',o.chg.from.account==='55554444'&&!('extra' in o.chg)&&o.log.length===2&&o.log[1].who==='דוגמה',o);
  await call('v_office',{action:'save',module:'payees',org:A1,rows:[{id:g,rev:1,data:{name:'מוטב שהחליף'},hidden:null,last:c.data.last}]});c=await row();check('the mark stays when only the name changed',c.data.last.chg==='1',c);
- await call('v_office',{action:'save',module:'payees',org:A1,rows:[{id:g,rev:2,data:{name:'מוטב שהחליף'},hidden:{...H,id:'',log}}]});c=await row();check('and goes when the change was verified',!c.data.last.chg,c);
+ await call('v_office',{action:'save',module:'payees',org:A1,rows:[{id:g,rev:2,data:{name:'מוטב שהחליף'},hidden:{...H,id:'',log}}]});c=await row();check('it does not go without a verification',c.data.last.chg==='1',c);
+ const now={bank:H.bank,branch:H.branch,account:H.account},ok={t:'ok',at:'2020-01-01',from:bank,to:now,src:'card',phone:'0300000000',who:'איש קשר',by:'מישהו אחר'},put=(rev,hidden,data={name:'מוטב שהחליף'},last)=>call('v_office',{action:'save',module:'payees',org:A1,rows:[{id:g,rev,data,hidden,last}]});
+ await put(3,{...H,id:'',log:[...log,{...ok,to:bank}]});c=await row();check('nor with a verification of another account',c.data.last.chg==='1',c);
+ await put(4,{...H,id:'',log:[...log,ok]});c=await row();check('and goes when the change was verified',!c.data.last.chg,c);
+ o=(await open('v_head',[g])).rows[0].hidden;check('the history keeps who really recorded it, and when',o.log.at(-1).by==='v_office'&&o.log.at(-1).at!=='2020-01-01'&&o.log.some(x=>x.who==='דוגמה'),o.log);
+ await put(5,null,{name:'מוטב שהחליף',phone:'0311111111'},{id:'0000',account:'9999'});c=await row();o=(await open('v_head',[g])).rows[0].hidden;check('the last digits do not come from the browser',c.data.last.account==='0123'&&!('id' in c.data.last),c);
+ check('a phone that changed is in the history',o.log.at(-1).t==='phone'&&o.log.at(-1).to==='0311111111',o.log);
+ await put(6,{...H,id:'',account:'22223333'});c=await row();o=(await open('v_head',[g])).rows[0].hidden;check('another account waits, whatever the browser sent',c.data.last.chg==='1'&&o.chg.from.account===H.account&&o.chg.phone==='0311111111'&&o.log.length>=4,o);
+ await put(7,{...H,id:''});c=await row();check('back to the account from before: nothing waits',!c.data.last.chg,c);
+ await put(8,{});c=await row();check('an emptied account waits too',c.data.last.chg==='1',c);
+ await put(9,{account:'22223333',bank:'12',branch:'345'});o=(await open('v_head',[g])).rows[0].hidden;check('and does not make the next one look new',o.chg&&o.chg.from.account===H.account,o);
  const big={bank:'א'.repeat(40),branch:'1'.repeat(10),account:'1'.repeat(20),iban:'א'.repeat(40)},most=Array(20).fill({t:'ok',at:'2026-12-02',from:big,to:big,src:'known',phone:'1'.repeat(30),who:'א'.repeat(60),second:'א'.repeat(60),by:'א'.repeat(60)});
- r=await call('v_office',{action:'save',module:'payees',org:A1,rows:[{id:g,rev:3,data:{name:'מוטב שהחליף'},hidden:{...H,id:'',log:most}}]});check('the longest history fits',!r.error,r);
+ r=await call('v_office',add('payees',{name:'היסטוריה ארוכה'},{...H,id:'',log:most}));const lg=r.rows[0].id;r=await call('v_office',{action:'save',module:'payees',org:A1,rows:[{id:lg,rev:1,data:{name:'היסטוריה ארוכה'},hidden:{account:'1',bank:'12',branch:'1'}}]});check('the longest history fits, and with a change that waits',!r.error,r);as('v_head',`select public.vault_delete('${A1}','payees','{${lg}}')`);
  for(const [n,x] of [['a list that is not a list',{log:'x'}],['too many lines',{log:Array(21).fill(log[0])}],['an unknown line',{log:[{t:'x',at:'2026-12-02'}]}],['a date that is not a date',{chg:{...chg,at:'<b>'}}],['a change without an account',{chg:{at:'2026-12-02'}}]])refused(n+' is refused',await call('v_office',add('payees',P,{...H,...x})),'bad request');
  refused('a long part too',await call('v_office',add('payees',P,{...H,chg:{...chg,phone:'1'.repeat(31)}})),'too long');
  r=await call('v_head',add('team',{name:'עובד'},{idn:'123456782',chg}));o=(await open('v_head',[r.rows[0].id],'view','team')).rows[0].hidden;check('only payees have it',!('chg' in o),o);
- as('v_head',`select public.vault_delete('${A1}','team','{${r.rows[0].id}}')`);as('v_office',`select public.vault_delete('${A1}','payees','{${g}}')`)}
+ as('v_head',`select public.vault_delete('${A1}','team','{${r.rows[0].id}}')`);as('v_head',`select public.vault_delete('${A1}','payees','{${g}}')`)}
 /* the rest of the working data: absences, estimates, banks and commitments, parents' payments. Each is a document kept in parts */
 {const put=(m,name,hidden,x={})=>call('v_head',{action:'save',module:m,org:A1,rows:[{...(x.id?{id:x.id,rev:x.rev}:{}),data:{name,...x.data},hidden}]});
  const back=async m=>{const l=(await list('v_head',m)).rows,o=(await open('v_head',l.map(x=>x.id),'view',m)).rows;return Object.fromEntries(l.map(x=>[x.data.name,o.find(y=>y.id===x.id).hidden]))},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -167,6 +178,7 @@ as('v_office',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  check('and is not readable in the database',!db(`select body||secret from public.vault_records where id='${v1}'`).includes('מורה'));
  for(const [n,x] of [['six days are required',{hours:[7]}],['a person with a bad id',{staff:[{id:'<b>',roles:[],bagrut:[]}]}],['a bad place in the week',{slots:{'p1|9|1':{t:'front',c:'',b:''}}}],['an unknown kind of hour',{slots:{'p1|0|1':{t:'x',c:'',b:''}}}],['a card that is not an id',{staff:[{id:'p1',card:'x',roles:[],bagrut:[]}]}],['no version id',{vid:''}]])
   refused('timetable: '+n,await put('v_head','schedule',[{data:{name:'2026-10-01'},hidden:{...V,...x}}]),'bad request');
+ refused('timetable: a start that is not a date',await put('v_head','schedule',[{data:{name:'<b>x</b>'},hidden:V}]),'bad request');
  const many=Array.from({length:120},(_,i)=>({id:'t'+i,name:'שם של מורה '+i,table:'o',base:'24',others:'',roles:[],bagrut:[]})),slots={};for(const p of many)for(let d=0;d<5;d++)for(let h=1;h<=6;h++)slots[p.id+'|'+d+'|'+h]={t:'front',c:'c1',b:'מקצוע לדוגמה'};
  r=await put('v_head','schedule',[{data:{name:'2027-01-01'},hidden:{...V,staff:many,slots}}]);check('a school of 120 teachers fits',!r.error,r.error);if(r.rows)as('v_head',`select public.vault_delete('${A1}','schedule','{${r.rows[0].id}}')`);
 
@@ -212,7 +224,7 @@ as('v_office',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  db(`insert into public.vault_log (org_id,module,actor,action,n) values ('${A1}','pupils','${U.v_head}','edit',1998)`);
  r=await call('v_office',add('payees',{name:'נפרד'},{}));const px=r.rows[0].id;check('opening pupils does not use up the limit of the payees',!(await open('v_head',[px])).error);
  check('and pupils have a limit of their own',(await open('v_head',[s1],'edit','pupils')).rows.length===1&&(await open('v_head',[s1],'edit','pupils')).error==='daily limit reached');
- db(`delete from public.vault_log where action='edit' and n=1998`);as('v_office',`select public.vault_delete('${A1}','payees','{${px}}')`);db(`delete from public.vault_records where module='pupils'`)}
+ db(`delete from public.vault_log where action='edit' and n=1998`);as('v_head',`select public.vault_delete('${A1}','payees','{${px}}')`);db(`delete from public.vault_records where module='pupils'`)}
 refused('a long value is refused, not cut',await call('v_office',add('payees',P,{...H,account:'123456789012345'})),'too long');
 refused('a name is required',await call('v_office',add('payees',{address:'x'})),'name missing');
 r=await call('v_head',add('team',{name:'עובדת לדוגמה',rank:'אופק חדש'},{idn:'123456782',gross:'9500',base:'8000'}));const emp=r.rows[0].id;
@@ -228,6 +240,10 @@ r=await call('v_office',{action:'save',module:'payees',org:A1,rows:[{data:{name:
 check('nothing of it was kept',(await list('v_head')).rows.length===1);
 
 /* ---- log ---- */
+{const n=()=>+db('select count(*) from public.vault_log'),b=n();for(const x of [[],[crypto.randomUUID()]])await open('v_reader',x);check('opening nothing leaves no line',n()===b);
+ db(`insert into public.vault_log (org_id,module,actor,action) select '${A1}','payees','${U.v_reader}','flood' from generate_series(1,600)`);
+ const h=x=>JSON.parse(as('v_head',`select public.vault_history('${A1}','payees'${x?','+x:''})`).out),p1=h(),p2=h(p1.at(-1).id);check('older lines can be reached',p1.length===500&&p1.every(x=>x.action==='flood')&&p2.some(x=>x.action==='add')&&p2.every(x=>x.id<p1.at(-1).id),p2.length);
+ db("delete from public.vault_log where action='flood'")}
 r=JSON.parse(as('v_head',`select public.vault_history('${A1}','payees')`).out);
 check('the managers see who opened what',r.some(x=>x.by==='v_reader'&&x.action==='view'&&x.records[0]===id)&&r.some(x=>x.action==='delete'),r.slice(0,3));
 check('the log is closed to staff',/not allowed/.test(as('v_office',`select public.vault_history('${A1}','payees')`).err||''));
@@ -240,6 +256,16 @@ db(`insert into public.vault_log (at,org_id,module,action) values (now()-interva
 /* ---- export, a new master key, erasing ---- */
 refused('staff do not export',await open('v_office',[],'export'),'not allowed');
 r=await open('v_head',[],'export');check('a manager exports everything',r.rows[0].hidden.id===H.id&&r.rows[0].data.name==='שם חדש',r);
+if(db("select count(*) from information_schema.columns where table_name='profiles' and column_name='export_blocked'")==='1'){db(`update public.profiles set export_blocked='{download}' where id='${U.v_head}'`);
+ refused('not when downloads are blocked for them',await open('v_head',[],'export'),'export blocked');db(`update public.profiles set export_blocked='{}' where id='${U.v_head}'`)}
+{const x=crypto.randomUUID();db(`insert into public.vault_records (id,org_id,module,body,secret) select '${x}',org_id,module,body,secret from public.vault_records where id='${id}'`);
+ r=await open('v_head',[],'export');check('a damaged card does not stop the file, and is counted',r.rows.length>=1&&r.broken===1,r);
+ r=await open('v_head',[x]);check('alone it gives an error',r.error==='failed',r);db(`delete from public.vault_records where id='${x}'`)}
+db(`insert into public.org_members (org_id,user_id,role,added_by) values ('${A1}','${U.v_sys}','manager','${U.v_sys}')`);refused('an admin who invited themselves sees nothing',await list('v_sys'),'not allowed');
+check('state: nor is it offered to them',st('v_sys').orgs.length===0,st('v_sys'));
+db(`update public.org_members set added_by='${U.v_head}' where user_id='${U.v_sys}'`);check('a manager of the institution may invite them',(await list('v_sys')).rows.length>=1);db(`delete from public.org_members where user_id='${U.v_sys}'`);
+refused('another master key under the same id is refused before anything is saved',await call('v_other',{...add(),org:B1},{fn:service({...env,master:'a1:'+b64(newKey())},rest)}),'wrong master key');
+check('and no data key was made with it',db(`select count(*) from public.vault_keys where org_id='${B1}'`)==='0'||!(await list('v_other','payees',B1)).error);
 const was=db(`select wrapped from public.vault_keys where org_id='${A1}'`);
 fn=service({...env,master:K2+','+K1},rest);check('a new master key, with the old one beside it',(await list('v_head')).rows.length===1);
 const now=db(`select wrapped from public.vault_keys where org_id='${A1}'`);check('the data key moved to it',now!==was&&now.startsWith('k1.b2.'),now);
@@ -247,21 +273,30 @@ fn=service({...env,master:K2},rest);check('then the old one is not needed',(awai
 check('without the right master key nothing opens',(await call('v_head',{action:'list',module:'payees',org:A1},{fn:service({...env,master:K1},rest)})).error==='failed');
 fn=service({...env,master:K1+','+K2},rest);r=await change('v_head',2,{...P,name:'אחרי החלפה'},null);check('saving right after a change of master key',r.rows&&r.rows[0].rev===3,r);
 fn=service({...env,master:K1+','+K2},rest);
-const erase=(who,name,o=A1)=>as(who,`select public.vault_erase('${o}','${name}')`);
-check('staff do not erase',/not allowed/.test(erase('v_office','Vault School A1').err||''));check('the name must match',/name does not match/.test(erase('v_head','x').err||''));
+const erase=(who,name,o=A1)=>as(who,`select public.vault_erase('${o}','${name}')`),ask=(who,name,o=A1)=>as(who,`select public.vault_erase_ask('${o}','${name}')`),asked=(who,o=A1)=>as(who,`select public.vault_erase_state('${o}')`);
+check('nothing is erased without a request',/nothing to confirm/.test(erase('v_head','Vault School A1').err||''));
+check('staff do not ask to erase, and neither does another institution',['v_office','v_other'].every(w=>/not allowed/.test(ask(w,'Vault School A1').err||'')&&/not allowed/.test(asked(w).err||'')));check('asking needs the name',/name does not match/.test(ask('v_head','x').err||''));
+check('a manager asks',!ask('v_head','Vault School A1').err&&JSON.parse(asked('v_head').out).mine===true);check('only once',/already asked/.test(ask('v_top','Vault School A1').err||''));
+check('nobody confirms their own request',/another person confirms/.test(erase('v_head','Vault School A1').err||'')&&(await list('v_head')).rows.length>0);
+check('a request may be cancelled, by staff not',/not allowed/.test(as('v_office',`select public.vault_erase_cancel('${A1}')`).err||'')&&!as('v_top',`select public.vault_erase_cancel('${A1}')`).err&&asked('v_head').out==='');
+ask('v_head','Vault School A1');db("update public.vault_erasures set asked_at=now()-interval '15 days'");check('an old request does not count',/nothing to confirm/.test(erase('v_top','Vault School A1').err||''));ask('v_head','Vault School A1');
+db(`update public.org_members set valid_until=public.today_il()-1 where user_id='${U.v_head}' and org_id='${A1}'`);check('nor one of somebody who left',/nothing to confirm/.test(erase('v_top','Vault School A1').err||''));db(`update public.org_members set valid_until=null where user_id='${U.v_head}' and org_id='${A1}'`);
+check('the other sees who asked',JSON.parse(asked('v_top').out).mine===false&&JSON.parse(asked('v_top').out).by==='v_head');
+check('staff do not erase',/not allowed/.test(erase('v_office','Vault School A1').err||''));check('the name must match',/name does not match/.test(erase('v_top','x').err||''));
 check('another manager does not erase',/not allowed/.test(erase('v_other','Vault School A1').err||''));
 const oldRow=db(`select body from public.vault_records where id='${id}'`);
-check('the manager erases everything there',erase('v_head','Vault School A1').out==='2');
+check('another manager confirms, and everything there is erased',erase('v_top','Vault School A1').out==='2');
 check('records and key are gone, the sister stays',db(`select count(*) from public.vault_records where org_id='${A1}'`)==='0'&&db(`select count(*) from public.vault_keys where org_id='${A1}'`)==='0'&&db(`select count(*) from public.vault_records where org_id='${A2}'`)==='1');
 await call('v_head',add());{const R=await keyring(K1),T=await toolsOf(await R.unwrapKey(db(`select wrapped from public.vault_keys where org_id='${A1}'`),A1));
  let opened=true;try{await T.open(oldRow,{org:A1,mod:'payees',id},'body')}catch(e){opened=false}check('a record from an old backup does not open with the new key',!opened)}
-check('the system admin may erase without reading',erase('v_sys','Vault School A1').out==='1');
+ask('v_head','Vault School A1');check('the system admin may confirm without reading',erase('v_sys','Vault School A1').out==='1');
 check('and it is in the audit log',db("select count(*) from public.audit_log where action='vault_erase'")==='2');
 
 db(`update public.profiles set license_until=public.today_il()+9 where id='${U.v_head}'`);   // the download needs a personal license
 r=as('v_head','select public.export_account()');if(r.err)throw new Error(r.err);r=JSON.parse(r.out);check('the account download has what this user did, and no card',r.institution_records_log.some(x=>x.action==='export')&&!JSON.stringify(r).includes(H.id),r.institution_records_log);
 {const easy='c3:'+'Ab9'.repeat(14)+'z',R=await keyring(easy),raw=newKey();check('a key of 43 letters and digits works',b64(await R.unwrapKey(await R.wrapKey(raw,A1),A1))===b64(raw))}
-for(const x of ['','a1','a1:short',K1+','+K1]){let ok=false;try{await keyring(x)}catch(e){ok=true}check('a bad master key is refused',ok)}
+check('the same key twice is one key',(await keyring(K1+','+K1)).isCurrent('k1.a1.x.y'));
+for(const x of ['','a1','a1:short',K1+',a1:'+b64(newKey())]){let ok=false;try{await keyring(x)}catch(e){ok=true}check('a bad master key is refused',ok)}
 
 /* ---- requests ---- */
 const raw=(o)=>fn(new Request('http://f/',{method:'POST',body:'{}',...o}));
@@ -274,7 +309,7 @@ check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').
 check('state: told to turn on two-factor',st('v_weak').need_2fa===true&&st('v_weak').orgs.length===0&&st('v_vat').need_2fa===false);
 db(`update public.orgs set license_until=public.today_il()-1 where id='${A}'`);refused('expired license',await list('v_head'),'not allowed');
 db(`update public.orgs set license_until=public.today_il()+9 where id='${A}'`);db('update public.vault_config set enabled=false');refused('switched off: closed at once',await list('v_head'),'vault closed');
-check('erasing works also when off',erase('v_top','Vault School A2',A2).out==='1');
+ask('v_top','Vault School A2',A2);check('erasing works also when off',erase('v_sys','Vault School A2',A2).out==='1');
 db('delete from public.vault_config');
 
 console.log(`vault: ${ran-bad} of ${ran} passed`);process.exit(bad?1:0);

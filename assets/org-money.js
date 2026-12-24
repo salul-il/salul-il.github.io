@@ -49,7 +49,7 @@ async function budgets(m,t,H){
       const two=out.some(x=>x.same);if(!box.isConnected)return;box.querySelector('#bs [role=alert]').textContent=two?'שימו לב: יש במוסד עוד תקציב לאותה שנה. ייתכן שמישהו אחר הוסיף אותו עכשיו.':'';board.draw(L[L.length-1].id);toast('נשמר בשרת')}).then(()=>box.isConnected&&state());
     $('#bsr').onclick=again}
   state();bring();
-  MosditVault.boss.wire(box,O,'budgets',{act,toast,esc,name:id=>(V.data.find(b=>b.id===id)||{year:'תקציב שנמחק'}).year,done:()=>budgets(m,t,H),file:async()=>{const L=(await call('open',{why:'export'})).rows.map(x=>toBudget(x,O.name));
+  MosditVault.boss.wire(box,O,'budgets',{act,toast,esc,name:id=>(V.data.find(b=>b.id===id)||{year:'תקציב שנמחק'}).year,done:()=>budgets(m,t,H),file:async()=>{const L=(await MosditVault.boss.all(call,toast)).map(x=>toBudget(x,O.name));
     return {what:'תקציבים של המוסד',name:'תקציבים',table:[['שנה','סוג','חלק','פעילות','פריט','ספק','תקציב או מתוכנן','בפועל'],...L.flatMap(b=>[[b.year,'מסגרת שנתית','','','','',b.frame,''],...b.parts.map(p=>[b.year,'חלק',p.name,'','','',p.amount,'']),...b.acts.flatMap(a=>a.items.filter(i=>i.name||i.plan||i.actual).map(i=>[b.year,a.cat,a.part,a.name,i.name,i.supplier,i.plan,i.actual]))])]}}})}
 
 /* ---------- transfers ---------- */
@@ -100,7 +100,7 @@ function transfers(m,t,H){
       toast(`נקלטו ${n} העברות`);await refresh()});
     const p=$('#tp button');if(p)p.onclick=()=>act($('#tp'),async()=>{const L=shown().filter(r=>!r.broken);if(mo===''&&new Set(L.map(r=>r.data.month)).size>1){$('#tp [role=alert]').textContent='קודם בוחרים חודש אחד ברשימה.';return}
       const n=MosditPayments.add(L.map(r=>({id:(r.id+MosditPayments.month()).slice(-40),name:r.data.name,kind:r.data.kind||'other',amount:r.data.amount,ref:''})));toast(n?`הועתקו ${n} תשלומים`:'התשלומים האלה כבר הועתקו')});
-    MosditVault.boss.wire(box,O,'transfers',{act,toast,esc,name:id=>(row(id)||{data:{name:'העברה שנמחקה'}}).data.name,done:()=>{edit=null;return refresh()},file:async()=>{const L=(await call('open',{why:'export'})).rows;
+    MosditVault.boss.wire(box,O,'transfers',{act,toast,esc,name:id=>(row(id)||{data:{name:'העברה שנמחקה'}}).data.name,done:()=>{edit=null;return refresh()},file:async()=>{const L=(await MosditVault.boss.all(call,toast));
       return {what:'העברות של המוסד',name:'העברות',table:[['חודש','מוטב','סכום','אסמכתה','נכלל בקובץ','שולם','הערה','מספר מזהה','בנק','סניף','חשבון','IBAN'],...L.map(({data:d,hidden:h})=>[mon(d.month),d.name,d.amount,d.ref,d.filed,d.paid,d.note,h.id,h.bank,h.branch,h.account,h.iban].map(txt))]}}})}
   refresh()}
 
