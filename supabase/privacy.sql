@@ -2,9 +2,10 @@
 -- Run it BEFORE publishing version 1.5.6 of the site: the "delete all my data" button calls delete_my_data().
 begin;
 
--- 1. "Delete all my data": the user's saved items and activity journal, both or neither.
+-- 1. "Delete all my data": the user's saved items, activity journal and messages to the admin, all or nothing.
 --    activity_log itself stays append-only: this function is the only way to delete from it.
 --    audit_log is not touched, and records the deletion through its own triggers.
+--    support.sql defines the same function again, word for word, so the order of the two files does not matter.
 create or replace function public.delete_my_data() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -13,6 +14,9 @@ begin
   end if;
   delete from public.items        where user_id = auth.uid();
   delete from public.activity_log where user_id = auth.uid();
+  if to_regclass('public.support_messages') is not null then   -- installed by support.sql
+    delete from public.support_messages where user_id = auth.uid();
+  end if;
 end $$;
 revoke all on function public.delete_my_data() from public, anon;
 grant execute on function public.delete_my_data() to authenticated;

@@ -103,7 +103,7 @@ function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic(
   ${e.rows.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.own?` <button class="x" type="button" data-od="${esc(d.id)}" aria-label="הסרת ${esc(d.name)}">×</button>`:''}<div class="note">${d.rule?esc(d.rule)+' ':''}${srcLink(d,esc)}</div></td>
    <td><select data-s="${esc(d.id)}" aria-label="סטטוס: ${esc(d.name)}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===d.s?'selected':''}>${n}</option>`).join('')}</select></td>
    <td><input type="date" data-x="${esc(d.id)}" value="${esc(d.x)}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}" ${d.s==='have'?'':'disabled'}></td>
-   <td>${pill(VIEW[d.st])}</td><td>${fileCell(d)}</td></tr>`).join('')}</tbody></table></div>
+   <td>${pill(d.st==='ok'&&!d.x?['קיים','on']:VIEW[d.st])}</td><td>${fileCell(d)}</td></tr>`).join('')}</tbody></table></div>
   <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל ״אישור מעלית״. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?'<div class="row"><button class="btn g" type="button" id="dr">מחיקת רשימת המסמכים של המוסד</button></div>':''}${addForm()}`;
   bindAdd(box,draw);
   const redraw=f=>draw(f);
@@ -133,7 +133,7 @@ function meter(box,i){const esc=H.esc,today=Lic().todayIL(),rec=i.rec||{type:'sc
    ${GROUPS.map(([k,n])=>e[k].length?`<h3>${n} (${e[k].length})</h3><ul class="vlist">${e[k].map(li).join('')}</ul>`:'').join('')||(e.score===null?'<p>סמנו את המסמכים בלשונית ״מסמכים ותוקף״.</p>':'<p>כל המסמכים שנספרים קיימים ובתוקף.</p>')}
    ${e.notes.length?`<h2 class="sec">הערות</h2><ul class="vlist">${e.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
    ${t.more.length?`<h2 class="sec">נבדק ברישוי ולא נמדד כאן</h2><ul class="vlist">${t.more.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
-   <div class="res"><div class="lab">מסמכים מוכנים, ${esc(i.name)}</div><div class="big">${scoreText(e)}</div><dl><dt>מצב</dt><dd>${LEVEL[e.level][0]}</dd><dt>קיימים ובתוקף</dt><dd>${e.good.length} מתוך ${e.counted.length}</dd><dt>התוקף הקרוב</dt><dd>${e.next?esc(show(e.next)):'—'}</dd></dl><div class="row"><button class="btn l" type="button" id="dc">העתקת סיכום</button></div></div></div>
+   <div class="res"><div class="lab">מסמכים מוכנים, ${esc(i.name)}</div><div class="big">${scoreText(e)}</div><dl><dt>מצב</dt><dd>${LEVEL[e.level][0]}</dd><dt>קיימים ובתוקף</dt><dd><bdi dir="rtl">${e.good.length} מתוך ${e.counted.length}</bdi></dd><dt>התוקף הקרוב</dt><dd>${e.next?esc(show(e.next)):'—'}</dd></dl><div class="row"><button class="btn l" type="button" id="dc">העתקת סיכום</button></div></div></div>
   <div class="sec panel"><h2>איך זה מחושב</h2><p>הציון הוא מספר המסמכים שקיימים ובתוקף, חלקי מספר המסמכים שנספרים. נספרים מסמכי החובה ברשימה של המוסד, וכל מסמך אחר שסימנתם ״יש״ או ״חסר״. לכל מסמך משקל שווה.</p>
    <ul class="vlist"><li>ירוק: כל המסמכים קיימים, ואף אחד לא פג ב-${SOON} הימים הקרובים.</li><li>אדום: מסמך חובה פג, או שהציון נמוך מ-${LOW}%.</li><li>צהוב: כל השאר.</li></ul>
    <p class="note">המד מבוסס רק על מה שסימנתם. הוא לא בודק את תוכן המסמכים, ולא מבטיח שהמוסד יעבור ביקורת או יקבל רישיון.</p></div>`;
@@ -147,10 +147,10 @@ const network=(box,draw)=>{const esc=H.esc,today=Lic().todayIL(),rows=insts().ma
   const n=k=>rows.filter(r=>r.e.level===k).length;
   box.innerHTML=`<div class="kpis"><div><b>${n('red')}</b><span>אדום, לטפל קודם</span></div><div><b>${n('yellow')}</b><span>צהוב</span></div><div><b>${n('green')}</b><span>ירוק</span></div><div><b>${n('none')}</b><span>עוד לא מולא</span></div></div>
   <div class="scroll"><table><thead><tr><th>מוסד</th><th>מצב</th><th class="n">מוכנות</th><th class="n">פגו</th><th class="n">פגים בחודש הקרוב</th><th class="n">חסרים או לא סומנו</th><th>התוקף הקרוב</th></tr></thead><tbody>
-  ${rows.map(({i,e})=>`<tr><td><button class="link" type="button" data-go="${esc(i.inst)}">${esc(i.name)}</button></td><td>${pill(LEVEL[e.level])}</td><td class="n">${scoreText(e)}</td>${e.score===null?'<td class="n">—</td><td class="n">—</td><td class="n">—</td><td>—</td>':`<td class="n">${e.expired.length}</td><td class="n">${e.soon.length}</td><td class="n">${e.missing.length+e.unset.length+e.nodate.length}</td><td>${e.next?esc(show(e.next)):'—'}</td>`}</tr>`).join('')}</tbody></table></div>
+  ${rows.map(({i,e})=>`<tr><td><button class="link" type="button" data-net="${esc(i.inst)}">${esc(i.name)}</button></td><td>${pill(LEVEL[e.level])}</td><td class="n">${scoreText(e)}</td>${e.score===null?'<td class="n">—</td><td class="n">—</td><td class="n">—</td><td>—</td>':`<td class="n">${e.expired.length}</td><td class="n">${e.soon.length}</td><td class="n">${e.missing.length+e.unset.length+e.nodate.length}</td><td>${e.next?esc(show(e.next)):'—'}</td>`}</tr>`).join('')}</tbody></table></div>
   <div class="panel sec"><h2>סיכום במייל</h2><div class="fl"><label class="f">מתי לשלוח<select id="dm">${Object.entries(MAIL).map(([k,v])=>`<option value="${k}" ${k===(prefs().mail||'off')?'selected':''}>${v}</option>`).join('')}</select></label></div><p class="note">במייל: שם כל מוסד, כמה מסמכים פגו וכמה יפוגו בחודש הקרוב. בלי שמות המסמכים.</p></div>${addForm()}`;
   bindAdd(box,draw);
-  box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{cur=b.dataset.go;tab='ready';draw('#di')});
+  box.querySelectorAll('[data-net]').forEach(b=>b.onclick=()=>{cur=b.dataset.net;tab='ready';draw('#di')});
   box.querySelector('#dm').onchange=async e=>{const v=e.target.value;if(await H.put({kind:'docs',key:'docs-mail',topic:'docs',mail:v,ts:Date.now()}))H.toast('נשמר');draw('#dm')}};
 
 /* ---------- the dashboard and the search ---------- */

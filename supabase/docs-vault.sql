@@ -1,5 +1,6 @@
 -- Documents with expiry dates, licensing and the readiness meter (M-130 to M-133). Run once, after schema.sql (and after
--- fix-license-modules.sql on the live project); safe to run again. Until it runs, the site shows the screen but cannot save.
+-- fix-license-modules.sql on the live project), BEFORE version 1.13 is on the site; safe to run again. Before, because the
+-- license form offers this module, and saving a license with a module the database does not know is refused.
 -- What is kept: one row of items per institution (kind 'docs') with each document's type, status and expiry date.
 -- Files are never sent to the server.
 -- What changes: one more kind of row and one more module name, a date column in profiles, and a daily job that emails

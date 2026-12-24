@@ -1,0 +1,48 @@
+-- Scripts that touch the same things: account-data, support, privacy, add-modules and orgs. Run after isolation.sql.
+\set ON_ERROR_STOP on
+\set B '''bbbbbbbb-0000-0000-0000-000000000002'''
+\set ADM '''ffffffff-0000-0000-0000-000000000006'''
+\o /dev/null
+truncate t.log;
+-- One list of modules, in the license and in the organizations
+select t.ok((select array(select m from unnest(public.org_known_modules()) m order by 1) =
+  array(select x[1] from pg_proc, regexp_matches(substring(prosrc from 'm not in \(([^)]*)\)'), '''([a-z]+)''', 'g') x where proname='admin_set_license' order by 1)), 'the two module lists are the same');
+select t.be(:ADM,'aal2');
+select public.admin_set_license(:B, public.today_il()+30, public.org_known_modules(), '[]', 1);
+-- Messages to the admin
+select t.be(:B);
+insert into public.items(key,kind,ts,data) select 'm-'||m,'calc',1,jsonb_build_object('topic',m) from unnest(array['vacation','tln','timetable','ofek']) m;
+insert into public.support_messages(topic,body) values ('bug','hello admin');
+select t.no($$insert into public.support_messages(topic,body,user_id) values ('bug','hello admin','aaaaaaaa-0000-0000-0000-000000000001')$$, 'B cannot write as A');
+select t.no('select public.admin_list_support()','B cannot list all messages');
+select t.be('aaaaaaaa-0000-0000-0000-000000000001');
+select t.ok(t.n('public.support_messages')=0, 'A does not see messages of B');
+select t.no($$select public.export_account('bbbbbbbb-0000-0000-0000-000000000002')$$, 'A cannot export B');
+-- The download holds everything of the user, and only of the user
+reset role;
+insert into public.orgs(kind,name,modules,license_until) values ('owner','Test owner','{vat}',public.today_il()+30);
+insert into public.org_members(org_id,user_id,role,perms) select id,:B,'staff','{"vat":"read"}' from public.orgs;
+select t.be(:B);
+select t.ok((select x->'support'->0->>'body'='hello admin' and jsonb_array_length(x->'support')=1 and x->'memberships'->0->>'org'='Test owner'
+  and jsonb_array_length(x->'items')=6 from (select public.export_account() x) q), 'the download includes messages and organizations');
+-- Every table of ours that names a user is either in the download or listed here on purpose
+reset role;
+select t.ok((select count(*)=0 from pg_attribute a join pg_class c on c.oid=a.attrelid
+  where c.relnamespace='public'::regnamespace and c.relkind='r' and a.attname='user_id'
+    and c.relname<>'deletion_requests' and position(c.relname in (select prosrc from pg_proc where proname='export_account'))=0), 'no table is missing from the download');
+-- "Delete all my data" is the full version, whichever file ran last
+select t.be(:B); select public.delete_my_data();
+select t.ok(t.n('public.items')=0 and t.n('public.support_messages')=0, 'delete_my_data deletes the messages too');
+insert into public.support_messages(topic,body) values ('idea','one more');
+reset role; create table t.del as select prosrc from pg_proc where proname='delete_my_data';
+\o /dev/null
+\i supabase/privacy.sql
+\o /dev/null
+select t.ok((select p.prosrc=d.prosrc from pg_proc p, t.del d where proname='delete_my_data'), 'privacy.sql and support.sql hold the same delete_my_data');
+-- Deleting the account leaves nothing behind
+select t.be(:ADM,'aal2');
+select public.admin_delete_account(:B,'b@test.invalid');
+reset role;
+select t.ok(t.n('public.support_messages')=0 and t.n('public.org_members')=0 and t.n($$auth.users where email='b@test.invalid'$$)=0, 'deleting the account removes messages and memberships');
+\o
+select 'together: ' || count(*) || ' checks passed' from t.log;
