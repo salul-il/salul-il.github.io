@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const C=window.MosditContrib,N=window.MosditNotice,NOTE='people',APP='mosdit-people',MIN=10;
-const TABS=[['card','פרטי עובד'],['contrib','הפרשות'],['notice','הודעה לעובד'],['file','המעסיק וגיבוי']];
+const TABS=[['card','פרטי עובד'],['list','רשימת העובדים'],['contrib','הפרשות'],['notice','הודעה לעובד'],['file','המעסיק וגיבוי']];
 const FAMILY=[['','—'],['s','רווק'],['m','נשוי'],['d','גרוש'],['w','אלמן']];
 const RANKS=['אופק חדש','עוז לתמורה','ללא רפורמה, עולם ישן','דירוג מינהלי','חוזה אישי'];
 const TEXT={name:80,idn:9,phone:20,mail:120,street:120,city:60,zip:10,kids:3,rank:60,grade:20,sen:5,pfund:100,efund:100,scope:6,gross:12,base:12,duties:400,boss:100,basisx:80,dayh:6,weekh:6,rest:40};
@@ -14,12 +14,14 @@ const uid=()=>Math.random().toString(36).slice(2,10),tx=(v,n)=>String(v??'').sli
 const blank=name=>{const p={id:uid(),marital:'',edu:'',job:'',status:'reg',basis:'month',fixed:false,insured:false,pays:[],r:{pen:'',edu:'',rpen:'',sev:'',redu:''}};for(const k in TEXT)p[k]='';for(const k of DATES)p[k]='';p.name=name||'';p.rest='שבת';return p};
 const noEmp=()=>Object.fromEntries(Object.keys(EMP).map(k=>[k,'']));
 /* emp: the employer in general. emps: of one body, by MosditScope.bodyOf, when it is not the general one */
-const fresh=()=>({v:1,emp:noEmp(),emps:{},staff:[]});
+/* no: pairs "entry|card" that the user said are not the same person */
+const fresh=()=>({v:1,emp:noEmp(),emps:{},staff:[],no:[]});
 const empOf=x=>D.emps[MosditScope.bodyOf(x)]||x.amuta&&D.emps['a:'+x.amuta]||D.emp;
 /* a file is input like any other: only known fields come in */
 function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fresh(),ids=new Set();
   for(const k in EMP)d.emp[k]=tx((o.emp||{})[k],EMP[k]);
   for(const [b,x] of Object.entries(o.emps||{}))if(/^[ia]:[\w-]{1,20}$/.test(b)&&x){d.emps[b]=noEmp();for(const k in EMP)d.emps[b][k]=tx(x[k],EMP[k])}
+  d.no=(Array.isArray(o.no)?o.no:[]).filter(x=>typeof x==='string'&&/^[a-z0-9]{1,12}\|[a-z0-9-]{1,36}$/.test(x)).slice(0,2000);
   for(const s of o.staff){const p=blank();if(/^[a-z0-9]{1,12}$/.test(s.id)&&!ids.has(s.id))p.id=s.id;ids.add(p.id);
     for(const k in TEXT)p[k]=tx(s[k],TEXT[k]);for(const k of DATES)p[k]=day(s[k]);p.fixed=!!s.fixed;p.insured=!!s.insured;Object.assign(p,MosditScope.kept(s));
     p.marital=FAMILY.some(x=>x[0]===s.marital)?s.marital:'';p.edu=MosditStaff.EDU.some(x=>x[0]===s.edu)?s.edu:'';p.job=C.JOBS.some(x=>x.id===s.job)?s.job:'';p.status=C.NI[s.status]?s.status:'reg';p.basis=N.BASIS.some(x=>x[0]===s.basis)?s.basis:'month';
@@ -28,6 +30,36 @@ function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fr
   return d}
 /* the staff member's contributions. The ceiling belongs to the extension order only. */
 function contrib(p,num,later){const j=C.rates(p.job),R=Object.fromEntries(C.FIELDS.map(k=>[k,num(p.r[k])]));R.cap=j?j.cap:0;return C.calc({gross:num(p.gross),base:p.base===''?'':num(p.base),rates:R,status:p.status,later})}
+
+/* ---------- one list of staff (M-213) ---------- */
+/* The cards are the list. Someone in the timetable is linked to a card by its id (card), and keeps the name typed there, because
+   the timetable works also while the list is locked. A link is made only when the user approves it, never by the name alone.
+   The shared staff of an institution on the server (M-077) is linked in the same way. The functions here are pure. */
+const words=n=>String(n||'').normalize('NFC').replace(/[-\u05be–_\s]+/g,' ').replace(/[\u0591-\u05c7"'׳״`.,()]/g,'').trim().toLowerCase().split(' ').filter(Boolean);
+/* two names that differ by one letter: added, missing or changed */
+function near1(a,b){if(Math.abs(a.length-b.length)>1)return false;let i=0,x=a.length,y=b.length;while(i<x&&i<y&&a[i]===b[i])i++;while(x>i&&y>i&&a[x-1]===b[y-1]){x--;y--}return x-i<=1&&y-i<=1}
+/* how alike two names are: same, order (the same words), near (a middle name, or one letter), or '' */
+function alike(a,b){const x=words(a),y=words(b),j=l=>l.join(' ');if(!x.length||!y.length)return '';if(j(x)===j(y))return 'same';
+  const s=[...x].sort(),r=[...y].sort();if(j(s)===j(r))return 'order';const [p,q]=x.length<y.length?[x,y]:[y,x];
+  return p.length>1&&p.every(w=>q.includes(w))||j(s).length>5&&near1(j(s),j(r))||j(x).length>5&&near1(j(x),j(y))?'near':''}
+/* may both belong to the same institution? Something without a body may belong to any */
+function fits(a,b){const x=MosditScope.bodyOf(a),y=MosditScope.bodyOf(b);return !x||!y||x===y||(x[0]==='a'||y[0]==='a')&&!!a.amuta&&a.amuta===b.amuta}
+const HOW={same:'שם זהה',order:'אותן מילים, בסדר אחר',near:'שם דומה'};
+/* Suggested links: [{e: entry, to: [{c: card, how}]}], best first. Entries and cards have id, name, inst and amuta.
+   ok(e, c) may refuse a pair */
+const match=(entries,cards,ok=()=>true)=>entries.map(e=>({e,to:cards.filter(c=>fits(e,c)&&ok(e,c)).map(c=>({c,how:alike(e.name,c.name)})).filter(x=>x.how).sort((a,b)=>Object.keys(HOW).indexOf(a.how)-Object.keys(HOW).indexOf(b.how))})).filter(x=>x.to.length);
+/* Everyone in the versions of a timetable, once for each id: the name and the body are of the last version */
+function entriesOf(versions){const M=new Map();for(const v of versions)for(const p of v.staff){if(!p.name.trim())continue;const o=M.get(p.id)||{id:p.id,vs:[]};
+    o.vs.push(v);Object.assign(o,{name:p.name,card:p.card||'',p},{inst:undefined,amuta:undefined},MosditScope.kept(v));M.set(p.id,o)}return [...M.values()]}
+/* Two cards that may be of one person: the same identity number or the same name, in the same body. clash: what is filled in
+   both and differs, so joining them would lose it */
+const LABEL={name:'שם',idn:'מספר זהות',phone:'טלפון',mail:'מייל',street:'רחוב',city:'יישוב',zip:'מיקוד',kids:'ילדים',rank:'דירוג',grade:'דרגה',sen:'ותק',pfund:'קופת פנסיה',efund:'קרן השתלמות',scope:'היקף',gross:'ברוטו',base:'שכר קובע',duties:'תפקידים',boss:'ממונה',basisx:'בסיס השכר',dayh:'שעות ביום',weekh:'שעות בשבוע',rest:'יום מנוחה',
+  start:'תחילת עבודה',end:'סיום',pfrom:'תחילת פנסיה',efrom:'תחילת השתלמות',given:'תאריך ההודעה',marital:'מצב משפחתי',edu:'השכלה',job:'סוג המשרה',status:'ביטוח לאומי',basis:'בסיס השכר',fixed:'תקופה קצובה',insured:'ביטוח פנסיוני',r:'אחוזי הפרשה',pays:'רכיבי שכר'};
+const isBlank=(k,v,b)=>JSON.stringify(v)===JSON.stringify(b[k])||v==='';
+function clash(a,b){const z=blank();return Object.keys(LABEL).filter(k=>!isBlank(k,a[k],z)&&!isBlank(k,b[k],z)&&(k==='name'?alike(a[k],b[k])!=='same':JSON.stringify(a[k])!==JSON.stringify(b[k])))}
+const twins=l=>l.flatMap((a,i)=>l.slice(i+1).filter(b=>fits(a,b)&&(a.idn&&a.idn===b.idn||(!a.idn||!b.idn)&&['same','order'].includes(alike(a.name,b.name)))).map(b=>({a,b,clash:clash(a,b)})));
+/* what is empty in a is filled from b */
+function join(a,b){const z=blank();for(const k of Object.keys(LABEL))if(isBlank(k,a[k],z))a[k]=b[k];if(!MosditScope.bodyOf(a))Object.assign(a,MosditScope.kept(b));return a}
 
 /* ---------- encrypted copy in the browser ---------- */
 let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
@@ -46,6 +78,14 @@ function people(m,t,H){
   const f=(p,k,l,x='')=>`<label class="f">${l}<input data-k="${k}" value="${esc(p[k])}" ${TEXT[k]?`maxlength="${TEXT[k]}"`:''} autocomplete="off" ${x}></label>`,dt=(p,k,l)=>f(p,k,l,'type="date"'),nm='inputmode="decimal"';
   const pick=p=>`<div class="fl noprint"><label class="f">עובד<select id="pw">${opt(staff().map(x=>[x.id,x.name||'בלי שם']),p.id)}</select></label></div>`;
   const free=()=>D.staff.map(x=>({x,name:x.name||'בלי שם'}));
+  const table=async()=>MosditTimetable.clean(await LocalFiles.getNote(user,'timetable'));
+  /* a card stands for one entry in a version, and a pair that was refused is not suggested again */
+  const free1=E=>{const no=new Set(D.no);return (x,c)=>!no.has(x.id+'|'+c.id)&&!E.some(o=>o!==x&&o.card===c.id&&o.vs.some(v=>x.vs.includes(v)))};
+  /* changes these entries in every version of the timetable. The timetable is read again first, and nothing else in it changes */
+  const relink=async(ids,fn)=>{try{const T=await table();if(!T)throw 0;for(const v of T.versions)for(const p of v.staff)if(ids.includes(p.id))fn(p,v);await LocalFiles.setNote(user,'timetable',T);return true}catch(e){toast('השמירה בדפדפן נכשלה');return false}};
+  /* cards for people of the timetable, linked to them */
+  const add=async L=>{const tb=MosditStaff.tables(),N0=L.map(x=>{const c=Object.assign(blank(x.name.trim()),MosditScope.kept(x)),k=(tb[+x.p.table]||{}).kind;c.rank=k==='ofek'?RANKS[0]:k==='oz'?RANKS[1]:'';c.duties=x.p.roles.map(r=>r.name).join(', ').slice(0,400);return [x.id,c]}),M=new Map(N0);
+    if(!await relink(L.map(x=>x.id),p=>{p.card=M.get(p.id).id}))return false;D.staff.push(...M.values());touch();toast(L.length===1?'העובד נוסף לרשימה':'נוספו '+L.length+' עובדים');return true};
   const none=()=>{if(staff().length)return false;B().innerHTML='<div class="empty">קודם מוסיפים עובד, בלשונית „פרטי עובד”.</div>';return true};
   /* the employer that the last tab shows. A body gets its own copy when something is changed in it */
   const ownEmp=()=>{const k=MosditScope.bodyOf(MosditScope.mark());return !k?D.emp:D.emps[k]=D.emps[k]||{...empOf(MosditScope.mark())}};
@@ -66,10 +106,34 @@ function people(m,t,H){
     bind(p,d=>{if(d.k==='insured')hint();if(d.k==='name'){const o=$('#pw').selectedOptions[0];if(o)o.textContent=p.name||'בלי שם'}});hint();
     MosditScope.take(B(),free(),()=>{touch();draw()});MosditScope.own(B(),()=>p,()=>{touch();draw()});
     $('#pa').onclick=()=>{const n=$('#pn').value.trim();if(!n)return;const x=Object.assign(blank(n),MosditScope.mark());D.staff.push(x);who=x.id;touch();draw()};$('#pn').onkeydown=e=>{if(e.key==='Enter')$('#pa').click()};
-    $('#pi').onclick=async()=>{let T=null;try{T=MosditTimetable.clean(await LocalFiles.getNote(user,'timetable'))}catch(e){}if(!D||!m.isConnected)return;const vs=T?T.versions.filter(MosditScope.mine):[],v=vs.find(x=>x.id===T.cur)||vs[0],L=v?v.staff.filter(x=>x.name.trim()&&!D.staff.filter(y=>MosditScope.bodyOf(y)===MosditScope.bodyOf(v)||!MosditScope.bodyOf(y)).some(y=>y.name===x.name.trim())):[];
-      if(!L.length){toast(v&&v.staff.length?'כל העובדים ממערכת השעות כבר כאן':'אין עובדים במערכת השעות שבדפדפן הזה');return}
-      const tb=MosditStaff.tables();for(const s of L){const x=Object.assign(blank(s.name.trim()),MosditScope.kept(v)),k=(tb[+s.table]||{}).kind;x.rank=k==='ofek'?RANKS[0]:k==='oz'?RANKS[1]:'';x.duties=s.roles.map(r=>r.name).join(', ').slice(0,400);D.staff.push(x)}touch();draw();toast('נוספו '+L.length+' עובדים')};
+    /* those who may already have a card are not added: they wait for approval in the list */
+    $('#pi').onclick=async()=>{let T=null;try{T=await table()}catch(e){}if(!D||!m.isConnected)return;
+      const E=entriesOf(T?T.versions.filter(MosditScope.mine):[]),open=E.filter(x=>!D.staff.some(c=>c.id===x.card)),wait=match(open,D.staff,free1(E)).map(x=>x.e),L=open.filter(x=>!wait.includes(x));
+      if(!E.length)return toast('אין עובדים במערכת השעות שבדפדפן הזה');if(!open.length)return toast('כל העובדים ממערכת השעות כבר כאן');
+      if(L.length&&!await add(L))return;if(wait.length){tab='list';toast(wait.length===1?'עובד אחד מחכה לאישור התאמה':wait.length+' עובדים מחכים לאישור התאמה')}draw()};
     if(p)$('#pd').onclick=()=>{D.staff=D.staff.filter(x=>x!==p);who='';touch();draw()}},
+
+  /* Everyone, from the cards and from the timetable, in one place */
+  list(){const b=B();b.innerHTML='<p class="note">טוען…</p>';(async()=>{const g0=gen;let T=null;try{T=await table()}catch(e){}if(!m.isConnected||g0!==gen||!b.isConnected)return;
+    const vs=T?T.versions.filter(MosditScope.mine):[],E=entriesOf(vs),all=new Map(D.staff.map(c=>[c.id,c])),linked=E.filter(x=>all.has(x.card)),cards=D.staff.filter(c=>MosditScope.mine(c)||linked.some(x=>x.card===c.id));
+    const open=E.filter(x=>!all.has(x.card)),S=match(open,cards,free1(E)),rest=open.filter(x=>!S.some(s=>s.e===x)),TW=twins(cards),many=MosditScope.split()===false&&MosditScope.bodies([...D.staff,...vs]).length>1;
+    const body=x=>many?`<br><small class="note">${esc(MosditScope.label(MosditScope.kept(x))||'ללא שיוך')}</small>`:'',today=C.todayIL(),cur=E.filter(x=>x.vs.some(v=>v.id===T.cur));
+    const miss=c=>[['idn','מספר זהות'],['start','תאריך תחילת עבודה'],['job','סוג משרה']].filter(k=>!c[k[0]]).map(k=>k[1]).join(', '),where=x=>x.vs.length>1?x.vs.length+' גרסאות':'מ-'+x.vs[0].from.split('-').reverse().join('/');
+    const line=c=>{const L=linked.filter(x=>x.card===c.id);return `<tr><td><button class="link" type="button" data-go="${esc(c.id)}">${esc(c.name||'בלי שם')}</button>${c.end&&c.end<today?' <span class="pill">סיים</span>':''}${body(c)}</td><td>${L.map(x=>`${esc(where(x))}${x.p.roles.length?', '+esc(x.p.roles.map(r=>r.name).join(', ')):''}${alike(x.name,c.name)==='same'?'':`<br><small>שם במערכת: ${esc(x.name)} <button class="link" type="button" data-nm="${esc(x.id)}">עדכון לפי הכרטיס</button></small>`} <button class="link" type="button" data-un="${esc(x.id)}" data-ask="הקישור בין הכרטיס למערכת השעות" aria-label="ביטול הקישור: ${esc(c.name)}">ביטול הקישור</button>`).join('<br>')||'<span class="note">לא במערכת השעות</span>'}</td><td>${esc(miss(c))||'—'}</td></tr>`};
+    b.innerHTML=(TW.length?`<div class="panel"><h2>כרטיסים שאולי שייכים לאותו עובד</h2><ul class="vlist">${TW.map((x,i)=>`<li>${esc(x.a.name)}${x.a.idn&&x.a.idn===x.b.idn?', אותו מספר זהות':', שם זהה'}${body(x.a)}<br>${x.clash.length?`<small class="note">הפרטים שונים בשני הכרטיסים: ${esc([...new Set(x.clash.map(k=>LABEL[k]))].join(', '))}. כדי לאחד, קודם מתקנים אותם.</small> <button class="link" type="button" data-go="${esc(x.a.id)}">הכרטיס הראשון</button> · <button class="link" type="button" data-go="${esc(x.b.id)}">הכרטיס השני</button>`:`<button class="btn g" type="button" data-tw="${i}" data-ask="הכרטיס הכפול" data-askq="לאחד לכרטיס אחד? הפרטים משני הכרטיסים נשמרים." data-asky="איחוד">איחוד לכרטיס אחד</button>`}</li>`).join('')}</ul></div>`:'')+
+     (S.length?`<div class="panel sec"><h2>התאמות מוצעות</h2><p class="note">העובדים האלה רשומים במערכת השעות, ונראה שיש להם כרטיס. דבר לא מקושר בלי אישור שלך.</p><ul class="vlist">${S.map((x,i)=>`<li><b>${esc(x.e.name)}</b> במערכת השעות${body(x.e)}<div class="fl"><label class="f">הכרטיס<select data-mc="${i}">${opt(x.to.map(o=>[o.c.id,`${o.c.name} (${HOW[o.how]}${o.c.idn?', זהות שמסתיימת ב-'+o.c.idn.slice(-3):''})`]),x.to[0].c.id)}</select></label></div><div class="row"><button class="btn" type="button" data-ok="${i}" aria-label="אותו עובד: ${esc(x.e.name)}">זה אותו עובד</button><button class="btn g" type="button" data-no="${i}" aria-label="עובד אחר: ${esc(x.e.name)}">זה עובד אחר</button></div></li>`).join('')}</ul></div>`:'')+
+     (rest.length?`<div class="panel sec"><h2>במערכת השעות, ועוד לא ברשימה</h2><ul class="vlist">${rest.map((x,i)=>`<li>${esc(x.name)}${body(x)} <button class="btn g" type="button" data-ad="${i}" aria-label="הוספה לרשימה: ${esc(x.name)}">הוספה לרשימה</button></li>`).join('')}</ul>${rest.length>1?`<div class="row"><button class="btn" type="button" id="la">הוספת כל ה-${rest.length} לרשימה</button></div>`:''}</div>`:'')+
+     `<div class="panel sec"><h2>${cards.length===1?'עובד אחד ברשימה':cards.length?cards.length+' עובדים ברשימה':'הרשימה ריקה'}</h2>${cards.length?`<div class="scroll"><table><thead><tr><th>עובד</th><th>במערכת השעות</th><th>חסר בכרטיס</th></tr></thead><tbody>${[...cards].sort((x,y)=>x.name.localeCompare(y.name,'he')).map(line).join('')}</tbody></table></div>`:'<p class="note">מוסיפים עובד בלשונית „פרטי עובד”, או רושמים אותו במערכת השעות והוא יופיע כאן.</p>'}<p class="note">זו הרשימה של כל העובדים. מערכת השעות וההיעדרויות עובדות עם מי שרשום במערכת, והקישור מחבר ביניהם. מחיקת כרטיס לא מוחקת את העובד ממערכת השעות.</p></div>`+MosditScope.loose(free(),['עובד אחד','עובדים']);
+    MosditScope.take(b,free(),()=>{touch();draw()});
+    const on=(k,fn)=>b.querySelectorAll(`[data-${k}]`).forEach(x=>x.onclick=async()=>{x.disabled=true;await fn(x.dataset[k])}),name=()=>toast('הרשימה עודכנה');
+    on('go',id=>{who=id;tab='card';draw()});
+    on('ok',async i=>{const c=b.querySelector(`[data-mc="${i}"]`).value;if(await relink([S[i].e.id],p=>{p.card=c}))name();draw()});
+    on('no',i=>{const c=b.querySelector(`[data-mc="${i}"]`).value;D.no.push(S[i].e.id+'|'+c);touch();draw()});
+    on('un',async id=>{if(await relink([id],p=>{delete p.card}))name();draw()});
+    on('nm',async id=>{const x=E.find(y=>y.id===id),c=all.get(x.card);if(await relink([id],(p,v)=>{if(!v.lock)p.name=c.name}))name();draw()});
+    on('ad',async i=>{await add([rest[i]]);draw()});if($('#la'))$('#la').onclick=async()=>{$('#la').disabled=true;await add(rest);draw()};
+    on('tw',async i=>{const {a,b:c}=TW[i],ids=T?entriesOf(T.versions).filter(x=>x.card===c.id).map(x=>x.id):[];if(ids.length&&!await relink(ids,p=>{p.card=a.id}))return draw();join(a,c);D.staff=D.staff.filter(x=>x!==c);touch();draw();name()});
+  })()},
 
   contrib(){if(none())return;const p=person();
     const row=(l,k)=>`<label class="f">${l}, %<input data-r="${k}" inputmode="decimal" value="${esc(p.r[k])}" maxlength="8" autocomplete="off"></label>`;
@@ -131,5 +195,7 @@ function people(m,t,H){
 }
 addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
 Object.assign(window.MosditCalcs,{people});
-window.MosditPeople={reset,flush,clean,blank,contrib};
+/* roster(): the names in the list, for a screen that offers them, or null while the list is locked */
+const roster=()=>D?D.staff.map(c=>({id:c.id,name:c.name,...MosditScope.kept(c)})):null;
+window.MosditPeople={reset,flush,clean,blank,contrib,roster,match,fits,alike,twins,join};
 })();

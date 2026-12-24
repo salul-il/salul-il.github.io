@@ -3,7 +3,7 @@
    Staff names are personal data: everything is kept in this browser only (LocalFiles note), never sent to the server. */
 (function(){
 "use strict";
-const S=window.MosditStaff,NOTE='timetable';
+const S=window.MosditStaff,NOTE='timetable',CARD=/^[a-z0-9-]{1,36}$/;
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
 const TYPES=[['front','פרונטלי'],['ind','פרטני'],['stay','שהייה'],['role','תפקיד']],TN=Object.fromEntries(TYPES);
 const TABS=[['setup','הגדרות'],['staff','עובדים וגמולים'],['load','קליטה מאקסל'],['place','שיבוץ'],['views','תצוגות'],['plan','תכנון משרה'],['gan','מערכת לגן ילדים'],['msg','הודעה על שינוי'],['file','גיבוי']];
@@ -44,6 +44,9 @@ function message(a,b,p){
   const ch=changes(a,b,p.id),old=a&&a.staff.some(x=>x.id===p.id);if(!ch.length)return '';
   return [`שלום ${p.name},`,old?`החל מ-${show(b.from)} יש שינוי במערכת השעות שלך:`:`זו מערכת השעות שלך, החל מ-${show(b.from)}:`,
     ...ch.map(c=>`יום ${DAYS[c.d]}, שעה ${c.h}: `+(!old?c.now:c.was&&c.now?`${c.now} (במקום ${c.was})`:c.now?`נוסף ${c.now}`:`בוטל ${c.was}`))].join('\n')}
+/* A new member of staff in a version. card: the id of the card in the list of staff (people.js), when it is known.
+   Every way of adding someone goes through here */
+const addStaff=(v,name,x={})=>{const p={id:uid(),...(CARD.test(x.card)?{card:x.card}:{}),name:String(name).slice(0,80),table:x.table||'-1',base:'',others:'',roles:[],bagrut:[]};v.staff.push(p);return p};
 /* Accept only a file that this screen wrote, field by field. Returns null when it is something else. */
 /* ---------- a kindergarten's week ---------- */
 /* The owner's template: the teacher works mornings and has education hours, the aide's week is a morning and an afternoon.
@@ -67,7 +70,7 @@ function clean(d){
   const vs=d.versions.map(v=>{if(!id(v.id)||!Array.isArray(v.hours)||!Array.isArray(v.classes)||!Array.isArray(v.staff))return null;
     const o={id:v.id,from:day(v.from),to:day(v.to),hours:DAYS.map((_,i)=>Math.min(14,Math.max(0,Math.round(+v.hours[i]||0)))),
       classes:v.classes.filter(c=>id(c.id)).map(c=>({id:c.id,name:tx(c.name)})),
-      staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
+      staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,...(typeof p.card==='string'&&CARD.test(p.card)?{card:p.card}:{}),name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
         roles:(p.roles||[]).map(r=>({id:tx(r.id,12),name:tx(r.name),pct:tx(r.pct,8),hours:tx(r.hours,8)})),bagrut:(p.bagrut||[]).map(b=>({subj:tx(b.subj),total:tx(b.total,8),taught:tx(b.taught,8),pupils:tx(b.pupils,8),share:tx(b.share,8),hours:tx(b.hours,8)}))})),
       ...MosditScope.kept(v),...(v.draft===true?{draft:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),...(v.gan?{gan:cleanGan(v.gan,id,tx)}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
     for(const [k,s] of Object.entries(v.slots||{}))if(/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)&&s&&TN[s.t])o.slots[k]={t:s.t,c:id(s.c)||'',b:tx(s.b)};
@@ -109,6 +112,16 @@ function timetable(m,t,H){
   const grid=(v,cell)=>{const mx=Math.max(1,...v.hours),ds=DAYS.map((n,i)=>[n,i]).filter(x=>v.hours[x[1]]>0);
     return `<div class="scroll"><table class="ttg"><thead><tr><th>שעה</th>${ds.map(x=>`<th>${x[0]}</th>`).join('')}</tr></thead><tbody>${Array.from({length:mx},(_,i)=>i+1).map(h=>`<tr><th>${h}</th>${ds.map(([,d])=>h<=v.hours[d]?`<td>${cell(d,h)}</td>`:'<td class="off"></td>').join('')}</tr>`).join('')}</tbody></table></div>`};
 
+  /* Someone from the list of staff joins the version, already linked. The list is encrypted, so it is offered only after it was
+     opened in this tab. Someone here by a like name is not added again: whether it is the same person is approved in the list */
+  const fromList=v=>{const el=$('#sl');if(!el)return;const all=window.MosditPeople&&MosditPeople.roster();
+    if(!all){el.innerHTML='<p class="note">אפשר להוסיף גם מ<a href="#people">רשימת העובדים</a>, אחרי שפותחים אותה.</p>';return}
+    const L=all.filter(c=>c.name&&MosditPeople.fits(c,v)&&!v.staff.some(p=>p.card===c.id));if(!L.length)return;
+    el.innerHTML=`<div class="row"><label class="f">מרשימת העובדים<select id="slc">${opt(L.map(c=>[c.id,esc(c.name)]))}</select></label><button class="btn g" id="slb" type="button">הוספה למערכת</button></div>`;
+    $('#slb').onclick=()=>{const c=L.find(x=>x.id===$('#slc').value);if(!c)return;
+      if(MosditPeople.match(v.staff.filter(p=>!all.some(x=>x.id===p.card)).map(p=>({...p,...MosditScope.kept(v)})),[c]).length){toast('עובד בשם דומה כבר נמצא במערכת. אם זה אותו עובד, מאשרים את ההתאמה ברשימת העובדים.');return}
+      who=addStaff(v,c.name,{card:c.id}).id;save();draw()}};
+
   const P={
   setup(){const v=V();B().innerHTML=`<div class="panel"><h2>גרסת המערכת</h2><p class="note">המערכת משתנה במהלך השנה. לכל גרסה יש תאריך התחלה וסיום, והגרסאות הקודמות נשמרות.</p>
     <div class="fl"><label class="f">בתוקף מ-<input id="vf" type="date" value="${v.from}"></label><label class="f">עד<input id="vt" type="date" value="${v.to}"></label></div>
@@ -131,7 +144,7 @@ function timetable(m,t,H){
     B().querySelectorAll('[data-ax]').forEach(b=>b.onclick=()=>{v.acts.splice(+b.dataset.ax,1);save();draw()})},
 
   staff(){const v=V(),p=person(),T=S.tables();
-    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. רשימה שלמה קולטים בלשונית „קליטה מאקסל”. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
+    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button></div><div id="sl"></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. רשימה שלמה קולטים בלשונית „קליטה מאקסל”. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
     <div class="sec panel"><h2>פרטי המשרה</h2><div class="fl"><label class="f">שם<input data-p="name" maxlength="80" value="${esc(p.name)}"></label><label class="f">רפורמה וגיל<select data-p="table">${opt([['-1','ללא רפורמה'],...T.map((x,i)=>[i,x.name])],p.table)}</select></label>${+p.table<0?`<label class="f">שעות למשרה מלאה<input data-p="base" inputmode="decimal" value="${esc(p.base)}"></label>`:''}<label class="f">היקף משרה במוסדות אחרים, באחוזים<input data-p="others" inputmode="decimal" value="${esc(p.others)}"></label></div>
      <div class="row"><button class="btn g" id="sd" type="button" data-ask="${esc(p.name)} וכל השיבוצים שלו">מחיקה</button></div></div>
     <div class="sec panel"><h2>תפקידים וגמולי תפקיד</h2><div class="scroll"><table class="rt stt"><thead><tr><th>תפקיד</th><th>אחוז גמול</th><th>שעות תפקיד</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.roles.map((r,i)=>`<tr><td>${esc(r.name)}${note(p,r)}</td><td><input data-r="${i}" data-k="pct" inputmode="decimal" value="${esc(r.pct)}" aria-label="אחוז גמול, ${esc(r.name)}"></td><td><input data-r="${i}" data-k="hours" inputmode="decimal" value="${esc(r.hours)}" aria-label="שעות תפקיד, ${esc(r.name)}"></td><td><button class="btn g" type="button" data-rx="${i}" data-ask="${esc(r.name)}">הסרה</button></td></tr>`).join('')||'<tr><td colspan="4" class="note">אין תפקידים.</td></tr>'}</tbody></table></div>
@@ -142,6 +155,7 @@ function timetable(m,t,H){
      <div class="row"><button class="btn g" id="ba" type="button">הוספת מקצוע</button></div>
      <p class="note">לפי ${S.cite('bagrut')}: 1, 1.5, 2, 3 או 3.5 שעות ל-1 עד 5 יח״ל, ועוד 2%. קבוצה של 6 עד 9 תלמידים מקבלת חצי, ועד 5 תלמידים רבע. במתמטיקה ובאנגלית הגמול הוא לפי שאלון, ולכן ממלאים „שעות לשאלון”. <b>לא אומת שהטבלה בתוקף גם השנה.</b></p></div>`:'');
     $('#sa').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;who=addStaff(v,n).id;save();draw()};
+    fromList(v);
     if(!p)return;who=p.id;$('#sw').onchange=e=>{who=e.target.value;draw()};
     B().querySelectorAll('[data-p]').forEach(i=>i.onchange=()=>{const k=i.dataset.p;if(k==='name'&&!i.value.trim()){i.value=p.name;return}p[k]=i.value.trim();save();if(k!=='others'&&k!=='base')draw()});
     $('#sd').onclick=()=>{v.staff=v.staff.filter(x=>x!==p);for(const k in v.slots)if(k.startsWith(p.id+'|'))delete v.slots[k];v.acts=v.acts.filter(a=>a.who!==p.id);who=null;save();draw()};
@@ -257,5 +271,5 @@ function timetable(m,t,H){
       D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={DAYS,addStaff,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={DAYS,addStaff,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();
