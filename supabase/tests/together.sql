@@ -4,11 +4,11 @@
 \set ADM '''ffffffff-0000-0000-0000-000000000006'''
 \o /dev/null
 truncate t.log;
--- One list of modules, in the license and in the organizations
-select t.ok((select array(select m from unnest(public.org_known_modules()) m order by 1) =
+-- One list of modules, in the license and in the organizations, apart from the two that only organizations have (requests.sql)
+select t.ok((select array(select m from unnest(public.org_known_modules()) m where m not in ('expenses','upkeep') order by 1) =
   array(select x[1] from pg_proc, regexp_matches(substring(prosrc from 'm not in \(([^)]*)\)'), '''([a-z]+)''', 'g') x where proname='admin_set_license' order by 1)), 'the two module lists are the same');
 select t.be(:ADM,'aal2');
-select public.admin_set_license(:B, public.today_il()+30, public.org_known_modules(), '[]', 1);
+select public.admin_set_license(:B, public.today_il()+30, array(select m from unnest(public.org_known_modules()) m where m not in ('expenses','upkeep')), '[]', 1);
 -- Messages to the admin
 select t.be(:B);
 insert into public.items(key,kind,ts,data) select 'm-'||m,'calc',1,jsonb_build_object('topic',m) from unnest(array['vacation','tln','timetable','ofek']) m;

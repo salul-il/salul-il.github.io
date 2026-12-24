@@ -97,10 +97,12 @@ grant select, insert, update, delete on public.org_items to authenticated;
 -------------------------------------------------------------------------------
 -- 2. Who reaches what. Every rule below asks these functions, so there is one place to check.
 -------------------------------------------------------------------------------
--- Keep equal to the list in admin_set_license (schema.sql).
+-- First line: keep equal to the list in admin_set_license (schema.sql). Second line: modules that exist only for
+-- an organization and never in a personal license (requests.sql).
 create or replace function public.org_known_modules() returns text[]
 language sql immutable set search_path = '' as $$
-  select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom'];
+  select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom',
+               'expenses','upkeep'];
 $$;
 
 -- The signed-in user's memberships that count right now, spread over the institutions under an owner.
