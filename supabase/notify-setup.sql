@@ -2,12 +2,20 @@
 -- Replace the two values in the lines marked <<< , then: SQL Editor > New query > paste > Run.
 -- Running it again replaces the old values (for example a new API key).
 
+-- The secrets were renamed in version 1.5.9. On a project that still has the old names, stop here:
+-- otherwise the emails would stop without a warning.
+do $$ begin
+  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
+    raise exception 'Run supabase/rename-secrets.sql first';
+  end if;
+end $$;
+
 do $$
 declare
   vals text[][] := array[
-    array['cnet_brevo_api_key', 'xkeysib-PASTE-YOUR-BREVO-API-KEY'],   -- <<< Brevo API key (SMTP & API > API Keys)
-    array['cnet_notify_sender', 'sender@example.com'],                 -- <<< the sender address you verified in Brevo
-    array['cnet_site_url',      'https://salul-il.github.io/']        -- your site address (already filled in)
+    array['mosdit_brevo_api_key', 'xkeysib-PASTE-YOUR-BREVO-API-KEY'],   -- <<< Brevo API key (SMTP & API > API Keys)
+    array['mosdit_notify_sender', 'sender@example.com'],                 -- <<< the sender address you verified in Brevo
+    array['mosdit_site_url',      'https://salul-il.github.io/']        -- your site address (already filled in)
   ];
   i int; sid uuid;
 begin
@@ -22,4 +30,4 @@ begin
 end $$;
 
 -- Check: three rows (the values stay hidden).
-select name, updated_at from vault.secrets where name like 'cnet_%' order by name;
+select name, updated_at from vault.secrets where name like 'mosdit_%' order by name;

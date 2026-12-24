@@ -22,25 +22,63 @@ const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמי�
 const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
-  try{await Backend.put(obj)}catch(e){toast('השמירה נכשלה. נסו שוב.');return false}
+  try{await Backend.put(obj)}catch(e){toast(/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':'השמירה נכשלה. נסו שוב.');return false}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   refresh();return true;
 }
 async function del(key){
   try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return}
-  S.items=S.items.filter(x=>x.key!==key);refresh();
+  S.items=S.items.filter(x=>x.key!==key);refresh();return true;
 }
-async function saveCalc(topic,label,value,detail){
+/* ---------- deleting asks first ---------- */
+/* A delete button that has data-ask="what is deleted" does nothing on the first press: a question opens in its place,
+   with the cancel button where the finger already is. Only the delete button of the question runs the button's own
+   action. Works on every screen, so a new delete button needs only the attribute. */
+const unask=()=>{let b=null;document.querySelectorAll('.ask').forEach(a=>{b=a.previousElementSibling;if(b)b.hidden=false;a.remove()});return b};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(!b||b.dataset.sure)return;
+  e.preventDefault();e.stopImmediatePropagation();unask();
+  const a=document.createElement('span');a.className='ask';a.setAttribute('role','group');a.setAttribute('aria-label',`למחוק את ${b.dataset.ask}?`);
+  a.innerHTML='<span>למחוק?</span><button class="btn danger" type="button">מחיקה</button><button class="btn g" type="button">ביטול</button>';
+  const [yes,no]=a.querySelectorAll('button');
+  yes.onclick=()=>{unask();b.focus({preventScroll:true});b.dataset.sure=1;b.click();delete b.dataset.sure};
+  no.onclick=()=>{unask();b.focus({preventScroll:true})};
+  a.onkeydown=k=>{if(k.key==='Escape'){k.stopPropagation();no.click()}};
+  b.after(a);b.hidden=true;no.focus({preventScroll:true});a.scrollIntoView({block:'nearest'})},true);
+async function saveCalc(topic,label,value,detail,inputs){
   /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
   logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
-  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',ts:Date.now()}))toast('נשמר בתיק');
+  /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
+  let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
+  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),ts:Date.now()}))toast(big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק');
 }
+/* ---------- opening a saved calculation again ---------- */
+/* What the user typed under root, to pass to saveCalc: {field: value}. Files are never included, and empty fields
+   are left out. Keys that start with _ are free for the calculator's own state (for example which button is pressed). */
+const fieldKey=e=>e.id||(e.dataset.y?e.dataset.y+'.'+e.dataset.k:e.dataset.i!=null?e.dataset.i+'.'+e.dataset.c:'');
+const fieldsIn=root=>[...root.querySelectorAll('input:not([type=file]),select,textarea')].filter(fieldKey);
+function formState(root){const o={};fieldsIn(root).forEach(e=>{const box=e.type==='checkbox',v=box?e.checked:e.value,d=box?e.defaultChecked:e.defaultValue||'';
+  if(v!==d||(v&&!box))o[fieldKey(e)]=v});return o}
+/* Called by a calculator when its screen is ready. If the user opened a saved calculation, fills the fields the same
+   way typing does, and then calls after(saved, calc) for whatever is not a plain field. A text that after returns is
+   added to the line at the top of the screen that says which calculation is open. */
+let opening=null;
+function reopen(root,t,after){
+  if(!opening||opening.topic!==t.id)return;const c=opening,o=JSON.parse(JSON.stringify(c.inputs));opening=null;
+  fieldsIn(root).forEach(e=>{const k=fieldKey(e);if(!(k in o))return;
+    if(e.type==='checkbox')e.checked=!!o[k];else if(e.tagName==='SELECT'&&![...e.options].some(x=>x.value===String(o[k])))return;else e.value=o[k];
+    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))});
+  const more=after&&after(o,c),main=$('#main'),p=document.createElement('p');p.className='unote opened';p.setAttribute('role','status');
+  p.innerHTML=`<b>נפתח חישוב שמור:</b> ${esc(c.label)}, <bdi>${esc(c.value)}</bdi>. ${typeof more==='string'?esc(more):'אפשר לשנות ולשמור שוב.'}`;
+  const h=main.querySelector('.lead')||main.querySelector('h1');if(h)h.after(p);else main.prepend(p)}
+function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)return;opening=c;
+  if(location.hash==='#'+c.topic)route();else location.hash=c.topic}
 
 /* ---------- built-in topics ---------- */
 /* Categories: each has its own screen (#cat-<id>) listing its topics; each topic has its own screen. */
 const CATS=[
-  {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי מקבצי המוכרים ושכר הלימוד, וניתוח תשלומים ממיתר.'},
+  {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי, תשלומים ממיתר, הפעלה בחופשות ותל״ן.'},
  {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
+ {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, ותשלומים.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
  {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
  {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
@@ -50,9 +88,15 @@ const T=[
  {id:'loan',cat:'misc',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
  {id:'vat',cat:'misc',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
  {id:'budget',cat:'moe',name:'תקציב חודשי ומיתר',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
- {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג: מוכרים ושירותים.'},
+ {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג, והתאמה לאישור 857, למאזן ולבנק.'},
+ {id:'vacation',cat:'moe',name:'חופשות וימי פעילות',c:'#0369a1',desc:'חינוך מיוחד: תכנון ההפעלה בחופשות ודוח ביצוע. חינוך טכנולוגי: ימי הזנה והסעה ועלותם.'},
+ {id:'tln',cat:'moe',name:'תל״ן',c:'#7c3aed',desc:'שעות מעבר לתקן לפי שעות הסיום, צורך בוועדת חריגים, וסכום מרבי לגבייה מההורים.'},
  {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
+ {id:'payments',cat:'pay',name:'תשלומים וקובץ מס״ב',c:'#2f6f4f',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
+ {id:'orgbudget',cat:'pay',name:'תקציב שנתי ופעילויות',c:'#5a7d2a',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
+ {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',c:'#0369a1',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
+ {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',c:'#7c3aed',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
@@ -69,51 +113,61 @@ const logA=(a,d)=>{if(window.Backend&&Backend.log)Backend.log(a,d)};
 function versions(m){const V=window.MOSDIT_VERSIONS||[];
   m.innerHTML=`<h1>גרסאות המערכת</h1><p class="lead">הגרסה הנוכחית: ${esc(VERSION)}. ${V.length} גרסאות, ${V.reduce((s,x)=>s+x.items.length,0)} שינויים. מספר גרסה: ראשי.תוספת.תיקון.</p>`+
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
-const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside);
+/* Topics outside the user's license are not listed. A screen with tabs opens if the license has any of them. */
+const Lic=window.MosditLicense;
+const allowed=t=>Lic.has(t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
+const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside&&allowed(t));
+const cats=()=>CATS.filter(k=>k.id==='mine'?Lic.has('custom'):catTopics(k.id).length);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+CATS.map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */
 function taskWin(){const T=tasks();
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src}));
-  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" aria-label="מחיקה">×</button>`}</li>`;
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}</li>`;
   const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
     return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${list.map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
   return `<div class="wins">`+win('מה מחכה לי במייל','החיבור לתיבת המייל ייבנה בשלב הבא. עד אז אפשר לרשום כאן משימה שהגיעה במייל.',pick('mail'),'mail','משימה מהמייל')+
     win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
     win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
 function dashboard(m){
-  const cs=calcs(),tp=allTopics();
+  const cs=calcs(),tp=allTopics().filter(allowed);
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>
+  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}
   ${taskWin()}<div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
-  ${CATS.map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
+  ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(cs.slice(0,12),true)}</div>`;
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
     return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}<small>${mine.length} חישובים שמורים</small></a>`}).join('')}
 function catPage(m,k){const cs=calcs();
-  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
+  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
   <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(cs.filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}).slice(0,12),true)}</div>`}
 function histList(list,showTopic){
   if(!list.length)return '<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>';
-  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);return `<li><div class="t">${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span><button class="x" data-del="${esc(c.key)}" aria-label="מחיקה">×</button></li>`}).join('')+'</ul>';
+  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}" aria-label="מחיקת ${esc(c.label)}">×</button></li>`}).join('')+'</ul>';
 }
 function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
-function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k)return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
+/* A screen that is drawn again keeps the keyboard focus: on the same control, or on the screen itself if it is gone. */
+function refresh(){const a=document.activeElement,inMain=!!(a&&a.closest&&a.closest('#main')),d=a&&a.dataset||{},f=a&&a.closest&&a.closest('.tadd');
+  redraw();
+  if(!inMain||a.isConnected)return;
+  const same=d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
+  ((same&&$('#main '+same))||$('#main')).focus({preventScroll:true})}
+function redraw(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
 
 /* ---------- VAT & percent ---------- */
 function vat(m,t){
   const st={mode:'add'};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>מע״מ</h2>
-   <div class="seg" id="vm"><button data-m="add" aria-pressed="true">הוספת מע״מ</button><button data-m="ext" aria-pressed="false">חילוץ מסכום כולל</button></div>
+   <div class="seg" id="vm" role="group" aria-label="סוג החישוב"><button data-m="add" aria-pressed="true">הוספת מע״מ</button><button data-m="ext" aria-pressed="false">חילוץ מסכום כולל</button></div>
    <div class="fl" style="margin-top:14px"><label class="f">סכום (₪)<input id="va" type="number" inputmode="decimal"></label><label class="f">שיעור מע״מ %<input id="vr" type="number" inputmode="decimal" value="18"></label></div>
    <h2 class="sec">אחוזים</h2><div class="fl"><label class="f">כמה זה<input id="pp" type="number"></label><label class="f">אחוז מתוך<input id="pb" type="number"></label></div>
    <div class="fl" style="margin-top:14px"><label class="f">ערך ישן<input id="po" type="number"></label><label class="f">ערך חדש<input id="pn" type="number"></label></div>
@@ -129,7 +183,8 @@ function vat(m,t){
     st.out={net,v,g};};
   m.querySelectorAll('#vm button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;m.querySelectorAll('#vm button').forEach(x=>x.setAttribute('aria-pressed',x===b));up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v))};
+  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v),{...formState(m),_mode:st.mode})};
+  reopen(m,t,o=>{const b=m.querySelector(`#vm [data-m="${o._mode==='ext'?'ext':'add'}"]`);b.click()});
 }
 
 /* ---------- loan ---------- */
@@ -138,7 +193,7 @@ function loan(m,t){
    <label class="f">סכום ההלוואה (₪)<input id="lp" type="number"></label>
    <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01"></label>
    <label class="f">תקופה (חודשים)<input id="ln" type="number"></label></div>
-   <div class="seg" style="margin-top:14px" id="lq">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
+   <div class="seg" style="margin-top:14px" id="lq" role="group" aria-label="תקופה מהירה">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
    <div class="scroll sec"><table><thead><tr><th>שנה</th><th class="n">קרן</th><th class="n">ריבית</th><th class="n">יתרה בסוף</th></tr></thead><tbody id="lt"></tbody></table></div></div>
    <div class="res"><div class="lab">החזר חודשי (שפיצר)</div><div class="big" id="lb"></div><dl id="ld"></dl><div class="bar" id="lbar"><span></span></div><div class="note">לבן: קרן · שקוף: ריבית</div><div class="row"><button class="btn l" id="ls">שמור בתיק</button></div></div></div>`+topicHist(t);
   let o={};
@@ -152,7 +207,8 @@ function loan(m,t){
     m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));};
   m.querySelectorAll('#lq button').forEach(b=>b.onclick=()=>{$('#ln').value=b.dataset.n;up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int))};
+  $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int),formState(m))};
+  reopen(m,t);
 }
 
 /* ---------- dates ---------- */
@@ -176,7 +232,8 @@ function dates(m,t){
     $('#dbg').textContent=nf0.format(days*sg)+' ימים';
     $('#dd').innerHTML=`<dt>ימי עבודה (א׳–ה׳)</dt><dd>${wd}</dd><dt>שבועות</dt><dd>${nf.format(days/7)}</dd><dt>חודשים (בערך)</dt><dd>${nf.format(days/30.4375)}</dd><dt>תאריך אחרי הוספה</dt><dd>${esc(fd(r))}</dd>`;};
   m.querySelectorAll('input,select').forEach(i=>i.oninput=up);up();
-  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,o.days+' ימים',o.wd+' ימי עבודה');
+  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,o.days+' ימים',o.wd+' ימי עבודה',formState(m));
+  reopen(m,t);
 }
 
 /* ---------- custom topics ---------- */
@@ -205,13 +262,13 @@ const fmtU=(v,u)=>typeof v==='boolean'?(v?'כן':'לא'):(!isFinite(v)?'—':(u=
 function custom(m,t){
   const c=t.custom,fs=parseFields(c.fields);let fn;try{fn=compile(fs,c.formula)}catch(e){fn=()=>NaN}
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">${fs.map(f=>`<label class="f">${esc(f.lab)}<input id="cf-${esc(f.k)}" type="number" inputmode="decimal" value="${esc(f.def)}"></label>`).join('')}</div>
-   <p class="note" style="margin-top:14px">נוסחה: <code>${esc(c.formula)}</code></p><div class="row"><a class="btn g" href="#edit-${esc(c.key)}" style="text-decoration:none">עריכת הנושא</a><button class="btn g" id="cdel">מחיקת הנושא</button></div></div>
+   <p class="note" style="margin-top:14px">נוסחה: <code>${esc(c.formula)}</code></p><div class="row"><a class="btn g" href="#edit-${esc(c.key)}" style="text-decoration:none">עריכת הנושא</a><button class="btn g" type="button" id="cdel" data-ask="הנושא ${esc(t.name)} וכל החישובים השמורים בו">מחיקת הנושא</button></div></div>
    <div class="res"><div class="lab">${esc(c.resLabel||'תוצאה')}</div><div class="big" id="cb"></div><div class="row"><button class="btn l" id="cs">שמור בתיק</button></div></div></div>`+topicHist(t);
   let v;const up=()=>{try{v=fn(...fs.map(f=>num($('#cf-'+f.k).value)))}catch(e){v=NaN}$('#cb').textContent=fmtU(v,c.unit)};
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#cs').onclick=()=>saveCalc(t.id,fs.map(f=>f.lab+' '+$('#cf-'+f.k).value).join(' · '),fmtU(v,c.unit));
-  let armed=false;$('#cdel').onclick=async()=>{if(!armed){armed=true;$('#cdel').textContent='ללחוץ שוב למחיקה';return}
-    for(const x of calcs().filter(x=>x.topic===t.id))await del(x.key);await del(c.key);location.hash='dashboard'};
+  $('#cs').onclick=()=>saveCalc(t.id,fs.map(f=>f.lab+' '+$('#cf-'+f.k).value).join(' · '),fmtU(v,c.unit),'',formState(m));
+  reopen(m,t);
+  $('#cdel').onclick=async()=>{for(const x of calcs().filter(x=>x.topic===t.id))await del(x.key);await del(c.key);location.hash='dashboard'};
 }
 
 /* ---------- monthly budget (MUCARIM + SACAL) ---------- */
@@ -225,10 +282,10 @@ function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i
   if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(c=>c.trim()))}
 /* First sheet of an Excel file, or the rows of a CSV file. */
 async function readFile(file){return (await readBook(file))[0].rows}
-/* Every sheet of a file: [{name, rows}]. Excel (xlsx), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
+/* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
 async function readBook(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
-  if(k==='xls')throw R.fail('xls','קובץ אקסל בפורמט ישן (xls). פתחו אותו ושמרו בשם כ-xlsx.');
+  if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
   let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
   if(/<table[\s>]/i.test(t))return [...new DOMParser().parseFromString(t,'text/html').querySelectorAll('table')].map(x=>({name:'',rows:[...x.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()))}));
@@ -250,7 +307,7 @@ function budget(m,t){
    <label class="f">קובץ SACAL (שכ״ל)<input id="bs" type="file" accept=".csv,text/csv"></label>
    <label class="f">קובץ MUCARIM (מוכרים)<input id="bm" type="file" accept=".csv,text/csv"></label>
    <label class="f">חודש תחולה<select id="bmon"></select></label></div>
-   <p class="note" id="bsrc"></p></div>
+   <p class="note" id="bsrc"></p><p class="note" id="bopen" role="status"></p></div>
     <div class="res"><div class="lab">תקציב כולל לחודש <span id="bml"></span>, אחרי השינויים</div><div class="big" id="btot"></div><dl id="bdl"></dl><div class="note" id="bctl"></div><div class="row"><button class="btn l" id="bsv">שמור בתיק</button><button class="btn l" id="bcp">העתקת סיכום</button></div></div></div>
    <div class="sec"><h2>שכ״ל לפי כיתה ומסלול</h2><p class="note">שנו „שעות חדש״ לכל כיתה ומסלול שמשתנים. שורות עם שינוי מסומנות בצהוב.</p>
      <div class="scroll"><table><thead><tr><th>כיתה</th><th>מסלול</th><th class="n">תלמידים</th><th class="n">שעות</th><th class="n">שעות חדש</th><th class="n">עלות שעה</th><th class="n">לפני</th><th class="n">אחרי</th></tr></thead><tbody id="bst"></tbody><tfoot id="bsf"></tfoot></table></div></div>
@@ -260,6 +317,8 @@ function budget(m,t){
     if(!ms.includes(B.month))B.month=ms[ms.length-1]||'';
     $('#bmon').innerHTML=ms.map(x=>`<option ${x===B.month?'selected':''}>${esc(x)}</option>`).join('');
     $('#bsrc').textContent=!B.sacal.length&&!B.muc.length?'העלו את שני קובצי ה-CSV של משרד החינוך (SACAL ו-MUCARIM) של המוסד. הקבצים נקראים בדפדפן בלבד ולא נשמרים.':`נטענו ${B.sacal.length} שורות שכ״ל ו-${B.muc.length} שורות מוכרים. מוצגת תחולת ${B.month} בלבד, ללא רטרו.`;calc()};
+  /* A saved budget keeps the changes the user made, never the rows of the files: the files are chosen again. */
+  let want=null;
   let out={};
   const calc=()=>{const S0=B.sacal.filter(r=>r.m===B.month),M0=B.muc.filter(r=>r.m===B.month);
     let h0=0,h1=0,s0=0,s1=0;
@@ -276,15 +335,19 @@ function budget(m,t){
     const ctl=Math.abs(B.sacal.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-s0)+Math.abs(B.muc.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-m0);
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
-  $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};calc()};
+  $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
   const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f);
       if(kind==='s')B.sacal=sacalRows(rows);else B.muc=mucRows(rows);B.hours={};B.aff={};
-      const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];fill();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
+      const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];
+      if(want){const has=B.sacal.concat(B.muc).some(r=>r.m===want._month);if(has){B.month=want._month;B.hours={...want._hours};B.aff={...want._aff}}
+        fill();$('#bopen').textContent=!has?`בקובץ אין שורות לחודש ${want._month} של החישוב השמור.`:!B.sacal.length||!B.muc.length?'השינויים השמורים הוחזרו. בחרו גם את הקובץ השני, אם היה.':Math.abs(out.before-want._before)<1?'השינויים השמורים הוחזרו, והסכום לפני השינוי זהה לזה שנשמר.':'שימו לב: הסכום לפני השינוי שונה מזה שנשמר. ודאו שאלה אותם קבצים.'}
+      else fill();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
-  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before))};
+  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before})};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
     try{await navigator.clipboard.writeText(txt);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה')}};
   fill();
+  reopen(m,t,o=>{want=o;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}});fill();$('#bopen').textContent=`נפתח חישוב שמור לחודש ${o._month}. בחרו שוב את הקבצים של החודש, והשינויים שעשיתם יוחזרו.`});
 }
 
 /* ---------- routing ---------- */
@@ -309,18 +372,18 @@ async function budgetFiles(m){
   const draw=async()=>{let fs=[];try{fs=(await L.list(uid)).filter(f=>f.month)}catch(e){q('#lfl').innerHTML='<div class="empty">לא הצלחתי לקרוא את הקבצים השמורים במכשיר.</div>';return}
     if(!fs.length){q('#lfl').innerHTML='<div class="empty">עדיין לא נשמרו קבצים במכשיר הזה.</div>';return}
     const months=[...new Set(fs.map(f=>f.month))].sort().reverse();
-    q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`).join('');
+    q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><div class="scroll"><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}" data-ask="${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div></div>`).join('');
     m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=async()=>{const f=await L.get(uid,b.dataset.lfo);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)});
-    m.querySelectorAll('[data-lfd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}
-      await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()}})};
+    m.querySelectorAll('[data-lfd]').forEach(b=>b.onclick=async()=>{await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()})};
   q('#lfs').onclick=async()=>{const f=q('#lff').files[0],mo=q('#lfm').value,ty=q('#lft').value;
     if(!f)return toast('בחרו קובץ');if(!/^\d{4}-\d{2}$/.test(mo))return toast('בחרו חודש');
     if(f.size>50*1048576)return toast('הקובץ גדול מ-50 MB');
     try{await L.add(uid,{month:mo,type:ty,name:f.name},f);q('#lff').value='';toast('נשמר במכשיר: '+FTYPES[ty]+', '+monthName(mo));logA('שמירת קובץ במכשיר',FTYPES[ty]+', '+monthName(mo));draw()}catch(e){toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}};
   draw()}
 function budgetPage(m,t,tab){
-  tab=BTABS.some(x=>x[0]===tab)?tab:'calc';
-  m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${BTABS.map(([k,n])=>`<button type="button" data-bt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="bbody"></div>`;
+  const tabs=BTABS.filter(([k])=>k==='files'||Lic.has(k==='calc'?'budget':k));
+  if(!tabs.some(x=>x[0]===tab))tab=tabs[0][0];
+  m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-bt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="bbody"></div>`;
   const draw=k=>{m.querySelectorAll('[data-bt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bt===k));
     const o=m.querySelector('#bbody'),b=o.cloneNode(false);o.replaceWith(b);
     if(k==='calc')budget(b,Object.assign({},t,{sub:true}));
@@ -328,18 +391,37 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile,readBook,csv,xlDate,findCol});
-function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol});
+function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='new-topic')newTopic(m);
+  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
+  else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
+  else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
+  else if(id==='search')window.MosditSearch.page(m);
+  else if(id==='support')window.MosditSupport.page(m);
   else if(id==='activity')activity(m);
-  else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?catPage(m,k):dashboard(m)}
+  else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
-  else{const t=topicById(id);if(!t)dashboard(m);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
+  else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
+  arrived(m);
   window.scrollTo(0,0)}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel)});
+/* After every change of screen: the tab title, the keyboard focus, and the current item in the phone menu. */
+let first=true;
+function arrived(m){
+  const h=m.querySelector('h1');document.title=h?h.textContent+' · מוסדית':'מוסדית';
+  if(!first&&document.activeElement!==$('#q'))m.focus({preventScroll:true});first=false; // typing in the search box goes on
+  const nav=$('#nav'),c=nav.querySelector('[aria-current]');
+  if(c&&nav.scrollWidth>nav.clientWidth){const a=c.getBoundingClientRect(),b=nav.getBoundingClientRect();nav.scrollLeft+=a.left+a.width/2-b.left-b.width/2}
+}
+/* A table wider than the screen can be scrolled with the keyboard too. */
+function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
+  if(e.scrollWidth<=e.clientWidth+1){if(e.dataset.wide){['tabindex','role','aria-label','data-wide'].forEach(x=>e.removeAttribute(x))}return}
+  if(!e.dataset.wide){e.dataset.wide='1';e.tabIndex=0;e.setAttribute('role','group');e.setAttribute('aria-label','טבלה, אפשר לגלול לצדדים')}})}
+let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
+new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
+document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
 const taskOf=k=>tasks().find(x=>x.key===k);
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.tk){const o=taskOf(el.dataset.tk)||{kind:'task',key:el.dataset.tk,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{done:el.checked}))}
@@ -355,8 +437,14 @@ window.MosditApp={
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
-  stop(){S.items=[];Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    $('#main').innerHTML='';$('#nav').innerHTML=''},
+  /* what search.js looks in: only this user's rows, and only topics their license includes */
+  searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
+    return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
+      {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
+      {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
+      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
+  stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };

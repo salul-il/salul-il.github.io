@@ -10,6 +10,14 @@
 --   * Two-factor is mandatory for admins: without it they reach no data at all, not even their own.
 --   * Users who turned on two-factor reach their data only after the second step.
 
+-- The secrets were renamed in version 1.5.9. On a project that still has the old names, stop here:
+-- otherwise the emails would stop without a warning.
+do $$ begin
+  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
+    raise exception 'Run supabase/rename-secrets.sql first';
+  end if;
+end $$;
+
 -- New tables start with no permissions for site users; each table below grants only what it needs.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 
@@ -270,7 +278,7 @@ begin
     raise exception 'bad date';
   end if;
   if exists (select 1 from unnest(coalesce(mods, '{}')) m
-              where m not in ('budget','mitar','staff','salary','strength','vat','loan','dates','custom')) then
+              where m not in ('budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom')) then
     raise exception 'unknown module';
   end if;
   if jsonb_typeof(coalesce(insts, '[]')) <> 'array' or jsonb_array_length(coalesce(insts, '[]')) > 200 then
@@ -363,9 +371,9 @@ begin
   -- flood guard
   if (select count(*) from public.profiles where notified_at > now() - interval '1 hour') >= 20 then return; end if;
 
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return; end if;
 
   select jsonb_agg(jsonb_build_object('email', email)) into admins
@@ -404,11 +412,13 @@ revoke all on function public.notify_admin_new_request(uuid) from public, anon, 
 
 -- Fires when the account's email becomes verified: at sign-up for Google / email-code,
 -- or when the applicant clicks the confirmation link for password sign-ups.
+-- A request without an organization name is not complete yet: complete_join_request notifies later.
 create or replace function public.on_email_confirmed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.email_confirmed_at is not null
-     and (tg_op = 'INSERT' or old.email_confirmed_at is null) then
+     and (tg_op = 'INSERT' or old.email_confirmed_at is null)
+     and exists (select 1 from public.profiles where id = new.id and org_name <> '') then
     perform public.notify_admin_new_request(new.id);
   end if;
   return new;
@@ -419,6 +429,37 @@ drop trigger if exists on_auth_user_email_confirmed on auth.users;
 create trigger on_auth_user_email_confirmed
   after insert or update of email_confirmed_at on auth.users
   for each row execute function public.on_email_confirmed();
+
+-- Someone who first came in with Google has only a name and an email. They fill in the rest here, once,
+-- while the request is still pending, and only then is the admin notified.
+create or replace function public.complete_join_request(full_name text, org_name text, org_role text, phone text, request_note text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  n text := left(btrim(coalesce($1, '')), 100);
+  o text := left(btrim(coalesce($2, '')), 120);
+  r text := left(btrim(coalesce($3, '')), 80);
+  t text := left(regexp_replace(coalesce($4, ''), '[^0-9+]', '', 'g'), 16);
+begin
+  if auth.uid() is null or not public.mfa_ok() then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if char_length(n) < 2 or char_length(o) < 2 or char_length(r) < 2 or t !~ '^(\+9725[0-9]{8}|05[0-9]{8})$' then
+    raise exception 'missing join details';
+  end if;
+  update public.profiles
+     set full_name = n, org_name = o, org_role = r, phone = t, request_note = left(btrim(coalesce($5, '')), 500)
+   where id = auth.uid() and status = 'pending' and org_name = '';
+  if not found then
+    raise exception 'request already complete' using errcode = '42501';
+  end if;
+  if exists (select 1 from auth.users where id = auth.uid() and email_confirmed_at is not null) then
+    perform public.notify_admin_new_request(auth.uid());
+  end if;
+end $$;
+revoke all on function public.complete_join_request(text, text, text, text, text) from public, anon;
+grant execute on function public.complete_join_request(text, text, text, text, text) to authenticated;
 
 -------------------------------------------------------------------------------
 -- 6. Email users before their license ends: once in the last 30 days and once in the last 7
@@ -437,9 +478,9 @@ declare
   html    text;
   ends    text;
 begin
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return 0; end if;
 
   for p in
@@ -480,7 +521,7 @@ begin
        where id = p.id;
       sent := sent + 1;
     exception when others then
-      raise warning 'Salul license reminder failed for %: %', p.id, sqlerrm;
+      raise warning 'Mosdit license reminder failed for %: %', p.id, sqlerrm;
     end;
   end loop;
   return sent;
@@ -489,7 +530,7 @@ revoke all on function public.send_license_reminders() from public, anon, authen
 
 create extension if not exists pg_cron;
 -- Scheduling under the same name again replaces the job, so there is always one.
-select cron.schedule('salul-license-reminders', '0 7 * * *', 'select public.send_license_reminders()');
+select cron.schedule('mosdit-license-reminders', '0 7 * * *', 'select public.send_license_reminders()');
 
 -------------------------------------------------------------------------------
 -- 7. Called twice a week by GitHub so the free project is never paused

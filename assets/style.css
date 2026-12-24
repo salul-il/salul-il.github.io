@@ -140,9 +140,17 @@ tfoot td{font-weight:600;background:var(--sunk);border-top:2px solid var(--line2
 td input{min-height:34px;padding:4px 8px;width:6.5em}
 td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:#0f766e}
 .hist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
-.hist li{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.hist li{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
 .hist li:last-child{border-bottom:0}
 .hist .t{flex:1}
+.hist .t[data-open]{cursor:pointer}
+.hist .t[data-open]:hover{color:var(--acc)}
+.hist .btn{padding:6px 14px}
+.opened{margin:0 0 18px}
+/* the question that replaces a delete button until it is answered (app.js, data-ask) */
+.ask{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;font-size:14px}
+.ask .btn{padding:6px 14px}
+.hist .ask,.tlist .ask{flex:1 1 100%}
 .hist .t small{display:block;color:var(--mut);font-size:12.5px}
 .hist .v{font-weight:600;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
 .x{border:0;background:transparent;color:var(--mut);width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:18px}
@@ -307,8 +315,8 @@ nav a.ver{margin-top:22px;font-size:12px;color:var(--mut);min-height:0;padding:6
 .wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:26px}
 .win h2 small{font-weight:400;margin-inline-start:6px}
 .tlist{list-style:none;margin:0 0 10px;padding:0}
-.tlist li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
-.tlist li .check{flex:1}
+.tlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.tlist li .check{flex:1;min-width:0}
 .tlist li.done span{text-decoration:line-through;color:var(--mut)}
 .tlist .due{width:auto;min-height:32px;padding:2px 6px;font-size:13px}
 .tadd{display:flex;gap:8px}
@@ -329,3 +337,25 @@ input.bad{border-color:#c53030!important;box-shadow:0 0 0 2px rgba(197,48,48,.15
 .tbi td input[type=number]{max-width:140px}
 .src{display:block;font-size:12px;opacity:.75}
 .tbi summary{cursor:pointer;font-weight:600;padding:6px 0}
+/* ---------- search box in the top bar ---------- */
+.find{flex:0 1 240px;min-width:110px}
+.find input{color:var(--ink);min-height:36px;padding:4px 12px;font-size:14px}
+@media(max-width:600px){.top{padding-block:8px;gap:8px}.find{flex:1 1 100%;order:3}}
+
+/* ---------- accessibility and phones (Dec 2026) ---------- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;top:8px;inset-inline-start:8px;z-index:20;background:var(--surface);color:var(--ink);border:2px solid var(--acc);border-radius:8px;padding:8px 16px}
+.skip:not(:focus){clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden}
+#main:focus{outline:0}
+.scroll:focus-visible,summary:focus-visible,.seg button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(max-width:900px){
+  input,select,textarea{font-size:16px} /* below 16px an iPhone zooms the page when a field is tapped */
+  .tlist .due,table.rt td select,td input{font-size:16px}
+}
+@media(max-width:480px){
+  .hist li{flex-wrap:wrap}
+  .hist .t{flex:1 1 100%}
+  .hist .v{margin-inline-end:auto;white-space:normal;overflow-wrap:anywhere}
+  .res .big{font-size:clamp(26px,9.5vw,40px);white-space:normal;overflow-wrap:anywhere}
+  .tabs{grid-template-columns:auto auto auto}
+}

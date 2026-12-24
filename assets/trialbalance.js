@@ -22,7 +22,7 @@ const NUM=/^\(?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?\)?$/;
 const headOf=(row,findCol)=>{const h=row.map(cell),o={};Object.keys(COLS).forEach(k=>o[k]=findCol(h,COLS[k]));return o};
 
 /* PDF lines to rows, always in the order of ORDER: amounts go to the column whose heading is nearest */
-const ORDER=['sort','code','name','debit','credit','bal','open'],title=head=>ORDER.map(k=>head.some(h=>h.k===k)?COLS[k][k==='debit'||k==='credit'?3:0]:'');
+const ORDER=['sort','sortname','code','name','debit','credit','bal','open'],title=head=>ORDER.map(k=>head.some(h=>h.k===k)?COLS[k][k==='debit'||k==='credit'?3:0]:'');
 function pdfRows(lines,findCol){
   const rows=[],join=its=>its.reduce((a,i,n)=>a+(n&&its[n-1].x0-i.x1>i.h*.15?' ':'')+i.s,'');
   const groups=items=>{const g=[];items.forEach(i=>{const l=g[g.length-1];if(l&&l.x0-i.x1<i.h*.8){l.its.push(i);l.x0=Math.min(l.x0,i.x0)}else g.push({its:[i],x0:i.x0,x1:i.x1})});return g};
@@ -44,7 +44,9 @@ function pdfRows(lines,findCol){
       else rest.push(i)});
     const total=/^\**\s*סהכ/.test(flat(join(rest)));
     const nm=total?rest:rest.filter(i=>{const n=/^[\d-]+$/.test(i.s)&&near(i,['sort','code','name']);if(n&&n[1]!=='name'&&n[0]<=0&&!(n[1] in c)){c[n[1]]=i.s;return false}return true});
-    const row=c.code&&nm.length||c.sort&&!total&&(c.debit||c.credit||c.bal)?[c.sort||'',c.code||'',join(nm)]:[join(rest),'',''];
+    /* a separate column with the name of the sort group must not become part of the account name */
+    const sn=!total&&head.some(h=>h.k==='sortname')?groups(nm).filter(g=>near(g,['sortname','name'])[1]==='sortname').flatMap(g=>g.its):[],an=nm.filter(i=>!sn.includes(i));
+    const row=c.code&&an.length||c.sort&&!total&&(c.debit||c.credit||c.bal)?[c.sort||'',join(sn),c.code||'',join(an)]:[join(rest),'','',''];
     row.push(c.debit||'',c.credit||'',c.bal||'',c.open||'');row.low=low;rows.push(row)});
   rows.scanned=!!(lines.scanned&&lines.scanned.length);return rows;
 }
@@ -84,12 +86,12 @@ const ACT=[
   [/פחת/,()=>OK('ex_dep')],[/מיקור חוץ/,()=>OK('ex_outs')],
   [/הזנה|מזון|כלכלה|ארוחות|כיבוד/,()=>OK('ex_food')],
   [new RegExp('אחזקה|חשמל|ניקיון|נקיון|שכירות|שכר דירה|ארנונה|תיקונים|שמירה|השתתפות במבנה|'+w('מים|גז').source),()=>OK('ex_maint')],
-  [/משכורת/,()=>OK('ex_teach','אם כלול כאן שכר מינהלה, להעביר את חלקו לשורת שכר מינהלה')],
+  [/משכור(ת|ות)/,()=>OK('ex_teach','אם כלול כאן שכר מינהלה, להעביר את חלקו לשורת שכר מינהלה')],
   [/שכר|ביטוח לאומי|גמל|פיצויים|קרן השתלמות|קרהש|מס מעסיקים|פנסי/,()=>OK('ex_teach')],
   [/פעילו|אירוע|טיול|חוג|ציוד לימודי|חומרי|הסע|גיבוש|סדנ|שיעור|תורני|העשרה/,()=>OK('ex_act')],
   [/מלגות|ייעוץ|יעוץ/,()=>OK('ex_other','לוודא שזה הסעיף הנכון')]
 ];
-const GA=[[/מקצועי|רוח|רואה חשבון|עורך דין|עוד(?![א-ת])|י[י]?עוץ|הנהלת חשבונות|הנהח|ביקורת/,()=>OK('ga_prof')],[/שכר דירה|שכירות/,()=>OK('ga_other')],[/שכר|משכורת|נלוות/,()=>OK('ga_salary')]];
+const GA=[[/מקצועי|רוח|רואה חשבון|עורך דין|עוד(?![א-ת])|י[י]?עוץ|הנהלת חשבונות|הנהח|ביקורת/,()=>OK('ga_prof')],[/שכר דירה|שכירות/,()=>OK('ga_other')],[/שכר|משכור(ת|ות)|נלוות/,()=>OK('ga_salary')]];
 const hit=(L,n,d)=>{const r=L.find(x=>x[0].test(n));return r?r[1](d,n):null};
 function classify(a){ // a: {name, sec, net} net = debit - credit
   const n=flat(a.name),d=a.net,asked=ASK('לא זוהה לאיזה סעיף שייך');

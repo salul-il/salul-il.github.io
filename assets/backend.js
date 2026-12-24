@@ -60,18 +60,36 @@ window.Backend=Object.freeze({
   /* ---- approval status ---- */
   async myProfile(){
     const id=await myId();
-    const {data,error}=await sb.from('profiles').select('status,role,full_name').eq('id',id).maybeSingle();chk(error);
+    const {data,error}=await sb.from('profiles').select('status,role,full_name,org_name,license_until,modules,institutions,max_institutions').eq('id',id).maybeSingle();chk(error);
     return data}, // null: every account has a profile, so this session may not read it (needs a fresh sign-in)
+
+  /* a user adds an institution of their own, up to the number in the license; returns the updated list */
+  async addInstitution(i){const {data,error}=await sb.rpc('user_add_institution',{amuta:i.amuta,amuta_name:i.amuta_name,code:i.code,name:i.name});chk(error);return data||[]},
+  /* join details of someone who first came in with Google (supabase/join-details.sql). Only then is the admin notified. */
+  async completeJoin(d){const {error}=await sb.rpc('complete_join_request',{full_name:d.full_name,org_name:d.org_name,org_role:d.org_role,phone:d.phone,request_note:d.note});chk(error)},
 
   /* ---- admin only (the database refuses these for everyone else) ---- */
   async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
   async adminSetStatus(userId,status){const {error}=await sb.rpc('admin_set_status',{target:userId,new_status:status});chk(error)},
+  async adminSetLicense(userId,until,mods,insts,maxInst){
+    const {error}=await sb.rpc('admin_set_license',{target:userId,until,mods,insts,max_inst:maxInst});chk(error)},
   async adminUserItems(userId){
     const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
     return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
 
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
+
+  /* ---- technical errors (supabase/client-errors.sql): a failure here must never disturb the user ---- */
+  async logClientError(ver,screen,place,message){try{await sb.rpc('log_client_error',{ver,screen,place,message})}catch(e){}},
+  async errorList(){const {data,error}=await sb.from('client_errors').select('last_at,hits,version,screen,place,message').order('last_at',{ascending:false}).limit(500);chk(error);return data||[]},
+  async errorClear(){const {error}=await sb.rpc('admin_clear_errors');chk(error)},
+  /* ---- messages to the system admin (supabase/support.sql) ---- */
+  async supportList(){const id=await myId();
+    const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
+  async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
+  async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
+  async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
 
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){
@@ -94,6 +112,13 @@ window.Backend=Object.freeze({
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
+  /* ---- export and account deletion (supabase/account-data.sql) ---- */
+  async exportAccount(userId){const {data,error}=await sb.rpc('export_account',userId?{target:userId}:{});chk(error);return data},
+  async deletionRequest(){const id=await myId();const {data,error}=await sb.from('deletion_requests').select('requested_at').eq('user_id',id).maybeSingle();chk(error);return data?data.requested_at:null},
+  async requestDeletion(){const {error}=await sb.rpc('request_account_deletion');chk(error)},
+  async cancelDeletion(){const {error}=await sb.rpc('cancel_account_deletion');chk(error)},
+  async deletionRequests(){const {data,error}=await sb.from('deletion_requests').select('user_id,requested_at').order('requested_at');chk(error);return data||[]}, // admin: everyone's
+  async adminDeleteAccount(userId,email){const {error}=await sb.rpc('admin_delete_account',{target:userId,confirm_email:email});chk(error)},
   /* saved items and the activity log together, in the database (supabase/privacy.sql) */
   async deleteAllData(){const {error}=await sb.rpc('delete_my_data');chk(error)}
 });

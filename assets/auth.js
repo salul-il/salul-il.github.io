@@ -64,24 +64,36 @@ function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.tur
 
 /* ---------- views ---------- */
 const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','pending'];
+/* 'details' is the join form without email and password, for someone who first came in with Google. */
+let details=false;
+const JOIN={h:$('#v-signup h1').textContent,p:$('#v-signup .note').textContent};
+function joinMode(on){
+  details=on;
+  $('#v-signup h1').textContent=on?'השלמת פרטי הבקשה':JOIN.h;
+  $('#v-signup .note').textContent=on?'נכנסת עם Google. כדי שהבקשה תגיע למנהל המערכת, מלאו את הפרטים.':JOIN.p;
+  for(const e of [$('#su-email').closest('.f'),$('#su-pass').closest('.pair'),$('#su-rules')])e.hidden=on;
+  $('#su-out').hidden=!on;
+}
 function show(v){
+  joinMode(v==='details');
+  if(details)v='signup';
   for(const x of VIEWS)$('#v-'+x).hidden=x!==v;
-  const tab=['login','code','signup'].includes(v);
+  const tab=!details&&['login','code','signup'].includes(v);
   $('#tabs').hidden=!tab;
   $('#tabs [data-v=signup]').hidden=!Backend.allowSignupRequests;
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.v===v);
   $('#google-wrap').hidden=!tab||!Backend.googleEnabled;
-  $('#cap').hidden=!['login','code','signup','forgot'].includes(v);
+  $('#cap').hidden=details||!['login','code','signup','forgot'].includes(v);
   hidePw();msg('');
   const f=$('#v-'+v+' input:not([type=hidden])');if(f)setTimeout(()=>f.focus(),0);
 }
 function lock(view){
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
   if(started){started=false;MosditApp.stop()}
-  isAdmin=false;$('#adminLink').hidden=true;
+  isAdmin=false;profile=null;$('#adminLink').hidden=true;
   show(view);
 }
-let started=false,recovery=false,isAdmin=false;
+let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
@@ -93,7 +105,7 @@ let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){if(started||$('#auth').hidden)lock('login');return}
+  if(!s){joinSent=false;if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
   const a=await Backend.aal();
@@ -103,6 +115,11 @@ async function doEvaluate(){
   const pr=await Backend.myProfile();
   // Two-factor was turned on from another device: this session is still one-step, so sign in again.
   if(!pr){await Backend.signOut();lock('login');return msg('צריך להיכנס שוב.')}
+  if(pr.status==='pending'&&!pr.org_name&&!joinSent){
+    // This also runs on every return to the tab: keep what the user has already typed.
+    if($('#auth').hidden||!details){lock('details');await fillName()}
+    return;
+  }
   if(pr.status!=='approved'){
     lock('pending');
     const bl=pr.status==='blocked';
@@ -116,10 +133,22 @@ async function doEvaluate(){
     if($('#auth').hidden||$('#v-enroll').hidden){$('#en-box').innerHTML='';$('#en-start').hidden=false;lock('enroll')}
     return;
   }
-  isAdmin=pr.role==='admin';
+  // The database already refuses an expired license; say so instead of opening an empty system.
+  if(!MosditLicense.valid(pr)){
+    lock('pending');
+    $('#pe-title').textContent=pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
+    $('#pe-text').textContent=pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
+    return;
+  }
+  isAdmin=pr.role==='admin';profile=pr;
   $('#adminLink').hidden=!isAdmin;
   await unlock();
-  if(isAdmin)window.MosditAdmin.refreshBadge();
+  if(isAdmin){window.MosditAdmin.refreshBadge();MosditAccountData.adminBadge()}
+}
+
+async function fillName(){
+  try{const d=(await Backend.user()).user_metadata||{},[f,...l]=String(d.full_name||d.name||'').trim().split(/\s+/);
+    if(!$('#su-first').value&&!$('#su-last').value){$('#su-first').value=f||'';$('#su-last').value=l.join(' ')}}catch(e){}
 }
 
 /* ---------- forms ---------- */
@@ -162,6 +191,12 @@ wire('v-signup',async()=>{
   if(org.length<2)return msg('מלאו את שם הארגון.');
   if(role.length<2)return msg('מלאו את התפקיד בארגון.');
   if(!/^(\+9725\d{8}|05\d{8})$/.test(ph))return msg('מספר הנייד לא תקין (לדוגמה 0501234567).');
+  if(details){
+    if(!$('#su-ok').checked)return msg('יש לאשר את ההצהרה בתחתית הטופס.');
+    try{await Backend.completeJoin({full_name:nm,org_name:org,org_role:role,phone:ph,note:$('#su-note').value.trim()})}
+    catch(e){if(e.code!=='PGRST202')throw e} // join-details.sql not installed yet: the admin was already notified at sign-in
+    joinSent=true;$('#v-signup').reset();return evaluate();
+  }
   if(!emailOk(em))return msg('כתובת הדוא"ל לא תקינה. בדקו שאין רווחים או תווים בעברית, למשל name@example.com');
   if(!strong(p1))return msg('הסיסמה צריכה לפחות 8 תווים, עם אותיות באנגלית וספרות.');
   if(p1!==p2)return msg('הסיסמאות לא זהות.');
@@ -215,10 +250,16 @@ $('#en-start').addEventListener('click',async()=>{
 $('#en-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#pe-check').addEventListener('click',()=>evaluate());
 $('#pe-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+$('#su-out').addEventListener('click',async()=>{await Backend.signOut();$('#v-signup').reset();lock('login')});
 $('#mf-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 
 for(const b of document.querySelectorAll('#tabs button'))b.addEventListener('click',()=>show(b.dataset.v));
 for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>show(b.dataset.go));
+/* arrow keys move between the tabs (right to left) */
+$('#tabs').addEventListener('keydown',e=>{const d=e.key==='ArrowLeft'?1:e.key==='ArrowRight'?-1:0;if(!d)return;
+  const t=[...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden),n=t[(t.indexOf(document.activeElement)+d+t.length)%t.length];
+  e.preventDefault();show(n.dataset.v);setTimeout(()=>n.focus(),0)});
+$('#skip').addEventListener('click',()=>$('#main').focus());
 $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch(e){msg(heb(e))}});
 $('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 
@@ -272,9 +313,11 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב.</p>
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
-   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
+   <section class="panel"><h2>${isAdmin?'פניות מהמשתמשים':'פנייה למנהל המערכת'}</h2><p>${isAdmin?'תקלות, שאלות והצעות ששלחו המשתמשים.':'תקלה, שאלה או הצעה? כתבו למנהל המערכת וקבלו תשובה כאן, באתר.'}</p><a class="btn g" href="#support">${isAdmin?'לרשימת הפניות':'כתיבת פנייה'}</a></section>
+   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את הפניות למנהל המערכת, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
+  MosditAccountData.account(m.querySelector('.acc'),isAdmin);
   const on=$('#mfa-on'),off=$('#mfa-off');
   if(on)on.onclick=async()=>{on.disabled=true;
     try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};
@@ -297,7 +340,7 @@ window.MosditAccount=async function(m){
 /* ---------- boot ---------- */
 const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.MosditAuth={isAdmin:()=>isAdmin,lock,heb,toast};
+window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
