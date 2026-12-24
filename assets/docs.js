@@ -30,7 +30,9 @@ function evaluate(r,today){
 function notes(r,rows,today){
   const t=typeOf(r),up=nextAug(today),y=up.slice(0,4),out=[],by=id=>rows.find(d=>d.id===id)||{},src=t.src&&L.SRC[t.src];
   const lic=by('license'),use=by('use');
-  if(src&&src.old)out.push('הרשימה לפי הנוהל האחרון שנמצא, של השנה הקודמת. לפני ההגשה לבדוק אם פורסם נוהל חדש.');
+  /* The next application is for the school year after the coming 31 August (a deadline that has passed moves to the year after). */
+  if(src){const a=today.slice(5)<=t.apply?+today.slice(0,4):+today.slice(0,4)+1;
+    if(a+1>src.ends)out.push(`הרשימה לפי הנוהל לשנת הלימודים ${src.ends-1}/${src.ends}, האחרון שנמצא. לפני הגשת בקשה לשנה שאחריה יש לבדוק אם פורסם נוהל חדש.`)}
   if(t.yearly&&lic.s==='have'&&lic.x){const by1=y+'-'+t.apply,by2=y+'-'+t.yearly;
     if(lic.x<=up)out.push(today<=by1?`הרישיון מסתיים ב-${show(lic.x)}. לפי הנוהל מגישים בקשה לחידוש עד ${show(by1)}.`:`הרישיון מסתיים ב-${show(lic.x)}, והמועד להגשת הבקשה לפי הנוהל (${show(by1)}) עבר.`);
     else if(today<=by2)out.push(`גם כשהרישיון בתוקף, מגישים עד ${show(by2)} אישור בטיחות שנתי, טופס התחייבות ואישור שימוש כדין.`)}
