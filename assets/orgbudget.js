@@ -19,19 +19,19 @@ function payTotals(rep,by,val){const L=rep.rows.filter(x=>!by||String(x[by]||'')
   return {cost:r2(L.reduce((s,x)=>s+(x.c||0),0)),gross:r2(L.reduce((s,x)=>s+(x.g||0),0)),n:new Set(L.map(x=>x.no||x.id||x.name)).size}}
 /* a period that was already taken in for the same part is replaced, so that loading a report again does not count twice */
 function addPay(b,p){b.pay=(b.pay||[]).filter(x=>!(x.part===p.part&&overlap(x,p))).concat(p).sort((x,y)=>x.from<y.from?-1:x.from>y.from?1:0)}
-/* what an item cost: its actual cost, also when it is 0, and until one is typed, its plan */
-const typed=v=>String(v??'').trim()!=='',spent=i=>val(i,typed(i.actual)?'actual':'plan');
+/* what an item cost: its actual cost, also when it is 0, with the paid expenses that were put in it (budgetpaid.js), and until there is one, its plan */
+const Paid=()=>window.MosditBudgetPaid,typed=v=>String(v??'').trim()!=='',actual=(b,i)=>val(i,'actual')+Paid().ofItem(b,i),done=(b,i)=>typed(i.actual)||Paid().has(b,i),spent=(b,i)=>done(b,i)?actual(b,i):val(i,'plan');
 /* each part: its budget, planned and actual cost of the activities and salaries charged to it, and what is left.
    An item without an actual cost yet counts by its plan. */
 function summary(b){const used=p=>b.acts.filter(a=>a.part===p).flatMap(a=>a.items);
-  const parts=b.parts.map(p=>{const it=used(p.name),budget=val(p,'amount'),pay=payOf(b,p.name).reduce((s,x)=>s+x.cost,0),exp=pay+it.reduce((s,i)=>s+spent(i),0);return {name:p.name,budget,plan:sum(it,'plan'),actual:pay+sum(it,'actual'),left:budget-exp}});
+  const parts=b.parts.map(p=>{const it=used(p.name),budget=val(p,'amount'),pay=payOf(b,p.name).reduce((s,x)=>s+x.cost,0)+Paid().loose(b,p.name),exp=pay+it.reduce((s,i)=>s+spent(b,i),0);return {name:p.name,budget,plan:sum(it,'plan'),actual:pay+it.reduce((s,i)=>s+actual(b,i),0),left:budget-exp}});
   /* the sums are rounded to agorot, so that a budget spent to its last agora has 0 left, and not a hair above or below it */
   const r2=v=>Math.round(v*100)/100+0;parts.forEach(p=>['plan','actual','left'].forEach(k=>{p[k]=r2(p[k])}));
   const split=r2(sum(b.parts,'amount')),frame=val(b,'frame');return {parts,frame,split,free:r2(frame-split),left:r2(parts.reduce((s,p)=>s+p.left,0))}}
 /* cost of each item in the same kind of activity, by year. One year, however its marks are typed, is one column */
 function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).sort((a,b)=>(yearNum(a.year)||+a.year||0)-(yearNum(b.year)||+b.year||0)||(a.year<b.year?-1:1)),items={},years={};
   bs.forEach(b=>{years[bare(b.year)]=years[bare(b.year)]||b.year});
-  bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{if(!i.name.trim()||!typed(i.actual)&&!val(i,'plan'))return;const y=years[bare(b.year)];const r=items[i.name.trim()]=items[i.name.trim()]||{};r[y]=(r[y]||0)+spent(i)})));
+  bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{if(!i.name.trim()||!done(b,i)&&!val(i,'plan'))return;const y=years[bare(b.year)];const r=items[i.name.trim()]=items[i.name.trim()]||{};r[y]=(r[y]||0)+spent(b,i)})));
   return {years:Object.values(years),items}}
 
 /* ---------- from a file (intake.js). Nothing is changed here: the rows are sorted into what is new, known and different ---------- */
@@ -93,6 +93,7 @@ async function orgbudget(m,t,H){
   const want=(wn||yn)&&data.filter(b=>(!wn||b.name===wn)&&(!yn||bare(b.year)===bare(yn))).pop();if(want)cur=want.id;
   const B=()=>data.find(b=>b.id===cur),act=k=>B().acts.find(a=>a.id===k);
   const cell=(path,v,label,n)=>`<input ${path.startsWith('parts')?'style="width:6em"':''} data-o="${path}" value="${esc(v??'')}" aria-label="${esc(label)}" ${n?'inputmode="decimal" dir="ltr"':'maxlength="100"'} ${path.endsWith('supplier')?'list="osup"':''}>`;
+  let refresh=()=>{};
   function draw(){const b=B()||data[0];cur=b?b.id:'';const names=window.MosditPayments?MosditPayments.names():[];
     box.innerHTML=`<form class="panel" id="on" novalidate><div class="fl">${data.length?`<label class="f">תקציב<select id="oc">${data.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}${x.draft?' · טיוטה':''}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="oi" maxlength="100" list="oil" autocomplete="off" value="${esc(wn)}"></label><label class="f">שנה<input id="oy" maxlength="20" placeholder="תשפ״ז" value="${esc(yn)}"></label><button class="btn" type="submit" style="align-self:end">תקציב חדש</button></div><p class="note">${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}</p></form>
      <datalist id="oil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="osup">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`+(b?`
@@ -103,7 +104,8 @@ async function orgbudget(m,t,H){
       <div class="res"><div class="lab">נשאר מהתקציב שחולק</div><div class="big" id="ol"></div><dl id="od"></dl><div class="note">הוצאה שעוד לא נרשמה לה עלות בפועל נספרת לפי התכנון.</div></div></div>
      ${isClosed(b)?'':'<div class="sec panel" id="opin"></div>'}
      <div class="sec"><h2>פעילויות</h2><form class="panel" id="oa" novalidate><div class="fl"><label class="f">סוג<select id="oat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><label class="f">שם הפעילות<input id="oan" maxlength="100"></label><label class="f">על חשבון<select id="oap">${b.parts.map(p=>`<option ${p.name==='פעילות חברתית'?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button class="btn" type="submit" style="align-self:end">פעילות חדשה</button></div></form>
-      ${b.acts.map((a,i)=>`<div class="panel sec"><h2>${esc(a.name)} <small class="note">${esc(a.cat)}, על חשבון ${esc(a.part)}</small></h2><div class="scroll"><table><thead><tr><th>פריט</th><th>ספק</th><th>מתוכנן</th><th>בפועל</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${a.items.map((x,j)=>{const q=`acts.${i}.items.${j}.`;return `<tr><td>${cell(q+'name',x.name,'פריט')}</td><td>${cell(q+'supplier',x.supplier,'ספק')}</td><td>${cell(q+'plan',x.plan,'מתוכנן '+x.name,1)}</td><td>${cell(q+'actual',x.actual,'בפועל '+x.name,1)}</td><td><button class="x" type="button" data-ix="${i}.${j}" data-ask="${esc(x.name||'הפריט')}" aria-label="מחיקת ${esc(x.name)}, ${esc(a.name)}">×</button></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ</td><td class="n" data-a="${i}.plan"></td><td class="n" data-a="${i}.actual"></td><td></td></tr></tfoot></table></div><div class="row"><button class="btn g" type="button" data-ia="${esc(a.id)}">הוספת פריט</button><button class="btn g" type="button" data-ad="${esc(a.id)}" data-ask="${esc(a.name)}">מחיקת הפעילות</button></div></div>`).join('')||'<div class="empty sec">עוד אין פעילויות.</div>'}</div>
+      ${b.acts.map((a,i)=>`<div class="panel sec"><h2>${esc(a.name)} <small class="note">${esc(a.cat)}, על חשבון ${esc(a.part)}</small></h2><div class="scroll"><table><thead><tr><th>פריט</th><th>ספק</th><th>מתוכנן</th><th>בפועל</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${a.items.map((x,j)=>{const q=`acts.${i}.items.${j}.`;return `<tr><td>${cell(q+'name',x.name,'פריט')}</td><td>${cell(q+'supplier',x.supplier,'ספק')}</td><td>${cell(q+'plan',x.plan,'מתוכנן '+x.name,1)}</td><td>${cell(q+'actual',x.actual,'בפועל '+x.name,1)}<small data-ip="${i}.${j}"></small></td><td><button class="x" type="button" data-ix="${i}.${j}" data-ask="${esc(x.name||'הפריט')}" aria-label="מחיקת ${esc(x.name)}, ${esc(a.name)}">×</button></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ</td><td class="n" data-a="${i}.plan"></td><td class="n" data-a="${i}.actual"></td><td></td></tr></tfoot></table></div><div class="row"><button class="btn g" type="button" data-ia="${esc(a.id)}">הוספת פריט</button><button class="btn g" type="button" data-ad="${esc(a.id)}" data-ask="${esc(a.name)}">מחיקת הפעילות</button></div></div>`).join('')||'<div class="empty sec">עוד אין פעילויות.</div>'}</div>
+     <div class="sec panel" id="opd" hidden></div>
      <div class="sec panel"><h2>שכר</h2><p>מעלים את דוח עלות השכר מתוכנת השכר (אקסל או CSV), והעלות נכנסת לתקציב כהוצאה בפועל. הקובץ נקרא בדפדפן בלבד, ונשמרים רק הסכומים הכוללים, בלי שמות.</p>
       ${(b.pay||[]).length?`<div class="scroll"><table class="rt"><thead><tr><th>תקופה</th><th>על חשבון</th><th class="n">עובדים</th><th class="n">ברוטו</th><th class="n">עלות למעסיק</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${b.pay.map((x,i)=>`<tr><td>${period(x)}</td><td>${esc(x.part)}</td><td class="n">${x.n}</td><td class="n">${ils(x.gross)}</td><td class="n">${ils(x.cost)}</td><td><button class="x" type="button" data-px="${i}" data-ask="השכר של ${period(x)}" aria-label="מחיקת השכר של ${period(x)}">×</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="4">סה״כ</td><td class="n">${ils(b.pay.reduce((s,x)=>s+x.cost,0))}</td><td></td></tr></tfoot></table></div>`:''}
       <label class="f sec">דוח עלות שכר<input type="file" id="oq" accept=".xlsx,.xls,.csv"></label><div id="oqr" class="sec" role="status"></div></div>
@@ -124,7 +126,8 @@ async function orgbudget(m,t,H){
       sample:[['דוגמה: מסיבת חנוכה','מסיבה',MAIN,'אולם','אולמי הדוגמה',3000,'']],read:r=>readItems(b,r),put:L=>putItems(b,L)}),H);
     const totals=()=>{const s=summary(b);$('#ol').textContent=ils(s.left);$('#od').innerHTML=`<dt>מסגרת שנתית</dt><dd>${ils(s.frame)}</dd><dt>חולק</dt><dd>${ils(s.split)}</dd><dt>${s.free<0?'חולק מעל המסגרת':'עוד לא חולק'}</dt><dd>${ils(Math.abs(s.free))}</dd>`;
       box.querySelectorAll('[data-p]').forEach(td=>{const [i,k]=td.dataset.p.split('.');td.textContent=ils(s.parts[i][k]);if(k==='left')td.closest('tr').classList.toggle('ch',s.parts[i].left<0)});
-      box.querySelectorAll('[data-a]').forEach(td=>{const [i,k]=td.dataset.a.split('.');td.textContent=ils(sum(b.acts[i].items,k))});
+      box.querySelectorAll('[data-a]').forEach(td=>{const [i,k]=td.dataset.a.split('.');td.textContent=ils(k==='actual'?b.acts[i].items.reduce((s,x)=>s+actual(b,x),0):sum(b.acts[i].items,k))});
+      box.querySelectorAll('[data-ip]').forEach(x=>{const [i,j]=x.dataset.ip.split('.'),it=b.acts[i].items[j],v=Paid().ofItem(b,it);x.textContent=v?(typed(it.actual)?'ועוד ':'')+ils(v)+' ששולמו':''});
       const c=compare(data,b.name,$('#ox').value),n=Object.keys(c.items);
       $('#oxr').innerHTML=n.length?`<div class="scroll"><table><thead><tr><th>פריט</th>${c.years.map(y=>`<th class="n">${esc(y)}</th>`).join('')}</tr></thead><tbody>${n.map(k=>`<tr><td>${esc(k)}</td>${c.years.map(y=>`<td class="n">${c.items[k][y]!=null?ils(c.items[k][y]):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p class="note">אין עדיין עלויות לסוג הזה.</p>'};
     box.oninput=e=>{const p=e.target.dataset.o;if(!p)return;const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],b)[last]=e.target.value;store();totals()};
@@ -155,8 +158,16 @@ async function orgbudget(m,t,H){
     box.querySelectorAll('[data-ad]').forEach(x=>x.onclick=()=>{b.acts=b.acts.filter(a=>a.id!==x.dataset.ad);store();draw()});
     $('#obd').onclick=()=>{data.splice(data.indexOf(b),1);cur='';store();draw()};
     if(isClosed(b)){box.querySelectorAll('[data-o],#opn,#opa,#oa :is(input,select,button),[data-ia],[data-ad],[data-ix],[data-px],#oq,#obd').forEach(x=>{x.disabled=true});$('#obo').onclick=()=>{delete b.lock;store();draw()}}
-    totals()}
-  draw()}
+    refresh=()=>{totals();paidBox()};refresh()}
+  /* paid expenses: read once when the screen opens, after it is already in use. Without the module, or before the
+     requests are installed in the database, there is only what already entered */
+  let paid=null,bad=false,gone=[];
+  function paidBox(){const b=B(),el=box.querySelector('#opd');if(!b||!el)return;if(b.draft){el.hidden=true;return}
+    Paid().box(el,{b,all:data,res:paid,bad,gone,range:yearRange(b),closed:isClosed(b),changed(){store();draw()}},H)}
+  draw();
+  if(id&&data.length&&MosditRequests.has('expenses'))Backend.reqList('expenses').then(r=>{if(g!==gen||!m.isConnected)return;paid=r;gone=Paid().sync(data,r.rows,isClosed);if(gone.changed)store();
+    if(B())refresh()},()=>{if(g!==gen||!m.isConnected)return;bad=true;paidBox()});
+}
 window.OrgBudget={PARTS,CATS,readParts,putParts,readItems,putItems,payTotals,addPay,yearRange,reset(){gen++;D=null;cur=''},summary,compare,data:read,save,yearNum,yearOf,nextYear,activate,dropDraft};
 Object.assign(window.MosditCalcs,{orgbudget});
 })();
