@@ -10,8 +10,9 @@ const toast=t=>MosditAuth.toast(t),heb=e=>MosditAuth.heb(e);
 /* ---------- files ---------- */
 const ACCOUNT={email:'אימייל',full_name:'שם',org_name:'ארגון',org_role:'תפקיד',phone:'טלפון',request_note:'סיבת הבקשה',status:'סטטוס',created_at:'נרשם',approved_at:'אושר',license_until:'רישיון עד',modules:'מודולים',institutions:'מוסדות',last_sign_in_at:'כניסה אחרונה',sign_in_methods:'שיטות כניסה'};
 const DATES=['created_at','approved_at','last_sign_in_at'];
-const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה'};
+const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'};
 const text=v=>v==null?'':Array.isArray(v)?v.map(x=>x&&typeof x==='object'?[x.name,x.code].filter(Boolean).join(' '):x).join(', '):typeof v==='object'?JSON.stringify(v):v;
+const docsText=x=>MosditDocs.evaluate(x,MosditLicense.todayIL()).rows.filter(r=>r.s).map(r=>r.name+': '+({have:'יש',missing:'חסר',na:'לא רלוונטי'})[r.s]+(r.x?' עד '+r.x:'')).join('; ');
 function toRows(d){
   const own={};for(const i of d.items)if(i.kind==='topic')own['t-'+i.key]=i.data.name;
   const topic=id=>own[id]||MosditApp.topicName(id)||id||'';
@@ -20,6 +21,7 @@ function toRows(d){
   for(const i of d.items){const x=i.data;rows.push(
     i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,x.detail]:
     i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
+    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst?`${x.name} (${x.inst})`:'סיכום במייל',x.inst?'':x.mail,x.inst?docsText(x):'']:
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
   for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
   for(const o of d.memberships||[])rows.push(['שיוך למוסד',dt(o.created_at),'',o.org,o.role,o.title]);

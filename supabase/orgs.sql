@@ -100,7 +100,7 @@ grant select, insert, update, delete on public.org_items to authenticated;
 -- Keep equal to the list in admin_set_license (schema.sql).
 create or replace function public.org_known_modules() returns text[]
 language sql immutable set search_path = '' as $$
-  select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom'];
+  select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','docs','loan','vat','dates','custom'];
 $$;
 
 -- The signed-in user's memberships that count right now, spread over the institutions under an owner.

@@ -28,6 +28,7 @@
 | `tln` | תל״ן | `assets/tln.js`: `one()`, `std()`, `weekly()`, `rent()` | שעות מעבר לתקן, ועדת חריגים וסכום מרבי לגבייה. הסכומים לפי הוראת קבע 0450, והתקן לפי הגיליון וניתן לשינוי | „חישוב תל״ן תשפ״ב” |
 | `timetable` | מערכת שעות ותכנון משרה | `assets/timetable.js`: `timetable()`, `MosditTimetable`; `assets/staffrules.js`: `MosditStaff` | שיבוץ שעות, ארבע תצוגות, גרסאות לפי תאריך, תפקידים וגמולים, תכנון משרה לכל עובד ונוסח הודעה על שינוי. **שמות העובדים נשמרים בדפדפן בלבד** (`LocalFiles.setNote`), ובתיק נשמר סיכום בלי שמות | — (גמולי בגרות: לפי הטבלה של בעל המערכת) |
 | `ofek` | אופק חדש: פרופיל ודרגות | `assets/ofek.js`: `profile()`, `promo()`, `conv()`, `MosditOfek`; `assets/staffrules.js` | משקל ממוצע ומתוכנן לפי דרגה, השכלה וותק, תנאי קידום בדרגה, והכנת קובץ ההמרה (54 עמודות). הנתונים בדף בלבד | „תכנון פרופיל”, „קובץ הכנת ממשק” |
+| `docs` | מסמכים, רישוי ומוכנות | `assets/docs.js`: `MosditDocs`; `assets/licensing-docs.js`: `MOSDIT_LICENSING`; `supabase/docs-vault.sql` | מסמכים ותאריכי תוקף לכל מוסד, השוואה לנוהל הרישוי, מד מוכנות, תצוגת כל המוסדות וסיכום במייל. בשרת שורה אחת למוסד (`items`, סוג `docs`): סוג מסמך, סטטוס ותאריך בלבד. הקובץ נשאר ב-`LocalFiles`. דרישות הרישוי הן רק ב-`licensing-docs.js`, ורק ממקור רשמי עם קישור ותאריך בדיקה | — |
 | `ids` | בדיקת מספרי זהות, חברה ועמותה | `calcs.js`: `ids()`; `assets/validate.js`: `MosditValidate` | ספרת ביקורת לת״ז, ח״פ וע״ר. כל שדה עם `data-check` נבדק אוטומטית | — |
 | `payments` | תשלומים וקובץ מס״ב | `assets/payments.js`: `payments()`; `assets/banks.js`: `MosditBanks`; `assets/masav.js`: `Masav` | כרטיסי ספקים ומוטבים, קליטה מאקסל, תשלומים לפי חודש, וקובץ זיכויים למס״ב לניסיון בלבד. פרטי בנק וזהות בזיכרון הדף בלבד: לא לשרת ולא לאחסון הדפדפן. שמירה רק לקובץ מוצפן בסיסמה | — (מפרט הזיכויים של מס״ב) |
 | `orgbudget` | תקציב שנתי ופעילויות | `assets/orgbudget.js`: `orgbudget()`, `OrgBudget` | תקציב שנתי למוסד לפי חלקים, עלות פעילות לפי פריטים וספקים, והשוואה בין שנים. נשמר בדפדפן בלבד | — |
@@ -40,7 +41,7 @@
 
 ## פונקציות עזר משותפות (מגיעות לכל מחשבון ב-`H`)
 
-`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, formState, reopen, readFile, readBook, csv, xlDate, findCol`.
+`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, formState, reopen, readFile, readBook, csv, xlDate, findCol, put, del, items`.
 
 | פונקציה | מה היא עושה |
 |---|---|
@@ -57,6 +58,7 @@
 | `formState(root)` | הערכים שהוקלדו בשדות שבתוך `root`, בשביל `inputs`. קבצים לא נכללים. מצב שאינו שדה מוסיפים במפתח שמתחיל ב-`_` |
 | `reopen(root, t, after)` | נקרא בסוף כל מחשבון ששומר: אם המשתמש פתח חישוב שמור, ממלא את השדות, ואז קורא ל-`after(inputs)` |
 | `topicHead(t)`, `topicHist(t)` | כותרת המסך ורשימת השמורים בנושא |
+| `items(kind)`, `put(obj)`, `del(key)` | השורות השמורות של המשתמש לפי סוג, שמירה ומחיקה. סוג חדש צריך להתווסף גם לבדיקה של `items.kind` במסד |
 | `toast(msg)` | הודעה קצרה למשתמש |
 
 מודולים נוספים: `window.MosditExport` (הורדה, הדפסה והעתקה מסומנות, ובירור מי הוריד קובץ), `window.MosditRegistry` (זיהוי עמותה, חברה או מוסד לפי מספר מהמאגרים הפתוחים של data.gov.il; לא כותבים קריאה נוספת לשם), `window.MosditSetup` (אשף הכניסה הראשונה), `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.MosditSearch` (חיפוש; מסך או סוג נתונים חדש מתווסף ב-`MosditApp.searchIndex`), `window.MosditAccountData` (הורדת נתוני חשבון ומחיקתו; טבלה חדשה עם מידע של משתמש מתווספת ל-`export_account` ב-`supabase/account-data.sql`), `window.MosditBanks` (בדיקת בנק, סניף, חשבון ו-IBAN), `window.Masav` (בנייה וקריאה של קובץ מס״ב), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditXls` (קריאת xls ישן; `readBook` מפעיל אותו לבד), `window.BankBook` (תנועות בנק: קריאה, מאזן על בסיס מזומן, התאמת הפקדות), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (`load`: כמה קובצי מיתר יחד בלי כפילות חודשים, `rows`, וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.MosditSupport` (פניות למנהל המערכת), `window.MosditInfo` (`assets/info.js`: הסבר בראש כל מסך, מרכז מידע, לוח מועדים ועזרה; `next()` מחשב מתי מועד חוזר חל שוב), `window.MosditStaff` (כללי כוח אדם: משקלים, קידום, היקף מרבי, גמולים; לכל טבלה מקור ותאריך, `cite()` מציג אותם), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).

@@ -4,7 +4,7 @@
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* Must match the list in admin_set_license (supabase/schema.sql). A topic that is not here is open to everyone. */
-const MODULES=['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom'];
+const MODULES=['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','docs','loan','vat','dates','custom'];
 const MAX_INST=200,YEAR=365;
 const name=id=>id==='custom'?'נושאים אישיים':(window.MosditApp&&MosditApp.topicName(id))||id;
 /* Dates are yyyy-mm-dd text in Israel time, like today_il() in the database, so they compare as text. */
@@ -96,5 +96,5 @@ function form(box,u,done){
     catch(e){b.disabled=false;say(MosditAuth.heb(e))}};
 }
 
-window.MosditLicense=Object.freeze({MODULES,has,valid,show,page,notIncluded,notice,summary,ready,form});
+window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,valid,show,page,notIncluded,notice,summary,ready,form});
 })();
