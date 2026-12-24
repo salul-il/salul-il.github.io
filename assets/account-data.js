@@ -74,8 +74,8 @@ async function deletionPage(m){
   const isAdmin=MosditAuth.isAdmin(),me=MosditAuth.profile();
   /* what someone submitted in an institution is the institution's record, and stays there (supabase/requests.sql) */
   const org=MosditMembers.member()?' בקשות, הוצאות ואישורים שהגשת במוסד נשארים אצל המוסד.':'';
-  /* the database deletes personal data only for a valid license of one's own */
-  const own=isAdmin||!!me&&MosditLicense.valid(me);
+  /* the database deletes personal data for a valid license of one's own, or for a member of an institution */
+  const own=isAdmin||MosditMembers.member()||!!me&&MosditLicense.valid(me);
   m.innerHTML=`<h1>מחיקת נתונים</h1><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
   <div class="acc">${own?`<section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”, ו<a href="#backup">גיבוי של מה ששמור בדפדפן</a>.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section>`:''}</div>`;
   const w=m.querySelector('#wipe');
