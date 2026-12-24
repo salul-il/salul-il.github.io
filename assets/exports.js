@@ -11,7 +11,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const toast=t=>MosditAuth.toast(t);
 const when=d=>new Date(d).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
 const me=()=>{const p=window.MosditAuth&&MosditAuth.profile()||{};return p.full_name||(document.querySelector('#whoName')||{}).textContent||'משתמש'};
-const line=k=>`הופק ממוסדית · ${me()} · ${when(k.at)}${k.code?' · קובץ מספר '+k.code:''}`;
+const line=k=>`הופק ממוסדית · ${me()} · ${when(k.at)}${k.code?' · קובץ מספר '+k.code:''}${MosditDemo.mark}`;
 
 /* ---------- the number as bits: 40 bits of the number and 8 bits that check it ---------- */
 const ABC='0123456789ABCDEFGHJKMNPQRSTVWXYZ',CODE=/^[0-9A-HJKMNP-TV-Z]{8}$/,LEN=48;
@@ -80,7 +80,7 @@ async function start(what,rows,how){
   try{return await Backend.exportStart(what,rows,how)}
   catch(e){toast(/export blocked/.test(e.message)?NO[how]:/export limit/.test(e.message)?'הגעת למספר ההורדות וההדפסות המרבי ליום. נסו שוב מחר.':'הפעולה לא נרשמה ביומן, ולכן היא לא בוצעה. נסו שוב.');return null}}
 function save(name,body,type){
-  const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=name;
+  const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=MosditDemo.prefix+name;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 /* o: {what: kind of file for the log (no names), name: file name, and one of
      table: rows for a marked CSV, or body + type: a file that another system reads, recorded but not changed
@@ -88,6 +88,7 @@ function save(name,body,type){
      count: how many people or lines it holds (default: the rows of the table)}
    Resolves to true when the file was handed over. */
 async function file(o){
+  if(!MosditDemo.canExport(o)){toast('במוסד לדוגמה אפשר להוריד רק טבלאות. קובץ לגיבוי או למערכת אחרת לא יורד ממנו.');return false}
   const k=await start(o.what,o.count??(o.table?Math.max(0,o.table.length-1):0),'download');if(!k)return false;
   if(o.table)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
   return true}

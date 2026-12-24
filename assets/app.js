@@ -153,7 +153,7 @@ function renderNav(){
   const list=seenCats(open),own=ownField;
   Scope.draw();
   $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+(list.some(own)?'<hr>':'')+View.nav(a)+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+MosditDemo.link('sub')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
@@ -482,7 +482,7 @@ window.MosditDocs.init(H());window.MosditNewYear.init(H());
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='backup')window.MosditBackup.page(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
+  if(MosditDemo.off(m,id));else if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='backup')window.MosditBackup.page(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
   else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
   else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
@@ -497,7 +497,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
-  arrived(m);MosditInfo.watch(m);Scope.watch(m,id);
+  arrived(m);MosditDemo.screen(m,id);MosditInfo.watch(m);Scope.watch(m,id);
   View.check().then(x=>{if(!x)return;if(location.hash.slice(1)==='dashboard'||!location.hash.slice(1))refresh();else renderNav()});
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other

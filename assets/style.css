@@ -175,6 +175,14 @@ ul.bk small{display:block}
 .capwarn[hidden]{display:none}
 .capwarn span{flex:1 1 220px}
 @media print{.capwarn{display:none}}
+/* the sample institution (demo.js): always in sight, inside the bar at the top */
+.demobar{order:-1;flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;margin:0 calc(-1*max(2.5vw,16px));padding:7px 16px;background:var(--warn-soft);color:var(--warn);font-size:15px}
+.demobar i{font-style:normal}
+.demobar .btn{flex:none;min-height:32px;padding:3px 12px}
+.top:has(.demobar){padding-block:0 8px;row-gap:8px}
+body:has(.demobar) .res{top:132px}
+.demorow{margin-block:10px}
+@media(max-width:600px){.demobar{flex-wrap:nowrap;justify-content:space-between;font-size:14px;padding-block:4px}.demobar i{display:none}}
 
 /* ---------- the result: the one navy sheet of a screen ---------- */
 .res{background:var(--frame);color:var(--fink);border-radius:var(--r);padding:24px;position:sticky;top:84px;box-shadow:var(--shadow)}

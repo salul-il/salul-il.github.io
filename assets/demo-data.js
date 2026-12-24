@@ -1,0 +1,119 @@
+/* demo-data.js: the invented data of the sample institution (demo.js loads this file only there).
+   Every name is built from the word "דוגמה", so none can be taken for a real person or institution, and all dates are
+   counted from the day it is opened, so the sample does not grow old. A new screen that keeps data should get some here. */
+(function(){
+"use strict";
+window.MosditDemoData=now=>{
+const p2=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const day=n=>iso(new Date(now.getFullYear(),now.getMonth(),now.getDate()+n)),month=(n,d)=>iso(new Date(now.getFullYear(),now.getMonth()+n,d));
+const ym=n=>month(n,1).slice(0,7),my=n=>{const [y,m]=ym(n).split('-');return m+'/'+y},il=s=>s.split('-').reverse().join('/');
+const Y=MosditCohort.schoolYear(now),HY=MosditCohort.HEB[Y]||String(Y),HP=MosditCohort.HEB[Y-1]||String(Y-1),ts=n=>+now-n*864e5;
+const A='בית ספר לדוגמה',B='תיכון לדוגמה',CA='900001',CB='900002';
+/* a number with a correct check digit that nobody has: eight digits that start with zeros */
+const idNo=n=>{const b=p2(n).padStart(8,'0');let s=0;for(let i=0;i<8;i++){const x=+b[i]*(i%2+1);s+=x>9?x-9:x}return b+(10-s%10)%10};
+const FIRST=['אביגיל','אורי','איילה','אלון','גילי','דניאל','הדס','יונתן','יעל','כרמל','ליאור','מאיה','נועם','נועה','עומר','עינב','רוני','שחר','שיר','תמר'];
+
+/* ---------- pupils and what parents pay (agorot) ---------- */
+const CLS=['א1','ב1','ג1','ד1','ה1','ו1'];
+const kids=Array.from({length:36},(_,i)=>({id:'k'+i,name:FIRST[i%20]+' דוגמה '+(i+1),cls:CLS[i%6],parent:'הורה לדוגמה '+(i+1)}));
+const start=(Y-1)+'-09-10',charges=[{id:'c1',name:'תל״ן',type:'תל״ן',ag:120000,due:start,n:10,cls:''},{id:'c2',name:'טיול שנתי',type:'תשלומי רשות',ag:18000,due:day(40),n:1,cls:'ד1, ה1, ו1'},{id:'c3',name:'ביטוח תאונות אישיות',type:'תשלומי חובה',ag:4900,due:start,n:1,cls:''}];
+const pays=[],pay=(k,date,ag,how,c)=>pays.push({id:'p'+pays.length,kid:k.id,date,ag,how,c});
+const later=i=>{const [y,m,d]=start.split('-').map(Number);return iso(new Date(y,m-1+i,d))};
+kids.forEach((k,i)=>{if(later(0)>day(0))return;pay(k,start,4900,'אשראי','c3');
+  for(let j=0;j<10;j++){const d=later(j);if(i%5===4?j<8:d<=day(0)&&!(i%7===3&&j>1))pay(k,d,12000,i%5===4?'שיק':'הוראת קבע','c1')}});
+const parents=[{id:'demoset',name:A,year:HY,kids,charges,over:{'k3|c1':60000},pays}];
+
+/* ---------- staff and the timetable ---------- */
+const SUBJ=['עברית','חשבון','תנ״ך','מדעים','אנגלית','ספורט'],classes=CLS.map((name,i)=>({id:'cl'+i,name}));
+const staff=[...SUBJ.map((s,i)=>({id:'t'+i,name:FIRST[i+1]+' דוגמה',table:'12',base:'',others:i===4?'20':'',roles:[{id:'class',name:'מחנך כיתה',pct:'10',hours:'0'}],bagrut:[]})),
+  {id:'t6',name:'שחר דוגמה',table:'-1',base:'40',others:'',roles:[],bagrut:[]}];
+const slots={},left=SUBJ.map(()=>({ind:5,stay:5}));
+for(let d=0;d<5;d++)for(let h=1;h<=8;h++)SUBJ.forEach((s,i)=>{const k=`t${i}|${d}|${h}`;
+  if(h<=5)slots[k]={t:'front',c:'cl'+(i+d+h)%6,b:s};else if(h===6+(i+d)%2&&left[i].ind){left[i].ind--;slots[k]={t:'ind',c:'',b:''}}else if(left[i].stay&&h>=6){left[i].stay--;slots[k]={t:'stay',c:'',b:''}}});
+const timetable={v:1,cur:'demover',versions:[{id:'demover',from:(Y-1)+'-09-01',to:Y+'-06-30',hours:[8,8,8,8,8,0],classes,staff,slots,acts:[{name:'אסיפת הורים',date:day(12),hours:'3',who:''}]}]};
+
+/* ---------- the yearly budget ---------- */
+const PARTS=[['אחזקה',90000],['פעילות חברתית',60000],['כיבוד',15000],['שונות',20000]];
+const budget=(id,name,year,k,done)=>({id,name,year,frame:String(190000*k),parts:PARTS.map(([n,a])=>({name:n,amount:String(a*k)})),acts:[
+  {id:id+'a',cat:'מחנה חורף',name:'מחנה חורף',part:'פעילות חברתית',items:[['אולם','אולמי לדוגמה',9000,9200],['מרצה','',2500,2500],['כיבוד','קייטרינג לדוגמה',6000,6450],['פרסים','',1500,1320]]},
+  {id:id+'b',cat:'מסיבה',name:'מסיבת סיום',part:'פעילות חברתית',items:[['הגברה','הגברה לדוגמה',3500,3400],['כיבוד','קייטרינג לדוגמה',5000,5150],['ניקיון','',800,800]]}]
+  .map((a,i)=>({...a,items:a.items.map(([name_,supplier,plan,act])=>({name:name_,supplier,plan:String(Math.round(plan*k)),actual:done||!i?String(Math.round(act*k)):''}))}))});
+const orgbudget=[budget('b1',A,HP,.95,true),budget('b2',A,HY,1,false),budget('b3',B,HY,1.4,false)];
+
+/* ---------- bank accounts ---------- */
+const bank=[];let bal=182000;
+for(let m=-3;m<=0;m++)[[1,'משכורות עובדים',-148000],[5,'ספק ניקיון לדוגמה',-6200],[10,'גביית תשלומי הורים',11400],[15,'החזר הלוואה',-4100],[18,'חשמל ומים',-5300],[28,'משרד החינוך, תקציב חודשי',163500]].forEach(([d,text,net])=>{
+  const date=month(m,d);if(date>day(-1))return;const x=net+(net<0?-1:1)*(m+3)*150;bal+=x;bank.push({date,net:x,text,bal})});
+const line=(id,kind,name,amount,d)=>({id,dir:/^(moe|parents|inc)$/.test(kind)?'in':'out',kind,name,amount,freq:'m',day:d,from:'',to:'',src:''});
+const cash={accounts:[{id:'ac1',name:'חשבון שוטף לדוגמה',rows:bank,manual:null,line:50000},{id:'ac2',name:'חשבון פעילות לדוגמה',rows:[],manual:{bal:24300,date:day(-1)},line:0}],
+  plan:[line('l1','moe','תקציב חודשי',164000,28),line('l2','salary','משכורות',148600,1),line('l3','supp','ניקיון',6200,5),line('l4','loan','החזר הלוואה',4100,15),line('l5','exp','חשמל ומים',5400,18)],end:'school',parents:true,rate:'90',supp:false,suppDay:'10'};
+
+/* saved calculations, exactly as the screens save them. The budget one fits the sample files of that screen. */
+const CALCS=[
+  {topic:'budget',label:'תקציב כולל לחודש '+my(0),value:'₪88,382',detail:'לפני ₪88,382',inst:CA,inputs:{_month:my(0),_hours:{},_aff:{},_before:88381.7}},
+  {topic:'salary',label:'שכר ברוטו ₪11,800.00',value:'₪9,178.88 נטו',detail:'עלות ₪15,042.98',inst:CA,inputs:{sc:'100',gr:'11800',cj:'teach',cs:'reg','e-tax':'4','e-ni':'3.1093','e-health':'3.9036','e-pen':'7','e-edu':'4.2','r-ni':'5.5829','r-pen':'7.5','r-sev':'6','r-edu':'8.4'}},
+  {topic:'loan',label:'הלוואה ₪120,000 · 5.4% · 36 ח׳',value:'₪3,618.10 לחודש',detail:'סך ריבית ₪10,252',inst:CB,inputs:{lp:'120000',lr:'5.4',ln:'36'}},
+  {topic:'vat',label:'הוספת מע״מ ל-₪4,200.00',value:'₪4,956.00',detail:'מע״מ ₪756.00',inputs:{va:'4200',vr:'18',_mode:'add'}}];
+
+/* ---------- saved rows: tasks, documents, a topic of the user's own, calculations ---------- */
+const have=x=>({s:'have',x:x||''});
+const docs=(inst,name,d)=>({kind:'docs',key:'docs-'+inst,topic:'docs',inst,name,type:'school',docs:d,own:{},ts:ts(3)});
+const task=(key,name,due,src,done)=>({kind:'task',key,name,src,done:!!done,due,ts:ts(5)});
+const items=[
+  task('demo1','לאסוף אישור כיבוי אש מהיועץ',day(6),'self'),task('demo2','לשלוח להורים מכתב על הטיול השנתי',day(3),'self'),task('demo3','לעדכן את רשימת מורשי החתימה',day(-2),'self'),task('demo4','להזמין ציוד משרדי',day(-9),'self',true),
+  docs(CA,A,{license:have(Y+'-08-31'),declare:have(),safety:have(day(20)),use:have(Y+'-08-31'),permit:have(),health:have(day(160)),teachers:have(),service:have(),plans:have(),infra:have(),fire:have(day(18)),elec1:have(day(400)),elec2:have(day(210)),insur:have(day(95)),nihul:have(day(120)),tax:have(day(100))}),
+  docs(CB,B,{license:have(Y+'-08-31'),declare:have(),safety:{s:'missing',x:''},use:have(Y+'-08-31'),permit:have(),health:have(day(-12)),teachers:{s:'missing',x:''},service:have(),fire:have(day(-4)),insur:have(day(60)),nihul:have(day(120)),tax:have(day(100))}),
+  ...CALCS.map((c,i)=>({kind:'calc',key:'democ'+i,...c,...(c.inst?{amuta:'589999993',year:'s'+Y}:{}),ts:ts(i*4+1)}))];
+
+/* ---------- requests: the visitor is the manager who approves ---------- */
+const orgs=[{id:'o1',name:A,kind:'institution',write:true,all:true,manages:true,top:true,pays:true},{id:'o2',name:B,kind:'institution',write:true,all:true,manages:true,top:true,pays:true}];
+const WHO={me:'משתמש לדוגמה',s1:'רכזת לדוגמה',s2:'מזכירה לדוגמה',h1:'אב בית לדוגמה'};let seq=0,rows=[];
+const at=n=>new Date(ts(n)).toISOString();
+const add=(org,kind,status,by,n,data,more)=>{const steps=[{at:at(n),action:status==='recorded'?'record':'submit',note:'',by:WHO[by]}],when=at(Math.max(0,n-1));
+  if(['approved','paid','ordered'].includes(status))steps.push({at:when,action:'approve',note:'',rev:1,by:WHO.me});if(status==='paid')steps.push({at:when,action:'pay',note:'',by:WHO.me});if(status==='in_progress')steps.push({at:when,action:'start',note:'',by:WHO.h1});
+  const amount=kind==='activity'?data.items.reduce((s,i)=>s+ +i.plan,0):+data.amount||0;
+  const r={id:'r'+ ++seq,org,kind,status,rev:1,activity:null,amount,data:{note:'',...data},handler:null,handler_name:null,paid_on:status==='paid'?when.slice(0,10):null,by,by_name:WHO[by],created_at:at(n),updated_at:when,steps,...more};rows.push(r);return r};
+const act=add('o1','activity','approved','s1',20,{title:'מחנה חורף',category:'מחנה חורף',part:'פעילות חברתית',date:day(15),items:[{name:'אולם',supplier:'אולמי לדוגמה',plan:'9000'},{name:'כיבוד',supplier:'קייטרינג לדוגמה',plan:'6000'}]});
+add('o1','expense','submitted','s1',2,{title:'מקדמה לאולם',supplier:'אולמי לדוגמה',amount:'3000',date:day(-3),doc_kind:'demand',doc_no:'1042',pay_to:'supplier'},{activity:act.id});
+add('o1','expense','paid','s1',12,{title:'כיבוד למחנה',supplier:'קייטרינג לדוגמה',amount:'2450.50',date:day(-13),doc_kind:'invoice',doc_no:'778',pay_to:'supplier'},{activity:act.id});
+add('o2','activity','submitted','s1',1,{title:'סמינר י״א',category:'אחר',part:'פעילות חברתית',date:day(30),items:[{name:'הסעות',supplier:'הסעות לדוגמה',plan:'4200'},{name:'מרצה',supplier:'',plan:'1800'}]});
+add('o1','order','submitted','s2',1,{note:'',items:[{name:'נייר צילום',qty:'20'},{name:'טונר',qty:'2'}],date:day(5)});
+add('o1','repair','in_progress','s2',4,{title:'ידית שבורה בכיתה',place:'ד1',urgent:false},{handler:'h1',handler_name:WHO.h1});
+add('o1','repair','open','s2',1,{title:'נזילה בשירותים',place:'קומה 1',urgent:true});
+const fail=m=>{throw new Error(m)},UP=['order','repair'],find=(id,rev)=>{const r=rows.find(x=>x.id===id)||fail('not allowed');if(r.rev!==rev)fail('changed meanwhile');return r};
+const NEXT={approve:'approved',return:'returned',reject:'rejected',pay:'paid',unpay:'approved',ordered:'ordered',start:'in_progress',done:'done',cancel:'cancelled'};
+const req={
+  modules:()=>({modules:['expenses','upkeep'],need_2fa:false,waiting:Object.fromEntries(['expenses','upkeep'].map(m=>[m,rows.filter(r=>r.status==='submitted'&&UP.includes(r.kind)===(m==='upkeep')).length]))}),
+  list:mod=>({me:'me',more:false,orgs,people:mod==='upkeep'?[{org:'o1',id:'h1',name:WHO.h1,title:'אב הבית'}]:[],rows:rows.filter(r=>UP.includes(r.kind)===(mod==='upkeep')).map(r=>({...r,mine:true,own:false,activity_title:r.activity?(rows.find(x=>x.id===r.activity)||{data:{}}).data.title:null,
+    used:r.kind==='activity'?rows.filter(x=>x.activity===r.id&&!['cancelled','rejected'].includes(x.status)).reduce((s,x)=>s+x.amount,0):null}))}),
+  save(id,rev,org,kind,d,send){const {activity,...data}=d,status=kind==='repair'?'open':kind==='expense'&&!send?'recorded':'submitted';
+    if(id){const r=find(id,rev);Object.assign(r,{data,status,activity:activity||null,rev:r.rev+1,updated_at:new Date().toISOString(),amount:kind==='activity'?data.items.reduce((s,i)=>s+ +i.plan,0):+data.amount||0});r.steps.push({at:r.updated_at,action:'change',note:'',by:WHO.me});return r.id}
+    const r=add(org,kind,status,'me',0,data,{activity:activity||null});return r.id},
+  act(id,rev,a,note,extra){const r=find(id,rev);r.rev++;r.updated_at=new Date().toISOString();
+    if(a==='invoice')r.data.invoice_no=String(extra.invoice_no||'');else if(a==='assign'){r.handler=extra.handler||null;r.handler_name=WHO[extra.handler]||null}
+    else if(a==='reopen')r.status=r.kind==='repair'?'open':'approved';else if(NEXT[a])r.status=NEXT[a];
+    r.paid_on=r.status==='paid'?extra.paid_on||r.updated_at.slice(0,10):null;if(a==='start'){r.handler='me';r.handler_name=WHO.me}
+    r.steps.push({at:r.updated_at,action:a,note:note||'',by:WHO.me,...(a==='approve'?{rev:r.rev}:{})})}};
+
+/* ---------- invented files for the screens that start from a file ---------- */
+const sacal=[Array.from({length:23},(_,i)=>({10:'חודש תחולה',11:'כיתה',12:'מסלול',15:'מספר תלמידים',16:'שעות לתלמיד',17:'עלות שעה',20:'סכום מחושב'}[i]||'עמודה '+(i+1)))],
+  mucarim=[Array.from({length:18},(_,i)=>({1:'חודש תחולה',6:'קוד נושא',8:'נושא',11:'מספר יחידות',13:'עלות',14:'סכום מחושב',17:'תאור יחידה'}[i]||'עמודה '+(i+1)))];
+const put=(t,n,o)=>t.push(Array.from({length:n},(_,i)=>o[i]===undefined?'':String(o[i])));
+[['101',26,1.8],['201',27,1.8],['301',25,1.85],['401',28,1.9],['501',24,1.9],['601',26,1.95]].forEach(([c,n,h])=>put(sacal,23,{10:'01/'+my(0),11:c,12:'1',15:n,16:h,17:210,20:(n*h*210).toFixed(2)}));
+[[35,'קרן השתלמות לשכ״ל',1,4200],[556,'שעות פרטניות',18,212.5],[901,'מזכירים',1,6800],[902,'סייעות כיתתיות',2,5100],[903,'הזנה',156,14.2]].forEach(([k,t,u,c])=>put(mucarim,18,{1:'01/'+my(0),6:k,8:t,11:u,13:c,14:(u*c).toFixed(2),17:'יחידה'}));
+const mitar=[['סמל מוטב','חודש חישוב','חודש תחולה','תאור נושא','סך הכל מגיע','שולם','יתרת ביצוע החודש']];
+for(let m=-5;m<0;m++)[['מוכרים סגורים - חרדי',118000],['מזכירים',6800],['סייעות כיתתיות',10200],['נושא לדוגמה',2150]].forEach(([t,s],i)=>mitar.push([CA,my(m),my(m),t,String(s+m*100),String(i===3&&m===-1?0:s+m*100),String(s+m*100)]));
+const roster=[['מספר זהות','שם משפחה','שם פרטי','כיתה','מסלול','תאריך לידה','תאריך כניסה'],...kids.map((k,i)=>[i===7?'000000001':idNo(100+i),'דוגמה '+(i+1),FIRST[i%20],k.cls,'1',il((Y-7-i%6)+'-'+p2(1+i%12)+'-'+p2(1+i%27)),il((Y-1)+'-09-01')])];
+const suppliers=[['שם ספק','מספר מזהה','בנק','סניף','חשבון','סכום','אסמכתה'],['אולמי לדוגמה',idNo(301),'','','','3000','1042'],['קייטרינג לדוגמה',idNo(302),'','','','2450.50','778'],['הסעות לדוגמה',idNo(303),'','','','4200','55']];
+const trial=[['מיון','שם מיון','חשבון','שם חשבון','חובה','זכות'],...[[100,'מזומנים','1001','בנק לדוגמה עו״ש',206300,0],[200,'רכוש קבוע','2001','ציוד וריהוט',148000,0],[200,'רכוש קבוע','2002','פחת נצבר ציוד',0,61000],[300,'ספקים','3001','ספקים שונים',0,38700],[400,'עובדים','4001','עובדים ומוסדות שכר',0,152000],
+  [500,'הכנסות','5001','הכנסות ממשרד החינוך',0,1962000],[500,'הכנסות','5002','תשלומי הורים',0,137000],[500,'הכנסות','5003','תרומות',0,64000],[600,'עלות הפעילות','6001','שכר עובדי הוראה',1604000,0],[600,'עלות הפעילות','6002','אחזקה וניקיון',118400,0],[600,'עלות הפעילות','6003','פעילות חברתית',57200,0],[800,'הנהלה וכלליות','8001','שכר הנהלה וכלליות',171300,0],[800,'הנהלה וכלליות','8002','ביקורת והנהלת חשבונות',36000,0],[900,'מימון','9001','עמלות בנק',4100,0],[210,'יתרות מאזניות','2100','עודף מצטבר',0,-69400]].map(r=>r.map(String))];
+const ofek=[['שם משפחה','שם פרטי','ותק לחישוב פרופיל','דרגה ברפורמה','דרגת השכלה','היקף משרה במוסד','היקף משרה ארצי','היקף משרה מקסימלי'],...[[3,2,'BA',1],[8,3,'BA',.9],[12,4,'MA',1],[19,5,'MA',.75],[26,6,'BA',1],[5,2,'BA',.6]].map(([s,g,e,h],i)=>['דוגמה '+(i+1),FIRST[i+1],String(s),String(g),e,String(h),String(h),'1.17'])];
+
+return {until:Y+1+'-08-31',profile:{full_name:'משתמש לדוגמה',org_name:'עמותה לדוגמה',max_institutions:3,institutions:[{code:CA,name:A,amuta:'589999993',amuta_name:'עמותה לדוגמה'},{code:CB,name:B,amuta:'589999993',amuta_name:'עמותה לדוגמה'}]},
+  items,notes:{parents,timetable,orgbudget,cash},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
+  files:{budget:[{at:'#bs',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}SACAL.csv`,rows:sacal},{at:'#bm',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}MUCARIM.csv`,rows:mucarim},{at:'#mf',name:'mitar.csv',rows:mitar}],
+    mitar:[{at:'#mf',name:'mitar.csv',rows:mitar},{at:'#bs',name:'SACAL.csv',rows:sacal},{at:'#bm',name:'MUCARIM.csv',rows:mucarim}],
+    students:[{at:'#sx',name:'roster.csv',rows:roster,where:'השדה נמצא בלשונית שבה קולטים קובץ.'}],payments:[{at:'#sx',name:'suppliers.csv',rows:suppliers,where:'השדה נמצא בלשונית שבה קולטים קובץ.'}],
+    strength:[{at:'#tf',name:'trial.csv',rows:trial}],ofek:[{at:'#of',name:'ofek.csv',rows:ofek}]},
+  say:{strength:'במוסד לדוגמה אפשר לנסות את קליטת המאזן, אבל לא מחושב ציון.',audit:'במסך הזה אין קבצים לדוגמה.'}}};
+})();
