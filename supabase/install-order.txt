@@ -17,6 +17,7 @@ install setup-request
 install site-content       # the structure only; the texts are private
 install docs-vault
 install requests           # needs orgs
+install limits             # needs requests
 install signins
 install my-devices         # needs signins
 install mail-in

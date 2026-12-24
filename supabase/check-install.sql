@@ -22,7 +22,7 @@ select
   (select count(*) from pg_trigger t join pg_proc p on p.oid = t.tgfoid
     where not t.tgisinternal and t.tgenabled <> 'D' and p.pronamespace = 'public'::regnamespace
       and t.tgrelid::regclass::text || '.' || t.tgname in ('auth.users.on_auth_user_created','auth.users.on_auth_user_email_confirmed','auth.users.drop_avatar',
-        'auth.users.signin_log_password','auth.identities.drop_avatar','auth.mfa_factors.signin_log_factor','auth.mfa_factors.signin_log_factor_off',
-        'auth.sessions.signin_log_new','auth.sessions.signin_log_step2')) = 9 as account_triggers,
+        'auth.users.profile_email','auth.users.signin_log_password','auth.identities.drop_avatar','auth.mfa_factors.signin_log_factor','auth.mfa_factors.signin_log_factor_off',
+        'auth.sessions.signin_log_new','auth.sessions.signin_log_step2')) = 10 as account_triggers,
   -- the daily jobs; the weekly mail is a separate decision
   (select count(*) from cron.job where jobname in ('mosdit-license-reminders','mosdit-docs-summary','mosdit-task-reminders','mosdit-signins','mosdit-mail-clean')) = 5 as daily_jobs;

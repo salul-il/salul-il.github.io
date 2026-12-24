@@ -519,6 +519,7 @@ function weekly_mail_active
     false: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 
 # Functions that nobody can call from the site
+closed activity_limit()
 closed admin_device_hash(text)
 closed audit_content()
 closed audit_items()
@@ -534,6 +535,7 @@ closed docs_date(text)
 closed drop_avatar_identity()
 closed drop_avatar_user()
 closed handle_new_user()
+closed items_first()
 closed items_guard()
 closed job_due(text,timestamp with time zone)
 closed job_every(text)
@@ -555,6 +557,7 @@ closed org_items_guard()
 closed org_my_email()
 closed org_send_invite(uuid)
 closed org_skip_request_notice()
+closed profile_email()
 closed req_access(text)
 closed req_date(jsonb,text)
 closed req_hash(jsonb)
