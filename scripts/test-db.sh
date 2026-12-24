@@ -12,7 +12,7 @@ run -f supabase/tests/stub.sql
 # pg_net and pg_cron exist only on Supabase; stub.sql stands in for them.
 build(){
   sed -E '/^create extension/d' supabase/schema.sql | run -f - >/dev/null
-  for f in activity-log audit-log privacy account-data support client-errors add-modules join-details orgs export-control setup-request site-content docs-vault; do run -f "supabase/$f.sql" >/dev/null; done
+  for f in activity-log audit-log privacy account-data support client-errors add-modules join-details orgs export-control setup-request site-content docs-vault requests; do run -f "supabase/$f.sql" >/dev/null; done
 }
 build
 build   # every file must be safe to run again
