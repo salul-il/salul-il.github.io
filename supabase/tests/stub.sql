@@ -18,6 +18,14 @@ create table auth.identities (
 create table auth.mfa_factors (
   id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade,
   status text, secret text);
+create table auth.sessions (
+  id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade,
+  created_at timestamptz default now(), aal text default 'aal1', user_agent text, ip inet);
+create table auth.mfa_challenges (
+  id uuid primary key default gen_random_uuid(), factor_id uuid references auth.mfa_factors(id) on delete cascade,
+  created_at timestamptz default now(), verified_at timestamptz, ip_address inet);
+create table auth.mfa_amr_claims (
+  id uuid primary key default gen_random_uuid(), session_id uuid references auth.sessions(id) on delete cascade, authentication_method text);
 create function auth.jwt() returns jsonb language sql stable as
   $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub', '')::uuid $$;

@@ -114,6 +114,12 @@ window.Backend=Object.freeze({
     if(beforeId)q=q.lt('id',beforeId);
     const {data,error}=await q;chk(error);return data||[]},
 
+  /* sign-in log and approved admin browsers (supabase/signins.sql). key: this browser's random key, see signins.js */
+  async signinList(beforeId,flagged){const {data,error}=await sb.rpc('admin_list_signins',{before_id:beforeId||null,only_flagged:!!flagged});chk(error);return data||[]},
+  async deviceCheckin(key){const {error}=await sb.rpc('admin_device_checkin',{device_key:key});chk(error)},
+  async deviceList(key){const {data,error}=await sb.rpc('admin_list_devices',{device_key:key});chk(error);return data||[]},
+  async deviceSet(key,id,approve,name){const {error}=await sb.rpc('admin_set_device',{device_key:key,target:id,approve,device_name:name});chk(error)},
+
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
     const id=await myId();

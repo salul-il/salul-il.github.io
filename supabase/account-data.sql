@@ -105,6 +105,11 @@ begin
       from public.org_requests r join public.orgs o on o.id = r.org_id where r.created_by = $1$q$ into runs using t;
     res := res || jsonb_build_object('requests', coalesce(runs, '[]'));
   end if;
+  if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
+    execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)
+      from public.signin_log where user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('signins', coalesce(runs, '[]'));
+  end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));
   return res;

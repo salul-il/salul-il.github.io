@@ -25,6 +25,7 @@ function toRows(d){
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
   for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
   for(const o of d.memberships||[])rows.push(['שיוך למוסד',dt(o.created_at),'',o.org,o.role,o.title]);
+  for(const s of d.signins||[])rows.push(['יומן כניסות',dt(s.at),'',MosditSignins.kindName(s.kind),s.agent,s.ip]); // only in an admin's export
   for(const a of d.activity)rows.push(['יומן פעילות',dt(a.at),'',a.action,'',a.detail]);
   return rows}
 async function download(userId,kind){
