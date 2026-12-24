@@ -1,5 +1,5 @@
--- Requests inside an organization (M-073, M-074, M-160): activities that need approval before they happen, expenses
--- and approval to pay them, supply orders, and calls to the caretaker. Run after orgs.sql; safe to run again.
+-- Requests inside an organization (M-073, M-074, M-160, M-162): activities that need approval before they happen,
+-- expenses and approval to pay them, contracts and reports that need approval, supply orders, and calls to the caretaker. Run after orgs.sql; safe to run again.
 -- Adds two tables and functions only. No existing table, row, account or permission changes.
 --
 -- Rules enforced here, on the server:
@@ -11,17 +11,20 @@
 --   * Nobody approves a request they wrote or changed, unless they are the top level.
 --   * An approval is for exactly what was seen: every change raises rev, and a decision on an older rev is refused.
 --     An approved request is locked. To change it, the approver returns it first.
---   * Who sees expenses: managers, the owner's people, and members with read see all of the institution's.
---     Staff with write see the expenses they entered. Activities, orders and calls are seen by the whole module.
+--   * Who sees expenses, contracts and reports: managers, the owner's people, and members with read see all of the
+--     institution's. Staff with write see the ones they entered. Activities, orders and calls are seen by the whole module.
 --   * Nothing is deleted from the site, only cancelled, and every step is kept with its author.
---   * No files and no bank details are stored (waits for M-147).
+--   * No files and no bank details are stored (waits for M-147). A fingerprint of the file (SHA-256) is kept, so an
+--     approver can check in the browser that the file they hold is the one that was sent.
+--   * Every approval keeps a copy of exactly what was approved. A manager always signs in with two-factor (org_reach).
+--     This is an internal approval, not an electronic signature under the law.
 begin;
 
 create table if not exists public.org_requests (
   id          uuid primary key default gen_random_uuid(),
   org_id      uuid not null references public.orgs(id) on delete restrict,
-  kind        text not null check (kind in ('activity','expense','order','repair')),
-  module      text not null generated always as (case when kind in ('activity','expense') then 'expenses' else 'upkeep' end) stored,
+  kind        text not null check (kind in ('activity','expense','contract','report','order','repair')),
+  module      text not null generated always as (case when kind in ('order','repair') then 'upkeep' else 'expenses' end) stored,
   status      text not null check (status in ('recorded','submitted','returned','rejected','approved','paid',
                                               'ordered','open','in_progress','done','cancelled')),
   rev         integer not null default 1,
@@ -50,7 +53,8 @@ create table if not exists public.org_request_steps (
   at         timestamptz not null default now(),
   by_user    uuid not null,
   action     text not null,
-  note       text not null default '' check (char_length(note) <= 500)
+  note       text not null default '' check (char_length(note) <= 500),
+  seen       jsonb                       -- approve only: the version, amount and content approved, and if the file was compared
 );
 create index if not exists org_request_steps_req on public.org_request_steps (request_id, id);
 
@@ -94,7 +98,14 @@ language sql stable security definer set search_path = '' as $$
        select 1 from public.org_members m
          join public.profiles u on u.id = m.user_id and u.status = 'approved'
          join public.orgs o on o.id = m.org_id and o.active
-        where m.user_id = auth.uid() and m.role = 'manager' and o.modules && array['expenses','upkeep']));
+        where m.user_id = auth.uid() and m.role = 'manager' and o.modules && array['expenses','upkeep']),
+    -- how many requests this user can decide on now, for the dashboard
+    'waiting', (select coalesce(jsonb_object_agg(z.m, z.n), '{}') from (
+       select q.module as m, count(*) as n from unnest(array['expenses','upkeep']) w(m)
+         cross join lateral public.req_access(w.m) a join public.org_requests q on q.org_id = a.org_id and q.module = w.m
+        where q.status = 'submitted' and a.can_write
+          and (a.top or (w.m = 'upkeep' and a.manages and auth.uid() not in (q.created_by, q.changed_by)))
+        group by q.module) z));
 $$;
 
 -------------------------------------------------------------------------------
@@ -115,7 +126,7 @@ begin
     select q.*, a.can_write and (q.created_by = auth.uid() or a.manages) as mine, a.top
       from public.org_requests q join a on a.org_id = q.org_id
      where q.module = mod
-       and (q.kind <> 'expense' or a.sees_all or q.created_by = auth.uid())
+       and (q.kind not in ('expense','contract','report') or a.sees_all or q.created_by = auth.uid())
        and (since is null or q.updated_at >= since or q.status not in ('paid','done','cancelled','rejected','recorded'))
      order by q.status in ('paid','done','cancelled','rejected','recorded'), q.updated_at desc
      limit lim)
@@ -146,6 +157,7 @@ begin
                  'used', case when r.kind = 'activity' then (select coalesce(sum(e.amount), 0) from public.org_requests e
                             where e.activity_id = r.id and e.status not in ('cancelled','rejected')) end,
                  'steps', (select coalesce(jsonb_agg(jsonb_build_object('at', s.at, 'action', s.action, 'note', s.note,
+                              'rev', s.seen->'rev', 'checked', s.seen->'file_checked',
                               'by', (select p.full_name from public.profiles p where p.id = s.by_user)) order by s.id), '[]')
                              from (select * from public.org_request_steps z where z.request_id = r.id order by z.id desc limit 30) s)
                ) order by r.updated_at desc), '[]') from r))
@@ -171,20 +183,29 @@ begin
   return v::numeric(12,2);
 end $$;
 
+-- The fingerprint of a file, computed in the browser. Empty when no file was chosen.
+create or replace function public.req_hash(d jsonb) returns text
+language plpgsql immutable set search_path = '' as $$
+declare v text := lower(btrim(coalesce(d->>'file_hash', '')));
+begin
+  if v <> '' and v !~ '^[0-9a-f]{64}$' then raise exception 'bad file mark'; end if;
+  return v;
+end $$;
+
 -- target = null adds a request. Returns its id. send: an expense goes for approval to pay, otherwise it is only recorded.
 create or replace function public.req_save(target uuid, seen_rev integer, org uuid, req_kind text, d jsonb, send boolean)
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare r public.org_requests%rowtype; a record; clean jsonb; total numeric(12,2) := 0; act uuid; st text; items jsonb;
 begin
-  if coalesce(req_kind, '') not in ('activity','expense','order','repair') or jsonb_typeof(d) is distinct from 'object' then
+  if coalesce(req_kind, '') not in ('activity','expense','contract','report','order','repair') or jsonb_typeof(d) is distinct from 'object' then
     raise exception 'bad request';
   end if;
   if target is not null then
     select * into r from public.org_requests where id = target for update;
     if not found or r.kind <> req_kind or r.org_id <> org then raise exception 'not allowed' using errcode = '42501'; end if;
   end if;
-  select * into a from public.req_access(case when req_kind in ('activity','expense') then 'expenses' else 'upkeep' end) x where x.org_id = org;
+  select * into a from public.req_access(case when req_kind in ('order','repair') then 'upkeep' else 'expenses' end) x where x.org_id = org;
   if not found or not a.can_write or (target is not null and r.created_by <> auth.uid() and not a.manages) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
@@ -221,7 +242,7 @@ begin
     if total <= 0 then raise exception 'bad amount'; end if;
     clean := clean || jsonb_build_object('title', public.req_text(d, 'title', 100), 'supplier', public.req_text(d, 'supplier', 100),
       'part', public.req_text(d, 'part', 60), 'date', public.req_text(d, 'date', 10)::date, 'doc_kind', d->>'doc_kind',
-      'doc_no', public.req_text(d, 'doc_no', 30), 'pay_to', d->>'pay_to', 'invoice_no', '');
+      'doc_no', public.req_text(d, 'doc_no', 30), 'pay_to', d->>'pay_to', 'invoice_no', '', 'file_hash', public.req_hash(d));
     if clean->>'doc_kind' is null or clean->>'doc_kind' not in ('invoice','demand','receipt','none')
        or clean->>'pay_to' is null or clean->>'pay_to' not in ('supplier','me','none') then
       raise exception 'bad request';
@@ -235,6 +256,17 @@ begin
     end if;
     st := case when coalesce(send, false) then 'submitted' else 'recorded' end;
     if st = 'submitted' and (clean->>'pay_to' = 'none' or clean->>'doc_kind' = 'none') then raise exception 'document missing'; end if;
+  elsif req_kind in ('contract','report') then
+    total := public.req_money(coalesce(nullif(btrim(d->>'amount'), ''), '0'));   -- not every contract or report has a sum
+    clean := clean || jsonb_build_object('title', public.req_text(d, 'title', 100), 'supplier', public.req_text(d, 'supplier', 100),
+      'date', nullif(public.req_text(d, 'date', 10), '')::date, 'file_hash', public.req_hash(d));
+    if clean->>'supplier' = '' then raise exception 'other side missing'; end if;
+    if req_kind = 'contract' then
+      clean := clean || jsonb_build_object('until', nullif(public.req_text(d, 'until', 10), '')::date);
+      if (clean->>'until')::date < (clean->>'date')::date then raise exception 'bad date'; end if;
+      if clean->>'file_hash' = '' then raise exception 'file missing'; end if;   -- an approval must say of which text
+    end if;
+    st := 'submitted';
   elsif req_kind = 'order' then
     clean := clean || jsonb_build_object('items', items, 'urgent', coalesce(d->'urgent' = 'true', false),
       'date', nullif(public.req_text(d, 'date', 10), '')::date);
@@ -259,17 +291,17 @@ begin
 end $$;
 
 -------------------------------------------------------------------------------
--- Every other step. extra holds what the step needs: paid_on, handler, invoice_no.
+-- Every other step. extra holds what the step needs: paid_on, handler, invoice_no, file_hash (of the approver's file).
 -------------------------------------------------------------------------------
 create or replace function public.req_act(target uuid, seen_rev integer, act text, step_note text, extra jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 declare r public.org_requests%rowtype; a record; mine boolean; next text; n text := btrim(coalesce(step_note, ''));
-        who uuid; paid date; x jsonb := coalesce(extra, '{}');
+        who uuid; paid date; x jsonb := coalesce(extra, '{}'); seen_ jsonb;
 begin
   select * into r from public.org_requests where id = target for update;
   if not found then raise exception 'not allowed' using errcode = '42501'; end if;
   select * into a from public.req_access(r.module) q where q.org_id = r.org_id;
-  if not found or not a.can_write or (r.kind = 'expense' and not a.sees_all and r.created_by <> auth.uid()) then
+  if not found or not a.can_write or (r.kind in ('expense','contract','report') and not a.sees_all and r.created_by <> auth.uid()) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if r.rev <> coalesce(seen_rev, 0) then raise exception 'changed meanwhile'; end if;
@@ -294,6 +326,10 @@ begin
     if r.kind = 'activity' and r.status = 'approved' and exists (
          select 1 from public.org_requests q where q.activity_id = r.id and q.status in ('approved','paid')) then
       raise exception 'has approved expenses';
+    end if;
+    if act = 'approve' then
+      if public.req_hash(x) <> '' and public.req_hash(x) is distinct from r.data->>'file_hash' then raise exception 'file differs'; end if;
+      seen_ := jsonb_build_object('rev', r.rev, 'amount', r.amount, 'data', r.data, 'file_checked', public.req_hash(x) <> '');
     end if;
     next := case act when 'approve' then 'approved' when 'return' then 'returned' else 'rejected' end;
 
@@ -332,6 +368,11 @@ begin
   elsif act = 'done' and r.module = 'upkeep' then
     if r.status not in ('ordered','open','in_progress') then raise exception 'locked'; end if;
     next := 'done'; if r.kind = 'repair' then who := coalesce(who, auth.uid()); end if;
+  elsif act in ('done','reopen') and r.kind in ('contract','report') then   -- signed with the other side, or handed in
+    if not (mine or a.pays) then raise exception 'not allowed' using errcode = '42501'; end if;
+    if r.status <> (case act when 'done' then 'approved' else 'done' end) then raise exception 'locked'; end if;
+    if act = 'reopen' and n = '' then raise exception 'note missing'; end if;
+    next := case act when 'done' then 'done' else 'approved' end;
   elsif act = 'reopen' and r.kind = 'repair' then
     if r.status <> 'done' then raise exception 'locked'; end if;
     if n = '' then raise exception 'note missing'; end if;
@@ -351,7 +392,7 @@ begin
   end if;
 
   update public.org_requests set status = next, handler = who, paid_on = paid, data = r.data, rev = rev + 1, updated_at = now() where id = r.id;
-  insert into public.org_request_steps (request_id, by_user, action, note) values (r.id, auth.uid(), act, n);
+  insert into public.org_request_steps (request_id, by_user, action, note, seen) values (r.id, auth.uid(), act, n, seen_);
 end $$;
 
 -------------------------------------------------------------------------------

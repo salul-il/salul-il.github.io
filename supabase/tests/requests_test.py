@@ -183,6 +183,50 @@ ok('demand approved', act('top', e3, 'approve')); ok('and paid', act('top', e3, 
 ok('invoice added later', act('sec', e3, 'invoice', extra={'invoice_no': '1234'}))
 eq('kept', psql(f"select data->>'invoice_no' || status from public.org_requests where id='{e3}'"), '1234paid')
 
+# --- contracts and reports: approved inside, for one exact file --------------------------------------------------
+F1, F2 = 'a' * 64, 'b' * 64
+CON = {'title': 'Building lease', 'supplier': 'Lease Ltd', 'amount': '12000', 'date': '2026-09-01', 'until': '2027-08-31', 'file_hash': F1}
+no('a contract needs its file', save('sec', A1, 'contract', {**CON, 'file_hash': ''}), 'file missing')
+no('a bad fingerprint', save('sec', A1, 'contract', {**CON, 'file_hash': 'zz'}), 'bad file mark')
+no('the other side', save('sec', A1, 'contract', {**CON, 'supplier': ''}), 'other side missing')
+no('ends before it starts', save('sec', A1, 'contract', {**CON, 'until': '2026-01-01'}), 'bad date')
+no('caretaker', save('fixer', A1, 'contract', CON), 'not allowed')
+k1, err = save('sec', A1, 'contract', CON); check('contract sent', not err, err)
+eq('always waits for approval', (status(k1), None), 'submitted')
+eq('teacher does not see it', (k1 in ids('teacher'), None), False)
+no('nor by its number', act('teacher', k1, 'done'), 'not allowed')
+eq('head sees it', (k1 in ids('head'), None), True)
+eq('other school does not', (k1 in ids('head2'), None), False)
+W8 = "select coalesce(public.req_modules()->'waiting'->>'expenses','0')"
+n0 = int(as_('top', W8)[0]); check('the owner has something waiting', n0 >= 1, n0)
+eq('the head has none to decide', as_('head', W8), '0'); eq('nor the other owner', as_('topB', W8), '0'); eq('nor without two-factor', as_('top', W8, 'aal1'), '0')
+no('head cannot approve', act('head', k1, 'approve'), 'above approves')
+no('not signed before approval', act('sec', k1, 'done'), 'locked')
+no('another file', act('top', k1, 'approve', extra={'file_hash': F2}), 'file differs'); eq('still waits', (status(k1), None), 'submitted')
+ok('the same file', act('top', k1, 'approve', extra={'file_hash': F1}))
+eq('one less waits', as_('top', W8), str(n0 - 1))
+SEEN = "select seen->>'%s' from public.org_request_steps where request_id='%s' and action='approve' order by id desc limit 1"
+eq('the approval says the file was compared', psql(SEEN % ('file_checked', k1)), 'true')
+eq('and keeps what was approved', psql(f"select (seen->'data'->>'title') || (seen->>'amount') || (seen->'data'->>'file_hash' = '{F1}') from public.org_request_steps where request_id='{k1}' and action='approve'"), 'Building lease12000.00true')
+no('approved contract is locked', save('sec', A1, 'contract', {**CON, 'file_hash': F2}, target=k1, rev=rev(k1)), 'locked')
+ok('owner takes it back', act('top', k1, 'return', 'new text'))
+ok('new file', save('sec', A1, 'contract', {**CON, 'title': 'Lease v2', 'file_hash': F2}, target=k1, rev=rev(k1)))
+ok('approved without comparing', act('top', k1, 'approve')); eq('and it says so', psql(SEEN % ('file_checked', k1)), 'false')
+eq('the first approval still holds the first text', psql(f"select seen->'data'->>'title' from public.org_request_steps where request_id='{k1}' and action='approve' order by id limit 1"), 'Building lease')
+x = [y for y in rows('sec')[0]['rows'] if y['id'] == k1][0]
+eq('the list tells which version was approved', ([(s['rev'], s['checked']) for s in x['steps'] if s['action'] == 'approve'], None), [(1, True), (4, False)])
+no('reader cannot mark it', act('clerk', k1, 'done'), 'not allowed')
+ok('signed with the other side', act('sec', k1, 'done', 'signed copy in the office')); no('locked after', act('top', k1, 'return', 'x'), 'locked')
+no('undo needs a reason', act('sec', k1, 'reopen'), 'note missing'); ok('undo', act('sec', k1, 'reopen', 'wrong one')); eq('approved again', (status(k1), None), 'approved')
+no('no payment on a contract', act('top', k1, 'pay', extra={'paid_on': '2026-02-01'}), 'not allowed')
+RPT = {'title': 'Yearly report', 'supplier': 'Registrar', 'date': '2026-06-30'}
+d1, err = save('head', A1, 'report', RPT); check('a report may have no file and no sum', not err, err)
+no('head does not approve a report', act('head', d1, 'approve'), 'above approves')
+no('no file to compare with', act('top', d1, 'approve', extra={'file_hash': F1}), 'file differs')
+ok('owner approves', act('top', d1, 'approve')); ok('handed in', act('head', d1, 'done', 'ref 55'))
+e4, err = save('sec', A1, 'expense', {**EXP, 'doc_no': '91', 'file_hash': F1}, True); check('an invoice may have a fingerprint', not err, err)
+no('wrong invoice file', act('top', e4, 'approve', extra={'file_hash': F2}), 'file differs'); ok('right one', act('top', e4, 'approve', extra={'file_hash': F1}))
+
 # --- orders and calls ----------------------------------------------------------------------------------------
 ORD = {'items': [{'name': 'Toner', 'qty': '2'}], 'note': '', 'urgent': True}
 REP = {'title': 'Broken handle', 'place': 'Class 4', 'urgent': False, 'note': ''}
@@ -220,7 +264,7 @@ no('expired license', rows('top'), 'not allowed')
 db(f"update public.orgs set license_until = current_date + 9 where id='{A}'")
 db(f"delete from auth.users where id='{U['teacher']}'")
 eq('a deleted account leaves the record', (e2 in ids('head'), None), True)
-eq('audit holds no names, amounts or notes', psql("select count(*) from public.audit_log where action like 'request_%' and detail::text ~ 'Hall|Toner|handle|1000\\.10|bounced'"), '0')
+eq('audit holds no names, amounts or notes', psql("select count(*) from public.audit_log where action like 'request_%' and detail::text ~ 'Hall|Toner|handle|1000\\.10|bounced|Lease|aaaaaaaa'"), '0')
 eq('audit has the changes', psql(f"select detail->'status' from public.audit_log where detail->>'request'='{e1}' order by id limit 2"), '"submitted"\n["submitted", "approved"]')
 
 print(f'requests: {ran - bad} of {ran} passed')

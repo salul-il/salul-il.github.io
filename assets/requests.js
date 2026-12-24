@@ -1,15 +1,26 @@
 /* requests.js: requests inside an organization. Two screens:
-   expenses: activities that need approval first, expenses and approval to pay them, and the list of transfers.
+   expenses: activities that need approval first, expenses and approval to pay them, contracts and reports that need
+             approval, and the list of transfers.
    upkeep:   supply orders, calls to the caretaker, and an overview for the manager.
    Who sees, approves and pays is decided in the database (supabase/requests.sql). The buttons here only follow it.
-   An invoice file is read in the browser to fill the form. It is never sent or stored. */
+   A file is read in the browser: an invoice fills the form, and every file gives a fingerprint (SHA-256). Only the
+   fingerprint is sent, so whoever approves can check that they hold the same file. The file itself is never sent.
+   An approval here is internal to the institution. It is not an electronic signature, and the screens say so (LAW). */
 (function(){
 "use strict";
-const KIND={activity:'פעילות',expense:'הוצאה',order:'הזמנה',repair:'קריאה'};
+const KIND={activity:'פעילות',expense:'הוצאה',contract:'חוזה',report:'דיווח',order:'הזמנה',repair:'קריאה'};
 const DOC={invoice:'חשבונית מס',demand:'דרישת תשלום או חשבון עסקה',receipt:'קבלה',none:'עוד אין מסמך'};
 const PAY={supplier:'תשלום לספק',me:'החזר למי שהגיש',none:'כבר שולם, לרישום בלבד'};
 const ST={recorded:'רשומה',submitted:'מחכה לאישור',returned:'הוחזרה לתיקון',rejected:'לא אושרה',approved:'אושרה',paid:'שולמה',ordered:'הוזמנה',open:'פתוחה',in_progress:'בטיפול',done:'הסתיימה',cancelled:'בוטלה'};
 const STEP={record:'נרשמה',submit:'נשלחה',change:'עודכנה',approve:'אושרה',return:'הוחזרה לתיקון',reject:'לא אושרה',pay:'סומנה כשולמה',unpay:'סימון התשלום בוטל',invoice:'נוסף מספר חשבונית מס',cancel:'בוטלה',ordered:'הוזמנה מהספק',start:'התחיל טיפול',done:'הסתיימה',reopen:'נפתחה מחדש',assign:'נקבע מטפל',note:'הערה'};
+const ONCE={contract:'נחתם מול הצד השני',report:'הוגש'};   // what "done" means for a paper that was approved
+const PAPER=['contract','report'],stName=r=>r.status==='done'&&ONCE[r.kind]||ST[r.status],stepName=(r,a)=>a==='done'&&ONCE[r.kind]||STEP[a]||a;
+const LAW='זהו אישור פנימי של המוסד, שנרשם במערכת עם שם המאשר, התאריך והשעה. הוא לא חתימה אלקטרונית לפי החוק, ולא מחליף חתימה על חוזה מול הצד השני או חתימה שהבנק או רשות דורשים.';
+/* the fingerprint of a file: the same file always gives the same one, and any change gives another */
+const HASHMAX=60*1048576;
+async function mark(file){if(file.size>HASHMAX)throw Object.assign(new Error('big'),{user:'הקובץ גדול מ-60 MB.'});
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+const short=h=>h.slice(0,12).toUpperCase().replace(/(.{4})(?=.)/g,'$1-');
 const CLOSED=['paid','done','cancelled','rejected','recorded'],EDIT=['recorded','submitted','returned','open'];
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
 const day=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
@@ -18,16 +29,19 @@ const money=v=>String(v??'').replace(/[₪,\s]/g,'');
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
 /* ---------- which of the two screens the user has ---------- */
-let mods=[],need2fa=false;
-async function load(){try{const r=await Backend.reqModules();mods=r.modules||[];need2fa=!!r.need_2fa}catch(e){mods=[];need2fa=false}return mods.length>0||need2fa}
+let mods=[],need2fa=false,wait={};
+async function load(){try{const r=await Backend.reqModules();mods=r.modules||[];need2fa=!!r.need_2fa;wait=r.waiting||{}}catch(e){mods=[];need2fa=false;wait={}}return mods.length>0||need2fa}
 const has=id=>mods.includes(id)||need2fa;
 let view={};   // chosen tab, institution and period on each screen
-const reset=()=>{mods=[];need2fa=false;view={}};
+const reset=()=>{mods=[];need2fa=false;wait={};view={}};
+/* one line on the dashboard for whoever decides */
+const notice=()=>[['expenses','באישורים והוצאות'],['upkeep','בקריאות והזמנות']].filter(([m])=>mods.includes(m)&&wait[m]>0).map(([m,n])=>`<div class="unote"><a href="#${m}">${+wait[m]===1?'בקשה אחת מחכה':(+wait[m])+' בקשות מחכות'} לאישור שלך ${n}</a></div>`).join('');
 
 const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. הרשימה עודכנה, בדקו שוב.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
   [/activity not approved/,'הפעילות עוד לא אושרה, ולכן אי אפשר לרשום או לאשר עליה הוצאה.'],[/has approved expenses/,'כבר אושרו הוצאות לפעילות הזו. קודם מחזירים אותן.'],[/has expenses/,'רשומות הוצאות לפעילות הזו. קודם מבטלים אותן.'],
   [/org_requests_doc/,'המסמך הזה כבר רשום: אותו ספק, אותו סוג ואותו מספר.'],[/note missing/,'כתבו הסבר קצר בשדה ההערה.'],[/document missing/,'כדי לשלוח לתשלום צריך חשבונית, דרישת תשלום או קבלה, ומי יקבל את התשלום.'],
   [/bad date/,'התאריך לא תקין, או שעוד לא הגיע.'],[/bad amount/,'הסכום לא תקין.'],[/items missing/,'מלאו שם לכל פריט.'],[/title missing/,'מלאו תיאור.'],[/supplier missing/,'מלאו את שם הספק.'],[/too long/,'אחד השדות ארוך מדי.'],
+  [/file differs/,'הקובץ שבחרת אינו הקובץ שנשלח לאישור. הבקשה לא אושרה.'],[/file missing/,'בחרו את קובץ החוזה, כדי שיהיה ברור איזה נוסח אושר.'],[/other side missing/,'מלאו את שם הצד השני או הגוף.'],
   [/locked/,'אי אפשר לעשות את זה במצב הנוכחי של הבקשה.'],[/not allowed/,'אין לך הרשאה לפעולה הזו.']];
 const heb=e=>{const m=(e&&e.message)||'',x=ERR.find(([r])=>r.test(m));return x?x[1]:MosditAuth.heb(e)};
 
@@ -58,10 +72,11 @@ async function screen(mod,m,t,H){
   const lead=topicHead(t);
   if(!mods.includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל של מוסד או בעלות צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
   m.innerHTML=lead+'<div id="rq"><p class="note">טוען…</p></div>';
-  let D=null,edit=null;
+  let D=null,edit=null,picked={};   // picked: request id to the fingerprint of the file the approver chose
   const box=m.querySelector('#rq'),org=id=>D.orgs.find(o=>o.id===id)||{},row=id=>D.rows.find(r=>r.id===id);
-  const fetchAll=async()=>{D=await Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10))};
+  const fetchAll=async()=>{D=await Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));picked={};wait[mod]=D.rows.filter(askable).length};
   const refresh=async keep=>{try{await fetchAll()}catch(e){if(box.isConnected)box.innerHTML=`<div class="empty">${esc(heb(e))}</div>`;return}if(box.isConnected)draw(keep)};
+  const askable=r=>acts(r).some(x=>x[0]==='approve');
   const writable=()=>D.orgs.filter(o=>o.write),many=()=>D.orgs.length>1;
   const mineOnly=()=>D.rows.filter(r=>!v.org||r.org===v.org);
   const title=r=>r.data.title||(r.data.items||[]).map(i=>i.name+(i.qty?' ('+i.qty+')':'')).join(', ');
@@ -73,15 +88,23 @@ async function screen(mod,m,t,H){
       if(r.status==='submitted'){if(!r.own)a.push(['approve',r.kind==='expense'?'אישור לתשלום':'אישור']);a.push(['return','החזרה לתיקון',1],['reject','דחייה',1])}
       if(r.status==='approved')a.push(['return','ביטול האישור',1])}
     if(r.kind==='expense'&&o.pays){if(r.status==='approved')a.push(['pay','סימון כשולם']);if(r.status==='paid')a.push(['unpay','ביטול הסימון',1])}
+    if(PAPER.includes(r.kind)&&(r.mine||o.pays)){if(r.status==='approved')a.unshift(['done',r.kind==='contract'?'נחתם מול הצד השני':'הוגש']);if(r.status==='done')a.push(['reopen','ביטול הסימון',1])}
     if(r.kind==='order'){if(r.status==='approved')a.push(['ordered','הוזמן מהספק']);if(r.status==='ordered')a.push(['done','התקבל'])}
     if(r.kind==='repair'){if(r.status==='open')a.push(['start','אני מטפל']);if(['open','in_progress'].includes(r.status))a.push(['done','הטיפול הסתיים']);if(r.status==='done')a.push(['reopen','פתיחה מחדש',1])}
     if(r.kind==='expense'&&r.data.doc_kind==='demand'&&!r.data.invoice_no&&['approved','paid'].includes(r.status)&&(r.mine||o.pays))a.push(['invoice','הוספת חשבונית מס']);
-    if(r.mine&&EDIT.includes(r.status)&&!(r.kind==='expense'&&r.status==='submitted'&&judge&&r.by!==D.me))a.push(['edit','עריכה']);
+    if(r.mine&&EDIT.includes(r.status)&&!((r.kind==='expense'||PAPER.includes(r.kind))&&r.status==='submitted'&&judge&&r.by!==D.me))a.push(['edit','עריכה']);
     if(r.mine&&[...EDIT,'in_progress'].includes(r.status))a.push(['cancel','ביטול הבקשה']);
+    if(approvalOf(r))a.push(['record','אישור להדפסה']);
     if(mod==='upkeep'&&!['cancelled','rejected'].includes(r.status))a.push(['note','הוספת הערה',1]);
     return a}
+  /* the approval that holds now, or nothing */
+  const approvalOf=r=>['approved','paid','ordered','done'].includes(r.status)?r.steps.filter(s=>s.action==='approve').pop():null;
   /* things worth a second look before approving */
-  function warns(r){const w=[],d=r.data;if(r.kind!=='expense'||['cancelled','rejected'].includes(r.status))return w;
+  function warns(r){const w=[],d=r.data;if(['cancelled','rejected'].includes(r.status))return w;
+    const twin=d.file_hash&&D.rows.find(x=>x.id!==r.id&&x.data.file_hash===d.file_hash&&!['cancelled','rejected'].includes(x.status));if(twin)w.push(`אותו קובץ צורף גם לבקשה אחרת: ${KIND[twin.kind]}, ${title(twin)}.`);
+    if(r.kind==='contract'&&!d.until)w.push('לא נרשם תאריך סיום לחוזה.');
+    if(r.kind==='report'){if(!d.file_hash)w.push('לא צורפה טביעה של קובץ, ולכן אי אפשר לדעת איזה נוסח מאושר.');if(d.date&&d.date<today())w.push('מועד ההגשה כבר עבר.')}
+    if(r.kind!=='expense')return w;
     if(!r.activity)w.push('ההוצאה לא שייכת לפעילות שאושרה מראש.');
     const a=r.activity&&row(r.activity);if(a&&a.used>a.amount)w.push(`לפעילות אושרו ${ils(a.amount)}, ונרשמו הוצאות של ${ils(a.used)}.`);
     if(d.doc_kind==='demand'&&!d.invoice_no)w.push('יש דרישת תשלום, ועוד חסרה חשבונית מס.');return w}
@@ -89,27 +112,57 @@ async function screen(mod,m,t,H){
     if(many())x.push(org(r.org).name);
     if(r.kind==='activity')x.push(d.category,d.part&&'על חשבון '+d.part,d.date&&'בתאריך '+day(d.date),r.used?'נרשמו הוצאות '+ils(r.used):'');
     if(r.kind==='expense')x.push(d.supplier,day(d.date),DOC[d.doc_kind]+(d.doc_no?' '+d.doc_no:''),d.invoice_no&&'חשבונית מס '+d.invoice_no,PAY[d.pay_to],r.activity_title?'פעילות: '+r.activity_title:d.part&&'על חשבון '+d.part,r.paid_on&&'שולם ב-'+day(r.paid_on));
+    if(r.kind==='contract')x.push('מול '+d.supplier,d.date&&'מ-'+day(d.date),d.until&&'עד '+day(d.until));
+    if(r.kind==='report')x.push('מוגש ל: '+d.supplier,d.date&&'להגשה עד '+day(d.date));
+    if(d.file_hash)x.push('טביעת קובץ '+short(d.file_hash));
     if(r.kind==='order')x.push(d.date&&'נדרש עד '+day(d.date));
     if(r.kind==='repair')x.push(d.place,r.handler&&'מטפל: '+(r.handler_name||'ללא שם'));
     x.push((r.by_name||'משתמש שעזב')+', '+day(r.created_at));return x.filter(Boolean)}
-  const pill=r=>`<span class="pill ${['approved','paid','done','ordered'].includes(r.status)?'on':['rejected','cancelled'].includes(r.status)?'st-blocked':CLOSED.includes(r.status)?'':'st-pending'}">${ST[r.status]}</span>`;
+  const pill=r=>`<span class="pill ${['approved','paid','done','ordered'].includes(r.status)?'on':['rejected','cancelled'].includes(r.status)?'st-blocked':CLOSED.includes(r.status)?'':'st-pending'}">${stName(r)}</span>`;
   function item(r){const a=acts(r),id=esc(r.id),nm=esc(title(r)),people=r.kind==='repair'&&org(r.org).write&&['open','in_progress'].includes(r.status)?D.people.filter(p=>p.org===r.org):[];
-    return `<li class="urow" data-r="${id}"><div class="uinfo"><div>${r.data.urgent?'<span class="pill st-blocked">דחוף</span> ':''}<b>${nm}</b>${r.amount?' · <b>'+esc(ils(r.amount))+'</b>':''}</div>
+    return `<li class="urow" data-r="${id}"><div class="uinfo">${v.tab==='wait'&&bulk(r)?`<label class="check"><input type="checkbox" data-pick="${id}" aria-label="סימון לאישור: ${nm}"><span>סימון לאישור</span></label>`:''}<div>${v.tab==='wait'?`<span class="pill">${KIND[r.kind]}</span> `:''}${r.data.urgent?'<span class="pill st-blocked">דחוף</span> ':''}<b>${nm}</b>${r.amount?' · <b>'+esc(ils(r.amount))+'</b>':''}</div>
       <small>${facts(r).map(esc).join(' · ')}</small>${r.data.note?`<div>${esc(r.data.note)}</div>`:''}
       ${r.kind==='activity'?`<details><summary>פירוט העלויות</summary><table><thead><tr><th>פריט</th><th>ספק</th><th class="n">מתוכנן</th></tr></thead><tbody>${r.data.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.supplier)}</td><td class="n">${esc(ils(i.plan))}</td></tr>`).join('')}</tbody></table></details>`:''}
       ${['submitted','approved'].includes(r.status)?warns(r).map(x=>`<div class="unote"><b>לבדוק:</b> ${esc(x)}</div>`).join(''):''}
       ${r.own&&r.status==='submitted'&&(mod==='expenses'?org(r.org).top:org(r.org).manages)?'<small>בקשה שכתבת או שינית: מאשר אותה מי שמעליך.</small>':''}
-      <details><summary>מהלך הטיפול (${r.steps.length})</summary>${r.steps.map(s=>`<div><small>${esc(when(s.at))} · ${esc(s.by||'משתמש שעזב')} · ${esc(STEP[s.action]||s.action)}</small>${s.note?' '+esc(s.note):''}</div>`).join('')}</details></div>${pill(r)}
+      <details><summary>מהלך הטיפול (${r.steps.length})</summary>${r.steps.map(s=>`<div><small>${esc(when(s.at))} · ${esc(s.by||'משתמש שעזב')} · ${esc(stepName(r,s.action))}${s.checked?', הקובץ הושווה ונמצא זהה':''}</small>${s.note?' '+esc(s.note):''}</div>`).join('')}</details></div>${pill(r)}
       ${a.length?`<div class="fl" style="flex-basis:100%">${a.some(x=>x[0]==='pay')?`<label class="f">תאריך התשלום<input type="date" data-x="paid_on" max="${today()}" value="${today()}"></label>`:''}${a.some(x=>x[0]==='invoice')?`<label class="f">מספר חשבונית המס<input data-x="invoice_no" maxlength="30" dir="ltr"></label>`:''}
+        ${r.data.file_hash&&a.some(x=>x[0]==='approve')?`<label class="f">בדיקה שקיבלת אותו קובץ (לא חובה)<input type="file" data-fc><small data-fm role="status">הקובץ נבדק בדפדפן ולא נשלח.</small></label>`:''}
         ${people.length?`<label class="f">מי מטפל<select data-as="${id}"><option value="">עוד לא נקבע</option>${people.map(p=>`<option value="${esc(p.id)}" ${p.id===r.handler?'selected':''}>${esc(p.name||'ללא שם')}</option>`).join('')}</select></label>`:''}
         ${a.some(x=>x[2])?`<label class="f">הערה<input data-n maxlength="500"></label>`:''}</div>
-      <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}" aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
+      <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel','record'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}" aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
   const list=(rs,none)=>rs.length?`<ul class="ulist">${rs.map(item).join('')}</ul>`:`<div class="empty">${none}</div>`;
 
   const TABS=()=>{const top=D.orgs.some(o=>mod==='expenses'?o.top:o.manages),wait=D.rows.filter(waiting).length;
-    return mod==='expenses'?[...(top?[['wait',`מחכה לאישור (${wait})`]]:[]),['activity','פעילויות'],['expense','הוצאות'],...(D.orgs.some(o=>o.all)?[['pay','העברות']]:[])]
+    return mod==='expenses'?[...(top?[['wait',`מחכה לאישור (${wait})`]]:[]),['activity','פעילויות'],['expense','הוצאות'],['contract','חוזים'],['report','דיווחים'],...(D.orgs.some(o=>o.all)?[['pay','העברות']]:[])]
       :[...(top?[['wait',`מחכה לאישור (${wait})`]]:[]),['repair','קריאות לאב הבית'],['order','הזמנות'],...(D.orgs.some(o=>o.manages||(o.all&&!o.write))?[['over','תמונת מצב']]:[])]};
   const waiting=r=>r.status==='submitted'&&acts(r).some(x=>x[0]==='return');
+
+  /* several at once: only money and orders, whose details are all in the list. A contract or a report is opened one by one. */
+  const bulk=r=>askable(r)&&!PAPER.includes(r.kind);
+  function waitTab(b,rs){const many=rs.filter(bulk);
+    b.innerHTML=`<p class="note">${LAW}</p>${many.length>1?`<div class="panel"><label class="check"><input type="checkbox" id="ba"><span>סימון כל הבקשות שאין בהן הערה לבדיקה</span></label><div class="row"><button class="btn" type="button" id="bg" disabled>אישור הבקשות המסומנות</button></div><p class="note" id="bm" role="status"></p></div>`:''}<div class="sec"></div>${list(rs,'אין בקשות שמחכות לאישור שלך.')}`;
+    const go=b.querySelector('#bg');if(!go)return;
+    const picks=[...b.querySelectorAll('[data-pick]')],on=()=>picks.filter(c=>c.checked).map(c=>row(c.dataset.pick));let armed=false;
+    const show=()=>{const l=on(),sum=l.reduce((t,r)=>t+r.amount,0);armed=false;go.disabled=!l.length;go.textContent='אישור הבקשות המסומנות';b.querySelector('#bm').textContent=l.length?`סומנו ${l.length}${sum?', סה״כ '+ils(sum):''}`:''};
+    picks.forEach(c=>c.onchange=show);
+    b.querySelector('#ba').onchange=e=>{picks.forEach(c=>c.checked=e.target.checked&&!warns(row(c.dataset.pick)).length);show();if(e.target.checked&&!on().length)b.querySelector('#bm').textContent='בכל הבקשות יש הערה לבדיקה. אפשר לסמן אותן אחת אחת.'};
+    go.onclick=async()=>{const l=on();if(!armed){armed=true;const sum=l.reduce((t,r)=>t+r.amount,0);go.textContent=`ללחוץ שוב לאישור ${l.length===1?'בקשה אחת':l.length+' בקשות'}${sum?', סה״כ '+ils(sum):''}`;return}
+      go.disabled=true;picks.forEach(c=>c.disabled=true);b.querySelector('#ba').disabled=true;let done=0;const bad=[];
+      for(const r of l)try{await Backend.reqAct(r.id,r.rev,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++}catch(e){bad.push(title(r)+': '+heb(e))}
+      toast(done===1?'אושרה בקשה אחת':`אושרו ${done} בקשות`);await refresh(true);
+      if(bad.length&&box.isConnected){const p=document.createElement('p');p.className='msg';p.setAttribute('role','alert');p.textContent='לא אושרו: '+bad.join(' · ');box.querySelector('#rb').prepend(p)}}}
+
+  /* the approval on one page. Everything here comes from the server's record. */
+  function record(r){const s=approvalOf(r),d=r.data,sent=r.steps.filter(x=>['submit','change'].includes(x.action)&&new Date(x.at)<=new Date(s.at)).pop();
+    const L=[['מוסד',org(r.org).name],['סוג',r.kind==='expense'?'אישור לתשלום':KIND[r.kind]],['נושא',title(r)],[{contract:'הצד השני',report:'מוגש ל'}[r.kind]||'ספק',d.supplier],['סכום',r.amount?ils(r.amount):''],
+      [{contract:'מתאריך',report:'להגשה עד',order:'נדרש עד',expense:'תאריך המסמך'}[r.kind]||'תאריך',day(d.date)],['עד תאריך',day(d.until)],['מסמך',r.kind==='expense'?DOC[d.doc_kind]+(d.doc_no?' '+d.doc_no:''):''],['על חשבון',d.part],['הערה',d.note],
+      ['נשלח על ידי',(sent&&sent.by||r.by_name||'משתמש שעזב')+(sent?', '+when(sent.at):'')],['אושר על ידי',(s.by||'משתמש שעזב')+', '+when(s.at)+', בכניסה עם אימות דו-שלבי'],
+      ['הקובץ שאושר',d.file_hash?(s.checked?'המאשר השווה את הקובץ שבידו, ונמצא זהה':'המאשר לא השווה את הקובץ במערכת'):'לא צורפה טביעה של קובץ'],['מצב היום',stName(r)+(r.paid_on?', '+day(r.paid_on):'')]].filter(x=>x[1]);
+    box.innerHTML=`<div class="noprint"><div class="row"><button class="btn g" type="button" id="kb">חזרה לרשימה</button><button class="btn" type="button" id="kp">הדפסה או שמירה כ-PDF</button></div></div>
+     <div class="sec ttprint notice" id="kr" tabindex="-1" style="outline:0"><h2>אישור פנימי</h2><table><tbody>${L.map(x=>`<tr><th scope="row">${esc(x[0])}</th><td>${esc(x[1])}</td></tr>`).join('')}
+      ${d.file_hash?`<tr><th scope="row">טביעת הקובץ (SHA-256)</th><td dir="ltr" style="overflow-wrap:anywhere">${esc(d.file_hash)}</td></tr>`:''}<tr><th scope="row">מספר הבקשה</th><td dir="ltr" style="overflow-wrap:anywhere">${esc(r.id)}${s.rev?' / '+esc(s.rev):''}</td></tr></tbody></table><p><b>${LAW}</b></p></div>`;
+    box.querySelector('#kb').onclick=()=>draw(true);box.querySelector('#kp').onclick=()=>MosditExport.print('אישור פנימי',1);box.querySelector('#kr').focus()}
 
   function draw(keep){
     const tabs=TABS();if(!tabs.some(x=>x[0]===v.tab)){v.tab=tabs[0][0]==='wait'&&!D.rows.some(waiting)?tabs[1][0]:tabs[0][0]}
@@ -122,20 +175,25 @@ async function screen(mod,m,t,H){
     const q=s=>box.querySelector(s);if(q('#ro'))q('#ro').onchange=e=>{v.org=e.target.value;edit=null;draw();q('#ro').focus()};
     q('#rp').onchange=e=>{v.all=!!e.target.value;refresh()};
     const b=q('#rb'),rs=mineOnly();
-    if(v.tab==='wait')b.innerHTML=list(rs.filter(waiting),'אין בקשות שמחכות לאישור שלך.');
+    if(v.tab==='wait')waitTab(b,rs.filter(waiting));
     else if(v.tab==='pay')transfers(b,rs);
     else if(v.tab==='over')overview(b,rs);
     else kindTab(b,rs.filter(r=>r.kind===v.tab));
     wire(b);if(keep)b.focus({preventScroll:true})}
 
   function wire(b){
-    const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);toast(STEP[a]);await refresh(true)}
+    b.querySelectorAll('[data-fc]').forEach(i=>i.onchange=async()=>{const r=row(i.closest('[data-r]').dataset.r),say=i.parentNode.querySelector('[data-fm]'),f=i.files[0];delete picked[r.id];
+      if(!f){say.textContent='הקובץ נבדק בדפדפן ולא נשלח.';return}say.textContent='בודק…';
+      try{const h=await mark(f);if(i.files[0]!==f)return;picked[r.id]=h;say.textContent=h===r.data.file_hash?'✓ זה בדיוק הקובץ שנשלח לאישור.':'✗ זה לא הקובץ שנשלח לאישור. בקשו את הקובץ הנכון, או החזירו לתיקון.'}catch(e){i.value='';say.textContent=e.user||'לא ניתן לקרוא את הקובץ.'}});
+    const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);toast(stepName(r,a));await refresh(true)}
       catch(e){el.disabled=false;toast(heb(e));if(/changed meanwhile/.test(e.message))await refresh(true)}};
     b.querySelectorAll('[data-a]').forEach(el=>{let armed=false;el.onclick=()=>{const li=el.closest('[data-r]'),r=row(li.dataset.r),a=el.dataset.a,n=li.querySelector('[data-n]'),need=(acts(r).find(x=>x[0]===a)||[])[2];
       if(a==='edit'){v.tab=r.kind;edit=r;draw();const f=box.querySelector('#rf');f.scrollIntoView({block:'start'});const i=f.querySelector('input,select');if(i)i.focus({preventScroll:true});return}
+      if(a==='record')return record(r);
       if(need&&!n.value.trim()){toast('כתבו הסבר קצר בשדה ההערה.');n.focus();return}
       if(a==='cancel'&&!armed){armed=true;el.textContent='ללחוץ שוב לביטול';return}
       const x={};li.querySelectorAll('[data-x]').forEach(i=>{if(a==='pay'&&i.dataset.x==='paid_on'||a==='invoice'&&i.dataset.x==='invoice_no')x[i.dataset.x]=i.value.trim()});
+      if(a==='approve'&&picked[r.id])x.file_hash=picked[r.id];
       if(a==='invoice'&&!x.invoice_no){toast('מלאו את מספר החשבונית.');li.querySelector('[data-x=invoice_no]').focus();return}
       run(el,r,a,n?n.value.trim():'',x)}});
     b.querySelectorAll('[data-as]').forEach(s=>s.onchange=()=>run(s,row(s.dataset.as),'assign','',{handler:s.value}))}
@@ -148,19 +206,22 @@ async function screen(mod,m,t,H){
     const inp=(id,label,val,x)=>`<label class="f">${label}<input id="${id}" value="${esc(val??'')}" autocomplete="off" ${x||'maxlength="100"'}></label>`,num='inputmode="decimal" dir="ltr" maxlength="14"';
     const noteF=`<label class="f sec">הערה (לא חובה)<textarea id="fn" rows="2" maxlength="1000">${esc(d.note||'')}</textarea></label>`;
     const urgent=`<label class="check sec"><input id="fu" type="checkbox" ${d.urgent?'checked':''}><span>דחוף</span></label>`;
-    let body='';
+    let body='',fh=d.file_hash||'';const hashLine='<p class="note" id="fhl"></p>';
+    if(PAPER.includes(k)){const c=k==='contract';body=`<p class="note">${LAW}</p><div class="fl">${orgF}${inp('ft',c?'על מה החוזה':'שם הדיווח',d.title)}${inp('fs',c?'הצד השני':'למי מוגש',d.supplier,'maxlength="100"'+(c?' list="rsup"':''))}${inp('fv','סכום (₪, לא חובה)',e&&e.amount?e.amount:'',num)}${inp('fd',c?'מתאריך (לא חובה)':'להגשה עד (לא חובה)',d.date,'type="date"')}${c?inp('fun','עד תאריך (לא חובה)',d.until,'type="date"'):''}
+      <label class="f">${c?'קובץ החוזה':'קובץ הדיווח (לא חובה)'}<input id="fg" type="file"></label></div><p class="note" id="fm" role="status">הקובץ לא נשלח ולא נשמר. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ. את הקובץ עצמו מעבירים למאשר בדרך הרגילה, והוא יכול לבדוק כאן שקיבל אותו קובץ.</p>${hashLine}${noteF}
+      <p class="note">בלי מספרי זהות, בלי פרטי חשבון בנק, ובלי שמות של תלמידים.</p>`}
     if(k==='activity')body=`<div id="fb"></div><div class="fl">${orgF}${inp('ft','שם הפעילות',d.title)}${inp('fc','סוג',d.category,'maxlength="60" list="rcat"')}${inp('fp','על חשבון (חלק בתקציב)',d.part,'maxlength="60" list="rpart"')}${inp('fd','תאריך הפעילות (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${noteF}`;
-    if(k==='expense')body=`<label class="f">קריאת חשבונית מהמחשב, PDF (לא חובה)<input id="ff" type="file" accept=".pdf,application/pdf"></label><p class="note" id="fm" role="status">הקובץ נקרא בדפדפן וממלא את השדות. הוא לא נשלח ולא נשמר, אז חשוב לשמור אותו אצלכם.</p>
+    if(k==='expense')body=`<label class="f">קריאת חשבונית מהמחשב, PDF (לא חובה)<input id="ff" type="file" accept=".pdf,application/pdf"></label><p class="note" id="fm" role="status">הקובץ נקרא בדפדפן וממלא את השדות. הוא לא נשלח ולא נשמר, אז חשוב לשמור אותו אצלכם. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ, כדי שהמאשר יוכל לוודא שבידו אותו קובץ.</p>${hashLine}
       <div class="fl">${orgF}<label class="f">פעילות שאושרה<select id="fa"></select></label>${inp('ft','על מה ההוצאה',d.title)}${inp('fs','ספק',d.supplier,'maxlength="100" list="rsup"')}${inp('fv','סכום כולל מע״מ (₪)',e?e.amount:'',num)}${inp('fd','תאריך המסמך או ההוצאה',d.date||today(),`type="date" max="${today()}"`)}
       <label class="f">סוג המסמך${sel('fk',Object.entries(DOC),d.doc_kind||'none')}</label>${inp('fx','מספר המסמך',d.doc_no,'dir="ltr" maxlength="30"')}<label class="f">למי משלמים${sel('fy',Object.entries(PAY),d.pay_to||'supplier')}</label>${inp('fp','על חשבון (חלק בתקציב)',d.part,'maxlength="60" list="rpart"')}</div>${noteF}
       <p class="note">בלי מספרי זהות ובלי פרטי חשבון בנק. פרטי הבנק נשארים במסך התשלומים, ולא נשלחים לשרת.</p>`;
     if(k==='order')body=`<div class="fl">${orgF}${inp('fd','נדרש עד (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${urgent}${noteF}`;
     if(k==='repair')body=`<div class="fl">${orgF}${inp('ft','מה התקלה',d.title)}${inp('fl','איפה',d.place)}</div>${urgent}${noteF}`;
     const names=[...new Set([...(window.MosditPayments?MosditPayments.names():[]),...D.rows.flatMap(r=>[r.data.supplier,...(r.kind==='activity'?r.data.items.map(i=>i.supplier):[])])].filter(Boolean))].sort();
-    const NEW={activity:'בקשה לאישור פעילות',expense:'רישום הוצאה',order:'בקשת הזמנה',repair:'קריאה לאב הבית'},opt=l=>l.map(x=>`<option value="${esc(x)}">`).join('');
+    const NEW={activity:'בקשה לאישור פעילות',expense:'רישום הוצאה',contract:'חוזה לאישור',report:'דיווח לאישור',order:'בקשת הזמנה',repair:'קריאה לאב הבית'},opt=l=>l.map(x=>`<option value="${esc(x)}">`).join('');
     b.innerHTML=(ws.length?`<form class="panel" id="rf" novalidate><h2>${e?'עריכה: '+esc(title(e)):NEW[k]}</h2><datalist id="rcat">${opt(cats)}</datalist><datalist id="rpart">${opt(parts)}</datalist><datalist id="rsup">${opt(names)}</datalist>${body}
       <div class="row">${k==='expense'?`<button class="btn" type="submit" data-send="1">שליחה לאישור תשלום</button><button class="btn g" type="submit">רישום בלבד</button>`:`<button class="btn" type="submit">${k==='repair'?'פתיחת הקריאה':'שליחה לאישור'}</button>`}${e?'<button class="btn g" type="button" id="fe">ביטול העריכה</button>':''}</div><p class="msg" id="fz" role="alert"></p></form>`:'')
-      +`<div class="sec"><h2>${{activity:'פעילויות',expense:'הוצאות',order:'הזמנות',repair:'קריאות'}[k]}</h2>${k==='expense'?byUser(rs):''}<div id="rl"></div></div>`;
+      +`<div class="sec"><h2>${{activity:'פעילויות',expense:'הוצאות',contract:'חוזים',report:'דיווחים',order:'הזמנות',repair:'קריאות'}[k]}</h2>${k==='expense'?byUser(rs):''}<div id="rl"></div></div>`;
     const q=s=>b.querySelector(s);
     const open=rs.filter(r=>!CLOSED.includes(r.status)),closed=rs.filter(r=>CLOSED.includes(r.status));
     const who=()=>{const u=q('#ru')?q('#ru').value:'',f=l=>l.filter(r=>!u||r.by===u);
@@ -179,26 +240,33 @@ async function screen(mod,m,t,H){
       el.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{items.splice(+x.dataset.ix,1);if(!items.length)items.push({});drawItems();q('#fia').focus()})}
     drawItems();
     if(k==='activity'&&!e)fromBudget(q,a=>{q('#ft').value=a.name;q('#fc').value=a.cat;q('#fp').value=a.part;items=a.items.filter(i=>moneyOk(i.plan)).map(i=>({name:i.name,supplier:i.supplier,plan:money(i.plan)}));if(!items.length)items=[{}];drawItems()});
+    const fhShow=()=>{const p=q('#fhl');if(!p)return;p.innerHTML=fh?`טביעת הקובץ: <b dir="ltr">${esc(short(fh))}</b>${k==='contract'?'':' <button class="link" type="button" id="fhx">הסרה</button>'}`:'';if(q('#fhx'))q('#fhx').onclick=()=>{fh='';if(q('#fg'))q('#fg').value='';if(q('#ff'))q('#ff').value='';fhShow()}};fhShow();
+    let reading=null;   // sending waits for a file that is still being read
+    const take=f=>reading=mark(f).then(h=>{if((q('#fg')||q('#ff')||{files:[]}).files[0]===f){fh=h;fhShow()}});
+    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
     if(k==='expense'){
       const fill=()=>{const o=e?e.org:q('#fo')?q('#fo').value:orgId,as=D.rows.filter(r=>r.kind==='activity'&&r.org===o&&(r.status==='approved'||(e&&r.id===e.activity)));
         q('#fa').innerHTML='<option value="">בלי פעילות</option>'+as.map(r=>`<option value="${esc(r.id)}" ${e&&r.id===e.activity?'selected':''}>${esc(title(r))}, נשאר ${esc(ils(r.amount-(r.used||0)))}</option>`).join('')};
       fill();if(q('#fo'))q('#fo').onchange=fill;
       q('#fa').onchange=()=>{const a=row(q('#fa').value);if(a&&a.data.part)q('#fp').value=a.data.part};
-      q('#ff').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const say=x=>{const p=q('#fm');if(p)p.textContent=x};say('קורא את הקובץ…');
-        try{const r=await readFileDoc(f,(n,of)=>say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`));if(!b.isConnected)return;
+      q('#ff').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}const say=x=>{const p=q('#fm');if(p)p.textContent=x};say('קורא את הקובץ…');fh='';fhShow();
+        try{await take(f);const r=await readFileDoc(f,(n,of)=>say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`));if(!b.isConnected)return;
           if(r.doc_kind)q('#fk').value=r.doc_kind;if(r.doc_no)q('#fx').value=r.doc_no;if(r.date)q('#fd').value=r.date;if(r.amount)q('#fv').value=r.amount;
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
           say(got.length?'זוהה: '+got.join(', ')+'. בדקו מול המסמך לפני השליחה. הקובץ לא נשלח ולא נשמר.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
         catch(er){say(er.user||'לא ניתן לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
     if(q('#fe'))q('#fe').onclick=()=>{edit=null;draw(true)};
-    q('#rf').onsubmit=async ev=>{ev.preventDefault();const g=s=>q(s)?q(s).value.trim():'',bad=(x,s)=>{q('#fz').textContent=x;if(q(s))q(s).focus()},send=!!(ev.submitter&&ev.submitter.dataset.send);q('#fz').textContent='';
+    q('#rf').onsubmit=async ev=>{ev.preventDefault();const g=s=>q(s)?q(s).value.trim():'',bad=(x,s)=>{q('#fz').textContent=x;if(q(s))q(s).focus()},send=!!(ev.submitter&&ev.submitter.dataset.send);q('#fz').textContent='';if(reading)try{await reading}catch(er){}if(!b.isConnected||!q('#rf'))return;
       const o={note:g('#fn')};let its=items.filter(i=>Object.values(i).some(x=>String(x??'').trim()));
-      if(q('#ft')){o.title=g('#ft');if(!o.title)return bad({activity:'מלאו את שם הפעילות.',expense:'כתבו על מה ההוצאה.',repair:'כתבו מה התקלה.'}[k],'#ft')}
+      if(q('#ft')){o.title=g('#ft');if(!o.title)return bad({activity:'מלאו את שם הפעילות.',expense:'כתבו על מה ההוצאה.',repair:'כתבו מה התקלה.',contract:'כתבו על מה החוזה.',report:'מלאו את שם הדיווח.'}[k],'#ft')}
       if(q('#fi')){if(!its.length||its.some(i=>!String(i.name||'').trim()))return bad('מלאו שם לכל פריט.','#fi input');
         if(k==='activity'){if(its.some(i=>!/^\d{1,8}(\.\d{1,2})?$/.test(money(i.plan)))||!its.some(i=>+money(i.plan)>0))return bad('מלאו עלות מתוכננת לכל פריט. פריט בלי עלות: 0.','#fi input');its=its.map(i=>({name:i.name,supplier:i.supplier||'',plan:money(i.plan)}))}
         else its=its.map(i=>({name:i.name,qty:i.qty||''}));o.items=its}
       if(q('#fd'))o.date=g('#fd');if(q('#fu'))o.urgent=q('#fu').checked;if(q('#fl'))o.place=g('#fl');if(q('#fp'))o.part=g('#fp');if(q('#fc'))o.category=g('#fc');
-      if(k==='expense'){Object.assign(o,{activity:g('#fa'),supplier:g('#fs'),amount:money(g('#fv')),doc_kind:g('#fk'),doc_no:g('#fx'),pay_to:g('#fy')});
+      if(PAPER.includes(k)){Object.assign(o,{supplier:g('#fs'),amount:money(g('#fv')),file_hash:fh});
+        if(!o.supplier)return bad(k==='contract'?'מלאו את שם הצד השני.':'כתבו למי מוגש הדיווח.','#fs');if(o.amount&&!moneyOk(o.amount))return bad('הסכום לא תקין. אפשר להשאיר ריק.','#fv');
+        if(k==='contract'){o.until=g('#fun');if(o.date&&o.until&&o.until<o.date)return bad('תאריך הסיום מוקדם מתאריך ההתחלה.','#fun');if(!fh)return bad('בחרו את קובץ החוזה, כדי שיהיה ברור איזה נוסח אושר.','#fg')}}
+      if(k==='expense'){Object.assign(o,{file_hash:fh,activity:g('#fa'),supplier:g('#fs'),amount:money(g('#fv')),doc_kind:g('#fk'),doc_no:g('#fx'),pay_to:g('#fy')});
         if(!moneyOk(o.amount))return bad('מלאו סכום, למשל 1250.50','#fv');if(!o.date||o.date>today())return bad('מלאו תאריך, עד היום.','#fd');
         if(o.pay_to==='supplier'&&!o.supplier)return bad('מלאו את שם הספק.','#fs');
         if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים ״רישום בלבד״.','#fk');
@@ -246,5 +314,5 @@ async function screen(mod,m,t,H){
   await refresh()}
 
 Object.assign(window.MosditCalcs,{expenses:(m,t,H)=>screen('expenses',m,t,H),upkeep:(m,t,H)=>screen('upkeep',m,t,H)});
-window.MosditRequests=Object.freeze({load,has,reset,readDoc,kindName:k=>KIND[k]||k,statusName:s=>ST[s]||s});
+window.MosditRequests=Object.freeze({load,has,reset,notice,readDoc,kindName:k=>KIND[k]||k,statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
 })();
