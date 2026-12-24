@@ -15,6 +15,7 @@ window.LocalFiles={
     await tx('readwrite',s=>{s.put(o)});return id},
   async list(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(({blob,...x})=>x))})},
   async get(uid,id){return tx('readonly',(s,set)=>{const r=s.get(id);r.onsuccess=()=>set(r.result&&r.result.uid===uid?r.result:null)})},
-  async del(uid,id){const o=await this.get(uid,id);if(!o)return;await tx('readwrite',s=>{s.delete(id)})}
+  async del(uid,id){const o=await this.get(uid,id);if(!o)return;await tx('readwrite',s=>{s.delete(id)})},
+  async delAll(uid){const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)})}
 };
 })();
