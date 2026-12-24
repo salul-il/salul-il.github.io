@@ -80,7 +80,7 @@ function mount({m,H,fields,Y,changed}){
       +(un.length?`<h3>חשבונות שלא זוהו</h3>${ttable(un,true,'שלא זוהו')}`:'')
       +(notes.length?`<h3>לתשומת לב</h3><ul class="vlist">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'')
       +(ck.length?`<details${un.length?'':' open'}><summary>שויכו, וכדאי לבדוק (${ck.length})</summary>${ttable(ck,true,'שכדאי לבדוק')}</details>`:'')
-      +`<details><summary>כל החשבונות לפי סעיף (${d.accounts.length})</summary>${all(ix,'סימון כל החשבונות במאזן','סימון כל החשבונות במאזן')}${[...ALL.map(f=>f[0]),'skip'].filter(k=>by[k]).map(k=>{const cs={};by[k].forEach(x=>{const c=catOf(k,x[2]);if(c)cs[c.name]=(cs[c.name]||0)+TB.amount(k,x[1])});
+      +`<details><summary>כל החשבונות לפי סעיף (${d.accounts.length})</summary>${all(ix,'סימון כל החשבונות במאזן','סימון כל החשבונות במאזן')}${[...ALL.map(f=>f[0]),'skip'].filter(k=>by[k]).map(k=>{const cs=Object.create(null);by[k].forEach(x=>{const c=catOf(k,x[2]);if(c)cs[c.name]=(cs[c.name]||0)+TB.amount(k,x[1])});
         return `<h3>${esc(label(k))}${k==='skip'?'':' · '+ils(by[k].reduce((s,x)=>s+TB.amount(k,x[1]),0))}</h3>${Object.keys(cs).length?`<p class="note">מתוכם לפי קטגוריה: ${Object.entries(cs).map(([n,v])=>esc(n)+' '+ils(v)).join(', ')}</p>`:''}${ttable([...new Set(by[k].map(x=>x[0]))],false,label(k))}`}).join('')}</details>`
       +`<div class="tbar" id="tbar" role="region" aria-label="שיוך החשבונות המסומנים" hidden><b id="tbn" role="status"></b><button class="btn" type="button" id="tbg">שיוך לסעיף</button><button class="btn g" type="button" id="tbx">ביטול הסימון</button></div>`;
     const dd=[...m.querySelectorAll('#tr details')];if(dd.length===op.length)dd.forEach((x,i)=>{x.open=op[i]});

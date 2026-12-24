@@ -13,8 +13,9 @@ const choices=()=>{const s=MosditCohort.schoolYear(new Date());return [s,s+1].fi
 let Y=0;
 
 /* what there is for a year: {tt, bud}, each {state:'none'|'can'|'draft'|'on', n, text} */
-async function look(y,user){
+async function look(y,user,live){
   const T=MosditTimetable,D=Lic().has('timetable')&&user?T.clean(await LocalFiles.getNote(user,'timetable')):null,x=D?T.yearOf(D,y):{state:'none'};
+  if(!live())throw new Error('signed out'); // the budgets are kept in memory, so they are not read for a user who left
   const B=await OrgBudget.data(user),b=OrgBudget.yearOf(B,y);
   return {D,B,tt:x,bud:b}}
 
@@ -25,7 +26,7 @@ async function page(m){
   try{if(!L||!L.available())throw 0;user=await Backend.uid()}catch(e){}
   const box=m.querySelector('#ny');
   if(!user){box.innerHTML='<div class="empty">הדפדפן הזה לא מאפשר שמירה, ולכן אי אפשר להכין בו טיוטה.</div>';return}
-  const draw=async focus=>{let S;try{S=await look(Y,user)}catch(e){if(box.isConnected)box.innerHTML='<div class="empty">לא ניתן לקרוא את הנתונים שבדפדפן.</div>';return}
+  const draw=async focus=>{let S;try{S=await look(Y,user,()=>box.isConnected)}catch(e){if(box.isConnected)box.innerHTML='<div class="empty">לא ניתן לקרוא את הנתונים שבדפדפן.</div>';return}
     if(!box.isConnected)return;
     const {tt,bud}=S,h=HEB(),early=today<opens(Y),lic=licensed(Y),can=(tt.state==='can'||bud.can.length>0),drafts=(tt.state==='draft'?1:0)+bud.drafts.length;
     const ST={none:['אין ממה להעתיק',''],can:['מוכן להעתקה','st-pending'],draft:['טיוטה','st-pending'],on:['קיימת','on']},pill=s=>`<span class="pill ${ST[s][1]}">${ST[s][0]}</span>`;

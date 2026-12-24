@@ -34,6 +34,9 @@ function validUntil(text){const out=[];
   String(text).split('\n').forEach((l,i,a)=>{if(!/תוקף|תקף|עד ליום|עד יום|עד לתאריך/.test(l))return;
     for(const m of (l+' '+(a[i+1]||'')).matchAll(/(?<!\d)(\d{1,2})[./](\d{1,2})[./](20\d\d)(?!\d)/g)){const d=+m[1],mo=+m[2];if(d>=1&&d<=31&&mo>=1&&mo<=12)out.push(`${m[3]}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`)}});
   return out.sort().pop()||''}
+/* a list of people, whatever document the file was taken for: three different valid id numbers, apart from the ownership's own */
+const people=(f,no)=>{const own=String(no||'').replace(/\D/g,''),s=new Set();
+  for(const m of String(f.text).matchAll(/(?<!\d)\d{8}-?\d(?!\d)/g)){const v=m[0].replace('-','');if(v!==own&&window.MosditValidate.check('id',v).ok&&s.add(v).size>2)return true}return false};
 /* issues of one file by itself. no: number of the ownership */
 function checkFile(id,f,name,no){
   const d=A.DOCS[id],out=[];if(f.error){out.push(bad(f.error));return out}
@@ -93,7 +96,7 @@ function staffList(sheets,{full=true,max=140}={}){
   if(full)[['id','ת״ז'],['role','תפקיד'],['edu','השכלה'],['scope','אחוז משרה']].forEach(([k,n])=>{if(!has(k))out.push(bad(`חסרה עמודה: ${n}.`))});
   else if(!has('scope'))out.push(bad('לא נמצאה עמודה של אחוז משרה.'));
   /* 0.5 and 50 are both used for half a position: decided for the whole file */
-  const sc=L.map(x=>isNum(x.scope)?num(x.scope):null),k=Math.max(0,...sc.filter(v=>v!=null))<=3?100:1;L.forEach((x,i)=>{x.pct=sc[i]==null?null:r2(sc[i]*k)});
+  const sc=L.map(x=>isNum(x.scope)?num(x.scope):null),k=sc.reduce((a,v)=>Math.max(a,v||0),0)<=3?100:1;L.forEach((x,i)=>{x.pct=sc[i]==null?null:r2(sc[i]*k)});
   const flag=(f,t,w)=>{const b=L.filter(f);if(b.length){out.push((w?warn:bad)(cnt('שורות '+t,b.length)));b.forEach(x=>hot.push([x,t]))}};
   if(full||has('id')){flag(x=>!idKey(x.id),'בלי ת״ז',!full);flag(x=>idKey(x.id)&&!window.MosditValidate.check('id',x.id).ok,'עם ת״ז שספרת הביקורת שלה שגויה')}
   if(full&&has('role'))flag(x=>!x.role&&!x.group,'בלי תפקיד');if(full&&has('edu'))flag(x=>!x.edu,'בלי השכלה',true);
@@ -214,5 +217,5 @@ function state(id,c,today){const d=A.DOCS[id],r=(c.docs||{})[id]||{},fs=r.files|
   return {id,s:why.length?'bad':must||sign||ask.length&&!r.seen?'check':'ok',why,ask,notes:ask.length-(must?1:0)-(sign?1:0)>0}}
 function evaluate(c,today){const t=A.TYPES[c.type],rows=t.docs.map((id,i)=>({...state(id,c,today),no:i+1})),opt=t.opt.map(id=>state(id,c,today)),n=k=>rows.filter(r=>r.s===k).length,need=rows.length-n('na');
   return {rows,opt,need,ok:n('ok'),bad:n('bad'),check:n('check'),missing:n('missing'),na:n('na'),found:need-n('missing'),score:need?Math.floor(n('ok')/need*100):0}}
-window.MosditAuditCheck={FMT,STATE,read,format,checkFile,covers,validUntil,staffList,costReport,form126,fundsReport,cross,balance,state,evaluate,period,misplaced};
+window.MosditAuditCheck={FMT,STATE,read,format,checkFile,people,covers,validUntil,staffList,costReport,form126,fundsReport,cross,balance,state,evaluate,period,misplaced};
 })();

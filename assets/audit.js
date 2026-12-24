@@ -37,10 +37,11 @@ async function put(c,id,f,name,file,how){
   const d=D[id],r=rec(c,id),key=newId(),issues=K.checkFile(id,f,name,c.no);
   if(how==='text')issues.push({l:'warn',t:'סוג המסמך זוהה לפי התוכן ולא לפי שם הקובץ. לוודא שהוא נכון.'});
   /* the new file replaces the remembered line of a file that is no longer in memory */
-  if(d.mem)r.files=r.files.filter(x=>box(c,id).some(y=>y.key===x.key)||x.fmt!==f.fmt);
+  const mem=!!d.mem||K.people(f,c.no);
+  if(mem)r.files=r.files.filter(x=>box(c,id).some(y=>y.key===x.key)||x.fmt!==f.fmt);
   if(d.exp&&!r.exp){const v=K.validUntil(f.text);if(v){r.exp=v;issues.push({l:'warn',t:'תאריך התוקף נקרא מהמסמך. לוודא שהוא נכון.'})}}
-  const row={key,fmt:f.fmt,issues,years:K.covers(f,name),at:today()};
-  if(!d.mem){row.name=name;const L=window.LocalFiles;
+  const row={key,fmt:f.fmt,issues,years:K.covers(f,name),at:today(),...(mem?{mem}:{})};
+  if(!mem){row.name=name;const L=window.LocalFiles;
     try{if(uid&&L&&L.available())row.lf=await L.add(uid,{month:'',type:FT+c.id+':'+id,name},file);else row.lost=true}catch(e){row.lost=true}}
   r.files.push(row);r.signed=false;r.seen=false;r.na=false;
   box(c,id).push({key,name,file,sheets:f.sheets,text:''})}
@@ -108,7 +109,7 @@ async function audit(m,t,H){
   function board(b,c){const y=A.TYPES[c.type],e=K.evaluate(c,today()),loose=box(c).loose,aux=['cost','scope'].filter(id=>!y.docs.includes(id));
     const all=[...y.docs,...aux,...y.opt],pick=v=>opt([['','לבחירה'],...all.map(id=>[id,(y.docs.includes(id)?y.docs.indexOf(id)+1+'. ':'')+D[id].name]),['-','לא להשתמש בקובץ']],v||'');
     const fileRow=(id,f)=>{const live=box(c,id).some(x=>x.key===f.key),nm=f.name||(live?box(c,id).find(x=>x.key===f.key).name:'');
-      return `<li>${f.lf?`<button class="link" type="button" data-fo="${esc(f.lf)}"><bdi>${esc(nm)}</bdi></button>`:`<bdi>${esc(nm||K.FMT[f.fmt])}</bdi>`} <span class="note">${nm?esc(K.FMT[f.fmt])+', ':''}${D[id].mem?(live?'בזיכרון הדף בלבד':'נבדק ב-'+esc(show(f.at))+', הקובץ לא נשמר'):f.lost?'לא נשמר בדפדפן':'שמור בדפדפן'}</span> <button class="x" type="button" data-fd="${esc(id)}|${esc(f.key)}" data-ask="${esc(nm||'הקובץ')}" aria-label="הסרת ${esc(nm||'הקובץ')}">×</button></li>`};
+      return `<li>${f.lf?`<button class="link" type="button" data-fo="${esc(f.lf)}"><bdi>${esc(nm)}</bdi></button>`:`<bdi>${esc(nm||K.FMT[f.fmt])}</bdi>`} <span class="note">${nm?esc(K.FMT[f.fmt])+', ':''}${D[id].mem||f.mem?(live?'בזיכרון הדף בלבד':'נבדק ב-'+esc(show(f.at))+', הקובץ לא נשמר'):f.lost?'לא נשמר בדפדפן':'שמור בדפדפן'}</span> <button class="x" type="button" data-fd="${esc(id)}|${esc(f.key)}" data-ask="${esc(nm||'הקובץ')}" aria-label="הסרת ${esc(nm||'הקובץ')}">×</button></li>`};
     const row=(r,opted)=>{const id=r.id,d=D[id],x=c.docs[id]||{files:[]},an=A.annex(y,id),off=d.only&&!d.only.includes(c.kind);
       return `<tr id="r-${id}"><td class="n">${opted?'':r.no}</td><td><b>${esc(d.name)}</b>${an?` <span class="note">נספח ${esc(an.length>1?an[0]+'״'+an[1]:an+'׳')}</span>`:''}<div class="note">${d.rule?esc(d.rule)+' ':''}מכין: ${BY[d.by]}.${d.both?' מגישים Excel וגם PDF.':''}</div>
         ${x.files.length?`<ul class="vlist aufl">${x.files.map(f=>fileRow(id,f)).join('')}</ul>`:''}${off?'':`<label class="link">${x.files.length?'הוספת קובץ':'בחירת קובץ'}<input class="vh" type="file" data-fa="${id}" aria-label="קובץ: ${esc(d.name)}"></label>`}</td>
@@ -154,8 +155,8 @@ async function audit(m,t,H){
     const hot=[...E,...S,...C,...T,...F].flatMap(d=>d.hot).concat(X.hot),any=E.length||S.length||C.length||T.length||F.length;
     const need=[['employees','רשימת העובדים (נספח ד׳)',E],['scope','דוח נתוני משרה',S],['cost','דוח עלות שכר',C],['f126','טופס 126',T],['funds','קופות וקרנות',F]].filter(x=>!x[2].length);
     const staffSum=(d,n)=>d&&d.sum?`<section class="panel sec"><h2>${n}</h2><p>${nf.format(d.sum.people)} עובדים, <b>${nf.format(d.sum.fte)}</b> משרות מלאות.</p>${d.sum.inst.length>1||d.sum.inst[0].inst?tbl(['סמל מוסד','עובדים','משרות מלאות'],d.sum.inst.map(x=>[esc(x.inst||'בלי סמל'),x.people,nf.format(x.fte)])):''}${d.sum.groups.length?tbl(['קבוצה','עובדים','משרות מלאות'],d.sum.groups.map(x=>[esc(x.group),x.people,nf.format(x.fte)])):''}</section>`:'';
-    const q1=X.cost,parts=C.flatMap(d=>d.sum?d.sum.parts:[]).reduce((a,[k,v])=>(a[k]=(a[k]||0)+v,a),{});
-    const dept=q1?Object.values(q1.people.reduce((a,p)=>{const k=p.dept||'';a[k]=a[k]||{k,n:0,g:0,c:0};a[k].n++;a[k].g+=p.g;a[k].c+=p.c;return a},{})).sort((x,y)=>y.c-x.c):[];
+    const q1=X.cost,parts=C.flatMap(d=>d.sum?d.sum.parts:[]).reduce((a,[k,v])=>(a[k]=(a[k]||0)+v,a),Object.create(null));
+    const dept=q1?Object.values(q1.people.reduce((a,p)=>{const k=p.dept||'';a[k]=a[k]||{k,n:0,g:0,c:0};a[k].n++;a[k].g+=p.g;a[k].c+=p.c;return a},Object.create(null))).sort((x,y)=>y.c-x.c):[];
     const costHtml=q1&&q1.people.length?`<section class="panel sec"><h2>עלות שכר</h2><p class="note">תקופה: ${esc(months(q1.months))}${q1.months.length?`, ${q1.months.length===1?'חודש אחד':q1.months.length+' חודשים'}`:''}.</p>
       <div class="kpis"><div><b>${ils0(q1.total)}</b><span>סך העלות</span></div><div><b>${ils0(q1.gross)}</b><span>ברוטו</span></div><div><b>${q1.gross?pc((q1.total/q1.gross-1)*100):'—'}</b><span>תוספת מעביד על הברוטו</span></div>${q1.months.length&&!q1.dup?`<div><b>${ils0(q1.total/q1.months.length)}</b><span>עלות ממוצעת לחודש</span></div>`:''}${q1.full&&q1.full.length?`<div><b>${ils0(q1.full.reduce((a,x)=>a+x.c,0)/q1.months.length/(q1.full.reduce((a,x)=>a+x.pct,0)/100))}</b><span>עלות חודשית למשרה מלאה, ${q1.full.length} עובדים</span></div>`:''}</div>
       ${Object.keys(parts).length?tbl(['רכיב','סכום'],[['ברוטו',ils0(q1.gross)],...Object.entries(parts).map(([k,v])=>[esc(k),ils0(v)])],['סך העלות',ils0(q1.total)]):''}

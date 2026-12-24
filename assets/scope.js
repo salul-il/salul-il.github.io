@@ -9,7 +9,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const NOTE='scope',NONE='-',C=()=>window.MosditCohort;
 /* screens whose data is one set for the whole browser, not kept per institution */
 const SHARED=['timetable','people','students','parents','cash','payments','ofek','vacation'];
-let S={body:'',year:''},uid=null,app=null,drawn='',eye=null;
+let S={body:'',year:''},uid=null,app=null,gen=0,drawn='',eye=null;
 
 /* the institutions of the license. The admin has no license, so: those that have a documents list */
 function insts(){const p=window.MosditAuth&&MosditAuth.profile()||{},l=(p.institutions||[]).map(i=>({code:String(i.code),name:i.name||'',amuta:String(i.amuta||''),amuta_name:i.amuta_name||''}));
@@ -65,9 +65,9 @@ function watch(m,id){if(eye)eye.disconnect();
 
 window.MosditScope=Object.freeze({
   /* a: {items(): every saved row, changed(): called after the user chose something else} */
-  async start(a){app=a;S={body:'',year:''};uid=null;drawn='';
-    try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
-  stop(){app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
+  async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
+    try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
+  stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
   draw,watch,assign,fits:x=>fits(x),tag:()=>tagOf(S),label,all:()=>set({body:'',year:''}),
   inst:()=>S.body[0]==='i'?S.body.slice(2):'',instName:()=>S.body[0]==='i'?instName(S.body.slice(2)):'',
   schoolYear:()=>S.year[0]==='s'?+S.year.slice(1):0,taxYear:()=>S.year[0]==='t'?+S.year.slice(1):0
