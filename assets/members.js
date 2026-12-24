@@ -173,8 +173,10 @@ function invites(b,done){
 const invited=async()=>{if(later)return false;await load();return S.invites.length>0};
 function gate(box,again){box.innerHTML='<h1>קיבלת הזמנה</h1><div data-l></div><button class="link" type="button" data-later>לא עכשיו</button>';
   invites(box.querySelector('[data-l]'),()=>{box.innerHTML='';again()});box.querySelector('[data-later]').onclick=()=>{later=true;box.innerHTML='';again()}}
+/* the last 30 days of an owner's or an institution's license, for whoever manages it. The mail reminder covers personal licenses only. */
+const ending=()=>MosditAuth.isAdmin()?'':S.orgs.filter(o=>o.active&&!org(o.parent)&&o.until>=L().todayIL()&&o.until<=L().addDays(L().todayIL(),30)).map(o=>`<p><span class="pill st-pending">הרישיון של ${esc(o.name)} בתוקף עד ${esc(day(o.until))}</span> <a href="#members">פרטים</a></p>`).join('');
 /* on the dashboard, for someone who is already in */
-const notice=()=>S.invites.length?`<div class="unote"><a href="#members">${S.invites.length===1?'קיבלת הזמנה להצטרף אל '+esc(S.invites[0].org_name):S.invites.length+' הזמנות להצטרף למוסדות מחכות לך'}</a></div>`:S.need_2fa?'<div class="unote"><a href="#account">כדי לפתוח את הנתונים של המוסד צריך להפעיל אימות דו-שלבי</a></div>':'';
+const notice=()=>ending()+(S.invites.length?`<div class="unote"><a href="#members">${S.invites.length===1?'קיבלת הזמנה להצטרף אל '+esc(S.invites[0].org_name):S.invites.length+' הזמנות להצטרף למוסדות מחכות לך'}</a></div>`:S.need_2fa?'<div class="unote"><a href="#account">כדי לפתוח את הנתונים של המוסד צריך להפעיל אימות דו-שלבי</a></div>':'');
 
 /* one row of the audit log (admin.js): roles, permissions and dates. Names are never in the log itself. */
 const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה'};

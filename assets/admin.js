@@ -17,7 +17,7 @@ async function refreshBadge(){
 
 async function page(m){
   if(!m.isConnected)return; // the user already moved to another screen
-  if(!window.MosditAuth||!MosditAuth.isAdmin()){m.innerHTML='<div class="empty">אין לך הרשאה לעמוד הזה.</div>';return}
+  if(!window.MosditAuth||!MosditAuth.isAdmin()){m.innerHTML='<h1>ניהול משתמשים</h1><div class="empty">אין לך הרשאה לעמוד הזה.</div>';return}
   m.innerHTML='<h1>ניהול משתמשים</h1><p class="note">טוען…</p>';
   const wait=m.firstElementChild,gone=()=>!wait.isConnected; // another screen, or signed out, while loading
   try{users=await Backend.adminListUsers()}catch(e){

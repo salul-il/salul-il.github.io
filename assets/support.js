@@ -15,6 +15,8 @@ const failed=(m,title,e)=>{m.innerHTML=`<h1>${title}</h1>`+(missing(e)?mail:`<di
 async function mine(m){
   const title='פנייה למנהל המערכת';
   m.innerHTML=`<h1>${title}</h1><p class="note">טוען…</p>`;
+  /* The database takes messages only under a personal license. A person who works only through an institution writes by mail. */
+  if(!MosditLicense.valid(MosditAuth.profile()||{})){m.innerHTML=`<h1>${title}</h1>`+mail;return}
   let list;try{list=await Backend.supportList()}catch(e){if(m.isConnected)failed(m,title,e);return}
   if(!m.isConnected)return;
   m.innerHTML=`<h1>${title}</h1><p class="lead">תקלה, שאלה או הצעה. התשובה תופיע כאן, מתחת לפנייה.</p>
