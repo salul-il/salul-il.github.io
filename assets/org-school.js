@@ -45,10 +45,11 @@ async function schedule(m,t,H){const TT=window.MosditTimetable;
   const start=()=>TT.board($('#obd'),t,H,{D:w.D,org:true,read:!O.can_write,heb:MosditVault.heb,store(D){w.D=D;state()},
     cards:O.can_write&&MosditVault.can('team',O.id)?async()=>(await Backend.vaultCall({action:'list',module:'team',org:O.id})).rows.filter(r=>r.data).map(r=>({id:r.id,name:r.data.name})):null});
   let B=start();state();
-  /* versions of this browser that are not here. A draft of the next year is not copied */
+  /* versions of this browser that are not here. A draft of the next year is not copied, and neither are
+     links to the staff cards of the browser: a card of the institution has another id */
   function bring(){const el=$('#obi'),L=local.filter(v=>!w.D.versions.some(x=>x.id===v.id||x.from===v.from&&!blank(x)));
     el.innerHTML=L.length?`<div class="sec panel noprint"><h2>העתקה מהדפדפן הזה</h2><p>במסך <a href="#timetable">מערכת שעות ותכנון משרה</a> יש ${L.length===1?'גרסה':L.length+' גרסאות'} שעוד לא כאן. ההעתקה מוסיפה אותן למערכת של ${esc(O.name)}, ומי שהורשה יראה אותן אחרי השמירה.</p><div class="row"><button class="btn g" type="button">העתקה</button></div></div>`:'';
-    if(L.length)el.querySelector('button').onclick=()=>{w.D.versions=[...w.D.versions.filter(v=>!blank(v)||w.base.has(v.id)),...JSON.parse(JSON.stringify(L))].sort((a,b)=>a.from<b.from?-1:1);w.D.cur=L[L.length-1].id;B=start();state();bring();toast('הועתק. צריך עוד לשמור בשרת')}}
+    if(L.length)el.querySelector('button').onclick=()=>{w.D.versions=[...w.D.versions.filter(v=>!blank(v)||w.base.has(v.id)),...JSON.parse(JSON.stringify(L)).map(v=>({...v,staff:v.staff.map(p=>({...p,card:''}))}))].sort((a,b)=>a.from<b.from?-1:1);w.D.cur=L[L.length-1].id;B=start();state();bring();toast('הועתק. צריך עוד לשמור בשרת')}}
   bring();
   if(O.can_write){
     $('#ob [data-b=undo]').onclick=again;
