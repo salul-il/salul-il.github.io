@@ -70,10 +70,17 @@ create table if not exists public.vault_people (
   unique (org_id, person)
 );
 
+-- One request to erase everything of an institution, waiting for another person
+create table if not exists public.vault_erasures (
+  org_id   uuid primary key references public.orgs(id) on delete cascade,
+  asked_by uuid not null,
+  asked_at timestamptz not null default now()
+);
+
 do $$
 declare t text;
 begin
-  foreach t in array array['vault_config','vault_keys','vault_marks','vault_records','vault_log','vault_people'] loop
+  foreach t in array array['vault_config','vault_keys','vault_marks','vault_records','vault_log','vault_people','vault_erasures'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('alter table public.%I force row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated, service_role', t);
@@ -330,7 +337,8 @@ create or replace function public.vault_delete(target uuid, mod text, ids uuid[]
 language plpgsql security definer set search_path = '' as $$
 declare gone uuid[];
 begin
-  if not coalesce((select a.can_write from public.vault_access(target, mod) a), false) then
+  -- a payee's card is deleted by a manager only: a new card has no account to compare with, so staff could avoid the verification
+  if not coalesce((select a.can_write and (a.manages or mod <> 'payees') from public.vault_access(target, mod) a), false) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   with d as (delete from public.vault_records r where r.org_id = target and r.module = mod and r.id = any (ids) returning r.id)
@@ -339,26 +347,81 @@ begin
   return cardinality(gone);
 end $$;
 
--- Everything of one institution, with its key. A manager there, or the system admin (when a contract ends). Works also when
--- the feature is off. The log stays.
-create or replace function public.vault_erase(target uuid, confirm_name text) returns integer
-language plpgsql security definer set search_path = '' as $$
-declare cnt integer;
+-- Erasing everything of one institution, with its key, takes two people: one asks and another confirms. Each is a manager there,
+-- or the system admin (when a contract ends). Works also when the feature is off. The log stays.
+create or replace function public.vault_erase_check(target uuid, confirm_name text) returns void
+language plpgsql stable security definer set search_path = '' as $$
 begin
   if not (public.is_admin() or (coalesce(auth.jwt()->>'aal', '') = 'aal2'
           and exists (select 1 from public.org_reach() r where r.org_id = target and r.role = 'manager'))) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  if not exists (select 1 from public.orgs o where o.id = target and o.name = btrim(coalesce(confirm_name, ''))) then
+  if confirm_name is not null and not exists (select 1 from public.orgs o where o.id = target and o.name = btrim(confirm_name)) then
     raise exception 'name does not match';
   end if;
+end $$;
+
+-- A request that still counts: two weeks, and only while the one who asked could still ask
+create or replace function public.vault_erase_open(target uuid) returns public.vault_erasures
+language sql stable security definer set search_path = '' as $$
+  select e from public.vault_erasures e join public.profiles p on p.id = e.asked_by and p.status = 'approved'
+   where e.org_id = target and e.asked_at > now() - interval '14 days'
+     and (p.role = 'admin' or exists (select 1 from public.org_members m join public.orgs o on o.id = target
+            where m.user_id = p.id and m.role = 'manager' and m.org_id in (o.id, o.parent)
+              and (m.valid_until is null or m.valid_until >= public.today_il())));
+$$;
+
+create or replace function public.vault_erase_ask(target uuid, confirm_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.vault_erase_check(target, coalesce(confirm_name, ''));
+  perform 1 from public.orgs where id = target for update;
+  if (public.vault_erase_open(target)).org_id is not null then raise exception 'already asked'; end if;
+  delete from public.vault_erasures where org_id = target;
+  insert into public.vault_erasures (org_id, asked_by) values (target, auth.uid());
+  perform public.vault_note(target, '', 'erase_ask', '{}');
+  perform public.audit_write('vault_erase_ask', auth.uid(), null, jsonb_build_object('org', target));
+end $$;
+
+create or replace function public.vault_erase_cancel(target uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.vault_erase_check(target, null);
+  delete from public.vault_erasures where org_id = target;
+  if not found then raise exception 'nothing to confirm'; end if;
+  perform public.vault_note(target, '', 'erase_cancel', '{}');
+  perform public.audit_write('vault_erase_cancel', auth.uid(), null, jsonb_build_object('org', target));
+end $$;
+
+-- Who asked and when, or null
+create or replace function public.vault_erase_state(target uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare e public.vault_erasures;
+begin
+  perform public.vault_erase_check(target, null);
+  e := public.vault_erase_open(target);
+  if e.org_id is null then return null; end if;
+  return jsonb_build_object('mine', e.asked_by = auth.uid(), 'at', e.asked_at,
+    'by', (select coalesce(p.full_name, '') from public.profiles p where p.id = e.asked_by));
+end $$;
+
+create or replace function public.vault_erase(target uuid, confirm_name text) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare cnt integer; e public.vault_erasures;
+begin
+  perform public.vault_erase_check(target, coalesce(confirm_name, ''));
+  perform 1 from public.orgs where id = target for update;
+  e := public.vault_erase_open(target);
+  if e.org_id is null then raise exception 'nothing to confirm'; end if;
+  if e.asked_by = auth.uid() then raise exception 'another person confirms' using errcode = '42501'; end if;
+  delete from public.vault_erasures where org_id = target;
   perform 1 from public.vault_keys k where k.org_id = target for update;
   delete from public.vault_records where org_id = target;
   get diagnostics cnt = row_count;
   delete from public.vault_keys where org_id = target;
   delete from public.vault_people where org_id = target;
   insert into public.vault_log (org_id, module, actor, action, n) values (target, '', auth.uid(), 'erase', cnt);
-  perform public.audit_write('vault_erase', auth.uid(), null, jsonb_build_object('org', target, 'rows', cnt));
+  perform public.audit_write('vault_erase', auth.uid(), null, jsonb_build_object('org', target, 'rows', cnt, 'asked_by', e.asked_by));
   return cnt;
 end $$;
 
@@ -438,7 +501,7 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.proname like 'vault\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname not in ('vault_access','vault_check','vault_note','vault_marked','vault_modules','vault_fields','vault_people_left') then
+    if f.proname not in ('vault_access','vault_check','vault_note','vault_marked','vault_erase_check','vault_erase_open','vault_modules','vault_fields','vault_people_left') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;
@@ -452,7 +515,7 @@ commit;
 select not exists (select 1 from public.vault_config where enabled) as is_off,
        (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class where oid in
          ('public.vault_config'::regclass, 'public.vault_keys'::regclass, 'public.vault_marks'::regclass, 'public.vault_records'::regclass, 'public.vault_log'::regclass,
-          'public.vault_people'::regclass)) as tables_protected,
+          'public.vault_people'::regclass, 'public.vault_erasures'::regclass)) as tables_protected,
        not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name like 'vault\_%'
          and grantee in ('anon','authenticated','service_role','PUBLIC')) as tables_closed,
        (select not bool_or(has_function_privilege('anon', p.oid, 'execute')) from pg_proc p

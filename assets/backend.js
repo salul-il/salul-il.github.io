@@ -109,6 +109,9 @@ window.Backend=Object.freeze({
   async vaultCall(q){const {data,error}=await sb.functions.invoke('org-vault',{body:q});
     if(error){let m='failed';try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)}return data},
   async vaultDelete(org,mod,ids){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids});chk(error)},
+  async vaultEraseState(org){const {data,error}=await sb.rpc('vault_erase_state',{target:org});chk(error);return data},
+  async vaultEraseAsk(org,name){const {error}=await sb.rpc('vault_erase_ask',{target:org,confirm_name:name});chk(error)},
+  async vaultEraseCancel(org){const {error}=await sb.rpc('vault_erase_cancel',{target:org});chk(error)},
   async vaultErase(org,name){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name});chk(error);return data},
   async vaultPeople(org){const {data,error}=await sb.rpc('vault_people_list',{target:org});chk(error);return data||[]},
   async vaultPeopleSet(org,member,person){const {error}=await sb.rpc('vault_people_set',{target:org,member,person_id:person});chk(error)},
