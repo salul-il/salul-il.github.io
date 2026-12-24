@@ -124,6 +124,10 @@ const EXAMPLES = {
     const plan = p.locator('[data-o$=".plan"]'), actual = p.locator('[data-o$=".actual"]');
     await plan.nth(0).fill('3000'); await actual.nth(0).fill('3500'); await plan.nth(1).fill('1000');
     await shows(p, '#ol', /45,500/, '50000 less 3500 that was spent and 1000 that is only planned');
+    /* the cost report of the payroll software: 10000 + 2500 and 6000 + 1500 are 20000. The same month again replaces it */
+    const report = cost => file('cost.csv', [['דוח עלות שכר 09/2026-09/2026'], ['מספר עובד', 'שם עובד', 'ברוטו', 'פנסיה', 'סה״כ עלות'], ['1', 'דוגמה א', '10000', '2500', cost], ['2', 'דוגמה ב', '6000', '1500', '7500']]);
+    for (const cost of ['12500', '12500']) { await p.setInputFiles('#oq', report(cost)); await shows(p, '#oqd', /₪20,000/); await p.selectOption('#oqp', { label: 'אחזקה' }); await p.click('#oqa'); await p.waitForSelector('[data-px]'); }
+    assert.equal(await p.locator('[data-px]').count(), 1); await shows(p, '#ol', /25,500/, '45500 less 20000 of salaries, counted once');
   },
   async payments(p) {
     await p.waitForSelector('#sf');
@@ -185,9 +189,11 @@ const EXAMPLES = {
       v.staff = [who('a'), who('b')]; v.classes = [{ id: 'c', name: 'ז1' }];
       v.slots = { 'a|0|1': { t: 'front', c: 'c', b: 'חשבון' }, 'b|0|1': { t: 'front', c: 'c', b: '' }, 'a|0|2': { t: 'stay', c: '', b: '' }, 'a|5|1': { t: 'stay', c: '', b: '' } };
       const x = T.planOf(v, v.staff[0], Number);
-      return [T.slotsOf(v).length, T.clashes(v).length, x.front, x.stay];
+      const role = id => ({ id, name: id }), L = (...ids) => window.MosditStaff.roleLimit(ids.map(role)).length;
+      return [T.slotsOf(v).length, T.clashes(v).length, x.front, x.stay, L('class', 'trips'), L('class', 'trips', 'lab'), L('class', 'trips', 'mentor'), L('class', 'mentor')];
     });
-    assert.deepEqual(r, [3, 1, 1, 1], 'Friday has no hours, and two teachers share one hour of the class');
+    /* the last four: up to two roles need no approval, and a third one does, also when it is a mentor's */
+    assert.deepEqual(r, [3, 1, 1, 1, 0, 1, 1, 0], 'Friday has no hours, and two teachers share one hour of the class');
   },
   async audit(p) {
     const r = await p.evaluate(() => Object.values(window.MOSDIT_AUDIT.TYPES).map(t => [...t.docs, ...t.opt].every(d => window.MOSDIT_AUDIT.DOCS[d]) && new Set(t.docs).size === t.docs.length));
@@ -223,10 +229,13 @@ const EXAMPLES = {
       const K = window.MosditAbsence.book(T, A), need = K.lessons('2026-12-27').filter(l => l.need).map(l => l.h);
       A.covers['r|2026-12-27|1'] = { by: 'b', st: 'stay' };
       const m = window.MosditAbsence.book(T, A).month('2026-12'), x = m.staff.a, y = m.staff.b;
-      return [need, x.full, x.front, x.stay, y.onstay, m.open];
+      /* from 16 December b teaches one hour more, so b has two rows in the file for payroll and a has one */
+      const w = JSON.parse(JSON.stringify(v)); v.to = '2026-12-15'; w.id = 'w'; w.from = '2026-12-16'; w.slots['b|1|2'] = front; T.versions.push(w);
+      const X = window.MosditAbsence.payroll(T, A, '2026-12', Number), P = X.rows.map(r => [r.id, r.from.slice(8), r.to.slice(8), r.job.front, r.month ? r.month.front + r.month.stay : 0, r.month ? r.month.onstay : 0]);
+      return [need, x.full, x.front, x.stay, y.onstay, m.open, P];
     });
     /* Sunday 27.12.2026: two lessons need a stand-in and the preparation hour does not. One is taken by b, in a preparation hour of b */
-    assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1]);
+    assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1, [['a', '01', '31', 2, 3, 0], ['b', '01', '15', 1, 0, 0], ['b', '16', '31', 2, 0, 1], ['c', '01', '31', 1, 0, 0]]]);
   },
   async monthly(p) {
     const r = await p.evaluate(() => {

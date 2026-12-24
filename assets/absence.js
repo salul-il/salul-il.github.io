@@ -16,8 +16,11 @@ const iso=u=>new Date(u).toISOString().slice(0,10),show=d=>d?d.split('-').revers
 const today=()=>{const d=new Date();return iso(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()))};
 /* a real date as a number, or null */
 const parse=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');if(!m)return null;const u=Date.UTC(+m[1],m[2]-1,+m[3]);return iso(u)===s?u:null};
+const endOf=mo=>iso(Date.UTC(+mo.slice(0,4),+mo.slice(5),0));
 const span=(from,to)=>{const a=parse(from),b=parse(to),out=[];if(a==null||b==null)return out;for(let u=a;u<=b&&out.length<=MAXDAYS;u+=DAY)out.push(iso(u));return out};
-const fresh=()=>({v:1,rows:[],covers:{},ext:[],off:[],offer:STATES.filter(s=>s[2]).map(s=>s[0]),ind:false,admin:false});
+const fresh=()=>({v:1,rows:[],covers:{},ext:[],off:[],offer:STATES.filter(s=>s[2]).map(s=>s[0]),ind:false,admin:false,nos:{}});
+/* The number of a staff member in the payroll software. An id number is refused: this file does not need it */
+const empNo=n=>/^\d{1,10}$/.test(n)&&!(/^\d{9}$/.test(n)&&MosditValidate.check('id',n).ok);
 /* Accept only what this screen wrote, field by field. Returns null when it is something else. */
 function clean(o){
   const id=x=>/^[a-z0-9]{1,12}$/.test(x),tx=x=>String(x??'').slice(0,80),L=x=>Array.isArray(x)?x.filter(y=>y&&typeof y==='object'):[],hr=x=>Number.isInteger(x)&&x>=1&&x<=14;
@@ -30,6 +33,7 @@ function clean(o){
   d.ind=o.ind===true;d.admin=o.admin===true;
   for(const [k,c] of Object.entries(o.covers||{})){const [a,date,h]=k.split('|');
     if(c&&seen.has(a)&&parse(date)!=null&&hr(+h)&&k===[a,date,+h].join('|')&&(c.by===NONE||id(c.by)||/^x:[a-z0-9]{1,12}$/.test(c.by)))d.covers[k]={by:c.by,st:Object.hasOwn(STN,c.st)?c.st:''}}
+  for(const [k,n] of Object.entries(o.nos||{}))if(id(k)&&empNo(n))d.nos[k]=String(n);
   return d}
 
 /* ---------- calculations (no screen). T: the timetable, A: the absences ---------- */
@@ -63,8 +67,8 @@ function book(T,A){
   /* One substitute for every hour that is still open in an absence, wherever that substitute is free. Returns [filled, left] */
   function fill(r,by){let ok=0,left=0;for(const date of span(r.from,r.to)){const x=day(date);for(const l of hoursOf(r,x))if(l.need&&l.state!=='done'){
       const c=by.startsWith('x:')?!taken(date,l.h,l.key).has(by)&&{st:''}:free(l,x,{}).find(p=>p.id===by);if(c){A.covers[l.key]={by,st:c.st};ok++}else left++}}return [ok,left]}
-  /* A month for payroll: {staff: {id: {...}}, ext: {id: hours}, open} */
-  function month(mo){const S={},E={},first=mo+'-01',last=iso(Date.UTC(+mo.slice(0,4),+mo.slice(5),0));let open=0;
+  /* A month, or the part of it between two dates, for payroll: {staff: {id: {...}}, ext: {id: hours}, open} */
+  function month(mo,first=mo+'-01',last=endOf(mo)){const S={},E={};let open=0;
     const of=id=>S[id]||(S[id]={full:0,part:0,front:0,ind:0,stay:0,role:0,noslots:0,types:{},free:0,onstay:0,onother:0});
     for(const r of A.rows)for(const date of span(r.from>first?r.from:first,r.to<last?r.to:last)){const x=day(date),o=of(r.who),L=hoursOf(r,x);
       for(const l of L)if(l.need&&l.state==='gone'||l.need&&l.state==='open')open++;else if(l.cover){const c=l.cover;if(c.by.startsWith('x:'))E[c.by.slice(2)]=(E[c.by.slice(2)]||0)+1;else if(c.by!==NONE){const p=of(c.by);p[c.st==='stay'?'onstay':c.st==='ind'||c.st==='role'?'onother':'free']++}}
@@ -76,18 +80,48 @@ function book(T,A){
       /* a member of staff without hours in the timetable: only the school days are counted */
       else if(!x.why&&x.v.staff.some(p=>p.id===r.who)&&!x.own.has(r.who)){o.noslots++;ty.days++}}
     /* a stand-in for an hour that is no longer in the timetable, or that fell on a day off */
-    const lost=Object.keys(A.covers).filter(k=>{const [a,date,h]=k.split('|');return date.startsWith(mo)&&!hoursOf(A.rows.find(r=>r.id===a),day(date)).some(l=>l.h===+h)});
+    const lost=Object.keys(A.covers).filter(k=>{const [a,date,h]=k.split('|');return first<=date&&date<=last&&!hoursOf(A.rows.find(r=>r.id===a),day(date)).some(l=>l.h===+h)});
     return {staff:S,ext:E,open,lost}}
   return {day,out,status,hoursOf,away,lessons,free,fill,month}}
+/* ---------- the monthly data for the payroll software (M-168): facts from the timetable and the absences, with no pay rule ---------- */
+/* What the job of one person is by one version of the timetable */
+function jobOf(v,p,num){const j=MosditTimetable.planOf(v,p,num),T=+p.table>=0?MosditStaff.tables()[+p.table]:null,r2=x=>Math.round(x*100)/100;
+  return {reform:T?T.name:'ללא רפורמה',scope:j.scope==null?null:r2(j.scope*100),front:j.front,ind:j.ind,stay:j.stay,role:j.role,bh:r2(j.bh),
+    roles:(p.roles||[]).map(x=>`${x.name} ${r2(num(x.pct))}%${num(x.hours)?`, ${r2(num(x.hours))} ש״ש`:''}`).join('; '),rp:r2(j.rp),bp:r2(j.bp),warn:j.warn}}
+const JOB={reform:'רפורמה',scope:'היקף משרה',front:'שעות פרונטליות',ind:'שעות פרטניות',stay:'שעות שהייה',role:'שעות תפקיד',bh:'שעות גמול בגרות',roles:'תפקידים',rp:'אחוז גמולי תפקיד',bp:'אחוז גמול בגרות'};
+const jobDiff=(a,b)=>Object.keys(JOB).filter(k=>a[k]!==b[k]).map(k=>{const s=x=>x[k]===null||x[k]===''?'ריק':x[k]+(['scope','rp','bp'].includes(k)?'%':'');return `${JOB[k]}: ${s(b)} במקום ${s(a)}`});
+/* One row for each person and each part of the month in which the job did not change, so that nothing is counted twice:
+   {rows:[{id,name,from,to,job,month,was}], ext, gaps:[[from,to]], open, lost, prev: is there a previous month to compare with} */
+function payroll(T,A,mo,num){
+  const K=book(T,A),last=endOf(mo),V=T.versions.filter(v=>!v.draft&&v.staff.length),at=d=>V.filter(v=>v.from<=d&&d<=v.to).pop()||null,parts=[],gaps=[];
+  for(const d of span(mo+'-01',last)){const v=at(d),p=parts[parts.length-1];if(p&&p.v===v)p.to=d;else parts.push({v,from:d,to:d})}
+  parts.filter(p=>!p.v).forEach(p=>gaps.push([p.from,p.to]));
+  const before=at(iso(parse(mo+'-01')-DAY)),rows=[],names={};V.forEach(v=>v.staff.forEach(p=>{names[p.id]=p.name}));
+  const cur=new Map();let had=before?new Map(before.staff.map(p=>[p.id,jobOf(before,p,num)])):null;
+  for(const {v,from,to} of parts){const now=new Map(v?v.staff.map(p=>[p.id,jobOf(v,p,num)]):[]);
+    for(const [id,job] of now){const o=cur.get(id),was=had&&had.get(id),diff=!had?'':!was?'חדש במערכת השעות':jobDiff(was,job).join('; ');
+      if(o&&o.to===iso(parse(from)-DAY)&&!diff)o.to=to;else{const r={id,name:names[id],from,to,job,was:diff};cur.set(id,r);rows.push(r)}}
+    if(had&&v)for(const id of had.keys())if(!now.has(id))rows.push({id,name:names[id],from,to:from,job:null,was:'כבר לא במערכת השעות'});
+    if(v)had=now}
+  /* the absences of each person, by the same parts */
+  const M=new Map();rows.forEach(r=>{const k=r.from+r.to;if(r.job&&!M.has(k))M.set(k,K.month(mo,r.from,r.to).staff);r.month=r.job&&M.get(k)[r.id]||null});
+  const all=K.month(mo);
+  return {rows:rows.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:a.id<b.id?-1:a.id>b.id?1:a.from<b.from?-1:1),ext:all.ext,gaps,open:all.open,lost:all.lost.length,prev:!!before}}
 /* an absence of the same person that shares a day and an hour with this one */
 const overlap=(A,r)=>A.rows.find(x=>x.id!==r.id&&x.who===r.who&&x.from<=r.to&&r.from<=x.to&&(!x.h1||!r.h1||x.h1<=r.h2&&r.h1<=x.h2));
 /* after an absence was made shorter: stand-ins outside it go */
 function trim(A){const by=new Map(A.rows.map(r=>[r.id,r]));for(const k of Object.keys(A.covers)){const [a,d,h]=k.split('|'),r=by.get(a);if(!r||d<r.from||d>r.to||r.h1&&(+h<r.h1||+h>r.h2))delete A.covers[k]}}
 
+/* The file: fixed columns, the same every month, so that they are matched once in the payroll software */
+function payTable(X,nos,ext,mo){const m=mo.slice(5)+'/'+mo.slice(0,4),z=(r,k)=>r?r[k]:0,TY=TYPES.map(t=>t[0]);
+  const head=['חודש','מספר עובד','עובד','מתאריך','עד תאריך',...Object.values(JOB).map((n,i)=>Object.keys(JOB)[i]==='scope'?n+', באחוזים':n),'ימי היעדרות מלאים','ימי היעדרות חלקיים','סה״כ שעות היעדרות',...TY.flatMap(t=>[TYN[t]+': ימים, גם חלקיים',TYN[t]+': שעות']),'מילוי מקום בשעה פנויה','מילוי מקום בשעת שהייה','מילוי מקום בשעה פרטנית או תפקיד','סה״כ שעות מילוי מקום','מה השתנה'];
+  const J=Object.keys(JOB),row=r=>{const a=r.month,t=k=>a&&a.types[k]||{days:0,hours:0};return [m,nos[r.id]||'',r.name,show(r.from),r.job?show(r.to):'',...J.map(k=>r.job?r.job[k]??'':''),z(a,'full')+z(a,'noslots'),z(a,'part'),z(a,'front')+z(a,'ind')+z(a,'stay')+z(a,'role'),...TY.flatMap(k=>[t(k).days,t(k).hours]),z(a,'free'),z(a,'onstay'),z(a,'onother'),z(a,'free')+z(a,'onstay')+z(a,'onother'),r.was]};
+  return [head,...X.rows.map(row),...Object.keys(X.ext).map(i=>[m,'',ext(i)+' (מבחוץ)',show(mo+'-01'),show(endOf(mo)),...J.map(()=>''),0,0,0,...TY.flatMap(()=>[0,0]),'','','',X.ext[i],''])]}
+
 /* ---------- screen ---------- */
 function absence(m,t,H){
   const {esc,toast,topicHead}=H,L=window.LocalFiles,$=s=>m.querySelector(s),{DAYS,slotText}=MosditTimetable;
-  const TABS=[['day','מי חסר'],['month','סיכום חודשי לשכר'],['set','הגדרות וגיבוי']];
+  const TABS=[['day','מי חסר'],['month','סיכום חודשי'],['pay','קובץ לשכר'],['set','הגדרות וגיבוי']];
   let T=null,D=fresh(),user=null,tab='day',date=today(),mo=today().slice(0,7),edit=null,q=Promise.resolve();
   const opt=(l,v)=>l.map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('');
   const save=()=>{if(!user)return;const o=JSON.parse(JSON.stringify(D));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))};
@@ -152,6 +186,20 @@ function absence(m,t,H){
       ...ids.map(i=>{const r=R.staff[i];return [name(i),...C.map(c=>v(r,c[0])),lost(r),ty(r).join('; '),...S.map(c=>r[c[0]]),did(r)]}),...ex.map(i=>[ext(i)+' (מבחוץ)',0,0,0,0,0,0,0,'','','','',R.ext[i]])]});
     if($('#x2'))$('#x2').onclick=()=>window.MosditExport.file({what:'רשימת היעדרויות',name:`רשימת היעדרויות ${mo}.csv`,table:[['עובד','סוג','מתאריך','עד תאריך','משעה','עד שעה'],...rows.map(r=>[name(r.who),TYN[r.type],show(r.from),show(r.to),r.h1||'',r.h2||''])]})},
 
+  pay(){const num=H.num,X=payroll(T,D,mo,num),ex=Object.keys(X.ext),lost=r=>r?r.front+r.ind+r.stay+r.role:0,did=r=>r?r.free+r.onstay+r.onother:0,full=r=>r?r.full+r.noslots:0,pc=x=>x==null?'':x;
+    const who1=[...new Map(X.rows.map(r=>[r.id,r.name])).entries()],noNo=()=>who1.filter(([id])=>!D.nos[id]).length,noScope=who1.filter(([id])=>X.rows.some(r=>r.id===id&&r.job&&r.job.scope==null)).length,warn=who1.filter(([id])=>X.rows.some(r=>r.id===id&&r.job&&r.job.warn.length)).length,twice=()=>{const n=who1.map(([id])=>D.nos[id]).filter(Boolean);return n.length!==new Set(n).size};
+    const seen=new Set(),todo=()=>[X.open&&`${cap(X.open,'שעה אחת עוד בלי מחליף','שעות עוד בלי מחליף')}.`,X.lost&&`${cap(X.lost,'מילוי מקום אחד לא נספר','מילויי מקום לא נספרו')}, כי השעה כבר לא במערכת השעות. הפירוט בלשונית „סיכום חודשי”.`,
+      ...X.gaps.map(g=>`אין מערכת שעות בתוקף מ-${show(g[0])} עד ${show(g[1])}, ולכן אין לימים האלה נתונים.`),noScope&&`${cap(noScope,'לעובד אחד','עובדים')} ${noScope===1?'חסרות':'שחסרות להם'} שעות למשרה מלאה, ולכן היקף המשרה ריק.`,warn&&`${cap(warn,'עובד אחד','עובדים')} עם הערה לבדיקה ב<a href="#timetable">תכנון המשרה</a>.`,noNo()&&`${cap(noNo(),'עובד אחד','עובדים')} בלי מספר עובד.`,twice()&&'אותו מספר עובד רשום לשני עובדים.'].filter(Boolean);
+    B().innerHTML=`<div class="panel"><p>נתוני החודש לכל עובד, בקובץ אחד לחשב השכר: משרה, שעות, גמולים באחוזים, היעדרויות ומילוי מקום. בלי סכומים ובלי חישוב שכר.</p><div class="row abd"><label class="f">חודש<input type="month" id="mm" placeholder="למשל 09/2026" value="${mo}"></label>${X.rows.length?'<button class="btn" type="button" id="y1">הורדת הקובץ לשכר</button>':''}</div>${X.rows.length?'<div id="yt"></div>':'<p role="status">אין מערכת שעות בתוקף בחודש הזה.</p>'}</div>
+     ${X.rows.length?`<div class="sec"><h2>הנתונים שבקובץ</h2><div class="scroll"><table class="stt abm"><thead><tr><th>עובד</th><th>מספר עובד</th><th>תקופה</th><th class="n">היקף משרה</th><th class="n">גמולים</th><th class="n">שעות היעדרות</th><th class="n">שעות מילוי מקום</th><th>מה השתנה</th></tr></thead><tbody>
+      ${X.rows.map(r=>{const one=!seen.has(r.id);seen.add(r.id);return `<tr><td>${esc(r.name)}</td><td>${one?`<input data-no="${r.id}" inputmode="numeric" maxlength="10" dir="ltr" autocomplete="off" style="width:6.5em" value="${esc(D.nos[r.id]||'')}" aria-label="מספר עובד, ${esc(r.name)}">`:''}</td><td>${r.job?(r.from===mo+'-01'&&r.to===endOf(mo)?'כל החודש':`${show(r.from).slice(0,5)} עד ${show(r.to).slice(0,5)}`):`מ-${show(r.from).slice(0,5)}`}</td><td class="n">${r.job&&r.job.scope!=null?n2(r.job.scope)+'%':'—'}</td><td class="n">${r.job?n2(r.job.rp+r.job.bp)+'%':'—'}</td><td class="n">${lost(r.month)||'—'}</td><td class="n">${did(r.month)||'—'}</td><td style="white-space:normal;min-width:11em">${esc(r.was)||'—'}</td></tr>`}).join('')}
+      ${ex.map(i=>`<tr><td>${esc(ext(i))}<br><small class="note">מבחוץ</small></td><td></td><td>כל החודש</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">${X.ext[i]}</td><td>—</td></tr>`).join('')}</tbody></table></div></div>`:''}
+     <p class="note">${X.prev?'„מה השתנה” הוא לעומת סוף החודש הקודם, או לעומת התקופה הקודמת באותו חודש.':'אין מערכת שעות בתוקף בסוף החודש הקודם, ולכן אין השוואה אליו.'} עובד שהמשרה שלו השתנתה באמצע החודש מופיע בשורה לכל תקופה. מספר העובד הוא המספר בתוכנת השכר, ולא מספר זהות. הוא נשמר רק בדפדפן הזה. בקובץ יש שמות, ולכן שולחים אותו רק בדרך מאובטחת.</p>`;
+    const list=()=>{if($('#yt')){const l=todo();$('#yt').innerHTML=l.length?`<p><b>לבדיקה לפני שמעבירים:</b></p><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<p>לא נמצאו חוסרים.</p>'}};list();
+    $('#mm').onchange=e=>{if(/^\d{4}-\d\d$/.test(e.target.value)){mo=e.target.value;draw();$('#mm').focus()}};
+    B().querySelectorAll('[data-no]').forEach(i=>i.onchange=()=>{const v=i.value.trim(),k=i.dataset.no;if(v&&!empNo(v)){i.value=D.nos[k]||'';return toast(/^\d{9}$/.test(v)?'זה מספר זהות. כאן כותבים את מספר העובד בתוכנת השכר':'מספר עובד הוא עד 10 ספרות')}if(v)D.nos[k]=v;else delete D.nos[k];save();list()});
+    if($('#y1'))$('#y1').onclick=()=>window.MosditExport.file({what:'נתוני שכר חודשיים',count:who1.length+ex.length,name:`נתונים לשכר ${mo}.csv`,table:payTable(X,D.nos,ext,mo)})},
+
   set(){const say=s=>{$('#sm').textContent=s};
     B().innerHTML=`<div class="panel"><h2>את מי להציע כמחליף</h2><div role="group" aria-label="את מי להציע כמחליף">${STATES.map(([k,n])=>`<label class="check"><input type="checkbox" data-of="${k}" ${D.offer.includes(k)?'checked':''}><span>${n}</span></label>`).join('')}<label class="check"><input type="checkbox" id="oa" ${D.admin?'checked':''}><span>גם עובדים בלי שעות הוראה במערכת</span></label></div>
       <p class="note">מי שמלמד באותה שעה, חסר או כבר מחליף לא מוצע. אם מותר להשתמש בשעת שהייה או בשעה פרטנית למילוי מקום תלוי בהסכם, ולכן זו בחירה שלכם.</p><label class="check"><input type="checkbox" id="oi" ${D.ind?'checked':''}><span>לדרוש מחליף גם לשעות פרטניות של מי שחסר</span></label></div>
@@ -183,5 +231,5 @@ function absence(m,t,H){
     m.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{tab=b.dataset.ab;edit=null;draw()});draw()})();
 }
 window.MosditCalcs.absence=absence;
-window.MosditAbsence={book,clean,overlap,trim,fresh};
+window.MosditAbsence={payroll,payTable,book,clean,overlap,trim,fresh};
 })();

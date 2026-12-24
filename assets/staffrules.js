@@ -12,6 +12,7 @@ const SRC={
   oztab:{t:'משרד החינוך, נספח א׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-a.pdf',d:'נבדק 24.12.2026'},
   ozage:{t:'משרד החינוך, נספח ג׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-c.pdf',d:'נבדק 24.12.2026'},
   midtab:{t:'משרד החינוך, מבנה שבוע העבודה באופק חדש בחט״ב',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/ofek-middle-school-teacher.PDF',d:'נבדק 24.12.2026'},
+  limit:{t:'משרד החינוך, נוהל שיבוץ עובדי הוראה תשפ״ז, עמוד 26',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/assigning-procedure-tashpaz.pdf',d:'24.05.2026'},
   bagrut:{t:'תקנון שירות עובדי הוראה, סעיף 6.6.4',u:'https://cms.education.gov.il/EducationCMS/Units/Sherut/Takanon/Perek6/Gmul/bagrut.htm',d:'עודכן 12.01.2014'}
 };
 
@@ -111,6 +112,12 @@ const ROLES=[
  ['young','מנהל חטיבה צעירה',20,null,null,'']
 ].map(r=>({id:r[0],name:r[1],el:r[2],mid:r[3],oz:r[4],note:r[5],old:r[6]||[]}));
 
+/* How many roles one teacher may hold (SRC.limit): two. A third one needs an approval, which depends on whether it is a mentor's.
+   The special-education allowance is not a role. Returns the warnings. */
+const MAXROLES=2,notRole=r=>/^(גמול )?חינוך מיוחד$/.test(String(r.name||'').trim());
+function roleLimit(roles){const L=(roles||[]).filter(r=>!notRole(r)),mentor=L.some(r=>r.id==='mentor'),n=L.filter(r=>r.id!=='mentor').length;
+  return n>MAXROLES?['יותר משני תפקידים. תפקיד שלישי מאושר רק במקרה חריג, ורק על ידי מנהל המחוז']:n===MAXROLES&&mentor?['חונך כתפקיד שלישי דורש אישור של פקיד כוח אדם בהוראה']:[]}
+
 /* ---------- allowance for preparing for matriculation exams ---------- */
 const BAGRUT={1:1,2:1.5,3:2,4:3,5:3.5},BPCT=2;
 const groupShare=n=>!n||n>=10?1:n>=6?.5:.25;
@@ -139,6 +146,6 @@ function job(o){
 const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel="noopener">${s.t}</a>`:s.t)+` (${s.d})`};
 /* the official table that a table of reforms.js was compared with, row by row, by its place in the list. '' = not compared */
 const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
-window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,bagrut,groupShare,tables,composition,job,cite,tableSource};
+window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,roleLimit,bagrut,groupShare,tables,composition,job,cite,tableSource};
 window.MosditStaff.SRC=SRC; // read by validity.js
 })();
