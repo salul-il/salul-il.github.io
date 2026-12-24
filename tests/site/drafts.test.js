@@ -99,6 +99,17 @@ test('another part of the same screen: an open form asks first, and nothing else
   await go(p, 'expenses'); await p.locator('#main .btabs button').nth(1).click(); await p.locator('#rf input:not([type=file]):not([type=date]):visible').first().fill('בקשה'); await p.locator('#main .btabs button').first().click(); assert.equal(await dlg.count(), 0);
 });
 
+test('staying, and at once another link: asked again, and never moved or stuck in silence', async () => {
+  const dlg = p.locator('dialog.sure');
+  await go(p, 'cash'); await p.locator('#main [data-ct=bank]').click(); await p.fill('#can', 'חשבון מהיר'); await p.evaluate(() => { location.hash = 'vat'; }); await dlg.waitFor();
+  /* the click on "stay" and the next link, with nothing in between */
+  for (const next of ['loan', 'dates']) { await p.evaluate(h => { document.querySelector('dialog.sure .btn').click(); location.hash = h; }, next); await dlg.waitFor(); await S.settle(p); assert.equal(await dlg.count(), 1); assert.equal(await hash(p), '#cash'); }
+  /* the same with a tab, and after Escape */
+  await p.evaluate(() => { document.querySelector('dialog.sure .btn').click(); document.querySelector('#main [data-ct=plan]').click(); }); assert.match(await dlg.innerText(), /בחלק הזה של המסך/);
+  await p.keyboard.press('Escape'); await p.evaluate(() => { location.hash = 'vat'; }); await dlg.waitFor(); assert.equal(await p.inputValue('#can'), 'חשבון מהיר');
+  await dlg.locator('.danger').click(); await p.waitForSelector('#va'); assert.equal(await dlg.count(), 0); assert.equal(await hash(p), '#vat');
+});
+
 test('a calculator says for which institution it was typed', async () => {
   await go(p, 'salary'); await p.fill('#gr', '10000'); await p.selectOption('#ctxBody', 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
   await p.waitForTimeout(30); await go(p, 'vat'); await p.selectOption('#ctxBody', 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));

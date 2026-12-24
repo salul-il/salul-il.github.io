@@ -67,9 +67,10 @@ let asking=null;
 function ask(go,stay,part){if(asking){asking.go=go;return}
   const d=document.createElement('dialog'),a=asking={go};d.className='sure';d.setAttribute('aria-labelledby','lv-t');d.setAttribute('aria-describedby','lv-d');
   d.innerHTML=`<h2 id="lv-t">יש כאן הקלדה שלא נשמרה</h2><p id="lv-d">אם עוברים עכשיו, מה שהוקלד ${part?'בחלק הזה של המסך':'במסך הזה'} יימחק.</p><div class="row"><button class="btn" type="button">להישאר כאן</button><button class="btn danger" type="button">לעבור בלי לשמור</button></div>`;
-  const [no,yes]=d.querySelectorAll('button');let left=false;
-  no.onclick=()=>d.close();yes.onclick=()=>{left=true;d.close()};
-  d.onclose=()=>{asking=null;d.remove();if(left){if(!part){touched.clear();if(cur)cur.lose=null}a.go()}else if(stay)stay()};
+  const [no,yes]=d.querySelectorAll('button');
+  /* the browser tells that a dialog was closed only a moment later, and a link pressed in that moment must be asked about again */
+  let over=false;const end=left=>{if(over)return;over=true;if(asking===a)asking=null;d.close();d.remove();if(left){if(!part){touched.clear();if(cur)cur.lose=null}a.go()}else if(stay)stay()};
+  no.onclick=()=>end(false);yes.onclick=()=>end(true);d.oncancel=e=>{e.preventDefault();end(false)};d.onclose=()=>end(false);
   main().appendChild(d);d.showModal();no.focus()}
 /* true: the user was asked, and go() runs only if they agree */
 const guard=(go,stay)=>risk()&&(ask(go,stay),true);
