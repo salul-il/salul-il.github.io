@@ -131,7 +131,7 @@ async function pdfLines(buf,opt){
       if(items.length)lines=lines.concat(toLines(items,n));else blank.push(n)}
     if(o.scan&&blank.length){
       if(blank.length>MAXSCAN)throw fail('scanbig',`בקובץ ${blank.length} עמודים סרוקים. אפשר לקרוא עד ${MAXSCAN}. שמרו קובץ רק עם העמודים הדרושים.`);
-      try{ocr=await inTime(window.MosditOcr.open(),SCANMS)}catch(e){throw fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט לקבצים סרוקים. בדקו את החיבור לרשת ונסו שוב.')}
+      try{ocr=await inTime(window.MosditOcr.open(),SCANMS)}catch(e){throw fail('ocr','לא היה אפשר לטעון את זיהוי הטקסט לקבצים סרוקים. בדקו את החיבור לרשת ונסו שוב.')}
       for(const n of blank){if(o.progress)o.progress(scanned.length+1,blank.length);
         const p=await inTime(doc.getPage(n),STEPMS),v0=p.getViewport({scale:1}),v=p.getViewport({scale:Math.min(SCALE,4000/Math.max(v0.width,v0.height))}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
         const draw=p.render({canvas:c,canvasContext:c.getContext('2d'),viewport:v,background:'#fff'});
@@ -153,10 +153,10 @@ function inTime(p,ms){let t;return Promise.race([p,new Promise((ok,no)=>{t=setTi
    side: the longer side of the picture that is read, up: how many times a small picture may be enlarged */
 async function imageLines(file,{side=4000,up=1}={}){
   if(file.size>MAX)throw fail('big','התמונה גדולה מ-20 MB.');
-  let b,ocr;try{b=await createImageBitmap(file)}catch(e){throw fail('bad','לא הצלחתי לפתוח את התמונה. אפשר לקרוא JPG או PNG.')}
+  let b,ocr;try{b=await createImageBitmap(file)}catch(e){throw fail('bad','אי אפשר לפתוח את התמונה. בחרו קובץ JPG או PNG.')}
   const k=Math.min(up,side/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();
-  try{ocr=await inTime(window.MosditOcr.open(),SCANMS)}catch(e){throw fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט לתמונות. בדקו את החיבור לרשת ונסו שוב.')}
+  try{ocr=await inTime(window.MosditOcr.open(),SCANMS)}catch(e){throw fail('ocr','לא היה אפשר לטעון את זיהוי הטקסט לתמונות. בדקו את החיבור לרשת ונסו שוב.')}
   try{return toLines((await inTime(ocr.page(c),SCANMS)).map(i=>({...i,y:c.height-i.y})),1)}finally{c.width=c.height=0;ocr.close()}
 }
 

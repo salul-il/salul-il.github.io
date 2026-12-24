@@ -53,7 +53,7 @@ async function orgbudget(m,t,H){
   const g=gen; // signed out meanwhile: what was read is dropped
   try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||[];id=null}
   if(!m.isConnected)return;
-  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   /* the body and year chosen in the top bar */
   const wn=MosditScope.instName(),wy=MosditScope.schoolYear(),wt=MosditScope.taxYear(),yn=wy?MosditCohort.HEB[wy]:wt?String(wt):'';
   const want=(wn||yn)&&data.filter(b=>(!wn||b.name===wn)&&(!yn||bare(b.year)===bare(yn))).pop();if(want)cur=want.id;
@@ -87,7 +87,7 @@ async function orgbudget(m,t,H){
     box.oninput=e=>{const p=e.target.dataset.o;if(!p)return;const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],b)[last]=e.target.value;store();totals()};
     box.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{b.pay.splice(+x.dataset.px,1);store();draw()});
     $('#oq').onchange=async e=>{const f=e.target.files[0],out=$('#oqr');if(!f)return;out.innerHTML='<p class="note">קורא את הקובץ…</p>';let rep=null,err='';
-      try{rep=MosditAuditCheck.costReport(await H.readBook(f))}catch(x){err=x&&x.user||'לא ניתן לקרוא את הקובץ.'}
+      try{rep=MosditAuditCheck.costReport(await H.readBook(f))}catch(x){err=x&&x.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}
       if(g!==gen||!out.isConnected||B()!==b)return;e.target.value='';if(!rep||!rep.rows.length){out.innerHTML=`<p class="warnline">${esc(err||rep.issues[0].t)}</p>`;return}
       take(rep,out)};
     /* what was read, for the user to approve. Nothing enters the budget before that */

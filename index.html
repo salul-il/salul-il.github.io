@@ -32,13 +32,13 @@
       <div id="views">
         <div class="tabs" role="tablist" id="tabs" aria-label="דרכי כניסה">
           <button role="tab" data-v="login" id="t-login" aria-controls="v-login" aria-selected="true">כניסה</button>
-          <button role="tab" data-v="code" id="t-code" aria-controls="v-code" aria-selected="false">קוד לדוא"ל</button>
+          <button role="tab" data-v="code" id="t-code" aria-controls="v-code" aria-selected="false">קוד למייל</button>
           <button role="tab" data-v="signup" id="t-signup" aria-controls="v-signup" aria-selected="false">בקשת הצטרפות</button>
         </div>
 
         <form id="v-login" class="view" novalidate>
           <h1>כניסה</h1>
-          <label class="f">אימייל<input id="li-email" type="email" autocomplete="username" required dir="ltr"></label>
+          <label class="f">מייל<input id="li-email" type="email" autocomplete="username" required dir="ltr"></label>
           <label class="f">סיסמה<input id="li-pass" type="password" autocomplete="current-password" required dir="ltr"></label>
           <button class="btn wide" type="submit">כניסה</button>
           <button class="link" type="button" data-go="forgot">שכחתי סיסמה</button>
@@ -46,8 +46,8 @@
 
         <form id="v-code" class="view" novalidate hidden>
           <h1>כניסה עם קוד</h1>
-          <p class="note">למשתמשים קיימים בלבד: נשלח קוד חד-פעמי לדוא"ל.<br>אין לך חשבון? שלחו בקשת הצטרפות.</p>
-          <label class="f">אימייל<input id="co-email" type="email" autocomplete="email" required dir="ltr"></label>
+          <p class="note">למשתמשים קיימים בלבד: נשלח קוד חד-פעמי למייל.<br>אין לך חשבון? שלחו בקשת הצטרפות.</p>
+          <label class="f">מייל<input id="co-email" type="email" autocomplete="email" required dir="ltr"></label>
           <div id="co-step2" hidden><label class="f">הקוד מהמייל<input id="co-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" dir="ltr" class="code"></label></div>
           <button class="btn wide" type="submit" id="co-btn">שליחת קוד</button>
           <button class="link" type="button" id="co-again" hidden>שליחה מחדש / מייל אחר</button>
@@ -66,7 +66,7 @@
           </div>
           <div class="pair pe">
             <label class="f">טלפון נייד<input id="su-phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="16" dir="ltr" placeholder="05X-XXXXXXX"></label>
-            <label class="f">דוא"ל<input id="su-email" type="email" autocomplete="email" required maxlength="254" dir="ltr" spellcheck="false" autocapitalize="off" placeholder="name@example.com"></label>
+            <label class="f">מייל<input id="su-email" type="email" autocomplete="email" required maxlength="254" dir="ltr" spellcheck="false" autocapitalize="off" placeholder="name@example.com"></label>
           </div>
           <div class="pair">
             <label class="f">סיסמה<input id="su-pass" type="password" autocomplete="new-password" required dir="ltr"></label>
@@ -83,7 +83,7 @@
         <form id="v-forgot" class="view" novalidate hidden>
           <h1>איפוס סיסמה</h1>
           <p class="note">נשלח קישור לאיפוס, אם הכתובת רשומה במערכת.</p>
-          <label class="f">אימייל<input id="fo-email" type="email" autocomplete="email" required dir="ltr"></label>
+          <label class="f">מייל<input id="fo-email" type="email" autocomplete="email" required dir="ltr"></label>
           <button class="btn wide" type="submit">שליחת קישור</button>
           <button class="link" type="button" data-go="login">חזרה לכניסה</button>
         </form>
@@ -120,7 +120,7 @@
         <div id="v-invite" class="view" hidden></div>
         <div id="v-pending" class="view" hidden>
           <h1 id="pe-title">הבקשה ממתינה לאישור</h1>
-          <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
+          <p id="pe-text">החשבון שלך נוצר וממתין לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
           <button class="btn wide" type="button" id="pe-check">בדיקה שוב</button>
           <button class="btn g wide" type="button" id="pe-setup" hidden></button>
           <button class="link" type="button" id="pe-out">יציאה</button>

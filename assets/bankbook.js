@@ -58,7 +58,7 @@ function parse(rows,{findCol,xlDate}){
 async function read(file,H){
   const F=window.MosditReaders.fail;if(file.size>window.MosditReaders.MAX)throw F('big','הקובץ גדול מדי.');
   let best=null;for(const s of await H.readBook(file)){const b=parse(s.rows,H);if(b&&(!best||b.rows.length>best.rows.length))best=b}
-  if(!best)throw F('layout','לא זיהיתי בקובץ תנועות בנק. צריך קובץ אקסל או CSV שמורידים מאתר הבנק, עם העמודות תאריך, תיאור, חובה וזכות.');
+  if(!best)throw F('layout','לא זוהו בקובץ תנועות בנק. צריך קובץ אקסל או CSV שמורידים מאתר הבנק, עם העמודות תאריך, תיאור, חובה וזכות.');
   return best}
 
 /* ---- trial balance on a cash basis ---- */

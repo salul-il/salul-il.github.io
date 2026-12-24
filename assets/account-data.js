@@ -8,7 +8,7 @@ const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'s
 const toast=t=>MosditAuth.toast(t),heb=e=>MosditAuth.heb(e);
 
 /* ---------- files ---------- */
-const ACCOUNT={email:'אימייל',full_name:'שם',org_name:'ארגון',org_role:'תפקיד',phone:'טלפון',request_note:'סיבת הבקשה',status:'סטטוס',created_at:'נרשם',approved_at:'אושר',license_until:'רישיון עד',modules:'מודולים',institutions:'מוסדות',last_sign_in_at:'כניסה אחרונה',sign_in_methods:'שיטות כניסה'};
+const ACCOUNT={email:'מייל',full_name:'שם',org_name:'ארגון',org_role:'תפקיד',phone:'טלפון',request_note:'סיבת הבקשה',status:'סטטוס',created_at:'נרשם',approved_at:'אושר',license_until:'רישיון עד',modules:'מודולים',institutions:'מוסדות',last_sign_in_at:'כניסה אחרונה',sign_in_methods:'שיטות כניסה'};
 const DATES=['created_at','approved_at','last_sign_in_at'];
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'};
 const text=v=>v==null?'':Array.isArray(v)?v.map(x=>x&&typeof x==='object'?[x.name,x.code].filter(Boolean).join(' '):x).join(', '):typeof v==='object'?JSON.stringify(v):v;

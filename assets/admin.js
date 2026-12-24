@@ -94,7 +94,7 @@ async function showData(id){
 /* ---------- audit log: written by the database itself, read only ---------- */
 const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא (לפי דיווח)',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד',org_add:'פתיחת בעלות או מוסד',org_change:'שינוי בעלות או מוסד',org_delete:'מחיקת בעלות או מוסד',member_add:'הצטרפות למוסד',member_change:'שינוי הרשאות במוסד',member_delete:'הסרה ממוסד',invite_add:'הזמנה למוסד',invite_change:'עדכון הזמנה למוסד',invite_delete:'מחיקת הזמנה למוסד',org_view:'צפייה של גורם חיצוני',org_item_add:'שמירה במוסד',org_item_change:'שינוי במוסד',org_item_delete:'מחיקה במוסד',device_approve:'אישור מכשיר מנהל',device_remove:'הסרת מכשיר מנהל',package_add:'חבילת רישיון חדשה',package_change:'שינוי בחבילת רישיון',package_delete:'מחיקת חבילת רישיון',mail_open:'כתובת מייל לקליטה',mail_close:'ביטול כתובת מייל',mail_senders:'שינוי שולחים מורשים'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'},ROLE={admin:'מנהל',user:'משתמש'};
-const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
+const FIELD={email:'מייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
 const topicName=id=>{const t=window.MosditApp&&MosditApp.topicName&&MosditApp.topicName(id);return t||BUILTIN[id]||(/^t-/.test(id)?'נושא אישי':id)};
 const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ריק':v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(x=>({download:'הורדה',copy:'העתקה',print:'הדפסה'})[x]||(typeof x==='string'?topicName(x):x)).join(', '):STAT[v]||ROLE[v]||String(v);
@@ -121,7 +121,7 @@ async function audit(m){
   const box=$('#alist'),fnd=document.createElement('div');box.after(fnd);MosditExport.finder(fnd);
   const load=async()=>{
     const rows=await Backend.auditList(last,PAGE);if(rows.length)last=rows[rows.length-1].id;return rows};
-  let rows;try{rows=await load()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את היומן. ייתכן שהוא עוד לא הופעל במסד הנתונים.</div>';return}
+  let rows;try{rows=await load()}catch(e){box.innerHTML='<div class="empty">אי אפשר לטעון את היומן. רעננו את הדף. אם זה חוזר, ייתכן שהיומן עוד לא הופעל במסד הנתונים.</div>';return}
   if(!box.isConnected)return;
   if(!rows.length){box.innerHTML='<div class="empty">עוד אין פעולות ביומן.</div>';return}
   box.innerHTML=`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>בחשבון של</th><th>פרטים</th></tr></thead><tbody>${rows.map(arow).join('')}</tbody></table></div><p><button id="amore" class="btn g">הצגת פעולות ישנות יותר</button></p>`;

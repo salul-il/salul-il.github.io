@@ -43,18 +43,18 @@ const emailOk=e=>{
 
 function heb(e){
   const c=(e&&(e.code||''))+'',m=(e&&e.message||'')+'',s=e&&e.status;
-  if(c==='invalid_credentials'||/Invalid login credentials/i.test(m))return 'האימייל או הסיסמה שגויים.';
+  if(c==='invalid_credentials'||/Invalid login credentials/i.test(m))return 'המייל או הסיסמה שגויים. נסו שוב, או אפסו את הסיסמה ב„שכחתי סיסמה”.';
   if(c==='email_not_confirmed'||/not confirmed/i.test(m))return 'צריך לאשר את כתובת המייל. חפשו את המייל של מוסדית בתיבת הדואר.';
   if(s===429||/rate limit|too many/i.test(m+c))return 'יותר מדי ניסיונות. המתינו כמה דקות ונסו שוב.';
   if(c==='otp_expired'||/expired|invalid.*token|token.*invalid/i.test(m))return 'הקוד שגוי או שפג תוקפו.';
   if(c==='weak_password'||/weak|password should/i.test(m))return 'הסיסמה חלשה מדי, או שהיא מופיעה ברשימות של סיסמאות שדלפו. בחרו סיסמה אחרת: '+PW_RULE+'';
   if(c==='captcha_failed'||/captcha/i.test(m))return 'בדיקת האבטחה נכשלה. נסו שוב.';
   if(c==='same_password')return 'הסיסמה החדשה זהה לישנה.';
-  if(c==='reauthentication_needed')return 'מטעמי אבטחה צריך להתחבר מחדש לפני שינוי הסיסמה.';
+  if(c==='reauthentication_needed')return 'מטעמי אבטחה צריך לצאת מהמערכת ולהיכנס שוב, ואז לשנות את הסיסמה.';
   if(c==='insufficient_aal'||/AAL2 session is required/i.test(m))return 'צריך קודם להקליד את הקוד מאפליקציית האימות. היכנסו מחדש ונסו שוב.';
   if(/mfa|totp|factor/i.test(c+m))return 'הקוד מהאפליקציה שגוי. נסו את הקוד הנוכחי.';
   if(c==='signup_disabled')return 'ההרשמה סגורה כרגע.';
-  if(e instanceof TypeError||/fetch|network/i.test(m))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט.';
+  if(e instanceof TypeError||/fetch|network/i.test(m))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
   return 'משהו השתבש. נסו שוב.'+(c?' ('+c+')':'');
 }
 
@@ -148,7 +148,7 @@ async function doEvaluate(){
     lock('pending');
     $('#pe-setup').hidden=req===undefined;$('#pe-setup').textContent=req?'שינוי המוסדות בבקשה':'הוספת המוסדות לבקשה';$('#pe-setup').onclick=wizard;
     $('#pe-title').textContent=bl?'הגישה לחשבון חסומה':'הבקשה ממתינה לאישור';
-    $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.'+(req?' מוסדות בבקשה: '+req.length+'.':'');
+    $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר וממתין לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.'+(req?' מוסדות בבקשה: '+req.length+'.':'');
     return;
   }
   // Two-factor is mandatory for admins (the database enforces it too): no data until it is on.
@@ -185,7 +185,7 @@ function wire(id,fn){const f=$('#'+id);f.addEventListener('submit',async e=>{e.p
 
 wire('v-login',async()=>{
   const em=$('#li-email').value.trim(),pw=$('#li-pass').value;
-  if(!emailOk(em)||!pw)return msg('מלאו אימייל וסיסמה.');
+  if(!emailOk(em)||!pw)return msg('מלאו מייל וסיסמה.');
   if(needCap())return;
   try{await Backend.signIn(em,pw,capToken)}finally{resetCap()}
   seenNow();$('#li-pass').value='';evaluate();
@@ -225,7 +225,7 @@ wire('v-signup',async()=>{
     catch(e){if(e.code!=='PGRST202')throw e} // join-details.sql not installed yet: the admin was already notified at sign-in
     joinSent=true;$('#v-signup').reset();return evaluate();
   }
-  if(!emailOk(em))return msg('כתובת הדוא"ל לא תקינה. בדקו שאין רווחים או תווים בעברית, למשל name@example.com');
+  if(!emailOk(em))return msg('כתובת המייל לא תקינה. בדקו שאין רווחים או תווים בעברית, למשל name@example.com');
   if(!strong(p1))return msg('הסיסמה צריכה '+PW_RULE);
   if(p1!==p2)return msg('הסיסמאות לא זהות.');
   if(!$('#su-ok').checked)return msg('יש לאשר את ההצהרה בתחתית הטופס.');
@@ -349,8 +349,8 @@ window.MosditAccount=async function(m){
   m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';const wait=m.firstElementChild;
   let u,fs=[];try{u=await Backend.user();fs=(await Backend.factors()).filter(f=>f.status==='verified')}catch(e){if(wait.isConnected)m.innerHTML='<div class="empty">'+esc(heb(e))+'</div>';return}
   if(!wait.isConnected)return;
-  const prov=((u.app_metadata&&u.app_metadata.providers)||[]).map(p=>p==='email'?'אימייל':p==='google'?'Google':p).join(', ');
-  m.innerHTML=`<h1>חשבון ואבטחה</h1><p class="lead">${esc(u.email)} · שיטות כניסה: ${esc(prov||'אימייל')}</p>
+  const prov=((u.app_metadata&&u.app_metadata.providers)||[]).map(p=>p==='email'?'מייל':p==='google'?'Google':p).join(', ');
+  m.innerHTML=`<h1>חשבון ואבטחה</h1><p class="lead">${esc(u.email)} · שיטות כניסה: ${esc(prov||'מייל')}</p>
   <div class="acc">
    <section class="panel"><h2>אימות דו-שלבי</h2>
     ${fs.length?`<p><span class="pill on">פעיל</span> בכל כניסה תתבקשו גם לקוד מאפליקציית האימות.${isAdmin?' זו חובה למנהלים, ולכן אי אפשר לכבות.':''}</p>
@@ -426,5 +426,5 @@ Backend.onAuth(ev=>{
 });
 evaluate().then(async()=>{if(urlErr)return msg(heb({message:urlErr}));
   // A mail link opened in another browser, for example on the phone: the address is verified, but only the browser that asked can sign in.
-  if(/[?&]code=/.test(bootSearch)&&!await Backend.session())msg('אם זה הקישור לאימות הכתובת, היא אומתה, ואפשר להיכנס כאן עם האימייל והסיסמה. קישור לאיפוס סיסמה צריך לפתוח באותו דפדפן שבו ביקשתם אותו.',true)});
+  if(/[?&]code=/.test(bootSearch)&&!await Backend.session())msg('אם זה הקישור לאימות הכתובת, היא אומתה, ואפשר להיכנס כאן עם המייל והסיסמה. קישור לאיפוס סיסמה צריך לפתוח באותו דפדפן שבו ביקשתם אותו.',true)});
 })();

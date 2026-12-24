@@ -109,7 +109,7 @@ async function own(name,kind,make){
   if(kind==='xlsx')save(name,book(d,k,{name:'נתוני החשבון'}));
   else save(name,JSON.stringify({...d,file_mark:{text:line(k),...(k.code?{number:k.code}:{})}},null,2),'application/json')}
 async function copy(text,done){if(!may('copy'))return false;
-  try{await navigator.clipboard.writeText(text);toast(done||'הועתק');return true}catch(e){toast('ההעתקה נחסמה בדפדפן');return false}}
+  try{await navigator.clipboard.writeText(text);toast(done||'הועתק');return true}catch(e){toast('ההעתקה נחסמה בדפדפן. אשרו לאתר להעתיק ונסו שוב');return false}}
 
 /* ---------- print ---------- */
 /* The mark is put on the page only for the printer (style.css). A print started from the browser's own menu cannot wait
@@ -165,7 +165,7 @@ function finder(box){
     CODE.test(c)?find([c]):say('המספר צריך להיות 8 אותיות וספרות.')};
   q('form').onsubmit=e=>{e.preventDefault();byCode()};q('#xf-go').onclick=byCode;
   q('#xf-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;say('בודק…');
-    let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'לא ניתן לקרוא את הקובץ.')}
+    let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
 window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,strip,csv,book,decode});

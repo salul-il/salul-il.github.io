@@ -28,7 +28,7 @@ async function page(m){
   try{if(!L||!L.available())throw 0;user=await Backend.uid()}catch(e){}
   const box=m.querySelector('#ny');
   if(!user){box.innerHTML='<div class="empty">הדפדפן הזה לא מאפשר שמירה, ולכן אי אפשר להכין בו טיוטה.</div>';return}
-  const draw=async focus=>{let S;try{S=await look(Y,user,()=>box.isConnected)}catch(e){if(box.isConnected)box.innerHTML='<div class="empty">לא ניתן לקרוא את הנתונים שבדפדפן.</div>';return}
+  const draw=async focus=>{let S;try{S=await look(Y,user,()=>box.isConnected)}catch(e){if(box.isConnected)box.innerHTML='<div class="empty">אי אפשר לקרוא את הנתונים שבדפדפן. רעננו את הדף ונסו שוב.</div>';return}
     if(!box.isConnected)return;
     const {tt,bud}=S,h=HEB(),early=today<opens(Y),lic=licensed(Y),can=(tt.can||bud.can.length>0),drafts=(tt.state==='draft'?1:0)+bud.drafts.length;
     const ST={none:['אין ממה להעתיק',''],can:['מוכן להעתקה','st-pending'],draft:['טיוטה','st-pending'],on:['קיימת','on']},pill=s=>`<span class="pill ${ST[s][1]}">${ST[s][0]}</span>`;
@@ -48,7 +48,7 @@ async function page(m){
       ${row('קובצי SACAL, MUCARIM ומיתר','לא מועתק','כל שנה עם הקבצים שלה','להעלות את הקבצים של השנה החדשה')}</tbody></table></div>
       <p class="note">הכול נשמר בדפדפן הזה בלבד, ולא נשלח לשרת. לפני פתיחת שנה כדאי להוריד גיבוי של מערכת השעות.</p></div>`;
     const q=s=>box.querySelector(s),save=()=>Promise.all([S.D&&L.setNote(user,'timetable',S.D),OrgBudget.save(user)]);
-    const run=async(b,fn,done)=>{box.querySelectorAll('button').forEach(x=>x.disabled=true);try{fn();await save();toast(done)}catch(e){OrgBudget.reset();toast('השמירה בדפדפן נכשלה')}await draw('#nyy')};
+    const run=async(b,fn,done)=>{box.querySelectorAll('button').forEach(x=>x.disabled=true);try{fn();await save();toast(done)}catch(e){OrgBudget.reset();toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')}await draw('#nyy')};
     q('#nyy').onchange=e=>{Y=+e.target.value;draw('#nyy')};
     if(q('#nyc'))q('#nyc').onclick=e=>run(e.target,()=>{if(tt.can)MosditTimetable.nextYear(S.D,Y);OrgBudget.nextYear(S.B,Y)},'הטיוטה מוכנה');
     if(q('#nya'))q('#nya').onclick=e=>{if(!licensed(Y))return;run(e.target,()=>{if(S.D)MosditTimetable.activate(S.D,Y,starts(Y));OrgBudget.activate(S.B,Y,starts(Y))},HEB()[Y]+' הופעלה')};

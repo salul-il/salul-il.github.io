@@ -10,7 +10,7 @@ const missing=e=>['PGRST202','PGRST205','42P01'].includes(e&&e.code); // functio
 const mail=`<div class="empty">אפשר לפנות למנהל המערכת במייל: <a dir="ltr" href="mailto:${MAIL}">${MAIL}</a></div>`;
 const text=s=>esc(s).replace(/\n/g,'<br>');
 const state=x=>`<span class="pill ${x.closed?'on':'st-pending'}">${x.closed?'טופלה':x.reply?'נענתה':'פתוחה'}</span>`;
-const failed=(m,title,e)=>{m.innerHTML=`<h1>${title}</h1>`+(missing(e)?mail:`<div class="empty">לא ניתן לטעון את הפניות. נסו שוב.</div>`+mail)};
+const failed=(m,title,e)=>{m.innerHTML=`<h1>${title}</h1>`+(missing(e)?mail:`<div class="empty">אי אפשר לטעון את הפניות. נסו שוב.</div>`+mail)};
 
 async function mine(m){
   const title='פנייה למנהל המערכת';
@@ -30,7 +30,7 @@ async function mine(m){
     if(v.length<5){$('#sfe').textContent='כתבו את תוכן הפנייה.';$('#sfb').focus();return}
     b.disabled=true;$('#sfe').textContent='';
     try{await Backend.supportSend($('#sft').value,v);MosditAuth.toast('הפנייה נשלחה');await mine(m)}
-    catch(er){b.disabled=false;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעתם למספר הפניות המרבי ליממה. נסו שוב מחר.':MosditAuth.heb(er)}};
+    catch(er){b.disabled=false;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעת למספר הפניות המרבי ליום. נסו שוב מחר.':MosditAuth.heb(er)}};
 }
 
 async function all(m){

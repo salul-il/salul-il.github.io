@@ -26,7 +26,7 @@ async function page(m,back){
   <div class="seg"><button id="eback" class="btn g">חזרה לניהול משתמשים</button> <button id="eclear" class="btn g" hidden>טופל, ניקוי הרשימה</button></div><div id="elist"><p class="note">טוען…</p></div>`;
   m.querySelector('#eback').onclick=back;
   const box=m.querySelector('#elist'),clear=m.querySelector('#eclear');
-  let rows;try{rows=await window.Backend.errorList()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את הרשימה. ייתכן שהרישום עוד לא הופעל במסד הנתונים.</div>';return}
+  let rows;try{rows=await window.Backend.errorList()}catch(e){box.innerHTML='<div class="empty">אי אפשר לטעון את הרשימה. רעננו את הדף. אם זה חוזר, ייתכן שהרישום עוד לא הופעל במסד הנתונים.</div>';return}
   if(!rows.length){box.innerHTML='<div class="empty">אין תקלות רשומות.</div>';return}
   box.innerHTML=`<div class="scroll"><table><thead><tr><th>פעם אחרונה</th><th>כמה פעמים</th><th>מסך</th><th>גרסה</th><th>השגיאה</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(dt(r.last_at))}</td><td>${esc(r.hits)}</td><td>${esc(r.screen==='t'?'נושא אישי':window.MosditApp.topicName&&window.MosditApp.topicName(r.screen)||r.screen)}</td><td>${esc(r.version)}</td><td dir="ltr">${esc(r.message)}<br><small>${esc(r.place)}</small></td></tr>`).join('')}</tbody></table></div>`;
   clear.hidden=false;

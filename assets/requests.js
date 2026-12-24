@@ -18,7 +18,7 @@ const PAPER=['contract','report'],stName=r=>r.status==='done'&&ONCE[r.kind]||ST[
 const LAW='זהו אישור פנימי של המוסד, שנרשם במערכת עם שם המאשר, התאריך והשעה. הוא לא חתימה אלקטרונית לפי החוק, ולא מחליף חתימה על חוזה מול הצד השני או חתימה שהבנק או רשות דורשים.';
 /* the fingerprint of a file: the same file always gives the same one, and any change gives another */
 const HASHMAX=60*1048576;
-async function mark(file){if(file.size>HASHMAX)throw Object.assign(new Error('big'),{user:'הקובץ גדול מ-60 MB.'});
+async function mark(file){if(file.size>HASHMAX)throw Object.assign(new Error('big'),{user:'הקובץ גדול מ-60 MB. בחרו קובץ קטן יותר.'});
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')}
 const short=h=>h.slice(0,12).toUpperCase().replace(/(.{4})(?=.)/g,'$1-');
 const CLOSED=['paid','done','cancelled','rejected','recorded'],EDIT=['recorded','submitted','returned','open'];
@@ -59,7 +59,7 @@ function readDoc(lines){
   const a=total(/סה"?כ\s*(?:סכום\s*)?לתשלום|לתשלום\s*:/)||total(/סה"?כ\s*(?:כולל|כללי)|כולל\s*מע"?מ/);if(a)out.amount=a;
   return out}
 async function readFileDoc(file,progress){
-  const R=MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מ-20 MB.');
+  const R=MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מ-20 MB. בחרו קובץ קטן יותר, או מלאו את הפרטים ביד.');
   const buf=await file.arrayBuffer();if(R.kind(buf)!=='pdf')throw R.fail('type','אפשר לקרוא קובץ PDF בלבד. את הפרטים אפשר למלא ביד.');
   let lines=await R.pdfLines(buf);if(!lines.length&&lines.blank)lines=await R.pdfLines(buf,{scan:true,progress});
   return readDoc(lines.map(l=>typeof l==='string'?l:l.text||(l.cells||l.items||[]).map(c=>c.s??c).join(' ')))}
@@ -182,7 +182,7 @@ async function screen(mod,m,t,H){
   function wire(b){
     b.querySelectorAll('[data-fc]').forEach(i=>i.onchange=async()=>{const r=row(i.closest('[data-r]').dataset.r),say=i.parentNode.querySelector('[data-fm]'),f=i.files[0];delete picked[r.id];
       if(!f){say.textContent='הקובץ נבדק בדפדפן ולא נשלח.';return}say.textContent='בודק…';
-      try{const h=await mark(f);if(i.files[0]!==f)return;picked[r.id]=h;say.textContent=h===r.data.file_hash?'✓ זה בדיוק הקובץ שנשלח לאישור.':'✗ זה לא הקובץ שנשלח לאישור. בקשו את הקובץ הנכון, או החזירו לתיקון.'}catch(e){i.value='';say.textContent=e.user||'לא ניתן לקרוא את הקובץ.'}});
+      try{const h=await mark(f);if(i.files[0]!==f)return;picked[r.id]=h;say.textContent=h===r.data.file_hash?'✓ זה בדיוק הקובץ שנשלח לאישור.':'✗ זה לא הקובץ שנשלח לאישור. בקשו את הקובץ הנכון, או החזירו לתיקון.'}catch(e){i.value='';say.textContent=e.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}});
     const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);MosditTrail.log('בקשה: '+stepName(r,a),'',mod);toast(stepName(r,a));await refresh(true)}
       catch(e){el.disabled=false;toast(heb(e));if(/changed meanwhile/.test(e.message))await refresh(true)}};
     b.querySelectorAll('[data-a]').forEach(el=>{let armed=false;el.onclick=()=>{const li=el.closest('[data-r]'),r=row(li.dataset.r),a=el.dataset.a,n=li.querySelector('[data-n]'),need=(acts(r).find(x=>x[0]===a)||[])[2];
@@ -242,7 +242,7 @@ async function screen(mod,m,t,H){
     const fhShow=()=>{const p=q('#fhl');if(!p)return;p.innerHTML=fh?`טביעת הקובץ: <b dir="ltr">${esc(short(fh))}</b>${k==='contract'?'':' <button class="link" type="button" id="fhx">הסרה</button>'}`:'';if(q('#fhx'))q('#fhx').onclick=()=>{fh='';if(q('#fg'))q('#fg').value='';if(q('#ff'))q('#ff').value='';fhShow()}};fhShow();
     let reading=null;   // sending waits for a file that is still being read
     const take=f=>reading=mark(f).then(h=>{if((q('#fg')||q('#ff')||{files:[]}).files[0]===f){fh=h;fhShow()}});
-    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
     if(k==='expense'){
       const fill=()=>{const o=e?e.org:q('#fo')?q('#fo').value:orgId,as=D.rows.filter(r=>r.kind==='activity'&&r.org===o&&(r.status==='approved'||(e&&r.id===e.activity)));
         q('#fa').innerHTML='<option value="">בלי פעילות</option>'+as.map(r=>`<option value="${esc(r.id)}" ${e&&r.id===e.activity?'selected':''}>${esc(title(r))}, נשאר ${esc(ils(r.amount-(r.used||0)))}</option>`).join('')};
@@ -253,7 +253,7 @@ async function screen(mod,m,t,H){
           if(r.doc_kind)q('#fk').value=r.doc_kind;if(r.doc_no)q('#fx').value=r.doc_no;if(r.date)q('#fd').value=r.date;if(r.amount)q('#fv').value=r.amount;
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
           say(got.length?'זוהה: '+got.join(', ')+'. בדקו מול המסמך לפני השליחה. הקובץ לא נשלח ולא נשמר.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
-        catch(er){say(er.user||'לא ניתן לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
+        catch(er){say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
     if(q('#fe'))q('#fe').onclick=()=>{edit=null;draw(true)};
     q('#rf').onsubmit=async ev=>{ev.preventDefault();const g=s=>q(s)?q(s).value.trim():'',bad=(x,s)=>{q('#fz').textContent=x;if(q(s))q(s).focus()},send=!!(ev.submitter&&ev.submitter.dataset.send);q('#fz').textContent='';if(reading)try{await reading}catch(er){}if(!b.isConnected||!q('#rf'))return;
       const o={note:g('#fn')};let its=items.filter(i=>Object.values(i).some(x=>String(x??'').trim()));
@@ -268,7 +268,7 @@ async function screen(mod,m,t,H){
       if(k==='expense'){Object.assign(o,{file_hash:fh,activity:g('#fa'),supplier:g('#fs'),amount:money(g('#fv')),doc_kind:g('#fk'),doc_no:g('#fx'),pay_to:g('#fy')});
         if(!moneyOk(o.amount))return bad('מלאו סכום, למשל 1250.50','#fv');if(!o.date||o.date>today())return bad('מלאו תאריך, עד היום.','#fd');
         if(o.pay_to==='supplier'&&!o.supplier)return bad('מלאו את שם הספק.','#fs');
-        if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים ״רישום בלבד״.','#fk');
+        if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים „רישום בלבד”.','#fk');
         if(send&&o.pay_to==='none')return bad('הוצאה שכבר שולמה היא לרישום בלבד.','#fy')}
       const bs=[...q('#rf').querySelectorAll('button')];bs.forEach(x=>x.disabled=true);
       try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}

@@ -31,7 +31,7 @@ function show(m,id,t){
   d.innerHTML='<summary>מה עשיתי במסך הזה</summary><div></div>';
   const box=d.lastChild;let turn=0;
   d.ontoggle=async()=>{if(!d.open)return;const n=++turn;box.innerHTML='<p class="note">טוען…</p>';
-    let rows;try{rows=await Backend.logFor(t.ids,t.names,LIMIT)}catch(e){if(n===turn)box.innerHTML='<p class="note">לא ניתן לטעון את היומן.</p>';return}
+    let rows;try{rows=await Backend.logFor(t.ids,t.names,LIMIT)}catch(e){if(n===turn)box.innerHTML='<p class="note">אי אפשר לטעון את היומן. רעננו את הדף ונסו שוב.</p>';return}
     if(n!==turn)return;
     box.innerHTML=(rows.length?table(rows):'<div class="empty">עוד לא נרשמו פעולות במסך הזה.</div>')+`<p class="note">מוצגות רק הפעולות שלך${rows.length>=LIMIT?`, ${LIMIT} האחרונות`:''}. <a href="#activity">לכל ההיסטוריה</a></p>`};
   /* a screen draws itself again, or adds parts when an answer arrives: the line stays the last thing in it */

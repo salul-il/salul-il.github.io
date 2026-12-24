@@ -120,7 +120,7 @@ async function monthly(m,t,H){
   try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;D=clean(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
-  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;
   box.innerHTML=`<div class="panel noprint"><div class="fl"><label class="f">חודש<select id="mm">${Array.from({length:13},(_,i)=>shift(now,-i)).map(x=>`<option value="${x}" ${x===mo?'selected':''}>${esc(monthName(x))}</option>`).join('')}</select></label><label class="f">אל<input id="mt" maxlength="80" value="${esc(P.to)}"></label></div>
     <div class="fl sec" role="group" aria-label="מה לכלול בדוח">${Object.entries(has).map(([k,n])=>`<label class="check"><input type="checkbox" data-mp="${k}" ${P.hide[k]?'':'checked'}><span>${n}</span></label>`).join('')}</div>

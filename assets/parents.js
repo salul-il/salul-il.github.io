@@ -77,7 +77,7 @@ async function parents(m,t,H){
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
   const g=gen;try{id=await Backend.uid();if(g===gen)await data(id)}catch(e){if(g===gen){D=D||[];id=null}}
   if(g!==gen||!m.isConnected)return;
-  let all=D;const store=()=>{clearTimeout(timer);const x=all;timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  let all=D;const store=()=>{clearTimeout(timer);const x=all;timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   const S=()=>all.find(s=>s.id===cur),box=()=>m.querySelector('#pb');
   /* the question before a deletion is asked by app.js (data-ask) */
   const drop=(b,fn)=>{b.onclick=()=>{fn();store();draw()}};
@@ -151,8 +151,8 @@ async function parents(m,t,H){
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=s.kids.find(k=>k.id===x.dataset.e);draw();m.querySelector('#kn').focus()});
     b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{const k=x.dataset.x;s.kids=s.kids.filter(y=>y.id!==k);s.pays=s.pays.filter(p=>p.kid!==k);Object.keys(s.over).forEach(o=>{if(o.startsWith(k+'|'))delete s.over[o]});edit=null}));
     drop($('#kall'),()=>{all.splice(all.indexOf(s),1);cur='';open=''});
-    $('#ki').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;let r;try{r=table(await readFile(f,1e4),KCOL,[],H)}catch(er){$('#km').textContent=er.user||'לא ניתן לקרוא את הקובץ.';return}
-      if(!m.isConnected||S()!==s)return;if(!r){$('#km').textContent='לא זיהיתי בקובץ עמודה של שם התלמיד (או שם משפחה ושם פרטי).';return}
+    $('#ki').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;let r;try{r=table(await readFile(f,1e4),KCOL,[],H)}catch(er){$('#km').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.';return}
+      if(!m.isConnected||S()!==s)return;if(!r){$('#km').textContent='לא נמצאה בקובץ עמודה של שם התלמיד (או שם משפחה ושם פרטי). בדקו שבשורה הראשונה יש כותרות.';return}
       let n=0;r.forEach(x=>{const k={id:uid(),name:str(x.name),cls:str(x.cls,20),parent:str(x.parent)};if(!s.kids.some(y=>same(y,k))){s.kids.push(k);n++}});
       store();if(tab!=='kids')return;draw();m.querySelector('#km').textContent=`נוספו ${n} תלמידים. ${r.length-n} כבר היו ברשימה.`}}
 
@@ -178,8 +178,8 @@ async function parents(m,t,H){
     $('#yf').onsubmit=ev=>{ev.preventDefault();const p={id:uid(),kid:$('#yk').value,date:$('#yd').value,ag:ag($('#ya').value),how:$('#yh').value,c:$('#yc').value},say=x=>{$('#ym').textContent=x};if(!p.kid)return say('קודם מוסיפים תלמידים.');if(!p.ag)return say('הסכום צריך להיות גדול מאפס.');if(!isDate(p.date))return say('צריך תאריך.');
       s.pays.push(p);open=p.kid;store();draw();toast('התשלום נרשם')};
     b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
-    $('#yi').onchange=async ev=>{const f=ev.target.files[0],o=$('#yr');if(!f)return;let r;try{r=table(await readFile(f,2e4),PCOL,['amount','date'],H)}catch(er){o.textContent=er.user||'לא ניתן לקרוא את הקובץ.';return}
-      if(!m.isConnected||S()!==s||tab!=='pay')return;if(!r){o.textContent='לא זיהיתי בקובץ עמודות של שם התלמיד, סכום ותאריך.';return}
+    $('#yi').onchange=async ev=>{const f=ev.target.files[0],o=$('#yr');if(!f)return;let r;try{r=table(await readFile(f,2e4),PCOL,['amount','date'],H)}catch(er){o.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.';return}
+      if(!m.isConnected||S()!==s||tab!=='pay')return;if(!r){o.textContent='לא נמצאו בקובץ עמודות של שם התלמיד, סכום ותאריך. בדקו שבשורה הראשונה יש כותרות.';return}
       const R=readPays(s,r,H);o.innerHTML=`<p>${R.add.length} תשלומים חדשים, סה״כ ${money(R.add.reduce((x,p)=>x+p.ag,0))}. ${R.dup} כבר רשומים. ${R.bad.length} לא ייקלטו.</p>${R.bad.length?`<ul class="vlist">${R.bad.slice(0,30).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="row"><button class="btn" type="button" id="yy" ${R.add.length?'':'disabled'}>קליטת ${R.add.length} תשלומים</button></div>`;
       o.querySelector('#yy').onclick=()=>{s.pays.push(...R.add);store();draw();toast('התשלומים נקלטו')}}}
 
@@ -188,7 +188,7 @@ async function parents(m,t,H){
     b.innerHTML=`<div class="panel sec"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את כל הרשימות של כל המוסדות, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p><div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="fp" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב, לשמירה<input id="fp2" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">קובץ לפתיחה<input id="ff" type="file" accept=".mosdit"></label></div><div class="row"><button class="btn" type="button" id="fs">שמירת קובץ מוצפן</button><button class="btn g" type="button" id="fo">פתיחת הקובץ</button></div><p id="fm" role="status"></p></div>`;
     const say=x=>{$('#fm').textContent=x};
     $('#fs').onclick=async()=>{const p=$('#fp').value;if(!all.length)return say('אין עדיין מה לשמור.');if(p.length<10)return say('הסיסמה צריכה לפחות 10 תווים.');if(p!==$('#fp2').value)return say('הסיסמאות לא זהות.');say('מצפין…');
-      try{const x=await MosditPayments.seal({kind:'parents',sets:all},p);say(await MosditExport.file({what:'תשלומי הורים, קובץ מוצפן',count:all.reduce((n,s)=>n+s.kids.length,0),name:'mosdit-parents-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}};
+      try{const x=await MosditPayments.seal({kind:'parents',sets:all},p);say(await MosditExport.file({what:'תשלומי הורים, קובץ מוצפן',count:all.reduce((n,s)=>n+s.kids.length,0),name:'mosdit-parents-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר. נסו שוב.')}};
     let sure=false;$('#ff').onchange=()=>{sure=false};
     $('#fo').onclick=async()=>{const f=$('#ff').files[0];if(!f)return say('בחרו קובץ לפתיחה.');if(all.length&&!sure){sure=true;return say('הפתיחה תחליף את כל הרשימות, של כל המוסדות. ללחוץ שוב כדי להמשיך.')}say('פותח…');
       let n;try{n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value))}catch(e){return say(e.user||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}

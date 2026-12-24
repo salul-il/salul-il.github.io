@@ -47,7 +47,7 @@ async function page(m,back){
   m.innerHTML=`<h1>הורדות חריגות</h1><p class="lead">ימים שבהם משתמש הוריד או הדפיס יותר מהרגיל, ב-${RULE.days} הימים האחרונים. המסך רק מציג, ולא חוסם אף אחד.</p>
    <div class="seg" role="group" aria-label="פעולות"><button id="xwb" class="btn g">חזרה לניהול משתמשים</button></div><div id="xwl"><p class="note" role="status">טוען…</p></div>`;
   m.querySelector('#xwb').onclick=back;const box=m.querySelector('#xwl');
-  let d;try{d=await load()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את היומן. ייתכן שהוא עוד לא הופעל במסד הנתונים.</div>';return}
+  let d;try{d=await load()}catch(e){box.innerHTML='<div class="empty">אי אפשר לטעון את היומן. רעננו את הדף. אם זה חוזר, ייתכן שהיומן עוד לא הופעל במסד הנתונים.</div>';return}
   const days=analyze(d.rows),odd=days.filter(e=>e.why.length),users=new Map();
   days.forEach(e=>{const u=users.get(e.who)||{email:e.email,who:e.who,n:0,rows:0,odd:0,last:e.day};u.n+=e.list.length;u.rows+=e.rows;u.odd+=e.why.length?1:0;users.set(e.who,u)});
   const nm=e=>e.email?`<bdi dir="ltr">${esc(e.email)}</bdi>`:`חשבון <span dir="ltr">${esc(String(e.who).slice(0,8))}</span>`;

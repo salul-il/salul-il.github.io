@@ -64,7 +64,7 @@ async function scenarios(m,t,H){
   m.innerHTML=topicHead(t)+'<div id="sn"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D)D=clean(d)}if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;D=D||{};id=null}
   if(g!==gen||!m.isConnected)return;
-  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'scenarios',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'scenarios',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',HEB=MosditCohort.HEB,now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
   const P=data[key]=data[key]||plan(MosditScope.schoolYear()||now),box=m.querySelector('#sn');
   const yn=i=>HEB[P.year+i]||String(P.year+i),S=()=>P.list[P.cur]||P.list[P.cur=0];
@@ -111,9 +111,9 @@ async function scenarios(m,t,H){
     const fill=(o,src)=>{Object.assign(P.base,o);P.src=src;store();draw('#ss')};
     $('#sf').onchange=async e=>{const f=e.target.files[0],mo=Math.floor(n($('#sm').value));if(!f)return;
       if(!(mo>=1&&mo<=12)){e.target.value='';return toast('חודשים בשנה: מספר בין 1 ל-12')}
-      try{const x=fromSacal(H.sacalRows(await H.readFile(f)));if(!box.isConnected||D!==data)return;if(!x||!x.sum){e.target.value='';return toast('הקובץ לא נראה כמו קובץ SACAL')}
+      try{const x=fromSacal(H.sacalRows(await H.readFile(f)));if(!box.isConnected||D!==data)return;if(!x||!x.sum){e.target.value='';return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד')}
         fill({students:String(x.st),per:String(r2(x.sum/x.st*mo))},`מקובץ SACAL, חודש ${x.m}: ${nf.format(x.st)} תלמידים, ${H.ils(x.sum)} לחודש, כפול ${mo} חודשים. תלמיד שמופיע בכמה מסלולים נספר בכל אחד מהם, ואז מתקנים את המספר ביד.`)}
-      catch(er){e.target.value='';toast(er.user||'לא ניתן לקרוא את הקובץ')}};
+      catch(er){e.target.value='';toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
     if($('#sb'))$('#sb').onchange=e=>{const b=budgets.find(x=>x.id===e.target.value);if(!b)return;const x=OrgBudget.summary(b),v=x.split||x.frame;if(!v)return toast('בתקציב הזה עוד אין סכומים');
       fill({fixed:String(r2(v))},`הוצאות קבועות מהתקציב השנתי של ${b.name}, ${b.year}: ${x.split?'סך החלקים':'המסגרת השנתית'}. אם התקציב כולל שכר, להוריד אותו מהסכום.`)};
     $('#so').onclick=()=>MosditExport.file({what:'תרחישי תקציב לשלוש שנים',name:'תרחישי-תקציב.xlsx',table:[['תרחיש','שנה','תלמידים','הכנסות','עלות שכר','שאר ההוצאות','הכנסות פחות הוצאות']].concat([['בלי שינוי',null]].concat(P.list.map(x=>[x.name||'בלי שם',x])).flatMap(([nm,x])=>run(P.base,x).map((y,i)=>[nm,yn(i),y.students,y.income,y.salary,y.other,y.left])))});

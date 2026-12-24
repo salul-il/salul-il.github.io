@@ -108,12 +108,12 @@ function bindRead(box,i,rows,redraw){const inp=box.querySelector('#rdf');if(!inp
     const live=()=>me===turn&&out.isConnected;msg.textContent='קורא את הקובץ…';
     let r={text:'',scanned:0,blank:0},err='';
     try{r=await MosditDocRead.read(f,H.readBook,(n,all)=>{if(live())msg.textContent=`הקובץ סרוק. קורא עמוד ${n} מתוך ${all}…`})}
-    catch(e){err=e&&e.user||'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום.'}
+    catch(e){err=e&&e.user||'אי אפשר לקרוא את הקובץ. ייתכן שהוא פגום. נסו קובץ אחר, או מלאו את הפרטים ביד.'}
     if(!live())return;
     const g=MosditDocRead.suggest(r.text,f.name,rows,today),all=insts(),w=MosditMail.institutions(r.text,all.map(x=>({code:x.inst,name:x.name}))).list;
     const name=id=>(rows.find(d=>d.id===id)||{}).name||'',notes=[];
     if(err)notes.push(err);
-    else if(!r.text.trim())notes.push('לא נמצא טקסט בקובץ.');
+    else if(!r.text.trim())notes.push('לא נמצא טקסט בקובץ. מלאו את הפרטים ביד.');
     if(!g.id)notes.push(g.maybe.length?`לא ברור איזה מסמך זה: ${g.maybe.map(name).join(', או ')}.`:g.other?'נראה שזה מסמך שלא נמצא ברשימה של המוסד הזה. אפשר להוסיף אותו למטה, ב„מסמך נוסף”.':'סוג המסמך לא זוהה. בחרו אותו ברשימה.');
     else if(g.by==='name')notes.push('הסוג זוהה לפי שם הקובץ בלבד, ולא לפי התוכן.');
     if(r.scanned)notes.push('הקובץ סרוק או מצולם, ובזיהוי כזה ייתכנו טעויות. השוו את התאריך למסמך עצמו.');
@@ -157,7 +157,7 @@ function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic(
    <td><select data-s="${esc(d.id)}" aria-label="סטטוס: ${esc(d.name)}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===d.s?'selected':''}>${n}</option>`).join('')}</select></td>
    <td><input type="date" data-x="${esc(d.id)}" value="${esc(d.x)}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}" ${d.s==='have'?'':'disabled'}></td>
    <td>${pill(d.st==='ok'&&!d.x?['קיים','on']:VIEW[d.st])}</td><td>${fileCell(d)}</td></tr>`).join('')}</tbody></table></div>
-  <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל ״אישור מעלית״. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?'<div class="row"><button class="btn g" type="button" id="dr" data-ask="רשימת המסמכים של ${esc(i.name)}">מחיקת רשימת המסמכים של המוסד</button></div>':''}${addForm()}`;
+  <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל „אישור מעלית”. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?'<div class="row"><button class="btn g" type="button" id="dr" data-ask="רשימת המסמכים של ${esc(i.name)}">מחיקת רשימת המסמכים של המוסד</button></div>':''}${addForm()}`;
   bindAdd(box,draw);
   const redraw=f=>draw(f);
   bindRead(box,i,e.rows,redraw);
@@ -172,7 +172,7 @@ function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic(
   box.querySelector('#do').onsubmit=async ev=>{ev.preventDefault();const n=box.querySelector('#don').value.trim();if(!n)return H.toast('כתבו את סוג המסמך.');
     if(Object.keys(i.rec&&i.rec.own||{}).length>=60)return H.toast('אפשר להוסיף עד 60 מסמכים למוסד.');
     const id='o'+Date.now().toString(36);await save(i,r=>{r.own[id]=n;r.docs[id]={s:'missing',x:''}});redraw(`[data-s="${id}"]`)};
-  box.querySelectorAll('[data-fa]').forEach(a=>a.onchange=async()=>{const f=a.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB');
+  box.querySelectorAll('[data-fa]').forEach(a=>a.onchange=async()=>{const f=a.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB. בחרו קובץ קטן יותר');
     try{await LocalFiles.add(uid,{month:'',type:ftype(i.inst,a.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');redraw(`[data-fa="${a.dataset.fa}"]`)}
     catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
   box.querySelectorAll('[data-fo]').forEach(b=>b.onclick=()=>LocalFiles.download(uid,b.dataset.fo));
@@ -184,11 +184,11 @@ const scoreText=e=>e.score===null?'—':e.score+'%';
 function meter(box,i){const esc=H.esc,today=Lic().todayIL(),rec=i.rec||{type:'school'},e=evaluate(rec,today),t=typeOf(rec);
   const li=d=>`<li>${esc(d.name)}${d.x?' · '+esc(show(d.x)):''}</li>`;
   box.innerHTML=`<div class="calc"><div class="panel"><h2>מה צריך כדי להגיע לירוק</h2>
-   ${GROUPS.map(([k,n])=>e[k].length?`<h3>${n} (${e[k].length})</h3><ul class="vlist">${e[k].map(li).join('')}</ul>`:'').join('')||(e.score===null?'<p>סמנו את המסמכים בלשונית ״מסמכים ותוקף״.</p>':'<p>כל המסמכים שנספרים קיימים ובתוקף.</p>')}
+   ${GROUPS.map(([k,n])=>e[k].length?`<h3>${n} (${e[k].length})</h3><ul class="vlist">${e[k].map(li).join('')}</ul>`:'').join('')||(e.score===null?'<p>סמנו את המסמכים בלשונית „מסמכים ותוקף”.</p>':'<p>כל המסמכים שנספרים קיימים ובתוקף.</p>')}
    ${e.notes.length?`<h2 class="sec">הערות</h2><ul class="vlist">${e.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
    ${t.more.length?`<h2 class="sec">נבדק ברישוי ולא נמדד כאן</h2><ul class="vlist">${t.more.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
    <div class="res"><div class="lab">מסמכים מוכנים, ${esc(i.name)}</div><div class="big">${scoreText(e)}</div><dl><dt>מצב</dt><dd>${LEVEL[e.level][0]}</dd><dt>קיימים ובתוקף</dt><dd><bdi dir="rtl">${e.good.length} מתוך ${e.counted.length}</bdi></dd><dt>התוקף הקרוב</dt><dd>${e.next?esc(show(e.next)):'—'}</dd></dl><div class="row"><button class="btn l" type="button" id="dc">העתקת סיכום</button></div></div></div>
-  <div class="sec panel"><h2>איך זה מחושב</h2><p>הציון הוא מספר המסמכים שקיימים ובתוקף, חלקי מספר המסמכים שנספרים. נספרים מסמכי החובה ברשימה של המוסד, וכל מסמך אחר שסימנתם ״יש״ או ״חסר״. לכל מסמך משקל שווה.</p>
+  <div class="sec panel"><h2>איך זה מחושב</h2><p>הציון הוא מספר המסמכים שקיימים ובתוקף, חלקי מספר המסמכים שנספרים. נספרים מסמכי החובה ברשימה של המוסד, וכל מסמך אחר שסימנתם „יש” או „חסר”. לכל מסמך משקל שווה.</p>
    <ul class="vlist"><li>ירוק: כל המסמכים קיימים, ואף אחד לא פג ב-${SOON} הימים הקרובים.</li><li>אדום: מסמך חובה פג, או שהציון נמוך מ-${LOW}%.</li><li>צהוב: כל השאר.</li></ul>
    <p class="note">המד מבוסס רק על מה שסימנתם. הוא לא בודק את תוכן המסמכים, ולא מבטיח שהמוסד יעבור ביקורת או יקבל רישיון.</p></div>`;
   box.querySelector('#dc').onclick=async()=>{const txt=[`מוכנות מסמכים: ${i.name} (${i.inst}), ${show(today)}`,`${scoreText(e)}, ${LEVEL[e.level][0]}. ${e.good.length} מתוך ${e.counted.length} מסמכים קיימים ובתוקף.`,

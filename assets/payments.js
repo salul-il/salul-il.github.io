@@ -96,10 +96,10 @@ function payments(m,t,H){
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     b.querySelectorAll('[data-se]').forEach(x=>x.onclick=()=>{edit=sup(x.dataset.se);go('list');body().querySelector('[data-s=name]').focus()});
     b.querySelectorAll('[data-sd]').forEach(x=>x.onclick=()=>{const k=x.dataset.sd;P.suppliers=P.suppliers.filter(s=>s.key!==k);P.pays=P.pays.filter(p=>p.sid!==k);if(edit&&edit.key===k)edit=null;touch();go('list')});
-    $('#sx').onchange=async ev=>{const fl=ev.target.files[0];if(!fl)return;try{const rows=await readFile(fl,1e4);if(!m.isConnected)return;P.imp={rows,...detect(rows)};preview($('#sxr'))}catch(er){$('#sxr').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+    $('#sx').onchange=async ev=>{const fl=ev.target.files[0];if(!fl)return;try{const rows=await readFile(fl,1e4);if(!m.isConnected)return;P.imp={rows,...detect(rows)};preview($('#sxr'))}catch(er){$('#sxr').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!P.suppliers.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
       const {suppliers,pays,set}=P;em.textContent='מצפין…';
-      try{const s=await seal({suppliers,pays,set,...MosditScope.kept(P)},p);if(!await MosditExport.file({what:'ספקים ומוטבים, קובץ מוצפן',count:suppliers.length,name:'mosdit-payments-'+iso(new Date())+'.mosdit',body:s})){em.textContent='הקובץ לא ירד.';return}P.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='הקובץ לא נשמר: לא ניתן לרשום את הייצוא ביומן.'}};
+      try{const s=await seal({suppliers,pays,set,...MosditScope.kept(P)},p);if(!await MosditExport.file({what:'ספקים ומוטבים, קובץ מוצפן',count:suppliers.length,name:'mosdit-payments-'+iso(new Date())+'.mosdit',body:s})){em.textContent='הקובץ לא ירד.';return}P.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='הקובץ לא נשמר. נסו שוב.'}};
     $('#eo').onclick=async()=>{const fl=$('#ef').files[0],em=$('#em');if(!fl){em.textContent='בחרו קובץ לפתיחה.';return}
       if(P.dirty&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='יש שינויים שלא נשמרו, והפתיחה תחליף אותם. ללחוץ שוב כדי להמשיך.';return}
       em.textContent='פותח…';try{const p=load(await unseal(await MosditReaders.textOf(fl),$('#ep').value));if(!m.isConnected)return;p.month=P.month;P=p;edit=null;toast('הקובץ נפתח');go('list');MosditScope.watch(m,'payments')}catch(er){em.textContent=er.user||'הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}};
@@ -184,7 +184,7 @@ function payments(m,t,H){
     ['fi','fs','fn','fe','fo'].forEach(i=>$('#'+i).onchange=keep);
     $('#fg').onclick=async()=>{keep();const x=$('#fx'),d=$('#fd').value;x.textContent='';
       if(R.bad){x.textContent='יש תשלומים לתיקון. הרשימה למטה.';return}if(R.dups.length&&!$('#fk').checked){x.textContent='יש חשד לתשלום כפול. בדקו את הרשימה למטה וסמנו שבדקתם.';$('#fk').focus();return}if(d&&d<now){x.textContent='תאריך התשלום כבר עבר.';return}
-      let o;try{o=Masav.build({...S,payDate:d,created:now,from:P.month,to:P.month,rows:R.on.map(p=>{const {c,a}=R.by[p.key],s=sup(p.sid);return {bank:c.b.bank,branch:c.b.branch,account:c.b.account,id:idOk(s.id),name:s.name,agorot:a,ref:p.ref}})})}catch(e){x.textContent=e.user||'ההפקה נכשלה.';return}
+      let o;try{o=Masav.build({...S,payDate:d,created:now,from:P.month,to:P.month,rows:R.on.map(p=>{const {c,a}=R.by[p.key],s=sup(p.sid);return {bank:c.b.bank,branch:c.b.branch,account:c.b.account,id:idOk(s.id),name:s.name,agorot:a,ref:p.ref}})})}catch(e){x.textContent=e.user||'ההפקה נכשלה. נסו שוב.';return}
       $('#fg').disabled=true;
       if(!await MosditExport.file({what:'קובץ מס״ב לניסיון',count:o.count,name:'NISAYON-masav-'+d+'.txt',body:o.data})){x.textContent='הקובץ לא הופק.';$('#fg').disabled=false;return}
       R.on.forEach(p=>p.filed=now);touch();$('#fg').disabled=false;

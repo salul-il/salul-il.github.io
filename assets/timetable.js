@@ -240,8 +240,8 @@ function timetable(m,t,H){
     $('#fd').onclick=async()=>{await window.MosditExport.file({what:'גיבוי מערכת שעות',count:D.versions.reduce((n,v)=>n+v.staff.length,0),name:'מערכת שעות '+iso(new Date())+'.json',type:'application/json',body:JSON.stringify(D)})};
     $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d=null,big='';try{d=clean(JSON.parse(await MosditReaders.textOf(f)))}catch(er){big=er.user}if(!d){$('#fm').textContent=big||'זה לא קובץ גיבוי של מערכת שעות. דבר לא השתנה.';return}D=d;who=null;start();save();draw();toast('הגיבוי נטען')};
     $('#fx').onclick=()=>{who=null;tab='setup';const rest=D.versions.filter(x=>!MosditScope.mine(x)&&x.id!==bare);
-      if(rest.length){const o=JSON.parse(JSON.stringify({...D,cur:rest[0].id,versions:rest}));D.versions=rest;start();q=q.then(()=>user&&L.setNote(user,NOTE,o)).catch(()=>toast('המחיקה נכשלה'))}
-      else{D={v:1,cur:'',versions:[]};start();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה'))}draw()}}
+      if(rest.length){const o=JSON.parse(JSON.stringify({...D,cur:rest[0].id,versions:rest}));D.versions=rest;start();q=q.then(()=>user&&L.setNote(user,NOTE,o)).catch(()=>toast('המחיקה נכשלה. נסו שוב'))}
+      else{D={v:1,cur:'',versions:[]};start();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה. נסו שוב'))}draw()}}
   };
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');
   /* the chosen body, when there is also something of others */

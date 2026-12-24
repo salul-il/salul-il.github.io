@@ -132,12 +132,12 @@ function screen(x){const {H,box}=x,{esc,toast}=H,$=s=>box.querySelector(s);let F
     <div class="row"><button class="btn g" id="xt" type="button">הורדת קובץ ריק למילוי</button></div></div><div class="tti" id="x1"></div><div class="tti" id="x2"></div>`;
   $('#xt').onclick=()=>window.MosditExport.file({what:'קובץ ריק לקליטת מערכת שעות',count:0,name:'קליטת מערכת שעות.csv',table:[['שם מלא','יום','שעה','כיתה','מקצוע','סוג השעה'],['','','','','','']]});
   $('#xf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#x1').innerHTML=$('#x2').innerHTML='';$('#xm').textContent='קורא את הקובץ…';let b;
-    try{b=await H.readBook(f)}catch(er){if(box.isConnected)$('#xm').textContent=er.user||'לא הצלחתי לקרוא את הקובץ.';return}
+    try{b=await H.readBook(f)}catch(er){if(box.isConnected)$('#xm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.';return}
     if(!box.isConnected||e.target.files[0]!==f)return;
     F=look(b);show.asked=[];same={};keep=true;rest='';order='';
     if(!F.list&&!F.tables){$('#xm').textContent='הקובץ ריק.';return}
     if(F.tables){T=F.tables;const h=k=>count(T,z=>z.hint===k);kind=F.shape==='wide'?(count(T.flatMap(z=>z.cols),isClass)*2>T.flatMap(z=>z.cols).length?'cls':''):h('cls')>h('who')&&!h('who')?'cls':h('who')&&!h('cls')?'who':'';order=kind?guessOrder(cells(),kind,x.v()):''}
-    $('#xm').textContent=`${f.name}: `+({list:'נמצאה רשימה.',weekly:T&&T.length>1?`נמצאו ${T.length} טבלאות שבועיות.`:'נמצאה טבלה שבועית אחת.',wide:'נמצאה טבלה כללית.',none:'לא זיהיתי את המבנה. סמנו מה יש בכל עמודה.'})[F.shape];
+    $('#xm').textContent=`${f.name}: `+({list:'נמצאה רשימה.',weekly:T&&T.length>1?`נמצאו ${T.length} טבלאות שבועיות.`:'נמצאה טבלה שבועית אחת.',wide:'נמצאה טבלה כללית.',none:'המבנה לא זוהה. סמנו מה יש בכל עמודה.'})[F.shape];
     ask();show()};
   const cells=()=>T.flatMap(z=>z.cells.map(c=>({...c,sheet:F.sheets.length>1?z.sheet:'',name:F.shape==='wide'?c.name:z.name})));
   const sel=(id,l,L,v)=>`<label class="f">${l}<select id="${id}">${L.map(([k,n])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`;

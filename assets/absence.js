@@ -217,12 +217,12 @@ function absence(m,t,H){
     $('#vf0').onsubmit=e=>{e.preventDefault();const a=$('#v1').value,b=$('#v2').value||a;if(parse(a)==null||parse(b)==null||b<a)return toast('בדקו את התאריכים');D.off.push({name:$('#vn').value.trim(),from:a,to:b});D.off.sort((x,y)=>x.from<y.from?-1:1);save();draw();$('#vn').focus()};
     B().querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{D.off.splice(+b.dataset.vx,1);save();draw()});
     $('#fd').onclick=async()=>{const p=$('#fp').value;if(p.length<MIN)return say(`בוחרים סיסמה של ${MIN} תווים לפחות.`);
-      try{const x=await MosditPayments.seal(D,p,APP);say(await MosditExport.file({what:'היעדרויות, קובץ מוצפן',count:D.rows.length,name:'mosdit-absence-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}};
+      try{const x=await MosditPayments.seal(D,p,APP);say(await MosditExport.file({what:'היעדרויות, קובץ מוצפן',count:D.rows.length,name:'mosdit-absence-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר. נסו שוב.')}};
     $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!$('#fp').value){e.target.value='';return say('כותבים קודם את הסיסמה של הקובץ, ואז בוחרים אותו שוב.')}
       let d=null,big='';try{d=clean(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value,APP))}catch(er){big=er.user}if(!m.isConnected||!$('#sm'))return;if(!d){e.target.value='';return say(big||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של היעדרויות. דבר לא השתנה.')}
       D=d;edit=null;save();draw();toast('הגיבוי נטען')};
     $('#ob').onclick=()=>{const d=$('#od').value;if(parse(d)==null)return toast('בחרו תאריך');const n=D.rows.length;D.rows=D.rows.filter(r=>r.to>=d||hidden.has(r.who));trim(D);edit=null;save();draw();toast(n===D.rows.length?'אין מה למחוק':cap(n-D.rows.length,'נמחקה היעדרות אחת','היעדרויות נמחקו'))};
-    $('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size&&D.rows.some(r=>hidden.has(r.who))){D.rows=D.rows.filter(r=>hidden.has(r.who));trim(D);save();return draw()}D=fresh();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה'));draw()}}
+    $('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size&&D.rows.some(r=>hidden.has(r.who))){D.rows=D.rows.filter(r=>hidden.has(r.who));trim(D);save();return draw()}D=fresh();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה. נסו שוב'));draw()}}
   };
   const draw=()=>{m.querySelectorAll('[data-ab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ab===tab));const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};
   m.innerHTML=topicHead(t)+'<div id="ab1"></div>';

@@ -91,7 +91,7 @@ async function funds(m,t,H){
   try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;D=load(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const d=D,box=m.querySelector('#fb'),$=s=>box.querySelector(s),all=s=>box.querySelectorAll(s);
-  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===d)L.setNote(id,'fundtrack',d).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===d)L.setNote(id,'fundtrack',d).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   const bodyName=f=>bodyKey(f)?MosditScope.label({inst:f.inst,amuta:f.amuta}):'',chk=(f,x)=>check(row(d,f,x),x,payOf(d,f,x),today,money);
   const pills=c=>c.list.map(([k,x])=>`<span class="pill ${PILL[k]||''}">${esc(x)}</span>`).join(' ');
   if(!d.funds.length)tab='list';
@@ -154,8 +154,8 @@ async function funds(m,t,H){
       if(Object.keys(o).length)d.rows[f.id+'|'+was]=o;else delete d.rows[f.id+'|'+was];store();open=f.id;draw();toast('נשמר');$('#fe h2').focus({preventScroll:true})}}
 
   async function read(x,A){
-    if(!x)return;const out=$('#fr'),at=mo;file=null;let T;try{T=totals(await readFile(x))}catch(e){out.textContent=e.user||'לא ניתן לקרוא את הקובץ.';return}
-    if(!out.isConnected||at!==mo)return;if(!T||!T.list.length){out.textContent='לא נמצאו בקובץ עמודה של שם הקופה ועמודה אחת של סכום כולל.';return}
+    if(!x)return;const out=$('#fr'),at=mo;file=null;let T;try{T=totals(await readFile(x))}catch(e){out.textContent=e.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.';return}
+    if(!out.isConnected||at!==mo)return;if(!T||!T.list.length){out.textContent='לא נמצאו בקובץ עמודה של שם הקופה ועמודה אחת של סכום כולל. תקנו את הכותרות בקובץ, או מלאו את הסכומים ביד.';return}
     /* two funds of the same name, in two institutions, cannot be told apart in a file */
     const hit=T.list.map(l=>({...l,to:A.filter(a=>norm(a.f.name)===norm(l.name))})),on=hit.filter(l=>l.to.length===1),off=hit.length-on.length,k=$('#fk').value,kn=$('#fk').selectedOptions[0].textContent;file=on;
     out.innerHTML=(on.length?`<h3>${esc(kn)}, ${esc(monthName(mo))}</h3><div class="scroll"><table><thead><tr><th>קופה</th><th class="n">בקובץ</th><th class="n">רשום עכשיו</th></tr></thead><tbody>${on.map(l=>`<tr><td>${esc(l.to[0].f.name)}</td><td class="n">${money(l.ag)}</td><td class="n">${cell(l.to[0].r[k])}</td></tr>`).join('')}</tbody></table></div>`:'')+

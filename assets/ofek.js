@@ -56,10 +56,10 @@ function profile(m,t,H){
   $('#ot').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){rows.splice(+d,1);if(!rows.length)rows=[blank()];draw()}});
   $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];fromFile=false;want=null;$('#of').value='';draw()};
   $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f,2000),H);
-      if(!r||!r.length){$('#om').textContent='לא מצאתי בקובץ את העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
+      if(!r||!r.length){$('#om').textContent='לא נמצאו בקובץ העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
       rows=r;fromFile=true;let back='';
       if(want){const ok=want.n===r.length;if(ok)want.plan.forEach(([i,g])=>{if(r[i]&&gradesOf(r[i].role).includes(g))r[i].plan=g});back=ok?' הדרגות המתוכננות של החישוב השמור הוחזרו. כדאי לוודא שזה אותו דוח.':' מספר השורות שונה מהחישוב השמור, ולכן הדרגות המתוכננות לא הוחזרו.';want=null}
-      $('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`+back;draw()}catch(er){$('#om').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+      $('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`+back;draw()}catch(er){$('#om').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   /* no names in what is saved, and no rows of a file: only the planned grades, to put back when the file is chosen again */
   const typed=()=>fromFile?{_n:rows.length,_plan:rows.map((x,i)=>[i,x.plan]).filter(([i,g])=>g!==rows[i].grade)}:{_rows:rows.map(({name,...x})=>x)};
   $('#os').onclick=()=>{if(!out.sc){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'פרופיל אופק חדש · '+out.n+' מורים','משקל '+f3(out.b),'היום '+f3(out.a)+' · היקף '+f3(out.sc),{...typed(),_ahead:$('#oy').checked})};
@@ -115,17 +115,17 @@ function conv(m,t,H){
    <label class="f">הקובץ המלא (אקסל או CSV)<input id="cf" type="file" accept=".xlsx,.csv,.xls"></label>
    <p class="note" id="cm" role="status">בקובץ יש מספרי זהות ונתוני שכר. הוא נקרא בדפדפן בלבד, ולא נשמר ולא נשלח.</p>
    <div class="row"><button class="btn" id="cd" type="button" disabled>הורדת הקובץ לשליחה</button></div>
-   <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי הגיליון „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
+   <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי התבנית „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
   $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.xlsx',table:[CONV],text:CONV.map((c,i)=>i).slice(0,TEXTCOLS),form:true});
   $('#cf').onchange=async e=>{const f=e.target.files[0];good=[];$('#cd').disabled=true;$('#cr').innerHTML='';if(!f)return;
     try{const d=convRows(await readFile(f,1e4),H);
-      if(!d){$('#cm').textContent='לא מצאתי בקובץ את העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}
+      if(!d){$('#cm').textContent='לא נמצאה בקובץ העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}
       if(d.missing.length){$('#cm').textContent='חסרות בקובץ עמודות: '+d.missing.join(', ')+'.';return}
       const ch=d.rows.map((r,i)=>[r,convCheck(r,num),i]),bad=ch.filter(x=>x[1].length);good=ch.filter(x=>!x[1].length).map(x=>x[0]);
       $('#cm').textContent=`${d.rows.length} מורים בקובץ, ${good.length} תקינים.`+(d.skipped?` ${d.skipped} שורות לא מסומנות „מוכן לשליחה” ולא נכללות.`:'');
       $('#cr').innerHTML=bad.length?`<h2>לתיקון לפני שליחה</h2><div class="scroll"><table class="rt"><thead><tr><th>מורה</th><th>מה לתקן</th></tr></thead><tbody>${bad.map(([r,er,i])=>`<tr><td>${esc(r[2]||'שורה '+(i+1))}</td><td>${er.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'';
       $('#cd').disabled=!good.length;$('#cd').textContent=bad.length&&good.length?`הורדת ${good.length} התקינים לשליחה`:'הורדת הקובץ לשליחה'
-    }catch(er){$('#cm').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+    }catch(er){$('#cm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   $('#cd').onclick=async()=>{await window.MosditExport.file({what:'קובץ המרה לאופק חדש',count:good.length,name:'המרה לאופק חדש.txt',type:'text/plain;charset=utf-8',body:'\uFEFF'+[CONV.join('|'),...good.map(r=>r.join('|'))].join('\r\n')})};
 }
 

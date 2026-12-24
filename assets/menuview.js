@@ -45,7 +45,7 @@ function foot(field){const k=field?fields().filter(f=>f.id===field).flatMap(f=>f
 
 /* ---------- the screen ---------- */
 function set(d){S=clean(d);const g=gen;
-  if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{if(g===gen)app.toast('השמירה בדפדפן נכשלה')});
+  if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{if(g===gen)app.toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')});
   app.changed();return check().then(x=>{if(x&&g===gen)app.changed()})}
 const groups=()=>{const F=fields();return ['#main','#own'].map(k=>[k,arrange(F.filter(f=>(k==='#own')===!!f.own),k)])};
 function page(m){
@@ -66,7 +66,7 @@ function page(m){
       const {id,list:key,mv}=b.dataset,src=key[0]==='#'?groups().find(g=>g[0]===key)[1]:arrange(fields().find(f=>f.id===key).topics,key);
       const ids=src.map(x=>x.id),i=ids.indexOf(id),j=i+ +mv,name=src[i].name;[ids[i],ids[j]]=[ids[j],ids[i]];before=null;
       save({hide:S.hide,order:{...S.order,[key]:ids}},`[data-mv="${mv}"][data-list="${CSS.escape(key)}"][data-id="${CSS.escape(id)}"]`,`${name}: מקום ${j+1} מתוך ${ids.length}`)});
-    const st=m.querySelector('#msteps');MosditSteps.hidden().then(h=>{st.hidden=!h||MosditAuth.isAdmin()});st.onclick=async()=>{try{await MosditSteps.back();location.hash='dashboard'}catch(e){app.toast('השמירה בדפדפן נכשלה')}};
+    const st=m.querySelector('#msteps');MosditSteps.hidden().then(h=>{st.hidden=!h||MosditAuth.isAdmin()});st.onclick=async()=>{try{await MosditSteps.back();location.hash='dashboard'}catch(e){app.toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')}};
     m.querySelector('#mreset').onclick=()=>{before=S;save(fresh(),'#mundo','התפריט חזר לברירת המחדל')};
     m.querySelector('#mundo').onclick=()=>{const b=before;before=null;save(b,'#mreset','הבחירה שלך הוחזרה')};
     const el=focus&&m.querySelector(focus);if(el)el.focus({preventScroll:true})};

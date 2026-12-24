@@ -102,7 +102,7 @@ function panel(el,o){
   const $=s=>el.querySelector(s),say=t=>{$('#bm').textContent=t};
   $('#bf').onchange=async e=>{const f=e.target.files[0],my=++turn;$('#br').innerHTML='';if(!f)return say('');say('קורא את הקובץ…');let r;
     const live=()=>el.isConnected&&my===turn;
-    try{r=await read(f,(n,of)=>{if(live())say(`הקובץ סרוק. מזהה טקסט, עמוד ${n} מתוך ${of}. זה לוקח עד דקה…`)})}catch(er){if(live())say(er.user||'לא ניתן לקרוא את הקובץ. אפשר למלא את הפרטים ביד.');return}
+    try{r=await read(f,(n,of)=>{if(live())say(`הקובץ סרוק. מזהה טקסט, עמוד ${n} מתוך ${of}. זה לוקח עד דקה…`)})}catch(er){if(live())say(er.user||'אי אפשר לקרוא את הקובץ. אפשר למלא את הפרטים ביד.');return}
     if(live()){e.target.value='';review(r)}};
   const show=(k,v)=>k==='bank'?`${v} ${MosditBanks.CODES[v]||''}`:v;
   function review(r){const got=FIELDS.filter(([k])=>r[k].length),miss=FIELDS.filter(([k])=>!r[k].length&&k!=='iban').map(x=>x[1]);

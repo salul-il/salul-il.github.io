@@ -114,7 +114,7 @@ async function cash(m,t,H){
   let parents=null;const g=gen; // signed out meanwhile: what was read is dropped
   try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{});D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}parents=(await MosditParents.data(id)).filter(MosditScope.mine)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
-  const all=!MosditScope.split(),data=view(D),keep=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===keep)L.setNote(id,'cash',keep).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  const all=!MosditScope.split(),data=view(D),keep=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===keep)L.setNote(id,'cash',keep).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   const go=k=>{tab=k;m.querySelectorAll('[data-ct]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ct===k));const o=m.querySelector('#cb'),b=o.cloneNode(false);o.replaceWith(b);({fc,bank,plan,com})[k](b)};
   /* the question before a deletion is asked by app.js (data-ask) */
   const drop=(b,fn)=>{b.onclick=()=>{fn();store();go(tab)}};
@@ -189,7 +189,7 @@ async function cash(m,t,H){
             const rows=k.rows.map(r=>({date:r.date,net:r.net,text:String(r.text).slice(0,120),bal:r.bal==null?null:r.bal}));
             if(k.close!=null&&!rows.some(r=>r.bal!=null))rows[rows.length-1].bal=k.close;
             a.rows=old.length?BankBook.merge(old,rows):rows;out.push(`${f.name}: ${a.rows.length-n} תנועות חדשות מתוך ${rows.length}.`)}
-          catch(er){out.push(`${f.name}: ${er&&er.user||'לא הצלחתי לקרוא את הקובץ.'}`)}}
+          catch(er){out.push(`${f.name}: ${er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}`)}}
         a.msg=out.join(' ');sug=null;store();if(m.isConnected&&tab==='bank')go('bank')};
       el.querySelectorAll('[data-w]').forEach(x=>drop(x,()=>{sug=null;a.msg='';if(x.dataset.w==='all')cut('accounts',a);else a.rows=[]}))})}
 
@@ -225,7 +225,7 @@ async function cash(m,t,H){
     b.querySelectorAll('[data-sc]').forEach(x=>x.onclick=()=>{const o=wait.find(y=>y.c.id===x.dataset.sc),l={from:'',to:'',...o.l,id:o.old?o.old.id:uid()};if(o.old){Object.assign(l,MosditScope.kept(o.old));for(const p of [data.plan,keep.plan]){const i=p.indexOf(o.old);if(i>=0)p[i]=l}}else put('plan',Object.assign(l,MosditScope.kept(o.c)));store();go('plan')});
     $('#cmi').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const say=x=>{const p=m.querySelector('#cmm');if(p)p.textContent=x};say('קורא את הקבצים…');
       const d=await MitarData.load(fs,H);if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;
-      if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':d.big?`הקובץ לא נקרא: ${d.bad.join(', ')}.`:'לא נמצאו בקבצים הכותרות של מיתר.');
+      if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':d.big?`הקובץ לא נקרא: ${d.bad.join(', ')}.`:'לא נמצאו בקבצים הכותרות של מיתר. בחרו את הקבצים כפי שירדו ממיתר.');
       sug.mitar=s;data.plan.filter(l=>l.src==='mitar').forEach(l=>l.src='');go('plan');say(`הוצע ממוצע של ${s.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. היום בחודש הוא הנחה. בדקו אותו מול הבנק.`)}}
 
   m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;MosditCommit.leave();go(x.dataset.ct)});go(data.accounts.length||tab==='com'?tab:'bank')}

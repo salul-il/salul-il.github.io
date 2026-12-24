@@ -160,7 +160,7 @@ function body(box,a,draw){
   each('[data-at]',b=>b.onclick=async()=>{b.disabled=true;const id=b.dataset.at,l=y.rows.find(r=>id===`y${y.y}-${r.id}`),c=e.changes.find(x=>id==='c'+x.id);
     const t=l?{name:`${l.name} (שנת הדוח ${y.y})`,due:l.due}:{name:'הודעה לרשם: '+c.name,due:c.due};
     if(await MosditApp.putTask({kind:'task',key:taskKey(a,id),name:`${t.name}, ${a.name}`.slice(0,200),src:'ext',done:false,due:t.due,amuta:String(a.no),ts:Date.now()})){H.toast('נוסף למשימות שלך');draw()}else b.disabled=false});
-  each('[data-fa]',i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB');
+  each('[data-fa]',i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB. בחרו קובץ קטן יותר');
     try{await LocalFiles.add(uid,{month:'',type:ftype(a.no,i.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');draw(`[data-fa="${i.dataset.fa}"]`)}catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
   each('[data-fo]',b=>b.onclick=()=>LocalFiles.download(uid,b.dataset.fo));
   each('[data-fd]',b=>b.onclick=async()=>{await LocalFiles.del(uid,b.dataset.fd);await loadFiles();H.toast('הקובץ נמחק מהמכשיר');draw()});

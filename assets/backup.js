@@ -118,7 +118,7 @@ async function page(m){
   m.innerHTML='<h1>גיבוי הדפדפן ושחזור</h1><p class="note">טוען…</p>';const wait=m.firstElementChild;
   let uid,have,last,safe=false;
   try{if(!L()||!L().available()||!window.crypto||!crypto.subtle)throw 0;uid=await Backend.uid();await MosditPeople.flush();have=await collect(uid);last=await read(uid);safe=await kept()}
-  catch(e){if(wait.isConnected)m.innerHTML='<h1>גיבוי הדפדפן ושחזור</h1><div class="empty">לא הצלחתי לקרוא את מה ששמור בדפדפן הזה, ולכן אי אפשר לגבות או לשחזר בו.</div>';return}
+  catch(e){if(wait.isConnected)m.innerHTML='<h1>גיבוי הדפדפן ושחזור</h1><div class="empty">אי אפשר לקרוא את מה ששמור בדפדפן הזה, ולכן אי אפשר לגבות או לשחזר בו. רעננו את הדף ונסו שוב.</div>';return}
   if(!wait.isConnected)return;
   const size=weight(have.files),fit=size<=MAXFILES,names=have.notes.map(n=>[label(n.name),n.ts]),none=!names.length&&!have.files.length,$=s=>m.querySelector(s);
   m.innerHTML=`<h1>גיבוי הדפדפן ושחזור</h1><p class="lead">חלק מהנתונים שמורים רק בדפדפן הזה. ניקוי הדפדפן או החלפת מחשב מוחקים אותם, והגיבוי הזה מחזיר אותם, גם במכשיר אחר.</p><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
@@ -164,7 +164,7 @@ async function page(m){
       if(!f.isConnected)return;
       if(!bk){x.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום. דבר לא השתנה.';return}
       $('#rs-p').value='';x.textContent='';await show(bk)
-    }catch(er){x.textContent='הקריאה נכשלה. דבר לא השתנה.'}finally{busy(f,false)}};
+    }catch(er){x.textContent='הקריאה נכשלה, ודבר לא השתנה. נסו שוב.'}finally{busy(f,false)}};
 
   async function show(bk){
     await MosditPeople.flush();const cur=await collect(uid),plan=compare(bk,cur),box=$('#rs-l');if(!box)return;

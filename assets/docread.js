@@ -103,7 +103,7 @@ function suggest(text,name,docs,today){
 /* ---------- the file ---------- */
 /* {text, scanned: pages read from a picture, blank: pages that were not read} */
 async function read(file,readBook,progress){
-  const R=window.MosditReaders;if(!file.size)throw R.fail('bad','הקובץ ריק.');
+  const R=window.MosditReaders;if(!file.size)throw R.fail('bad','הקובץ ריק. בחרו קובץ אחר.');
   /* a PDF may cut one word into pieces ("תשפ" and "ז"): pieces that touch are one word */
   const join=L=>L.map(l=>l.items.reduce((t,i,n)=>t+(n&&l.items[n-1].x0-i.x1>i.h*.12?' ':'')+i.s,'')).join('\n'),image=/^image\//.test(file.type)||/\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
   if(image){const L=await R.imageLines(file);return {text:join(L),scanned:1,blank:0}}

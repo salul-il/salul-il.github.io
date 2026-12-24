@@ -134,7 +134,7 @@ function vacation(m,t,H){
       <label class="f">טעינת עובדים מקובץ (אקסל או CSV)<input id="rf" type="file" accept=".csv,.xlsx,.xls"></label></div>
       <p class="note">בקובץ צריך עמודות: שם המורה, מספר זהות, התפקיד, מספר שעות עבודה. השמות ומספרי הזהות נשארים במסך הזה בלבד, ונמחקים כשיוצאים ממנו.</p>
       <p class="note">לא משבצים סייעות, רופא, אחות או פסיכולוג שמקבלים שכר ל-12 חודשים ושתנאי העסקתם אינם של עובדי הוראה (לפי ההערה בטופס של המשרד).</p></div>
-      <div class="res"><div class="lab">סה״כ ברוטו לתשלום, כולל הוצאות מעביד</div><div class="big" id="rtot"></div><dl id="rdl"></dl><div class="row"><button class="btn l" type="button" id="rcsv">הורדת הטבלה לדוח</button><button class="btn l" type="button" id="rsave">שמור בתיק</button></div><div class="note" id="rwarn" role="status"></div></div></div>
+      <div class="res"><div class="lab">סה״כ ברוטו לתשלום, כולל הוצאות המעסיק</div><div class="big" id="rtot"></div><dl id="rdl"></dl><div class="row"><button class="btn l" type="button" id="rcsv">הורדת הטבלה לדוח</button><button class="btn l" type="button" id="rsave">שמור בתיק</button></div><div class="note" id="rwarn" role="status"></div></div></div>
       <div class="sec"><h2>פירוט העובדים</h2><div class="scroll"><table class="rt"><thead><tr><th>מס׳</th><th>שם</th><th>מספר זהות</th><th>התפקיד</th><th class="n">שעות עבודה</th><th class="n">לתשלום</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="rt"></tbody><tfoot id="rft"></tfoot></table></div>
       <div class="row"><button class="btn" type="button" id="radd">הוספת עובד</button></div></div>`;
     q('#vrate').value=S.rate;
@@ -161,9 +161,9 @@ function vacation(m,t,H){
     b.addEventListener('input',e=>{const x=e.target,D=x.dataset;if(x.id==='vrate')S.rate=x.value;else if(x.id==='rv')S.rv=+x.value;else if(D.w!=null)S.workers[D.w][D.k]=x.value;else return;calc()});
     b.addEventListener('click',e=>{const i=e.target.dataset.wrm;if(i!=null){S.workers.splice(+i,1);if(!S.workers.length)S.workers.push(newWorker());draw()}});
     q('#radd').onclick=()=>{S.workers.push(newWorker());draw();const n=b.querySelectorAll('[data-k="name"]');n[n.length-1].focus()};
-    q('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let rows;try{rows=await H.readFile(f,1000)}catch(er){return toast(er.user||'לא ניתן לקרוא את הקובץ')}
+    q('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let rows;try{rows=await H.readFile(f,1000)}catch(er){return toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
       const N={name:['שם המורה','שם','שם עובד','שם העובד'],id:['מספר זהות','ת.ז','ת"ז','תעודת זהות','מספר תעודת זהות'],role:['התפקיד','תפקיד'],hours:['מספר שעות עבודה','שעות עבודה','שעות','מספר שעות']};
-      const hi=rows.findIndex(r=>H.findCol(r,N.hours)>=0&&H.findCol(r,N.name)>=0);if(hi<0)return toast('לא נמצאו העמודות: שם המורה ומספר שעות עבודה');
+      const hi=rows.findIndex(r=>H.findCol(r,N.hours)>=0&&H.findCol(r,N.name)>=0);if(hi<0)return toast('לא נמצאו בקובץ העמודות „שם המורה” ו„מספר שעות עבודה”. תקנו את הכותרות ונסו שוב');
       const c={};for(const k in N)c[k]=H.findCol(rows[hi],N[k]);const g=(r,k)=>c[k]<0?'':String(r[c[k]]??'').trim();
       const L=rows.slice(hi+1).filter(r=>g(r,'name')&&!/^סה["״]?כ/.test(g(r,'name'))).map(r=>({name:g(r,'name'),id:g(r,'id'),role:/פרא|רפואי|טיפול/.test(g(r,'role'))?'para':'general',hours:String(num(g(r,'hours'))||'')}));
       if(!L.length)return toast('לא נמצאו עובדים בקובץ');S.workers=L;draw();toast('נטענו '+L.length+' עובדים')};

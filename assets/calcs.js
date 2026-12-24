@@ -57,7 +57,7 @@ function mitar(m,t,H){
   const fillYears=()=>{const ys=[...new Set(st.rows.map(r=>r.y))].filter(Boolean).sort();const w=ys.find(y=>String(y)===String(want));if(w)st.year=w;want='';if(!ys.includes(st.year))st.year=ys[ys.length-1]||'';$('#my').innerHTML=ys.map(y=>`<option ${String(y)===String(st.year)?'selected':''}>${y}</option>`).join('');calc()};
   let load=0;
   $('#mf').onchange=async e=>{const fs=[...e.target.files],id=++load;e.target.value='';if(!fs.length)return;
-    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(fs.length>1?'אף קובץ לא נקרא':d.big?'הקובץ גדול מדי':'לא נמצאו הכותרות הצפויות בקובץ');return}
+    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(fs.length>1?'אף קובץ לא נקרא':d.big?'הקובץ גדול מדי':'לא נמצאו בקובץ הכותרות של מיתר. בחרו את הקובץ כפי שירד ממיתר');return}
     st.rows=d.rows;$('#msrc').textContent=`נטענו ${d.rows.length} שורות מ-${d.files===1?'קובץ אחד':d.files+' קבצים'}. הנתונים בדפדפן בלבד.`+(d.dup?` ${d.dup===1?'קובץ כפול אחד לא נספר':d.dup+' קבצים כפולים לא נספרו'}.`:'')+(d.bad.length?` לא נקראו: ${d.bad.join(', ')}.`:'');fillYears();cmp.refresh();rec.refresh();toast('הנתונים נטענו')};
   $('#my').onchange=e=>{st.year=e.target.value;calc()};
   m.addEventListener('change',e=>{const k=e.target.dataset.k;if(k!=null){if(e.target.value==='לא מסווג')delete st.cls[k];else st.cls[k]=e.target.value;calc()}});
@@ -83,18 +83,18 @@ function staff(m,t,H){
    <div class="sec panel"><h2>הרכב משרה לפי טבלת רפורמה</h2><div class="fl"><label class="f">טבלה<select id="tb">${TB.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">שעות פרונטליות<input id="fh" type="number" step="0.01" inputmode="decimal"></label></div>
    <div class="scroll" style="margin-top:14px"><table><thead><tr><th><span class="vh">הרכב</span></th><th class="n">פרונטלי</th><th class="n">פרטני</th><th class="n">שהייה</th><th class="n">סה״כ</th><th class="n">היקף משרה</th></tr></thead><tbody id="ct"></tbody></table></div>
    <p class="note" id="csrc"></p>
-   <p class="note">„הרכב מתוקן״ הוא השורה הגבוהה ביותר בטבלה שסך השעות שלה נכנס בשעות שעוד אפשר לשבץ. הנוסחאות לאופק חדש בגיליון המקורי לא הושלמו; כאן הטבלאות של אופק חדש עובדות באותו אופן כמו עוז.</p></div>`+topicHist(t);
+   <p class="note">„הרכב מתוקן” הוא השורה הגבוהה ביותר בטבלה שסך השעות שלה נכנס בשעות שעוד אפשר לשבץ. החישוב זהה בעוז לתמורה ובאופק חדש.</p></div>`+topicHist(t);
   const R=Array.from({length:N},()=>({n:'',h:'',s:'',r:'ללא רפורמה'}));let out={};
   const calc=()=>{const base=R.map(r=>num(r.h)>0&&num(r.s)>0?num(r.h)/num(r.s):0);
     base.forEach((b,i)=>{$(`[data-base="${i}"]`).textContent=b?nf.format(Math.round(b*100)/100):''});
     const H0=R.reduce((s,r)=>s+num(r.h),0),S0=R.reduce((s,r)=>s+num(r.s),0);
     const ofek=R.some(r=>/אופק/.test(r.r)&&num(r.s)>0);const key=ofek?R.find(r=>/אופק/.test(r.r)&&num(r.s)>0).r:R[0].r;
     const max=(MAXSCOPE.find(x=>x[0]===key)||[0,0])[1];
-    $('#sft').innerHTML=`<tr><td>סיכום</td><td class="n">${nf.format(H0)}</td><td class="n">${nf.format(Math.round(S0*100000)/100000)}</td><td>היקף מקסימלי</td><td class="n">${nf.format(max)}</td></tr>`;
+    $('#sft').innerHTML=`<tr><td>סיכום</td><td class="n">${nf.format(H0)}</td><td class="n">${nf.format(Math.round(S0*100000)/100000)}</td><td>היקף מרבי</td><td class="n">${nf.format(max)}</td></tr>`;
     const others=R.slice(1).reduce((s,r)=>s+num(r.s),0);const scope=Math.max(0,max-others);const hrs=scope*base[0];
     const has=base[0]>0;
     $('#sbig').textContent=has?nf.format(Math.round(hrs*100)/100)+' ש״ש':'—';
-    $('#sdl').innerHTML=has?`<dt>היקף משרה לשיבוץ</dt><dd>${nf.format(Math.round(scope*1000)/1000)}</dd><dt>שעות לעובד הוראה (בכל המוסדות)</dt><dd>${nf.format(Math.round((hrs+R.slice(1).reduce((s,r)=>s+num(r.h),0))*100)/100)}</dd><dt>היקף כולל אחרי שיבוץ</dt><dd>${nf.format(Math.round((scope+others)*1000)/1000)}</dd><dt>חריגה כרגע</dt><dd>${S0>max?'כן, '+nf.format(Math.round((S0-max)*1000)/1000):'לא'}</dd>`+(R[0].r==='עוז'?`<dt>פרונטלי מוצע (עוז, לפי הגיליון)</dt><dd>${nf.format(Math.round((base[0]-16)*scope*100)/100)}</dd>`:''):'<dt>ממתין לנתונים</dt><dd>שעות והיקף במוסד הראשון</dd>';
+    $('#sdl').innerHTML=has?`<dt>היקף משרה לשיבוץ</dt><dd>${nf.format(Math.round(scope*1000)/1000)}</dd><dt>שעות לעובד הוראה (בכל המוסדות)</dt><dd>${nf.format(Math.round((hrs+R.slice(1).reduce((s,r)=>s+num(r.h),0))*100)/100)}</dd><dt>היקף כולל אחרי שיבוץ</dt><dd>${nf.format(Math.round((scope+others)*1000)/1000)}</dd><dt>חריגה כרגע</dt><dd>${S0>max?'כן, '+nf.format(Math.round((S0-max)*1000)/1000):'לא'}</dd>`+(R[0].r==='עוז'?`<dt>פרונטלי מוצע (עוז לתמורה)</dt><dd>${nf.format(Math.round((base[0]-16)*scope*100)/100)}</dd>`:''):'<dt>ממתין לנתונים</dt><dd>שעות והיקף במוסד הראשון</dd>';
     /* composition */
     const T=TB[+$('#tb').value];let rows='';
     if(T){const fh=num($('#fh').value);const pick=f=>T.rows.find(x=>x[0]===Math.round(f))||[...T.rows].reverse().find(x=>x[0]<=f)||null;
@@ -102,7 +102,7 @@ function staff(m,t,H){
       const x1=$('#fh').value!==''?pick(fh):null;rows+=line('הרכב לפי השעות הפרונטליות',x1);
       if(x1&&has){let fit=null;for(const x of T.rows)if(x[0]+x[1]+x[2]<=hrs+1e-9)fit=x;rows+=line('הרכב מתוקן לפי השעות שעוד אפשר לשבץ',fit)}}
     $('#ct').innerHTML=rows;
-    const from=MosditStaff.tableSource(+$('#tb').value);$('#csrc').innerHTML=from?'מקור הטבלה: '+MosditStaff.cite(from)+'.':'הטבלה מהגיליון, ולא הושוותה במלואה לטבלה רשמית.';
+    const from=MosditStaff.tableSource(+$('#tb').value);$('#csrc').innerHTML=from?'מקור הטבלה: '+MosditStaff.cite(from)+'.':'הטבלה לא הושוותה במלואה לטבלה רשמית.';
     out={has,hrs,scope}};
   m.addEventListener('input',e=>{const i=e.target.dataset.i;if(i!=null){R[i][e.target.dataset.c]=e.target.value}calc()});
   m.addEventListener('change',calc);
@@ -122,7 +122,7 @@ function salary(m,t,H){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">סוג עבודה<input id="wk"></label><label class="f">היקף משרה<input id="sc" type="number" step="0.01" inputmode="decimal"></label><label class="f">שכר ברוטו (₪)<input id="gr" type="number" inputmode="decimal"></label></div>
    <div id="cjob"></div>
    <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl rates">${EMP.map(x=>inp('e',...x)).join('')}</div>
-   <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl rates">${ER.map(x=>inp('r',...x)).join('')}</div>
+   <h2 class="sec">הפרשות המעסיק (אחוז מהברוטו)</h2><div class="fl rates">${ER.map(x=>inp('r',...x)).join('')}</div>
    <p class="note">את האחוזים ממלאים לפי סוג המשרה, לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
    <div class="res"><div class="lab" id="nl">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
   let out={};
@@ -132,7 +132,7 @@ function salary(m,t,H){
     const late=!!($('#cy')&&$('#cy').value),open=k=>late&&$('#'+k).value==='',part=['e-ni','e-health'].some(open)?', לפני ביטוח לאומי ומס בריאות':'',erPart=open('r-ni')?', בלי ביטוח לאומי':'';
     const net=g-ded,cost=g+er;out={g,net,cost,part,erPart};$('#nl').textContent='נטו לבנק'+part;
     $('#nb').textContent=g?ils(net):'—';
-    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${/ni|health/.test(x[0])&&open('e-'+x[0])?'לא חושב':ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt class="sum">סך ניכויים${part}</dt><dd class="sum">${ils(ded)}</dd><dt>הפרשות מעביד${erPart}</dt><dd>${ils(er)}</dd><dt class="end">עלות שכר למעביד${erPart}</dt><dd class="end">${ils(cost)}</dd>`:'';
+    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${/ni|health/.test(x[0])&&open('e-'+x[0])?'לא חושב':ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt class="sum">סך ניכויים${part}</dt><dd class="sum">${ils(ded)}</dd><dt>הפרשות המעסיק${erPart}</dt><dd>${ils(er)}</dd><dt class="end">עלות שכר למעסיק${erPart}</dt><dd class="end">${ils(cost)}</dd>`:'';
     [['e',EMP],['r',ER]].forEach(([k,L])=>L.forEach(x=>{const i=k+'-'+x[0];$('#am-'+i).textContent=g&&$('#'+i).value?ils(g*p(i)):''}))};
   window.MosditContrib.attach(m,H,()=>calc());
   m.querySelectorAll('input').forEach(i=>i.oninput=calc);
