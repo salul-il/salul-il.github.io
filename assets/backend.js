@@ -112,7 +112,7 @@ window.Backend=Object.freeze({
   async vaultErase(org,name){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name});chk(error);return data},
   async vaultPeople(org){const {data,error}=await sb.rpc('vault_people_list',{target:org});chk(error);return data||[]},
   async vaultPeopleSet(org,member,person){const {error}=await sb.rpc('vault_people_set',{target:org,member,person_id:person});chk(error)},
-  async vaultHistory(org,mod){const {data,error}=await sb.rpc('vault_history',{target:org,mod});chk(error);return data||[]},
+  async vaultHistory(org,mod,before=null){const {data,error}=await sb.rpc('vault_history',{target:org,mod,before});chk(error);return data||[]},
 
   /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */
   async mailList(){const {data,error}=await sb.rpc('mail_in_list');chk(error);return data},

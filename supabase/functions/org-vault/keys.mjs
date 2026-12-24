@@ -16,15 +16,19 @@ const unlock=(key,iv,data,place)=>crypto.subtle.decrypt({name:'AES-GCM',iv:un64(
 /* text: "id:key" with 32 random bytes in base64url. The first is used for new keys, the others only to open old ones:
    "2026b:…,2026a:…" while a master key is being replaced. */
 export async function keyring(text){
-  const ring=new Map();let first='';
-  for(const part of String(text||'').split(',')){const m=/^\s*([0-9A-Za-z]{1,12}):([0-9A-Za-z_-]{43})\s*$/.exec(part);if(!m||ring.has(m[1]))throw new Error('bad master key');
+  const ring=new Map(),marks=new Map(),same=new Map();let first='';
+  for(const part of String(text||'').split(',')){const m=/^\s*([0-9A-Za-z]{1,12}):([0-9A-Za-z_-]{43})\s*$/.exec(part);if(!m)throw new Error('bad master key');
+    if(ring.has(m[1])){if(b64(un64(m[2]))!==same.get(m[1]))throw new Error('bad master key');continue}same.set(m[1],b64(un64(m[2])));   // the same key twice, while it moves from one secret to the other
     const raw=un64(m[2]);if(raw.length!==32)throw new Error('bad master key');
-    ring.set(m[1],await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']));first=first||m[1]}
+    ring.set(m[1],await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']));first=first||m[1];
+    marks.set(m[1],b64(await crypto.subtle.digest('SHA-256',enc.encode(`mosdit|mark|${m[1]}|${b64(raw)}`))))}
   const place=(kid,org)=>`mosdit|datakey|${kid}|${org}`;
   return {
     async wrapKey(raw,org){return `k1.${first}.`+await lock(ring.get(first),raw,place(first,org))},
     async unwrapKey(wrapped,org){const [v,kid,iv,data]=String(wrapped).split('.');if(v!=='k1'||!ring.has(kid))throw new Error('no such master key');
       return new Uint8Array(await unlock(ring.get(kid),iv,data,place(kid,org)))},
+    /* a fingerprint of the first key. The database keeps it, and refuses another key that came under the same id by mistake */
+    mark:()=>marks.get(first),
     isCurrent:w=>String(w).split('.')[1]===first}}
 
 /* the tools of one institution, from its raw data key */

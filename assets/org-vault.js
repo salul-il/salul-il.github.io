@@ -18,7 +18,7 @@ const DEF={
     ['idn','מספר זהות',9,LTR+' data-check="id"',1],['scope','היקף משרה, %',6,'inputmode="decimal"',1],['gross','שכר ברוטו לחודש (₪)',12,'inputmode="decimal"',1],['base','שכר קובע לפנסיה (₪)',12,'inputmode="decimal"',1]]}};
 const ACT={list:'פתיחת הרשימה',view:'הצגת פרטים מלאים',edit:'פתיחה לעריכה',pay:'העתקה למסך התשלומים',export:'הורדת כל הנתונים',link:'קישור מורה לשם במערכת',unlink:'ביטול קישור של מורה',add:'הוספה',change:'שינוי',delete:'מחיקה',erase:'מחיקת כל נתוני המוסד'};
 const ERR=[[/changed meanwhile/,'מישהו אחר שינה את זה בינתיים, והשינוי שלך לא נשמר. בדקו את המצב העדכני ונסו שוב.'],[/daily limit/,'הגעת למספר הפתיחות המרבי ליום. נסו שוב מחר, או פנו למנהל המוסד.'],[/vault closed/,'השמירה בשרת כבויה כרגע.'],[/too long/,'אחד השדות ארוך מדי.'],
-  [/name missing/,'חסר שם.'],[/row limit/,'הגעת למספר הכרטיסים המרבי.'],[/already linked/,'השם הזה כבר מקושר למשתמש אחר. קודם מבטלים את הקישור הקודם.'],[/no such member/,'המשתמש כבר לא מורשה ל„המערכת שלי”. רעננו את הדף.'],[/name does not match/,'השם שהוקלד אינו שם המוסד.'],[/key changed|failed/,'הפעולה לא הושלמה. רעננו את הדף ונסו שוב.'],[/not allowed/,'אין לך הרשאה לפעולה הזו.']];
+  [/name missing/,'חסר שם.'],[/row limit/,'הגעת למספר הכרטיסים המרבי.'],[/already linked/,'השם הזה כבר מקושר למשתמש אחר. קודם מבטלים את הקישור הקודם.'],[/no such member/,'המשתמש כבר לא מורשה ל„המערכת שלי”. רעננו את הדף.'],[/name does not match/,'השם שהוקלד אינו שם המוסד.'],[/export blocked/,'הורדת קבצים חסומה למשתמש הזה.'],[/wrong master key/,'השמירה נעצרה: מפתח ההצפנה בשרת אינו המפתח הקודם. פונים למנהל המערכת.'],[/key changed|failed/,'הפעולה לא הושלמה. רעננו את הדף ונסו שוב.'],[/not allowed/,'אין לך הרשאה לפעולה הזו.']];
 const heb=e=>{const m=e&&e.message||'',x=ERR.find(([r])=>r.test(m));return x?x[1]:MosditAuth.heb(e)};
 
 /* ---------- what the database says about the signed-in user ---------- */
@@ -51,9 +51,12 @@ function frame(mod,m,t,H,text){const {esc,topicHead}=H,mine=orgsOf(mod);
 const boss={
   html:(O,n,holds,esc)=>O.manages?`<div class="sec panel" id="vm"><h2>למנהל המוסד</h2><div class="row"><button class="btn g" type="button" id="vh">מי ראה ושינה</button><button class="btn g" type="button" id="vx" ${n?'':'disabled'}>הורדת כל הנתונים</button></div><p class="note">הקובץ שיורד לא מוצפן ${holds}, ולכן מוחקים אותו מהמחשב אחרי השימוש.</p><div id="vhl"></div>
        <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את כל מה ש${esc(O.name)} שמר כאן: ספקים, מוטבים, עובדים, תקציבים, העברות, מערכת שעות ותלמידים, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vne" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit">מחיקת הכול</button></div></form></div>`:'',
+  /* everything, for the file. A damaged card cannot be in it, and the user is told */
+  async all(call,toast){const r=await call('open',{why:'export'});if(r.broken)toast(`${r.broken} כרטיסים פגומים לא נכללו בקובץ`);return r.rows},
   wire(box,O,mod,{act,name,toast,esc,done,file}){const $=s=>box.querySelector(s);if(!O.manages)return;
-    $('#vh').onclick=()=>act($('#vm'),async()=>{const L=await Backend.vaultHistory(O.id,mod),at=$('#vhl');if(!at)return;
-      at.innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>כרטיסים</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${esc(x.by||'משתמש שעזב')}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.records.length&&x.records.length<=3?x.records.map(i=>esc(name(i))).join(', '):+x.n}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">עוד אין רישומים.</p>'});
+    const history=before=>act($('#vm'),async()=>{const L=await Backend.vaultHistory(O.id,mod,before),at=$('#vhl');if(!at)return;
+      at.innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>כרטיסים</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${esc(x.by||'משתמש שעזב')}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.records.length&&x.records.length<=3?x.records.map(i=>esc(name(i))).join(', '):+x.n}</td></tr>`).join('')}</tbody></table></div>${L.length===500?'<div class="row"><button class="btn g" type="button" id="vho">רישומים קודמים</button></div>':''}`:`<p class="note">${before?'אין רישומים קודמים.':'עוד אין רישומים.'}</p>`;
+      const o=$('#vho');if(o)o.onclick=()=>history(L[L.length-1].id)});$('#vh').onclick=()=>history(null);
     $('#vx').onclick=()=>act($('#vm'),async()=>{const f=await file();await MosditExport.file({...f,name:f.name+' '+O.name.replace(/[\\/:*?"<>|]/g,'')+'.csv'})});
     $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vne').value;act($('#ve'),async()=>{const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);window.MosditOrgMoney.reset();window.MosditOrgSchool.reset();await done()})}}};
 
@@ -125,7 +128,7 @@ function screen(mod,m,t,H){
       toast(`הועברו ${n} ${d.many}${wait?`. ב-${wait} מהם צריך לאמת את החשבון בטלפון`:''}`);await refresh()});
     const p=$('#vp button');if(p)p.onclick=()=>act($('#vp'),async()=>{const L=shown().filter(r=>r.data);if(!L.length)return toast('אין כרטיסים ברשימה');
       const by=new Map((await hidden(L.map(r=>r.id),'pay')).map(x=>[x.id,x.hidden]));const n=MosditPayments.take(L.filter(r=>by.has(r.id)).map(r=>({...only(r.data,names(d)),...by.get(r.id)})));toast(n?`הועתקו ${n} כרטיסים למסך התשלומים`:'כל הכרטיסים כבר במסך התשלומים')});
-    boss.wire(box,O,mod,{act,name,toast,esc,done:()=>{edit=null;return refresh()},file:async()=>{const L=(await call('open',{why:'export'})).rows;
+    boss.wire(box,O,mod,{act,name,toast,esc,done:()=>{edit=null;return refresh()},file:async()=>{const L=await boss.all(call,toast);
       return {what:pay?'ספקים ומוטבים של המוסד':'עובדים של המוסד',name:pay?'ספקים ומוטבים':'עובדים',table:[[...d.f.map(x=>x[1]),...(pay?['החשבון מחכה לאימות','שינויים בחשבון ובטלפון']:[])],...L.map(x=>{const v=full(x,x);return [...d.f.map(([k])=>v[k]||''),...(pay?[v.chg?'כן':'',v.log.map(G.line).join(' | ')]:[])]})]}}})}
 
   refresh()}

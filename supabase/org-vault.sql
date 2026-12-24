@@ -26,6 +26,12 @@ create table if not exists public.vault_keys (
   wrapped    text not null check (wrapped ~ '^k1\.[0-9A-Za-z]{1,12}\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{64}$'),
   created_at timestamptz not null default now()
 );
+-- A fingerprint of each master key that was used here, so that another key under the same id is refused and no data key is lost
+create table if not exists public.vault_marks (
+  kid  text primary key,
+  mark text not null check (mark ~ '^[0-9A-Za-z_-]{43}$'),
+  at   timestamptz not null default now()
+);
 create table if not exists public.vault_records (
   id         uuid primary key,
   org_id     uuid not null references public.orgs(id) on delete restrict,
@@ -67,7 +73,7 @@ create table if not exists public.vault_people (
 do $$
 declare t text;
 begin
-  foreach t in array array['vault_config','vault_keys','vault_records','vault_log','vault_people'] loop
+  foreach t in array array['vault_config','vault_keys','vault_marks','vault_records','vault_log','vault_people'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('alter table public.%I force row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated, service_role', t);
@@ -99,7 +105,12 @@ language sql stable security definer set search_path = '' as $$
   select a.can_write, exists (select 1 from public.org_reach() r where r.org_id = a.org_id and r.role = 'manager')
     from public.org_access() a
    where a.org_id = target and a.module = mod and mod = any (public.vault_fields())
-     and coalesce(auth.jwt()->>'aal', '') = 'aal2';
+     and coalesce(auth.jwt()->>'aal', '') = 'aal2'
+     -- the system admin may invite anybody, so being invited by an admin does not open the records to an admin
+     and (not exists (select 1 from public.profiles u where u.id = auth.uid() and u.role = 'admin')
+          or exists (select 1 from public.org_members m join public.orgs o on m.org_id in (o.id, o.parent)
+                       join public.profiles b on b.id = m.added_by and b.role <> 'admin'
+                      where o.id = target and m.user_id = auth.uid()));
 $$;
 
 -- Refuses unless the feature is on, the caller is our function, and the user may do this.
@@ -128,20 +139,32 @@ $$;
 -------------------------------------------------------------------------------
 -- For the function only: each takes its secret, and works as the signed-in user.
 -------------------------------------------------------------------------------
+-- Remembers the fingerprint of a master key at its first use, and refuses a different key under the same id.
+create or replace function public.vault_marked(wrapped text, seen text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.vault_marks (kid, mark) values (split_part(wrapped, '.', 2), seen) on conflict (kid) do nothing;
+  if not exists (select 1 from public.vault_marks m where m.kid = split_part(wrapped, '.', 2) and m.mark = seen) then
+    raise exception 'wrong master key';
+  end if;
+end $$;
+
 -- The institution's encrypted data key. The function offers a new one; it is kept only when there is none yet.
-create or replace function public.vault_key(gate_secret text, target uuid, mod text, fresh text) returns text
+create or replace function public.vault_key(gate_secret text, target uuid, mod text, fresh text, mark text) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.vault_check(gate_secret, target, mod, true);
+  perform public.vault_marked(fresh, mark);
   insert into public.vault_keys (org_id, wrapped) values (target, fresh) on conflict (org_id) do nothing;
   return (select k.wrapped from public.vault_keys k where k.org_id = target);
 end $$;
 
 -- The same data key under a new master key. The records do not change.
-create or replace function public.vault_rewrap(gate_secret text, target uuid, mod text, was text, fresh text) returns void
+create or replace function public.vault_rewrap(gate_secret text, target uuid, mod text, was text, fresh text, mark text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.vault_check(gate_secret, target, mod, false);
+  perform public.vault_marked(fresh, mark);
   update public.vault_keys set wrapped = fresh where org_id = target and wrapped = was;
 end $$;
 
@@ -163,6 +186,17 @@ begin
               where r.org_id = target and r.module = mod));
 end $$;
 
+-- For a change: the cards as they are now. The function uses them to keep what the browser may not decide (the last digits in the
+-- list, the change of account that waits, the history), and returns nothing of them. me: the name for the history.
+create or replace function public.vault_before(gate_secret text, target uuid, mod text, ids uuid[]) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.vault_check(gate_secret, target, mod, true);
+  return jsonb_build_object('me', (select p.full_name from public.profiles p where p.id = auth.uid()),
+    'rows', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'rev', r.rev, 'body', r.body, 'secret', r.secret)), '[]')
+               from public.vault_records r where r.org_id = target and r.module = mod and r.id = any (ids)));
+end $$;
+
 -- The hidden fields of the chosen cards. why: view, edit, pay, or export (managers only; everything, with the list fields).
 create or replace function public.vault_open(gate_secret text, target uuid, mod text, ids uuid[], why text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -173,8 +207,16 @@ begin
   if why = 'export' and not (select a.manages from public.vault_access(target, mod) a) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  if why = 'export' and exists (select 1 from public.profiles p where p.id = auth.uid()
+                                   and coalesce(to_jsonb(p)->'export_blocked' ? 'download', false)) then   -- export-control.sql
+    raise exception 'export blocked' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('vault_open ' || auth.uid(), 0));   -- so that requests at the same moment are counted
   select coalesce(array_agg(r.id), '{}') into found_ from public.vault_records r
    where r.org_id = target and r.module = mod and (why = 'export' or r.id = any (ids));
+  if found_ = '{}' then   -- nothing was opened: no line, so that the log cannot be filled with empty ones
+    return jsonb_build_object('wrapped', null, 'rows', '[]'::jsonb);
+  end if;
   -- the pupils' list is opened whole for working on it, so it is counted apart: three times the list, and not less than the rest
   if (select coalesce(sum(l.n), 0) from public.vault_log l where l.actor = auth.uid() and l.at > now() - interval '1 day'
          and l.action in ('view','edit','pay') and (l.module = 'pupils') = (mod = 'pupils')) + cardinality(found_)
@@ -226,6 +268,9 @@ begin
   end loop;
   if (select count(*) from public.vault_records r where r.org_id = target and r.module = mod) > 5000 then
     raise exception 'row limit reached';
+  end if;
+  if (select coalesce(sum(pg_column_size(r.body)::bigint + pg_column_size(r.secret)), 0) from public.vault_records r where r.org_id = target) > 60000000 then
+    raise exception 'row limit reached';   -- 60 MB for an institution, so that one cannot fill the database of all
   end if;
   if added   <> '{}' then perform public.vault_note(target, mod, 'add', added); end if;
   if changed <> '{}' then perform public.vault_note(target, mod, 'change', changed); end if;
@@ -317,18 +362,19 @@ begin
   return cnt;
 end $$;
 
--- Who opened and changed what, for the managers of the institution.
-create or replace function public.vault_history(target uuid, mod text) returns jsonb
+-- Who opened and changed what, for the managers of the institution: 500 lines, and with before, the 500 before that line.
+drop function if exists public.vault_history(uuid, text);
+create or replace function public.vault_history(target uuid, mod text, before bigint default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if not coalesce((select a.manages from public.vault_access(target, mod) a), false) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   return (select coalesce(jsonb_agg(z.j), '[]') from (
-    select jsonb_build_object('at', l.at, 'action', l.action, 'n', l.n, 'by', coalesce(p.full_name, ''),
+    select jsonb_build_object('id', l.id, 'at', l.at, 'action', l.action, 'n', l.n, 'by', coalesce(p.full_name, ''),
                               'records', case when l.n <= 20 then to_jsonb(l.records) else '[]' end) as j
       from public.vault_log l left join public.profiles p on p.id = l.actor
-     where l.org_id = target and l.module in (mod, '') order by l.id desc limit 500) z);
+     where l.org_id = target and l.module in (mod, '') and (before is null or l.id < before) order by l.id desc limit 500) z);
 end $$;
 
 -- Which member is which person of the timetable. For the managers of the institution: the members who may see their own hours.
@@ -392,7 +438,7 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.proname like 'vault\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname not in ('vault_access','vault_check','vault_note','vault_modules','vault_fields','vault_people_left') then
+    if f.proname not in ('vault_access','vault_check','vault_note','vault_marked','vault_modules','vault_fields','vault_people_left') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;
@@ -405,7 +451,7 @@ commit;
 -- Check: is_off is true until the feature is switched on; the other columns are always true.
 select not exists (select 1 from public.vault_config where enabled) as is_off,
        (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class where oid in
-         ('public.vault_config'::regclass, 'public.vault_keys'::regclass, 'public.vault_records'::regclass, 'public.vault_log'::regclass,
+         ('public.vault_config'::regclass, 'public.vault_keys'::regclass, 'public.vault_marks'::regclass, 'public.vault_records'::regclass, 'public.vault_log'::regclass,
           'public.vault_people'::regclass)) as tables_protected,
        not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name like 'vault\_%'
          and grantee in ('anon','authenticated','service_role','PUBLIC')) as tables_closed,

@@ -18,7 +18,7 @@ export const FIELDS={
   /* one payment to a payee. src: its key in the browser it came from. The hidden part is the account as it was then */
   transfers:{list:{name:100,kind:10,month:7,amount:15,ref:20,filed:10,paid:10,note:200,src:40},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'src'},
   /* one version of the timetable. name: the day it starts. pub: teachers may see their own hours in it */
-  schedule:{list:{name:10,to:10,lock:10,pub:1},hidden:{},mask:{},index:'name',more:'hours'},
+  schedule:{list:{name:10,to:10,lock:10,pub:1},hidden:{},mask:{},index:'name',more:'hours',days:['name','to','lock']},
   /* one pupil in one school year (its ending year). g, p: grade and parallel class. No address, phone, family, documents or health */
   pupils:{list:{name:100,year:4,g:2,p:2,raw:30,track:10,from:10,to:10},hidden:{id:15,birth:10},mask:{id:4},index:['year','id']}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
@@ -35,6 +35,20 @@ const bad=()=>{throw new Refuse('bad request')},obj=o=>o&&typeof o==='object'&&!
 const change=o=>{obj(o);if(o.t==='phone')return {t:'phone',at:day(o.at),...pick(o,{from:30,to:30})};
   if(o.t!=='ok'&&o.t!=='no'||o.src!=null&&!/^[a-z]{1,10}$/.test(o.src))bad();
   return {t:o.t,at:day(o.at),from:pick(obj(o.from),BANK),to:pick(obj(o.to),BANK),...pick(o,{by:60,src:10,phone:30,who:60,second:60})}};
+/* The rule against payment fraud (assets/payguard.js), kept here too, so that it does not depend on the browser: when the account of an
+   existing card changes, the last account that was not in doubt stays beside it until a verification is recorded. The history only
+   grows, and the name and the date in it are of whoever is signed in. An emptied account counts as a change. */
+const strip=v=>digits(v).replace(/^0+/,''),accounts=o=>{const r=[],i=digits(o.iban).toUpperCase(),m=/^IL\d\d(\d{3})(\d{3})(\d{13})$/.exec(i);
+  if(strip(o.account))r.push([o.bank,o.branch,o.account].map(strip).join('-'));if(i)r.push(m?m.slice(1).map(strip).join('-'):i);return r};
+const sameAccount=(a,b)=>{const x=accounts(a),y=accounts(b);return x.length>0&&x.every(k=>y.includes(k))};
+const guard=(next,phone,old,oldPhone,by,today)=>{const base=old.chg?old.chg.from:old,was=old.log||[],left=was.map(x=>JSON.stringify(x)),added=[];
+  for(const x of next.log||[]){const i=left.indexOf(JSON.stringify(x));if(i>=0)left.splice(i,1);else if(x.t==='no'||x.t==='ok'&&sameAccount(next,x.to))added.push({...x,at:today,by,from:pick(base,BANK)})}
+  if(strip(oldPhone)!==strip(phone))added.unshift({t:'phone',at:today,...(oldPhone?{from:oldPhone}:{}),...(phone?{to:phone}:{})});
+  const r={...next},log=[...was,...added].slice(-MAXLOG);delete r.log;if(log.length)r.log=log;
+  if(accounts(base).length&&!sameAccount(next,base)){
+    if(added.some(x=>x.t==='ok'&&x.who&&x.phone))delete r.chg;
+    else r.chg={at:old.chg&&old.chg.at||today,from:pick(base,BANK),...pick({phone:old.chg?old.chg.phone:oldPhone},{phone:30}),other:!!(old.chg&&old.chg.other)}}
+  return r};
 const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:day(c.at),from:pick(obj(c.from),BANK),...pick(c,{phone:30}),other:c.other===true}}
   if(o.log!=null){if(!Array.isArray(o.log)||o.log.length>MAXLOG)bad();if(o.log.length)r.log=o.log.map(change)}return r},
   plan:o=>small({parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{name:100,supplier:100,plan:20,actual:20}))}))})};
@@ -66,7 +80,7 @@ export function service(env,send=fetch){
     if(!r.ok)throw new Refuse(known(j&&j.message),r.status===401||r.status===403||j&&j.code==='42501'?403:400);
     return j};
   /* only sentences we wrote ourselves go back; anything else could quote a value */
-  const KNOWN=['vault closed','not allowed','daily limit reached','changed meanwhile','key changed','row limit reached','bad request'];
+  const KNOWN=['vault closed','not allowed','daily limit reached','changed meanwhile','key changed','row limit reached','bad request','export blocked','wrong master key'];
   const known=m=>KNOWN.includes(m)?m:'database refused';
 
   async function run(token,q){
@@ -81,7 +95,7 @@ export function service(env,send=fetch){
       return {linked:true,rows:out.sort((a,b)=>a.from<b.from?-1:1)}}
     const base={gate_secret:g,target:org,mod};
     const tools=async w=>{const raw=await R.unwrapKey(w,org);
-      if(!R.isCurrent(w))await rpc(token,'vault_rewrap',{...base,was:w,fresh:await R.wrapKey(raw,org)});return toolsOf(raw)};
+      if(!R.isCurrent(w))await rpc(token,'vault_rewrap',{...base,was:w,fresh:await R.wrapKey(raw,org),mark:R.mark()});return toolsOf(raw)};
     const place=id=>({org,mod,id});
 
     if(q.action==='list'){
@@ -95,21 +109,28 @@ export function service(env,send=fetch){
       if(!WHY.includes(q.why)||!Array.isArray(ids)||ids.length>5000||!ids.every(x=>UUID.test(x)))throw new Refuse('bad request');
       const r=await rpc(token,'vault_open',{...base,ids,why:q.why});if(!r.rows.length)return {rows:[]};
       const T=await tools(r.wrapped);
-      return {rows:await Promise.all(r.rows.map(async x=>({id:x.id,rev:x.rev,hidden:await T.open(x.secret,place(x.id),'secret'),...(x.body?{data:await T.open(x.body,place(x.id),'body')}:{})})))}}
+      const all=await Promise.all(r.rows.map(async x=>{try{return {id:x.id,rev:x.rev,hidden:await T.open(x.secret,place(x.id),'secret'),...(x.body?{data:await T.open(x.body,place(x.id),'body')}:{})}}catch(e){return null}}));
+      const rows=all.filter(Boolean),broken=all.length-rows.length;if(!rows.length)throw new Error('nothing opens');   // one damaged card does not stop the others, and is counted
+      return broken?{rows,broken}:{rows}}
 
     if(q.action==='save'){
-      /* a row: {id, rev} of an existing card or neither for a new one, data, and hidden. hidden null = did not change; then last
-         carries the last digits that the list already shows, so they stay as they were */
+      /* a row: {id, rev} of an existing card or neither for a new one, data, and hidden. hidden null = did not change. What the
+         list shows of the hidden part is made here, from the card itself, and never taken from the browser */
       if(!Array.isArray(q.rows)||!q.rows.length||q.rows.length>200)throw new Refuse('bad request');
       const rows=q.rows.map(x=>{if(!x||typeof x!=='object'||!x.data||typeof x.data!=='object')throw new Refuse('bad request');
         const old=x.id!=null;if(old&&(!UUID.test(x.id)||!Number.isInteger(x.rev))||!old&&!x.hidden)throw new Refuse('bad request');
         const data=pick(x.data,spec.list),hidden=x.hidden?{...pick(x.hidden,spec.hidden),...(spec.more?MORE[spec.more](x.hidden):{})}:null;if(!data.name)throw new Refuse('name missing');
-        const last={};if(hidden)Object.assign(last,masks(hidden,spec.mask));else for(const k in spec.mask){const v=x.last&&x.last[k];if(v!=null)last[k]=/^\w{0,4}$/.test(v)?v:''}
-        if(spec.more==='guard'&&(hidden?hidden.chg:x.last&&x.last.chg))last.chg='1';   // the list marks a card that waits for verification
-        return {id:old?x.id:crypto.randomUUID(),rev:old?x.rev:null,data:{...data,last},hidden}});
+        for(const k of spec.days||[])day(data[k]);
+        return {id:old?x.id:crypto.randomUUID(),rev:old?x.rev:null,data,hidden}});
       const same=x=>{const v=[].concat(spec.index).map(k=>digits(x.hidden[k]??x.data[k]));return v.every(Boolean)?v.join('|').replace(/^0+/,''):''};
-      const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org)}),T=await tools(w);
-      const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org)});   // tools() has just re-encrypted it
+      const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()}),T=await tools(w);
+      const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()});   // tools() has just re-encrypted it
+      const need=rows.filter(x=>x.rev!==null&&(spec.more==='guard'||!x.hidden)).map(x=>x.id);
+      if(need.length){const b=await rpc(token,'vault_before',{...base,ids:need}),by=new Map(b.rows.map(x=>[x.id,x])),today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+        for(const x of rows)if(need.includes(x.id)){const o=by.get(x.id);if(!o||o.rev!==x.rev)throw new Refuse('changed meanwhile');
+          const was=await T.open(o.body,place(x.id),'body');if(spec.more!=='guard'){x.last=was.last||{};continue}
+          const h=await T.open(o.secret,place(x.id),'secret');x.hidden=guard(x.hidden||h,x.data.phone||'',h,was.phone||'',pick({by:String(b.me||'').slice(0,60)},{by:60}).by||'',today)}}
+      for(const x of rows)x.data={...x.data,last:x.hidden?{...masks(x.hidden,spec.mask),...(x.hidden.chg?{chg:'1'}:{})}:x.last};   // chg: the list marks a card that waits for verification
       const out=await rpc(token,'vault_save',{...base,wrapped_seen:now,rows_in:await Promise.all(rows.map(async x=>({id:x.id,rev:x.rev,body:await T.seal(x.data,place(x.id),'body'),
         secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.hidden?await T.index(same(x),mod):null})))});
       return {rows:out}}
