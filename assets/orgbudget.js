@@ -1,0 +1,63 @@
+/* orgbudget.js: a yearly budget for an institution split into parts, and a budget for each activity item by item.
+   Kept in this browser only (LocalFiles note 'orgbudget'), like the other files; nothing is sent to the server. */
+(function(){
+"use strict";
+const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'];
+let D=null,cur='';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const val=(o,k)=>Math.max(0,parseFloat(String(o[k]??'').replace(/[,₪\s]/g,''))||0);
+const sum=(l,k)=>l.reduce((s,x)=>s+val(x,k),0);
+/* each part: its budget, planned and actual cost of the activities charged to it, and what is left.
+   An item without an actual cost yet counts by its plan. */
+function summary(b){const used=p=>b.acts.filter(a=>a.part===p).flatMap(a=>a.items),spent=i=>String(i.actual??'').trim()!==''?val(i,'actual'):val(i,'plan');
+  const parts=b.parts.map(p=>{const it=used(p.name),budget=val(p,'amount'),exp=it.reduce((s,i)=>s+spent(i),0);return {name:p.name,budget,plan:sum(it,'plan'),actual:sum(it,'actual'),left:budget-exp}});
+  const split=sum(b.parts,'amount'),frame=val(b,'frame');return {parts,frame,split,free:frame-split,left:parts.reduce((s,p)=>s+p.left,0)}}
+/* cost of each item in the same kind of activity, by year */
+function compare(all,name,cat){const bs=all.filter(b=>b.name===name).sort((a,b)=>a.year<b.year?-1:1),items={};
+  bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{const v=val(i,'actual')||val(i,'plan');if(!i.name.trim()||!v)return;const r=items[i.name.trim()]=items[i.name.trim()]||{};r[b.year]=(r[b.year]||0)+v})));
+  return {years:[...new Set(bs.map(b=>b.year))],items}}
+
+async function orgbudget(m,t,H){
+  const {esc,ils,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
+  m.innerHTML=topicHead(t)+'<div id="ob"><p class="note">טוען…</p></div>';
+  const box=m.querySelector('#ob');
+  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'orgbudget'):null;D=Array.isArray(d)?d:[]}}catch(e){D=D||[];id=null}
+  if(!m.isConnected)return;
+  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  const B=()=>data.find(b=>b.id===cur),act=k=>B().acts.find(a=>a.id===k);
+  const cell=(path,v,label,n)=>`<input ${path.startsWith('parts')?'style="width:6em"':''} data-o="${path}" value="${esc(v??'')}" aria-label="${esc(label)}" ${n?'inputmode="decimal" dir="ltr"':'maxlength="100"'} ${path.endsWith('supplier')?'list="osup"':''}>`;
+  function draw(){const b=B()||data[0];cur=b?b.id:'';const names=window.MosditPayments?MosditPayments.names():[];
+    box.innerHTML=`<form class="panel" id="on" novalidate><div class="fl">${data.length?`<label class="f">תקציב<select id="oc">${data.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="oi" maxlength="100"></label><label class="f">שנה<input id="oy" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">תקציב חדש</button></div><p class="note">${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}</p></form>
+     <datalist id="osup">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`+(b?`
+     <div class="calc sec"><div class="panel"><h2>חלוקת התקציב השנתי</h2><label class="f">מסגרת שנתית (₪)${cell('frame',b.frame,'מסגרת שנתית',1)}</label>
+      <div class="scroll sec"><table class="rt"><thead><tr><th>חלק</th><th>תקציב</th><th class="n">מתוכנן</th><th class="n">בפועל</th><th class="n">נשאר</th></tr></thead><tbody>${b.parts.map((p,i)=>`<tr><td>${esc(p.name)}</td><td>${cell('parts.'+i+'.amount',p.amount,'תקציב '+p.name,1)}</td><td class="n" data-p="${i}.plan"></td><td class="n" data-p="${i}.actual"></td><td class="n" data-p="${i}.left"></td></tr>`).join('')}</tbody></table></div>
+      <div class="row"><input id="opn" maxlength="60" aria-label="שם חלק נוסף" placeholder="חלק נוסף" style="width:12em"><button class="btn g" type="button" id="opa">הוספת חלק</button></div></div>
+      <div class="res"><div class="lab">נשאר מהתקציב שחולק</div><div class="big" id="ol"></div><dl id="od"></dl><div class="note">הוצאה שעוד לא נרשמה לה עלות בפועל נספרת לפי התכנון.</div></div></div>
+     <div class="sec"><h2>פעילויות</h2><form class="panel" id="oa" novalidate><div class="fl"><label class="f">סוג<select id="oat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><label class="f">שם הפעילות<input id="oan" maxlength="100"></label><label class="f">על חשבון<select id="oap">${b.parts.map(p=>`<option ${p.name==='פעילות חברתית'?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button class="btn" type="submit" style="align-self:end">פעילות חדשה</button></div></form>
+      ${b.acts.map((a,i)=>`<div class="panel sec"><h2>${esc(a.name)} <small class="note">${esc(a.cat)}, על חשבון ${esc(a.part)}</small></h2><div class="scroll"><table><thead><tr><th>פריט</th><th>ספק</th><th>מתוכנן</th><th>בפועל</th><th></th></tr></thead><tbody>${a.items.map((x,j)=>{const q=`acts.${i}.items.${j}.`;return `<tr><td>${cell(q+'name',x.name,'פריט')}</td><td>${cell(q+'supplier',x.supplier,'ספק')}</td><td>${cell(q+'plan',x.plan,'מתוכנן '+x.name,1)}</td><td>${cell(q+'actual',x.actual,'בפועל '+x.name,1)}</td><td><button class="x" type="button" data-ix="${i}.${j}" aria-label="מחיקת ${esc(x.name)}">×</button></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ</td><td class="n" data-a="${i}.plan"></td><td class="n" data-a="${i}.actual"></td><td></td></tr></tfoot></table></div><div class="row"><button class="btn g" type="button" data-ia="${esc(a.id)}">הוספת פריט</button><button class="btn g" type="button" data-ad="${esc(a.id)}">מחיקת הפעילות</button></div></div>`).join('')||'<div class="empty sec">עוד אין פעילויות.</div>'}</div>
+     <div class="sec panel"><h2>השוואה בין שנים</h2><label class="f">סוג פעילות<select id="ox">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><div id="oxr" class="sec"></div></div>
+     <div class="row"><button class="btn g" type="button" id="obd">מחיקת התקציב הזה</button></div>`:'');
+    const $=s=>box.querySelector(s);
+    $('#on').onsubmit=e=>{e.preventDefault();const name=$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year)return toast('צריך שם מוסד ושנה');if(data.some(x=>x.name===name&&x.year===year))return toast('כבר יש תקציב למוסד ולשנה האלה');
+      const old=data.filter(x=>x.name===name).pop();cur=uid();data.push({id:cur,name,year,frame:'',parts:(old?old.parts.map(p=>p.name):PARTS).map(n=>({name:n,amount:''})),acts:[]});store();draw()};
+    if($('#oc'))$('#oc').onchange=e=>{cur=e.target.value;draw()};
+    if(!b)return;
+    const totals=()=>{const s=summary(b);$('#ol').textContent=ils(s.left);$('#od').innerHTML=`<dt>מסגרת שנתית</dt><dd>${ils(s.frame)}</dd><dt>חולק</dt><dd>${ils(s.split)}</dd><dt>${s.free<0?'חולק מעל המסגרת':'עוד לא חולק'}</dt><dd>${ils(Math.abs(s.free))}</dd>`;
+      box.querySelectorAll('[data-p]').forEach(td=>{const [i,k]=td.dataset.p.split('.');td.textContent=ils(s.parts[i][k]);if(k==='left')td.closest('tr').classList.toggle('ch',s.parts[i].left<0)});
+      box.querySelectorAll('[data-a]').forEach(td=>{const [i,k]=td.dataset.a.split('.');td.textContent=ils(sum(b.acts[i].items,k))});
+      const c=compare(data,b.name,$('#ox').value),n=Object.keys(c.items);
+      $('#oxr').innerHTML=n.length?`<div class="scroll"><table><thead><tr><th>פריט</th>${c.years.map(y=>`<th class="n">${esc(y)}</th>`).join('')}</tr></thead><tbody>${n.map(k=>`<tr><td>${esc(k)}</td>${c.years.map(y=>`<td class="n">${c.items[k][y]?ils(c.items[k][y]):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p class="note">אין עדיין עלויות לסוג הזה.</p>'};
+    box.oninput=e=>{const p=e.target.dataset.o;if(!p)return;const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],b)[last]=e.target.value;store();totals()};
+    $('#ox').onchange=totals;
+    $('#opa').onclick=()=>{const n=$('#opn').value.trim();if(!n||b.parts.some(p=>p.name===n))return toast('צריך שם שעוד לא קיים');b.parts.push({name:n,amount:''});store();draw()};
+    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:ITEMS.map(n=>({name:n,supplier:'',plan:'',actual:''}))});store();draw()};
+    box.querySelectorAll('[data-ia]').forEach(x=>x.onclick=()=>{act(x.dataset.ia).items.push({name:'',supplier:'',plan:'',actual:''});store();draw()});
+    box.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{const [i,j]=x.dataset.ix.split('.');b.acts[i].items.splice(+j,1);store();draw()});
+    const twice=(x,fn)=>{let armed=false;x.onclick=()=>{if(!armed){armed=true;x.textContent='ללחוץ שוב למחיקה';return}fn();store();draw()}};
+    box.querySelectorAll('[data-ad]').forEach(x=>twice(x,()=>{b.acts=b.acts.filter(a=>a.id!==x.dataset.ad)}));
+    twice($('#obd'),()=>{data.splice(data.indexOf(b),1);cur=''});
+    totals()}
+  draw()}
+window.OrgBudget={reset(){D=null;cur=''},summary,compare};
+Object.assign(window.MosditCalcs,{orgbudget});
+})();

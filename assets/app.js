@@ -60,6 +60,7 @@ function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)ret
 const CATS=[
   {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי, תשלומים ממיתר, הפעלה בחופשות ותל״ן.'},
  {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
+ {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, ותשלומים.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
  {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
  {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
@@ -73,6 +74,8 @@ const T=[
  {id:'vacation',cat:'moe',name:'חופשות וימי פעילות',c:'#0369a1',desc:'חינוך מיוחד: תכנון ההפעלה בחופשות ודוח ביצוע. חינוך טכנולוגי: ימי הזנה והסעה ועלותם.'},
  {id:'tln',cat:'moe',name:'תל״ן',c:'#7c3aed',desc:'שעות מעבר לתקן לפי שעות הסיום, צורך בוועדת חריגים, וסכום מרבי לגבייה מההורים.'},
  {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
+ {id:'payments',cat:'pay',name:'תשלומים וקובץ מס״ב',c:'#2f6f4f',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
+ {id:'orgbudget',cat:'pay',name:'תקציב שנתי ופעילויות',c:'#5a7d2a',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
@@ -423,7 +426,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
   stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
