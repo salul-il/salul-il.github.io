@@ -21,7 +21,7 @@ const plain=async({blob,...x})=>({...x,buf:await blob.arrayBuffer()});
 const whole=o=>{if(!o||!o.buf)return o;const {buf,...x}=o;return {...x,blob:new Blob([buf],{type:x.mime})}};
 /* all or nothing: removes the ids in gone and writes the rows. strict: a row that belongs to another user stops everything */
 const write=async(rows,gone=[],strict)=>{const go=rows=>tx('readwrite',s=>{for(const id of gone)s.delete(id);
-  for(const o of rows){if(!strict){s.put(o);continue}const r=s.get(o.id);r.onsuccess=()=>{if(r.result&&r.result.uid!==o.uid)s.transaction.abort();else s.put(o)}}});
+  for(const o of rows){if(!strict){s.put(o);continue}const r=s.get(o.id);r.onsuccess=()=>{try{if(r.result&&r.result.uid!==o.uid)throw 0;s.put(o)}catch(e){s.transaction.abort()}}}});
   try{await go(rows)}catch(e){await go(await Promise.all(rows.map(plain)))}};
 /* Going back to 1.42 and forward again. When 1.42 saves the timetable, the absences or the staff, it writes only the fields it
    knows, and what 1.43 added would be gone. So a second note, <name>-more, holds these additions by the id of what they
