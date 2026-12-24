@@ -1,0 +1,2 @@
+-- Already on the live database. Its content is private and is kept outside this repository, on purpose.
+-- This file must stay: the live database has this version recorded and looks for its file. Do not add SQL here.

@@ -4,7 +4,7 @@ name: Database rules
 
 on:
   pull_request:
-    paths: ["supabase/**", "scripts/test-db.sh", ".github/workflows/test-db.yml"]
+    paths: ["supabase/**", "scripts/test-db.sh", "scripts/test-migrations.sh", ".github/workflows/test-db.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,3 +23,4 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: scripts/test-db.sh
+      - run: scripts/test-migrations.sh
