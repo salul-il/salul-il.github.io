@@ -211,10 +211,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.class
 const Tasks=window.MosditTasks,openTasks=new Set();let holdBy=''; // whose tasks alone are shown: a code of who holds them up
 const dayNow=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))holdBy='';
-  const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
+  const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta,rep:t.rep,from:t.from,last:t.last}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true,...extra(x)}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src,...extra(t)}));
-  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due},'link')}${Tasks.details(x,openTasks.has(x.key))}</li>`;
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due,repeat:Tasks.repOf(x),first:x.from},'link')}${Tasks.details(x,openTasks.has(x.key),dayNow())}</li>`;
   const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
     return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
   return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',pick('mail'),'mail','משימה מהמייל')+
@@ -590,12 +590,18 @@ document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b
 const taskOf=k=>tasks().find(x=>x.key===k);
 /* One change after the other, each on the task as the one before it left it: two fields changed quickly are both kept. */
 let taskQ=Promise.resolve();
-function editTask(k,d,ch){taskQ=taskQ.then(()=>{const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()}),...ch};
-  Object.keys(o).forEach(x=>{if(o[x]===undefined)delete o[x]});return put(o).then(ok=>{if(!ok)refresh()})})}
+function editTask(k,d,ch){taskQ=taskQ.then(()=>{const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()})};Object.assign(o,typeof ch==='function'?ch(o):ch);
+  Object.keys(o).forEach(x=>{if(o[x]===undefined)delete o[x]});return put(o).then(ok=>{if(!ok)refresh();else if(location.hash==='#calendar')MosditInfo.tasksChanged(k);return ok&&o})});return taskQ}
+let ticked={k:'',at:0}; // a double click is one tick: the same box already stands for the next time
+function tickTask(el){const k=el.dataset.tk,t=taskOf(k),r=t&&Tasks.repOf(t);
+  if(r&&(!el.checked||ticked.k===k&&Date.now()-ticked.at<1500)){el.checked=false;return}
+  if(r)ticked={k,at:Date.now()};
+  const on=el.checked;editTask(k,el.dataset,x=>Tasks.tick(x,on)).then(o=>{if(o&&r)toast('בוצע. המועד הבא: '+o.due.split('-').reverse().join('/'))})}
 document.addEventListener('change',e=>{const el=e.target;
-  if(el.dataset.tk)editTask(el.dataset.tk,el.dataset,{done:el.checked});
-  else if(el.dataset.td)editTask(el.dataset.td,el.dataset,{due:el.value});
-  else if(el.dataset.tf)editTask(el.dataset.tk2,el.dataset,Tasks.change(el.dataset.tf,el.value))});
+  if(el.dataset.tk)tickTask(el);
+  else if(el.dataset.td)editTask(el.dataset.td,el.dataset,t=>Tasks.setDue(t,el.value));
+  else if(el.dataset.tf)editTask(el.dataset.tk2,el.dataset,t=>Tasks.change(el.dataset.tf,el.value,t))});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tundo]');if(b){ticked.k='';editTask(b.dataset.tundo,b.dataset,Tasks.undo)}});
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.tmore;if(k&&e.target.isConnected)openTasks[e.target.open?'add':'delete'](k)},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-hold]');if(b){const id=b.dataset.hold;holdBy=id===holdBy?'':id;refresh()}});
 document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;

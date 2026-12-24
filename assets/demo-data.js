@@ -93,7 +93,7 @@ const have=x=>({s:'have',x:x||''});
 const docs=(inst,name,d)=>({kind:'docs',key:'docs-'+inst,topic:'docs',inst,name,type:'school',docs:d,own:{},ts:ts(3)});
 const task=(key,name,due,src,done)=>({kind:'task',key,name,src,done:!!done,due,ts:ts(5)});
 const items=[
-  task('demo1','לאסוף אישור כיבוי אש מהיועץ',day(6),'self'),task('demo2','לשלוח להורים מכתב על הטיול השנתי',day(3),'self'),task('demo3','לעדכן את רשימת מורשי החתימה',day(-2),'self'),task('demo4','להזמין ציוד משרדי',day(-9),'self',true),
+  task('demo1','לאסוף אישור כיבוי אש מהיועץ',day(6),'self'),task('demo2','לשלוח להורים מכתב על הטיול השנתי',day(3),'self'),task('demo3','לעדכן את רשימת מורשי החתימה',day(-2),'self'),task('demo4','להזמין ציוד משרדי',day(-9),'self',true),{...task('demo5','להעביר לחשבות השכר את השעות של החודש',day(9),'self'),rep:'month',from:day(9)},
   docs(CA,A,{license:have(Y+'-08-31'),declare:have(),safety:have(day(20)),use:have(Y+'-08-31'),permit:have(),health:have(day(160)),teachers:have(),service:have(),plans:have(),infra:have(),fire:have(day(18)),elec1:have(day(400)),elec2:have(day(210)),insur:have(day(95)),nihul:have(day(120)),tax:have(day(100))}),
   docs(CB,B,{license:have(Y+'-08-31'),declare:have(),safety:{s:'missing',x:''},use:have(Y+'-08-31'),permit:have(),health:have(day(-12)),teachers:{s:'missing',x:''},service:have(),fire:have(day(-4)),insur:have(day(60)),nihul:have(day(120)),tax:have(day(100))}),
   /* the file of the association: the reports of the round that is open now */
