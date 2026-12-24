@@ -109,11 +109,12 @@ function salary(m,t,H){
   const {formState,reopen,esc,num,ils,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
   const EMP=[['tax','מס הכנסה'],['ni','ביטוח לאומי'],['health','מס בריאות'],['pen','קרן פנסיה'],['edu','קרן השתלמות']];
   const ER=[['ni','ביטוח לאומי'],['pen','קרן פנסיה'],['sev','פיצויים'],['edu','קרן השתלמות'],['oth','אחר']];
-  const inp=(p,k,l)=>`<label class="f">${esc(l)} %<input type="number" step="0.01" inputmode="decimal" id="${p}-${k}"></label>`;
+  /* a row: the name, the percent, and the amount it gives (the amounts are read out in the result) */
+  const inp=(p,k,l)=>`<label class="f">${esc(l)} %<input type="number" step="0.01" inputmode="decimal" id="${p}-${k}"><span class="am" id="am-${p}-${k}" aria-hidden="true"></span></label>`;
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">סוג עבודה<input id="wk"></label><label class="f">היקף משרה<input id="sc" type="number" step="0.01" inputmode="decimal"></label><label class="f">שכר ברוטו (₪)<input id="gr" type="number" inputmode="decimal"></label></div>
    <div id="cjob"></div>
-   <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl">${EMP.map(x=>inp('e',...x)).join('')}</div>
-   <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl">${ER.map(x=>inp('r',...x)).join('')}</div>
+   <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl rates">${EMP.map(x=>inp('e',...x)).join('')}</div>
+   <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl rates">${ER.map(x=>inp('r',...x)).join('')}</div>
    <p class="note">את האחוזים ממלאים לפי סוג המשרה, לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
    <div class="res"><div class="lab">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
   let out={};
@@ -121,7 +122,8 @@ function salary(m,t,H){
     const ded=EMP.reduce((s,x)=>s+g*p('e-'+x[0]),0),er=ER.reduce((s,x)=>s+g*p('r-'+x[0]),0);
     const net=g-ded,cost=g+er;out={g,net,cost};
     $('#nb').textContent=g?ils(net):'—';
-    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt>סך ניכויים</dt><dd>${ils(ded)}</dd><dt>הפרשות מעביד</dt><dd>${ils(er)}</dd><dt>עלות שכר למעביד</dt><dd>${ils(cost)}</dd>`:''};
+    $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt class="sum">סך ניכויים</dt><dd class="sum">${ils(ded)}</dd><dt>הפרשות מעביד</dt><dd>${ils(er)}</dd><dt class="end">עלות שכר למעביד</dt><dd class="end">${ils(cost)}</dd>`:'';
+    [['e',EMP],['r',ER]].forEach(([k,L])=>L.forEach(x=>{const i=k+'-'+x[0];$('#am-'+i).textContent=g&&$('#'+i).value?ils(g*p(i)):''}))};
   window.MosditContrib.attach(m,H,()=>calc());
   m.querySelectorAll('input').forEach(i=>i.oninput=calc);
   $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו','עלות '+ils(out.cost),formState(m))};
