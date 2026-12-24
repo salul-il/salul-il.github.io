@@ -125,14 +125,14 @@ function load(o){const s=fresh(),d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
   if(MosditCohort.HEB[o.year])s.year=+o.year;s.draft=o.draft===true;s.need=MosditStudentCard.cleanNeed(o.need);return s}
 
 /* ---------- screen ---------- */
-const TABS=[['list','המצבת'],['fund','מול התקצוב'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
+const TABS=[['list','המצבת'],['fund','מול התקצוב'],['track','שווי מעבר מסלול'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
 const SHOW=300;
 function students(m,t,H){
   const {esc,num,nf,nf0,ils,ils0,toast,topicHead,readFile,sacalRows}=H;if(!S)S=fresh();
   let edit=null,last={g:'',p:'',track:'',from:''},filter={q:'',c:'',bad:false};
   m.innerHTML=topicHead(t)+`<p class="note">פרטי התלמידים נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>
    <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-st="${k}">${n}</button>`).join('')}</div><div id="sbody"></div>`;
-  const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,report,cards,next})[k](b)};
+  const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,track,report,cards,next})[k](b)};
   const touch=()=>{S.dirty=true};
   const twice=(b,fn,txt)=>{if(!b)return;let armed=false;b.onclick=()=>{if(!armed){armed=true;b.textContent=txt||'ללחוץ שוב למחיקה';return}fn()}};
   const notes=c=>c.errors.map(x=>`<div><b>לתקן:</b> ${esc(x)}</div>`).join('')+c.warns.map(x=>`<div class="note">לבדוק: ${esc(x)}</div>`).join('')||'תקין';
@@ -193,6 +193,9 @@ function students(m,t,H){
       if(S.list.length&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='הפתיחה תחליף את הרשימה שבדף. ללחוץ שוב כדי להמשיך.';return}
       em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await f.text(),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;S=n;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
 
+  /* pupils whose track here is not the one that the Ministry has, counted by class. Only the counts go to that tab */
+  const track=b=>{const by={};if(S.theirs.length)diff(S.list,S.theirs,iso(new Date())).move.forEach(({s,t})=>{if(!s.track||!t.track||s.track===t.track||!s.g)return;const k=[String(s.g).padStart(2,'0')+String(s.p||1).padStart(2,'0'),t.track,s.track].join('|');by[k]=(by[k]||0)+1});
+    MosditMucarim.trackTab(b,S.trk=S.trk||MosditMucarim.freshTrack(),H,Object.entries(by).map(([k,n])=>{const [cls,from,to]=k.split('|');return {cls,from,to,n}}))};
   const cards=b=>MosditStudentCard.tab(b,{S,H,today:iso(new Date()),label,inOn,touch,redraw:()=>go('cards')});
 
   function fund(b){const $=s=>b.querySelector(s),file=S.sacal.length>0,months=[...new Set(S.sacal.map(r=>r.m))].sort((x,y)=>x.slice(3)+x.slice(0,2)<y.slice(3)+y.slice(0,2)?-1:1);

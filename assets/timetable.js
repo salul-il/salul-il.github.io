@@ -6,7 +6,7 @@
 const S=window.MosditStaff,NOTE='timetable';
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
 const TYPES=[['front','פרונטלי'],['ind','פרטני'],['stay','שהייה'],['role','תפקיד']],TN=Object.fromEntries(TYPES);
-const TABS=[['setup','הגדרות'],['staff','עובדים וגמולים'],['place','שיבוץ'],['views','תצוגות'],['plan','תכנון משרה'],['msg','הודעה על שינוי'],['file','גיבוי']];
+const TABS=[['setup','הגדרות'],['staff','עובדים וגמולים'],['place','שיבוץ'],['views','תצוגות'],['plan','תכנון משרה'],['gan','מערכת לגן ילדים'],['msg','הודעה על שינוי'],['file','גיבוי']];
 const uid=()=>Math.random().toString(36).slice(2,9);
 const opt=(L,v)=>L.map(([k,n])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${n}</option>`).join('');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -43,6 +43,22 @@ function message(a,b,p){
   return [`שלום ${p.name},`,old?`החל מ-${show(b.from)} יש שינוי במערכת השעות שלך:`:`זו מערכת השעות שלך, החל מ-${show(b.from)}:`,
     ...ch.map(c=>`יום ${DAYS[c.d]}, שעה ${c.h}: `+(!old?c.now:c.was&&c.now?`${c.now} (במקום ${c.was})`:c.now?`נוסף ${c.now}`:`בוטל ${c.was}`))].join('\n')}
 /* Accept only a file that this screen wrote, field by field. Returns null when it is something else. */
+/* ---------- a kindergarten's week ---------- */
+/* The owner's template: the teacher works mornings and has education hours, the aide's week is a morning and an afternoon.
+   The regular aide takes every morning but one. The second aide takes the other afternoons and that morning, and a third
+   one takes the afternoon of that day. There is no afternoon on Friday. d: 0 is Sunday, 5 is Friday */
+const GAN={t1:'08:00',t2:'13:30',tf:'12:00',edu:'3',a1:'07:30',a2:'13:30',a3:'16:00',af:'12:00'};
+const mins=x=>{const [h,m]=String(x||'').split(':').map(Number);return h*60+m},span=(a,b)=>Math.max(0,mins(b)-mins(a))/60||0;
+function ganWeek(g){const w=g.w,teach={day:span(w.t1,w.t2),fri:span(w.t1,w.tf),edu:Math.max(0,+w.edu||0)},aide={am:span(w.a1,w.a2),pm:span(w.a2,w.a3),fri:span(w.a1,w.af)};
+  teach.total=5*teach.day+teach.fri+teach.edu;aide.total=5*(aide.am+aide.pm)+aide.fri;
+  const rows=g.gans.map(x=>{const days=DAYS.map((_,d)=>({am:d===x.off?'second':'main',pm:d===5?'':d===x.off?'extra':'second'})),h={main:0,second:0,extra:0};
+    days.forEach((y,d)=>{h[y.am]+=d===5?aide.fri:aide.am;if(y.pm)h[y.pm]+=aide.pm});return {...x,days,h}});
+  /* a day with more than one extra afternoon needs an extra aide for each of them */
+  const extra=DAYS.map((_,d)=>d===5?[]:rows.filter(x=>x.off===d).map(x=>x.name));
+  return {teach,aide,rows,extra}}
+function cleanGan(g,id,tx){const w={};for(const k in GAN)w[k]=k==='edu'?tx((g.w||{}).edu??GAN.edu,5):/^\d\d:\d\d$/.test((g.w||{})[k])?g.w[k]:GAN[k];
+  return {w,gans:(Array.isArray(g.gans)?g.gans:[]).filter(x=>x&&id(x.id)).slice(0,60).map(x=>({id:x.id,name:tx(x.name),off:Math.min(5,Math.max(0,Math.round(+x.off)||0))}))}}
+
 function clean(d){
   const tx=(x,n=80)=>String(x??'').slice(0,n),id=x=>/^[a-z0-9]{1,12}$/.test(x)?x:null,day=x=>/^\d{4}-\d\d-\d\d$/.test(x)?x:'';
   if(!d||d.v!==1||!Array.isArray(d.versions)||!d.versions.length)return null;
@@ -51,7 +67,7 @@ function clean(d){
       classes:v.classes.filter(c=>id(c.id)).map(c=>({id:c.id,name:tx(c.name)})),
       staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
         roles:(p.roles||[]).map(r=>({id:tx(r.id,12),name:tx(r.name),pct:tx(r.pct,8),hours:tx(r.hours,8)})),bagrut:(p.bagrut||[]).map(b=>({subj:tx(b.subj),total:tx(b.total,8),taught:tx(b.taught,8),pupils:tx(b.pupils,8),share:tx(b.share,8),hours:tx(b.hours,8)}))})),
-      ...(v.draft===true?{draft:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
+      ...(v.draft===true?{draft:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),...(v.gan?{gan:cleanGan(v.gan,id,tx)}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
     for(const [k,s] of Object.entries(v.slots||{}))if(/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)&&s&&TN[s.t])o.slots[k]={t:s.t,c:id(s.c)||'',b:tx(s.b)};
     return o});
   if(vs.some(x=>!x))return null;return {v:1,cur:vs.some(x=>x.id===d.cur)?d.cur:vs[0].id,versions:vs}}
@@ -59,7 +75,7 @@ function clean(d){
 /* ---------- a new school year (newyear.js) ---------- */
 /* the school year, by its ending year, that a version belongs to. A version from August is of the coming year */
 const yearNum=v=>{const [y,m]=v.from.split('-').map(Number);return m>=8?y+1:y};
-const empty=v=>!v.staff.length&&!v.classes.length;
+const empty=v=>!v.staff.length&&!v.classes.length&&!(v.gan&&v.gan.gans.length);
 const isClosed=v=>!!v.lock&&iso(new Date())>=v.lock;
 function yearOf(D,y){const of=k=>D.versions.filter(v=>yearNum(v)===k&&!empty(v)),now=of(y),d=now.find(v=>v.draft),src=of(y-1).filter(v=>!v.draft).pop();
   return d?{state:'draft',v:d}:now.length?{state:'on',v:now[now.length-1]}:src?{state:'can',v:src}:{state:'none'}}
@@ -167,6 +183,23 @@ function timetable(m,t,H){
      <div class="row"><button class="btn" id="ls" type="button">שמירת הסיכום בתיק</button><span class="note">נשמרים סיכומים בלבד, בלי שמות.</span></div>`;
     $('#ls').onclick=()=>saveCalc(t.id,'תכנון משרה · '+show(v.from),n2(sum('total'))+' ש״ש',`${v.staff.length} עובדים · ${v.classes.length} כיתות · ${n2(sum('front'))} פרונטליות · ${R.filter(x=>x[1].over).length} חריגות`,{_ver:v.id})},
 
+  gan(){const v=V(),g=v.gan||{w:{...GAN},gans:[]},R=ganWeek(g),WHO={main:'סייעת קבועה',second:'סייעת משלימה',extra:'סייעת נוספת',"":'—'},keep=()=>{v.gan=g;save()};
+    const tm=(k,l)=>`<label class="f">${l}<input type="time" data-gw="${k}" value="${g.w[k]}"></label>`;
+    B().innerHTML=`<div class="calc noprint"><div class="panel"><h2>שעות הגן</h2><div class="fl">${tm('t1','גננת, מ-')}${tm('t2','גננת, עד')}${tm('tf','גננת ביום ו, עד')}<label class="f">שעות חינוך בשבוע<input data-gw="edu" inputmode="decimal" value="${esc(g.w.edu)}"></label>${tm('a1','סייעת בוקר, מ-')}${tm('a2','סוף הבוקר ותחילת הצהרון')}${tm('a3','סוף הצהרון')}${tm('af','סייעת ביום ו, עד')}</div>
+      <p class="note">השעות ההתחלתיות הן דוגמה, ומשנים אותן לפי הגן.</p>
+      <div class="row"><label class="f">שם הגן<input id="gn" maxlength="80"></label><label class="f">היום החופשי של הסייעת הקבועה<select id="go">${opt(DAYS.map((n,i)=>[i,'יום '+n]),g.gans.length%5)}</select></label><button class="btn g" id="ga" type="button">הוספת גן</button></div></div>
+     <div class="res"><div class="lab">שעות סייעת בשבוע, לגן</div><div class="big">${n2(R.aide.total)}</div><dl><dt>בוקר, 5 ימים</dt><dd>${n2(5*R.aide.am)}</dd><dt>צהרון, 5 ימים</dt><dd>${n2(5*R.aide.pm)}</dd><dt>יום ו</dt><dd>${n2(R.aide.fri)}</dd><dt>שעות גננת בשבוע, לגן</dt><dd>${n2(R.teach.total)}</dd><dt>מזה שעות חינוך</dt><dd>${n2(R.teach.edu)}</dd></dl></div></div>
+    ${R.rows.length?`<div class="ttprint">${R.rows.map((x,i)=>`<div class="sec"><h2>${esc(x.name)}</h2><div class="scroll"><table class="ttg"><thead><tr><th></th>${DAYS.map(n=>`<th>${n}</th>`).join('')}</tr></thead><tbody>${[['am','בוקר'],['pm','צהרון']].map(([k,l])=>`<tr><th>${l}</th>${x.days.map((y,d)=>`<td class="${y[k]?'':'off'}"><div class="${y[k]==='main'?'k-front':y[k]==='second'?'k-ind':y[k]?'k-role':''}">${WHO[y[k]]}${y[k]?`<br><small dir="ltr">${k==='am'?g.w.a1+'-'+(d===5?g.w.af:g.w.a2):g.w.a2+'-'+g.w.a3}</small>`:''}</div></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p class="note">שעות בשבוע: קבועה ${n2(x.h.main)}, משלימה ${n2(x.h.second)}, נוספת ${n2(x.h.extra)}.</p><div class="row noprint"><label class="f">היום החופשי<select data-go="${i}" aria-label="היום החופשי, ${esc(x.name)}">${opt(DAYS.map((n,j)=>[j,'יום '+n]),x.off)}</select></label><button class="btn g" type="button" data-gx="${i}" data-ask="${esc(x.name)}">הסרת הגן</button></div></div>`).join('')}</div>
+     ${R.extra.some(l=>l.length>1)?`<p class="warnline" role="status">${R.extra.map((l,d)=>l.length>1?`ביום ${DAYS[d]} צריך ${l.length} סייעות נוספות בצהרון: ${esc(l.join(', '))}.`:'').filter(Boolean).join(' ')} כשהימים החופשיים שונים, סייעת נוספת אחת מספיקה לכל הגנים.</p>`:''}
+     <div class="sec"><h2>סך השעות בשבוע, ${R.rows.length} גנים</h2><div class="scroll"><table><thead><tr><th>תפקיד</th><th class="n">שעות</th></tr></thead><tbody><tr><td>גננת</td><td class="n">${n2(R.teach.total*R.rows.length)}</td></tr>${['main','second','extra'].map(k=>`<tr><td>${WHO[k]}</td><td class="n">${n2(R.rows.reduce((s,x)=>s+x.h[k],0))}</td></tr>`).join('')}</tbody></table></div></div>
+     <div class="row noprint"><button class="btn g" type="button" id="gp">הדפסה</button></div>`:'<div class="sec empty">עוד אין גנים. מוסיפים שם ויום חופשי, ומקבלים את המערכת השבועית.</div>'}`;
+    B().querySelectorAll('[data-gw]').forEach(i=>i.onchange=()=>{if(!i.value&&i.dataset.gw!=='edu'){i.value=g.w[i.dataset.gw];return}g.w[i.dataset.gw]=i.dataset.gw==='edu'?String(Math.max(0,num(i.value))):i.value;keep();draw()});
+    $('#ga').onclick=()=>{const n=$('#gn').value.trim();if(!n){toast('חסר שם הגן');return}g.gans.push({id:uid(),name:n,off:+$('#go').value});keep();draw();$('#gn').focus()};
+    B().querySelectorAll('[data-go]').forEach(s=>s.onchange=()=>{g.gans[+s.dataset.go].off=+s.value;keep();draw()});
+    B().querySelectorAll('[data-gx]').forEach(b=>b.onclick=()=>{g.gans.splice(+b.dataset.gx,1);keep();draw()});
+    if($('#gp'))$('#gp').onclick=()=>window.MosditExport.print('מערכת שבועית לגנים',R.rows.length)},
+
   msg(){const v=V(),O=D.versions.filter(x=>x!==v&&!x.draft&&x.from<v.from);if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
     if(prev!=='-'&&!O.some(x=>x.id===prev))prev=O.length?O[O.length-1].id:'-';const a=O.find(x=>x.id===prev),M=v.staff.map(p=>[p,message(a,v,p)]).filter(x=>x[1]);
     B().innerHTML=`<div class="panel"><p>נוסח מוכן לכל עובד שהמערכת שלו השתנתה לעומת גרסה קודמת. המערכת לא שולחת את ההודעה: מעתיקים ושולחים.</p><label class="f">השוואה לגרסה<select id="mp">${opt([...O.map(x=>[x.id,'מ-'+show(x.from)]),['-','בלי השוואה, המערכת המלאה']],prev)}</select></label></div>
@@ -187,7 +220,7 @@ function timetable(m,t,H){
     const v=V(),y=MosditCohort.HEB[yearNum(v)]||'';$('#tdl').innerHTML=v.draft?`<p><span class="pill st-pending">טיוטה ל${y}</span> כאן מעדכנים מה שהשתנה מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>`:isClosed(v)?'<p>השנה הזו נסגרה לעריכה. <button class="link" type="button" id="tdo">פתיחה לעריכה</button></p>':'';
     if($('#tdo'))$('#tdo').onclick=()=>{delete v.lock;save();draw()}};
   /* a closed year is for viewing: choosing whom to see still works */
-  const freeze=()=>{if(isClosed(V())&&['setup','staff','place'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
+  const freeze=()=>{if(isClosed(V())&&['setup','staff','place','gan'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
   const draw=()=>{m.querySelectorAll('[data-tt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tt===tab));head();const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]();freeze()};
   m.innerHTML=topicHead(t)+`<p class="note noprint" id="tl" role="status">שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.</p><div class="fl noprint"><label class="f">גרסה<select id="tv"></select></label></div><div class="noprint" id="tdl"></div>
    <div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-tt="${k}">${n}</button>`).join('')}</div><div id="tb0"></div><div class="noprint">${topicHist(t)}</div>`;
@@ -201,5 +234,5 @@ function timetable(m,t,H){
       D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
+window.MosditTimetable={GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
 })();
