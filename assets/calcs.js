@@ -11,15 +11,20 @@
 /* ===================================================================== */
 /* Topic -> classification, from the user's sheet. Unknown topics can be classified on screen. */
 const MITAR_CLASS={'אגרת שכפול יסודי':'שירותים','גפן - מוכש"ר':'שירותים','ה.נלוות ח.מיוחד-מוסד':'שירותים','הזנת יוח"א':'שירותים','העשרה ח.מיוחד-מוסד':'שירותים','הפרא רפואי - חרדי':'שירותים','חופש.מוכר.חנ"מ-חרדי':'מוכרים','מ.יובל מ. סגור-חרדי':'מוכרים','מוכר.סגור-ג.טיול-חרד':'מוכרים','מוכרים סגורים - חרדי':'מוכרים','מזכירים':'שירותים','מסיבות כית.וסל תרבות':'שירותים','סייעות כיתתיות':'מוכרים','סיעות כית.ב"ס חריגות':'מוכרים',"ע.סוצ'פרא רפואי-חרדי":'שירותים','רופא פרא רפואי-חרדי':'שירותים','שרותי היקף - ח.מיוחד':'שירותים','שרתים':'שירותים','תשלומי הורים חומרים':'שירותים','סל תלמיד לעולה-עי"ס':'מוכרים'};
+/* rows of a Mitar payments file, or null. y: year the payment is for; cy, cm: year and month it was calculated */
+function mitarRows(rows,H){
+  const {num,xlDate,findCol}=H,h=rows[0]||[],ci={y:findCol(h,['חודש תחולה']),c:findCol(h,['חודש חישוב']),s:findCol(h,['סמל מוטב']),t:findCol(h,['תאור נושא','תיאור נושא']),due:findCol(h,['סך הכל מגיע']),paid:findCol(h,['שולם']),ex:findCol(h,['יתרת ביצוע החודש'])};
+  if(ci.y<0||ci.t<0||ci.ex<0)return null;
+  const yr=s=>{s=String(s||'').trim();let x;const xd=xlDate(s);if(xd)return xd.getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
+  const mo=s=>{const xd=xlDate(s),x=/^\s*(\d{1,2})[\/.\-]/.exec(String(s||''));return xd?xd.getMonth()+1:x?+x[1]:0};
+  return rows.slice(1).map(r=>({y:yr(r[ci.y]),cy:ci.c>=0?yr(r[ci.c]):'',cm:ci.c>=0?mo(r[ci.c]):0,sym:ci.s>=0?String(r[ci.s]||'').trim():'',topic:String(r[ci.t]||'').trim(),due:ci.due>=0?num(r[ci.due]):0,paid:ci.paid>=0?num(r[ci.paid]):0,exec:num(r[ci.ex])})).filter(r=>r.topic)}
 function mitar(m,t,H){
-  const {esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast,readFile,xlDate,findCol}=H;const $=s=>m.querySelector(s);
+  const {esc,num,ils,ils0,nf,saveCalc,topicHead,topicHist,toast,readFile}=H;const $=s=>m.querySelector(s);
   const st={rows:[],cls:Object.assign({},MITAR_CLASS),year:''};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובץ תשלומים ממיתר (CSV)<input id="mf" type="file" accept=".csv,text/csv"></label><label class="f">שנה<select id="my"></select></label></div>
    <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר. הקובץ נקרא בדפדפן בלבד ולא נשמר. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
    <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span></div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
    <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div>`+topicHist(t);
-  const col=findCol;
-  const yr=s=>{s=String(s||'').trim();let x;const xd=xlDate(s);if(xd)return xd.getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
   let out={};
   const calc=()=>{const R=st.rows.filter(r=>String(r.y)===String(st.year));const by={};
     R.forEach(r=>{const k=r.topic;by[k]=by[k]||{due:0,paid:0,exec:0};by[k].due+=r.due;by[k].paid+=r.paid;by[k].exec+=r.exec});
@@ -32,10 +37,8 @@ function mitar(m,t,H){
     $('#mdl').innerHTML=st.rows.length?`<dt>מוכרים</dt><dd>${ils0(tot['מוכרים'])}</dd><dt>שירותים</dt><dd>${ils0(tot['שירותים'])}</dd><dt>לא מסווג</dt><dd>${ils0(tot['לא מסווג'])}</dd>`:'';
     out={all,tot}};
   const fillYears=()=>{const ys=[...new Set(st.rows.map(r=>r.y))].filter(Boolean).sort();if(!ys.includes(st.year))st.year=ys[ys.length-1]||'';$('#my').innerHTML=ys.map(y=>`<option ${String(y)===String(st.year)?'selected':''}>${y}</option>`).join('');calc()};
-  $('#mf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const rows=await readFile(f);const h=rows[0]||[];
-      const ci={y:col(h,['חודש תחולה']),t:col(h,['תאור נושא','תיאור נושא']),due:col(h,['סך הכל מגיע']),paid:col(h,['שולם']),ex:col(h,['יתרת ביצוע החודש'])};
-      if(ci.y<0||ci.t<0||ci.ex<0){toast('לא נמצאו הכותרות הצפויות בקובץ');return}
-      st.rows=rows.slice(1).map(r=>({y:yr(r[ci.y]),topic:String(r[ci.t]||'').trim(),due:ci.due>=0?num(r[ci.due]):0,paid:ci.paid>=0?num(r[ci.paid]):0,exec:num(r[ci.ex])})).filter(r=>r.topic);
+  $('#mf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const rows=mitarRows(await readFile(f),H);if(!rows){toast('לא נמצאו הכותרות הצפויות בקובץ');return}
+      st.rows=rows;
       $('#msrc').textContent=`נטענו ${st.rows.length} שורות מהקובץ. הנתונים בדפדפן בלבד.`;fillYears();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
   $('#my').onchange=e=>{st.year=e.target.value;calc()};
   m.addEventListener('change',e=>{const k=e.target.dataset.k;if(k!=null){if(e.target.value==='לא מסווג')delete st.cls[k];else st.cls[k]=e.target.value;calc()}});
@@ -156,11 +159,11 @@ const STRENGTH_FIELDS=[
 ];
 const STRENGTH_TOTALS=[['income','סך ההכנסות'],['expenses','סך ההוצאות'],['surplus','עודף או גירעון'],['current_assets','רכוש שוטף'],['assets','סך הנכסים'],['current_liabilities','התחייבויות שוטפות'],['liabilities','סך ההתחייבויות'],['op','נכסים נטו לפעילות'],['net_assets','סך הנכסים נטו']];
 function strength(m,t,H){
-  const {esc,num,nf,ils0,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
+  const {esc,num,nf,ils,ils0,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
   const Y=[['cur','שנה אחרונה'],['prev','שנה קודמת']];
   const one=v=>Number(v).toLocaleString('he-IL',{minimumFractionDigits:1,maximumFractionDigits:1}),pc=v=>one(v*100)+'%';
   const head=(k,o)=>Y.map(([y,n])=>`<td class="n">${o(y,n)}</td>`).join('');
-  m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">שם הגוף (לשמירה בתיק)<input id="fn" maxlength="80"></label><label class="f">סוג המוסד<select id="fk">${STRENGTH_KINDS.map(k=>`<option value="${k[0]}">${esc(k[1])}</option>`).join('')}</select></label></div>
+  m.innerHTML=topicHead(t)+window.StrengthImport.html(Y)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">שם הגוף (לשמירה בתיק)<input id="fn" maxlength="80"></label><label class="f">סוג המוסד<select id="fk">${STRENGTH_KINDS.map(k=>`<option value="${k[0]}">${esc(k[1])}</option>`).join('')}</select></label></div>
    <p class="note">סכומים בש״ח. שדה ריק נחשב 0. השנה הקודמת לא חובה, והיא משמשת להשוואה. הנתונים נשלחים לשרת לחישוב ולא נשמרים בו.</p>
    <div class="scroll"><table class="rt"><thead><tr><th></th>${Y.map(y=>`<th class="n">${y[1]}</th>`).join('')}</tr></thead><tbody>
    <tr><td>שנת הדוח</td>${head('year',(y,n)=>`<input type="number" min="2000" max="2100" data-y="${y}" data-k="year" aria-label="שנת הדוח, ${n}">`)}</tr>
@@ -170,7 +173,7 @@ function strength(m,t,H){
    </tbody></table></div><div class="row"><button class="btn" id="fgo" type="button">חישוב</button><span class="note" id="fst" role="status"></span></div></div>
    <div class="res"><div class="lab" id="fl1">ציון איתנות</div><div class="big" id="fb">—</div><dl id="fd"></dl><p class="note">אומדן פנימי. הקביעה הסופית היא של חשבות משרד החינוך.</p><div class="row"><button class="btn l" id="fsv" type="button">שמור בתיק</button></div></div></div>
    <div id="fr"></div>`+topicHist(t);
-  let out=null,run=0;
+  let out=null,run=0,used=[];
   const table=(title,hd,rows,note)=>`<div class="sec"><h2>${title}</h2>${note?`<p class="note">${note}</p>`:''}<div class="scroll"><table><thead><tr>${hd.map((h,i)=>`<th${i?' class="n"':''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
   const tr=(cells,hot)=>`<tr class="${hot?'ch':''}">${cells.map((c,i)=>`<td${i?' class="n"':''}>${c}</td>`).join('')}</tr>`;
   const clear=msg=>{out=null;$('#fl1').textContent='ציון איתנות';$('#fb').textContent='—';$('#fd').innerHTML='';$('#fr').innerHTML='';$('#fst').textContent=msg||''};
@@ -184,6 +187,7 @@ function strength(m,t,H){
     const same=p&&p.months===c.months,ch=k=>{const a=p.summary[k],b=c.summary[k];return same&&a?pc((b-a)/Math.abs(a)):'—'};
     let h='';const warn=[[c,'שנה אחרונה'],[p,'שנה קודמת']].flatMap(([y,n])=>y?y.warnings.map(w=>n+': '+w):[]);
     if(warn.length)h+=`<div class="sec panel"><h2>לבדוק את הנתונים שהוזנו</h2><ul class="vlist">${warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`;
+    used=files.derived();if(used.length)h+=`<div class="sec panel"><h2>סכומים שהושלמו או פוצלו</h2><p class="note">הציון כולל סכומים שלא נלקחו ישירות מחשבון במאזן הבוחן:</p><ul class="vlist">${used.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
     if(r.insights)h+=`<div class="sec panel"><h2>נקודות לתשומת לב</h2>${r.insights.length?`<ul class="vlist">${r.insights.map(i=>`<li>${i.sev==='high'?'<b>דחוף:</b> ':''}${esc(i.text)}</li>`).join('')}</ul>`:'<p class="note">לא נמצאו נקודות חריגות.</p>'}</div>`;
     h+=table('סיכומים',['',yn(c,'שנה אחרונה')].concat(p?[yn(p,'שנה קודמת'),'שינוי']:[]),STRENGTH_TOTALS.map(([k,l])=>tr([esc(l),ils0(c.summary[k])].concat(p?[ils0(p.summary[k]),ch(k)]:[]))),p&&!same?'אחוז השינוי לא מוצג, כי שתי התקופות אינן באותו אורך.':'');
     const d=r.detail&&r.detail.cur;
@@ -193,7 +197,10 @@ function strength(m,t,H){
       if(d.split.length)h+=table('חלוקת תקציב משרד החינוך לפי סוג המוסד (למנהל בלבד)',['רכיב','חלק','סכום מיועד','בפועל','הפרש'],d.split.map(x=>tr([esc(x.name),pc(x.share),ils0(x.budget)].concat(x.actual==null?['—','—']:[ils0(x.actual),ils0(x.budget-x.actual)]))))}
     else if(adminNote)h+='<p class="note sec">פירוט הציון והתובנות מוצגים למנהל רק אחרי כניסה עם אימות דו-שלבי.</p>';
     $('#fr').innerHTML=h;$('#fst').textContent=p||!r.prevSent?'':'השנה הקודמת לא חושבה: חסרים בה נתונים.'};
-  const go=async()=>{const cur=collect('cur'),prev=collect('prev'),b=$('#fgo'),id=++run;
+  /* files (trial balance, audited report, Mitar) are read in the browser; only field totals go to the server */
+  const files=window.StrengthImport.mount({m,H,fields:STRENGTH_FIELDS,Y,changed:msg=>{run++;clear(msg)}});
+  const go=async()=>{const stop=files.blocked();if(stop){clear(stop);return}
+    const cur=collect('cur'),prev=collect('prev'),b=$('#fgo'),id=++run;
     const bad=[...m.querySelectorAll('[data-a]')].find(e=>!e.checkValidity());
     if(bad){clear('יש שדה עם ערך לא תקין: '+bad.getAttribute('aria-label'));bad.focus();return}
     const hasPrev=filled(prev);b.disabled=true;clear('מחשב…');
@@ -210,8 +217,9 @@ function strength(m,t,H){
   m.addEventListener('input',stale);m.addEventListener('change',stale);
   $('#fgo').onclick=go;
   $('#fsv').onclick=()=>{if(!out){toast('אין עדיין תוצאה לשמירה');return}const c=out.cur,n=$('#fn').value.trim();
-    saveCalc(t.id,['איתנות',c.year,n].filter(Boolean).join(' · '),one(c.score)+' · רמה '+c.level,(c.months<12?`אומדן לפי ${c.months} חודשים`:'אומדן')+' · עודף או גירעון '+ils0(c.summary.surplus))};
+    saveCalc(t.id,['איתנות',c.year,n].filter(Boolean).join(' · '),one(c.score)+' · רמה '+c.level,(c.months<12?`אומדן לפי ${c.months} חודשים`:'אומדן')+' · עודף או גירעון '+ils0(c.summary.surplus)+(used.length?` · כולל ${used.length} סעיפים שהושלמו או פוצלו`:''))};
 }
 
+window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows};
 window.MosditCalcs={mitar,staff,salary,cohort,ids,strength};
 })();
