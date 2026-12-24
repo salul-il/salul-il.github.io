@@ -87,6 +87,10 @@ test('without a profile, as in a private window: files and settings are kept unt
   const c = await S.context(), p = await S.signIn(c, user);
   await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('#lfl .empty');
   await p.setInputFiles('#lff', { name: 'report.csv', mimeType: 'text/csv', buffer: Buffer.from('a,1') }); await p.click('#lfs'); await p.waitForSelector('[data-lfo]');
+  const kept = await p.evaluate(async () => { const L = window.LocalFiles, u = await window.Backend.uid(), f = (await L.list(u)).find(x => x.name === 'report.csv');
+    await L.setNote(u, 'monthly', { a: 1 }); await L.putAll(u, [{ name: 'absence', note: { b: 2 }, ts: 1 }]);
+    return [await (await L.get(u, f.id)).blob.text(), await L.getNote(u, 'monthly'), await L.getNote(u, 'absence'), (await L.all(u)).every(x => x.blob instanceof Blob), Object.keys(f).some(k => k === 'blob' || k === 'buf')]; });
+  assert.deepEqual(kept, ['a,1', { a: 1 }, { b: 2 }, true, false]);
   await c.close();
 });
 

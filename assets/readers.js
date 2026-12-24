@@ -69,7 +69,8 @@ async function pdfLines(buf,opt){
   const o=opt||{};
   if(!lib)lib=import(new URL(PDF+'pdf.min.js',document.baseURI)).then(l=>{
     l.GlobalWorkerOptions.workerSrc=new URL(PDF+'pdf.worker.min.js',document.baseURI).href;return l}).catch(e=>{lib=null;throw e});
-  const l=await lib,task=l.getDocument({data:new Uint8Array(buf.slice(0)),verbosity:0,useWorkerFetch:true,wasmUrl:new URL(PDF+'wasm/',document.baseURI).href});let lines=[],blank=[],scanned=[],ocr=null;
+  /* isImageDecoderSupported: in Safari the browser's own decoder leaves a scanned page empty, so pdf.js decodes the picture itself */
+  const l=await lib,task=l.getDocument({data:new Uint8Array(buf.slice(0)),verbosity:0,useWorkerFetch:true,isImageDecoderSupported:false,wasmUrl:new URL(PDF+'wasm/',document.baseURI).href});let lines=[],blank=[],scanned=[],ocr=null;
   try{const doc=await task.promise;
     for(let n=1;n<=doc.numPages;n++){
       /* some PDF printers write the letter nun as an unrelated Latin letter */
