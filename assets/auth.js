@@ -8,15 +8,17 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 /* Inactivity lock: each user picks the minutes in the account page (stored in the user's metadata). Default 30. */
 const IDLE_CHOICES=[5,10,15,30,60,120];
 let IDLE_MIN=30;
-/* Longest a sign-in lasts, even for someone who is active all the time. Measured on the server's clock and checked at every
-   evaluation (at least once an hour, when the token is refreshed), so it can end up to an hour late. */
-const MAX_HOURS=12;
+/* Longest a sign-in lasts, even for someone who is active all the time, and the minutes before the end at which the user is warned. */
+const MAX_HOURS=8,WARN_MIN=[5,1];
 const idleOf=u=>{const v=+(u&&u.user_metadata&&u.user_metadata.idle_min);return IDLE_CHOICES.includes(v)?v:30};
 const msg=(t,ok)=>{const m=$('#amsg');m.textContent=t||'';m.classList.toggle('ok',!!ok)};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
-// Same rule as Supabase (12 characters; lowercase, uppercase, digits and symbols): Hebrew letters do not count, and only the symbols Supabase counts do.
-const PW_RULE='לפחות 12 תווים, עם אות קטנה ואות גדולה באנגלית, ספרה וסימן כמו ! או ?';
-const strong=p=>p.length>=12&&/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p)&&/[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/.test(p);
+/* Password rules. Supabase has one setting for everyone, so it holds the regular rule (8 characters, letters and digits);
+   the symbol, and the longer rule for admins, are checked only here. Hebrew letters do not count. */
+const PW_RULE='לפחות 8 תווים, עם אותיות באנגלית, ספרה וסימן כמו ! או ?';
+const PW_ADMIN='לפחות 12 תווים, עם אות קטנה ואות גדולה באנגלית, ספרה וסימן כמו ! או ?';
+const PW_TIP='מומלץ 12 תווים ומעלה, לא חובה.';
+const strong=(p,admin)=>p.length>=(admin?12:8)&&(admin?/[a-z]/.test(p)&&/[A-Z]/.test(p):/[a-z]/i.test(p))&&/\d/.test(p)&&/[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/.test(p);
 
 /* ---------- show / hide password (eye button on every password field) ---------- */
 const EYE='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -93,6 +95,7 @@ function show(v){
 }
 function lock(view){
   if(view!=='setup')MosditSetup.reset();
+  hideWarn();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
   if(started){started=false;MosditApp.stop()}
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
@@ -103,6 +106,7 @@ async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
   if(!started){started=true;seenNow();await MosditApp.start()}
+  capTick();
 }
 
 /* one evaluation at a time */
@@ -113,7 +117,8 @@ async function doEvaluate(){
   if(!s){joinSent=setupLater=false;if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
-  if(Backend.sessionAge(s)>MAX_HOURS*3600)return expire('עברו '+MAX_HOURS+' שעות מהכניסה. מטעמי אבטחה צריך להיכנס שוב.');
+  span=Backend.sessionSpan(s);
+  if(capLeft()<=0)return expireCap();
   const a=await Backend.aal();
   // Password reset: with two-factor on, Supabase changes the password only after the app code (aal2).
   if(recovery)return lock(a.nextLevel==='aal2'&&a.currentLevel!=='aal2'?'mfa':'newpass');
@@ -229,8 +234,8 @@ wire('v-forgot',async()=>{
 });
 
 wire('v-newpass',async()=>{
-  const p1=$('#np-pass').value,p2=$('#np-pass2').value;
-  if(!strong(p1))return msg('הסיסמה צריכה '+PW_RULE);
+  const p1=$('#np-pass').value,p2=$('#np-pass2').value,pr=await Backend.myProfile(),admin=!!pr&&pr.role==='admin';
+  if(!strong(p1,admin))return msg(admin?'הסיסמה של מנהל צריכה '+PW_ADMIN:'הסיסמה צריכה '+PW_RULE);
   if(p1!==p2)return msg('הסיסמאות לא זהות.');
   await Backend.updatePassword(p1);recovery=false;$('#np-pass').value='';$('#np-pass2').value='';toast('הסיסמה עודכנה');evaluate();
 });
@@ -305,6 +310,28 @@ async function endStaleSession(){
 for(const ev of ['pointerdown','keydown','wheel','touchstart'])addEventListener(ev,touch,{passive:true});
 setInterval(()=>{if(started&&idle(IDLE_MIN))expire()},30000);
 
+/* ---------- longest sign-in: warnings and the end ---------- */
+/* Seconds left, from the times in the token (server clock) and the device clock. The device's estimate is kept within what
+   the token allows, so a wrong clock can move the end by an hour at most. */
+let span=null,warned=Infinity;
+const capLeft=()=>!span?Infinity:MAX_HOURS*3600-Math.min(Math.max(Date.now()/1000-span.start,span.iat-span.start),span.exp-span.start);
+const expireCap=()=>expire('עברו '+MAX_HOURS+' שעות מהכניסה. מטעמי אבטחה צריך להיכנס שוב.');
+function hideWarn(){warned=Infinity;$('#capwarn').hidden=true}
+function capTick(){
+  if(!started)return;
+  const left=capLeft();
+  if(left<=0)return expireCap();
+  const at=WARN_MIN.filter(m=>left<=m*60).pop();
+  if(!at){if(warned!==Infinity)hideWarn();return}
+  if(at>=warned)return; // each warning shows once, also after it was closed
+  warned=at;
+  const n=Math.ceil(left/60);
+  $('#capwarn').hidden=false;
+  $('#capwarn-t').textContent='המערכת תתנתק בעוד '+(n===1?'דקה':n===2?'שתי דקות':n+' דקות')+', כי עברו כמעט '+MAX_HOURS+' שעות מהכניסה. כדאי לשמור עכשיו, ואז להיכנס שוב.';
+}
+$('#capwarn-x').addEventListener('click',()=>{$('#capwarn').hidden=true});
+setInterval(capTick,5000);
+
 /* ---------- account & security page (route #account) ---------- */
 window.MosditAccount=async function(m){
   m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';
@@ -322,9 +349,9 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>שינוי סיסמה</h2><form id="cp" novalidate>
     <label class="f">סיסמה חדשה<input id="cp1" type="password" autocomplete="new-password" dir="ltr"></label>
     <label class="f">הסיסמה שוב<input id="cp2" type="password" autocomplete="new-password" dir="ltr"></label>
-    <p class="note">${esc(PW_RULE)}. גם מי שנכנס עם Google או קוד יכול להגדיר סיסמה.</p>
+    <p class="note">${esc(isAdmin?PW_ADMIN+'.':PW_RULE+'. '+PW_TIP)} גם מי שנכנס עם Google או קוד יכול להגדיר סיסמה.</p>
     <button class="btn" type="submit">שמירה</button></form></section>
-   <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב. בכל מקרה, אחרי ${MAX_HOURS} שעות מהכניסה צריך להיכנס מחדש.</p>
+   <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב. בכל מקרה, אחרי ${MAX_HOURS} שעות מהכניסה צריך להיכנס מחדש. לפני כן תופיע התראה.</p>
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
    <section class="panel"><h2>${isAdmin?'פניות מהמשתמשים':'פנייה למנהל המערכת'}</h2><p>${isAdmin?'תקלות, שאלות והצעות ששלחו המשתמשים.':'תקלה, שאלה או הצעה? כתבו למנהל המערכת וקבלו תשובה כאן, באתר.'}</p><a class="btn g" href="#support">${isAdmin?'לרשימת הפניות':'כתיבת פנייה'}</a></section>
@@ -340,7 +367,7 @@ window.MosditAccount=async function(m){
   if(off){let armed=false;off.onclick=async()=>{if(!armed){armed=true;off.textContent='ללחוץ שוב לאישור הכיבוי';return}
     try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');MosditAccount(m)}catch(er){toast(heb(er))}}}
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
-    if(!strong(p1))return toast('הסיסמה צריכה '+PW_RULE);if(p1!==p2)return toast('הסיסמאות לא זהות.');
+    if(!strong(p1,isAdmin))return toast('הסיסמה צריכה '+(isAdmin?PW_ADMIN:PW_RULE));if(p1!==p2)return toast('הסיסמאות לא זהות.');
     try{await Backend.updatePassword(p1);$('#cp1').value='';$('#cp2').value='';toast('הסיסמה עודכנה')}catch(er){toast(heb(er))}};
   $('#idle-min').onchange=async ev=>{const v=+ev.target.value;if(!IDLE_CHOICES.includes(v))return;
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};

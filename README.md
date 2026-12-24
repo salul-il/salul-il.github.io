@@ -81,7 +81,7 @@
 - [x] שלב 3.4: ‏URL Configuration ‏(Site URL ו-Redirect URL)
 - [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
 - [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
-- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות (מגרסה 1.34 האתר דורש 12, ויש לעדכן גם ב-Supabase), קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
+- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות (האתר דורש גם סימן, וממנהל 12 תווים), קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
 - [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
 - [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה #5 (15.12.2026): „SMTP key works.” ו-„API key works.”
 - [x] חשבון Google נפרד לסלול: `salulpost@gmail.com`. הוא Owner בפרויקט Google Cloud, השולח ב-Brevo וב-Custom SMTP של Supabase, ו-`NOTIFY_EMAIL` ב-GitHub

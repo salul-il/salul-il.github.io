@@ -98,6 +98,10 @@ textarea{resize:vertical}
 .empty{padding:28px;border:1px dashed var(--line2);border-radius:var(--r);color:var(--mut);text-align:center;background:var(--surface)}
 .toast{position:fixed;bottom:20px;inset-inline-start:20px;background:var(--frame);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:9;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .toast.on{opacity:1;transform:none}
+.capwarn{position:fixed;top:12px;inset-inline:12px;margin-inline:auto;max-width:560px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--frame);color:#fff;padding:12px 16px;border-radius:8px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.capwarn[hidden]{display:none}
+.capwarn span{flex:1 1 220px}
+@media print{.capwarn{display:none}}
 
 /* ---------- result ledger ---------- */
 .res{background:var(--frame);color:#fff;border-radius:var(--r);padding:24px;position:sticky;top:76px;border:1px solid #000;box-shadow:0 10px 30px rgba(14,23,38,.18);background-image:linear-gradient(180deg,rgba(255,255,255,.035),transparent 40%)}

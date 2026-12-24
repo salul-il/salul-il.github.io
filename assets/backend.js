@@ -20,9 +20,9 @@ window.Backend=Object.freeze({
   /* ---- session ---- */
   onAuth(cb){if(!sb)return;sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>cb(ev,session),0))},
   async session(){if(!sb)return null;const {data}=await sb.auth.getSession();return data.session},
-  /* Seconds between the sign-in and the last token refresh, both by the server's clock. 0 when the token does not say. */
-  sessionAge(s){try{const c=JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
-    const t=(c.amr||[]).map(a=>a.timestamp).filter(Number.isFinite);return t.length&&Number.isFinite(c.iat)?c.iat-Math.min(...t):0}catch(e){return 0}},
+  /* When the sign-in started, and when the current token was issued and ends (server clock, seconds). null when the token does not say. */
+  sessionSpan(s){try{const c=JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    const t=(c.amr||[]).map(a=>a.timestamp).filter(Number.isFinite);return t.length&&Number.isFinite(c.iat)&&Number.isFinite(c.exp)?{start:Math.min(...t),iat:c.iat,exp:c.exp}:null}catch(e){return null}},
   async user(){const {data,error}=await sb.auth.getUser();chk(error);return data.user},
   async uid(){return myId()},
   async setPrefs(prefs){const {error}=await sb.auth.updateUser({data:prefs});chk(error)},
