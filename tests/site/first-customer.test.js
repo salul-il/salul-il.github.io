@@ -156,7 +156,7 @@ step('the admin opens the owner and its institution, and invites the customer to
 });
 
 step('the customer joins as a manager, and sees the institution only after two-factor sign-in', async () => {
-  await again(B); await inside(B); await shows(B, '#main', /הזמנה להצטרף/); await S.show(B, 'members');
+  await again(B); await inside(B); await shows(B, '#main', /הזמנה למוסד/); await S.show(B, 'members');
   await B.click('[data-yes]'); await shows(B, '#main', /רק עם אימות דו-שלבי/); assert.ok(!(await text(B, '#main')).includes('הזמנת משתמש'));
   await S.show(B, 'account'); await B.click('#mfa-on'); await B.fill('#mfa-box input', CODE); await B.click('#mfa-box button'); await shows(B, '#main', /כיבוי אימות דו-שלבי/);
   await S.show(B, 'members'); await shows(B, '#ms h2', new RegExp(OWNER));
@@ -195,14 +195,14 @@ step('what one works on, the other sees only as permitted', async () => {
 });
 
 step('before the end: a notice on the screen, and one mail in the last month and one in the last week', async () => {
-  await licenseEnds(await today(31)); await again(B); await inside(B); await S.settle(B); assert.doesNotMatch(await text(B, '#main'), /הרישיון שלך בתוקף עד/);
+  await licenseEnds(await today(31)); await again(B); await inside(B); await S.settle(B); assert.doesNotMatch(await text(B, '#main'), /הרישיון שלך/);
   const n = async () => (await mail(customer.email)).filter(m => /מסתיים/.test(m.s)).length, remind = () => root.query('select public.send_license_reminders()');
   await remind(); assert.equal(await n(), 0);
-  await licenseEnds(await today(20)); await again(B); await inside(B); await shows(B, '#main', new RegExp('הרישיון שלך בתוקף עד ' + shown(await today(20))));
+  await licenseEnds(await today(20)); await again(B); await inside(B); await shows(B, '#main', new RegExp('הרישיון שלך: .*' + shown(await today(20))));
   await remind(); await remind(); assert.equal(await n(), 1, 'once, although the job runs every day');
   await S.show(B, 'license'); await shows(B, '#main', /נשארו 20 ימים/);
   await orgEnds(await today(31)); await again(B); await inside(B); await S.settle(B); assert.ok(!(await text(B, '#main')).includes(`הרישיון של ${OWNER}`));
-  await orgEnds(await today(10)); await again(B); await inside(B); await shows(B, '#main', new RegExp(`הרישיון של ${OWNER} בתוקף עד ${shown(await today(10))}`));
+  await orgEnds(await today(10)); await again(B); await inside(B); await shows(B, '#main', new RegExp(`הרישיון של ${OWNER}: .*${shown(await today(10))}`));
 });
 
 step('the last day is still open, and the day after it is closed, with the data kept', async () => {
