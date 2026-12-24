@@ -55,11 +55,11 @@ function vacation(m,t,H){
   const {esc,num,nf,ils,ils0,toast,saveCalc,topicHead,topicHist}=H;const $=s=>m.querySelector(s);
   /* the state lives as long as the screen: names and identity numbers go away when it is closed */
   const S={rate:'',types:[{name:'נפשי',n:''},{name:'רגשי',n:''},{name:'תקשורת',n:''}],vacs:[newVac(3)],
-    workers:Array.from({length:5},newWorker),rv:0,
+    workers:Array.from({length:5},newWorker),rv:0,tab:'plan',people:false, // people: workers were typed or loaded, and not downloaded yet
     cal:{y:0,pupils:'',meal:'',route:'',off:[{name:'',from:'',to:''}]}};
   const d=new Date();S.cal.y=d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
   m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-tab="${k}" aria-pressed="false">${n}</button>`).join('')}</div><div id="vbody"></div>`+topicHist(t);
-  const show=k=>{m.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===k));
+  const show=k=>{S.tab=k;m.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===k));
     const o=$('#vbody'),b=o.cloneNode(false);o.replaceWith(b);({plan,report,cal})[k](b)};
   m.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));
   const vname=(v,i)=>v.name.trim()||'חופשה '+(i+1);
@@ -121,7 +121,7 @@ function vacation(m,t,H){
     q('#vadd').onclick=()=>{S.vacs.push(newVac(S.types.length));draw()};
     q('#vsave').onclick=()=>{const T=tot;if(!T.total)return toast('אין עדיין נתונים לשמירה');
       saveCalc(t.id,`תכנון ${S.vacs.length} חופשות · ${T.days} ימי פעילות`,num(S.rate)?ils0(T.pay):nf.format(T.total)+' שעות',nf.format(T.total)+' שעות',{_tab:'plan',...typed()})};
-    q('#vkeep').onclick=async()=>{try{await LocalFiles.setNote(await Backend.uid(),NOTE,{rate:S.rate,types:S.types,vacs:S.vacs});toast('התכנון נשמר בדפדפן הזה')}catch(e){toast('הדפדפן לא מאפשר שמירה')}};
+    q('#vkeep').onclick=async()=>{try{await LocalFiles.setNote(await Backend.uid(),NOTE,{rate:S.rate,types:S.types,vacs:S.vacs});MosditDrafts.saved(t.id);toast('התכנון נשמר בדפדפן הזה')}catch(e){toast('הדפדפן לא מאפשר שמירה')}};
     q('#vload').onclick=async()=>{let p=null;try{p=await LocalFiles.getNote(await Backend.uid(),NOTE)}catch(e){}
       if(!p)return toast('אין תכנון שמור בדפדפן הזה');S.rate=p.rate;S.types=p.types;S.vacs=p.vacs;S.rv=0;draw();toast('התכנון נטען')};
     draw();
@@ -158,20 +158,20 @@ function vacation(m,t,H){
       q('#rdl').innerHTML=`<dt>עובדים</dt><dd>${W.length}</dd><dt>כללי, ריכוז והכנה (שעות)</dt><dd style="direction:rtl">${line(g,p.general)}</dd><dt>פרא-רפואי (שעות)</dt><dd style="direction:rtl">${line(pa,p.sum.para)}</dd><dt>סה״כ שעות</dt><dd>${nf.format(o.total)}</dd><dt>כיתות שפעלו</dt><dd>${p.active?nf.format(p.active):'—'}</dd>`;
       q('#rft').innerHTML=`<tr><td colspan="4">סה״כ</td><td class="n">${nf.format(o.total)}</td><td class="n">${ils(o.pay)}</td><td></td></tr>`;
       q('#rwarn').textContent=warn.length?'לבדיקה: '+warn.join(' · ')+'.':''};
-    b.addEventListener('input',e=>{const x=e.target,D=x.dataset;if(x.id==='vrate')S.rate=x.value;else if(x.id==='rv')S.rv=+x.value;else if(D.w!=null)S.workers[D.w][D.k]=x.value;else return;calc()});
-    b.addEventListener('click',e=>{const i=e.target.dataset.wrm;if(i!=null){S.workers.splice(+i,1);if(!S.workers.length)S.workers.push(newWorker());draw()}});
+    b.addEventListener('input',e=>{const x=e.target,D=x.dataset;if(x.id==='vrate')S.rate=x.value;else if(x.id==='rv')S.rv=+x.value;else if(D.w!=null){S.workers[D.w][D.k]=x.value;S.people=filled().length>0}else return;calc()});
+    b.addEventListener('click',e=>{const i=e.target.dataset.wrm;if(i!=null){S.workers.splice(+i,1);if(!S.workers.length)S.workers.push(newWorker());S.people=filled().length>0;draw()}});
     q('#radd').onclick=()=>{S.workers.push(newWorker());draw();const n=b.querySelectorAll('[data-k="name"]');n[n.length-1].focus()};
     q('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let rows;try{rows=await H.readFile(f,1000)}catch(er){return toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
       const N={name:['שם המורה','שם','שם עובד','שם העובד'],id:['מספר זהות','ת.ז','ת"ז','תעודת זהות','מספר תעודת זהות'],role:['התפקיד','תפקיד'],hours:['מספר שעות עבודה','שעות עבודה','שעות','מספר שעות']};
       const hi=rows.findIndex(r=>H.findCol(r,N.hours)>=0&&H.findCol(r,N.name)>=0);if(hi<0)return toast('לא נמצאו בקובץ העמודות „שם המורה” ו„מספר שעות עבודה”. תקנו את הכותרות ונסו שוב');
       const c={};for(const k in N)c[k]=H.findCol(rows[hi],N[k]);const g=(r,k)=>c[k]<0?'':String(r[c[k]]??'').trim();
       const L=rows.slice(hi+1).filter(r=>g(r,'name')&&!/^סה["״]?כ/.test(g(r,'name'))).map(r=>({name:g(r,'name'),id:g(r,'id'),role:/פרא|רפואי|טיפול/.test(g(r,'role'))?'para':'general',hours:String(num(g(r,'hours'))||'')}));
-      if(!L.length)return toast('לא נמצאו עובדים בקובץ');S.workers=L;draw();toast('נטענו '+L.length+' עובדים')};
+      if(!L.length)return toast('לא נמצאו עובדים בקובץ');S.workers=L;S.people=true;draw();toast('נטענו '+L.length+' עובדים')};
     /* the file holds names and identity numbers, so the export is recorded first (kind and row count only) and the file is marked */
     q('#rcsv').onclick=async()=>{if(!o.W.length)return toast('אין עדיין עובדים בטבלה');
       const rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;
       const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)']].concat(o.W.map((w,i)=>[i+1,w.name.trim(),V.check('id',w.id).value||w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate)]),[['סה"כ','','','',o.total,r2(o.pay)]]);
-      await MosditExport.file({what:'דוח ביצוע חופשה',count:o.W.length,name:'דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.xlsx',table:L})};
+      if(await MosditExport.file({what:'דוח ביצוע חופשה',count:o.W.length,name:'דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.xlsx',table:L}))S.people=false};
     q('#rsave').onclick=()=>{if(!o.total)return toast('אין עדיין נתונים לשמירה');saveCalc(t.id,'דוח ביצוע · '+vname(S.vacs[S.rv],S.rv),o.pay?ils0(o.pay):nf.format(o.total)+' שעות',nf.format(o.total)+' שעות · '+o.W.length+' עובדים',{_tab:'report',...typed(),_rv:S.rv})};
     draw();
   }
@@ -209,7 +209,8 @@ function vacation(m,t,H){
     if(p&&Array.isArray(p.types)&&Array.isArray(p.vacs)&&p.vacs.length){S.rate=p.rate;S.types=p.types;S.vacs=p.vacs;S.rv=p.vacs[o._rv]?o._rv:0}
     if(o._cal&&Array.isArray(o._cal.off))S.cal=o._cal;
     show(TABS.some(x=>x[0]===o._tab)?o._tab:'plan');
-    if(o._tab==='report')return 'התכנון הוחזר. שמות העובדים, מספרי הזהות והשעות שלהם לא נשמרים, וצריך להזין או לטעון אותם שוב.'});
+    if(o._tab==='report')return 'התכנון הוחזר. שמות העובדים, מספרי הזהות והשעות שלהם לא נשמרים, וצריך להזין או לטעון אותם שוב.'},
+    ()=>({_tab:S.tab,...typed(),_rv:S.rv,_cal:S.cal}),()=>S.people);
 }
 window.MosditVacation={range,holiday,planOne,calendar};
 window.MosditCalcs.vacation=vacation;

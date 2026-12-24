@@ -115,7 +115,7 @@ let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){joinSent=setupLater=false;MosditMembers.signedOut();if(started||$('#auth').hidden)lock('login');return}
+  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
   span=Backend.sessionSpan(s);

@@ -32,7 +32,7 @@ function profile(m,t,H){
   const {esc,num,nf,saveCalc,topicHist,toast,readFile}=H,$=s=>m.querySelector(s);let rows=[blank()],out={},fromFile=false,want=null;
   const f3=v=>v==null?'—':v.toLocaleString('he-IL',{minimumFractionDigits:3,maximumFractionDigits:3});
   m.innerHTML=`<div class="calc"><div class="panel"><label class="f">דוח פירוט חישוב פרופיל (אקסל או CSV), לא חובה<input id="of" type="file" accept=".xlsx,.csv,.xls"></label>
-   <p class="note" id="om" role="status">אפשר לטעון את הדוח או להוסיף מורים ידנית. הנתונים נשארים בדף הזה בלבד ונמחקים כשיוצאים ממנו.</p>
+   <p class="note" id="om" role="status">אפשר לטעון את הדוח או להוסיף מורים ידנית. הנתונים נשארים בדף הזה בלבד ונמחקים ביציאה מהמערכת או בסגירת הדף.</p>
    <label class="check"><input type="checkbox" id="oy"><span>לתכנן לשנה הבאה: להוסיף שנת ותק לכל המורים</span></label></div>
    <div class="res"><div class="lab">משקל ממוצע מתוכנן</div><div class="big" id="ob">—</div><dl id="od"></dl><div class="row"><button class="btn l" id="os" type="button">שמור בתיק</button></div></div></div>
    <div class="sec"><h2>המורים</h2><div class="scroll"><table class="rt stt"><thead><tr><th>שם או כינוי</th><th>תפקיד</th><th>השכלה</th><th>ותק</th><th>דרגה</th><th>דרגה מתוכננת</th><th>מורכבות</th><th>היקף במוסד</th><th>היקף ארצי</th><th>היקף מרבי</th><th>משקל בדוח</th><th class="n">משקל</th><th class="n">מתוכנן</th><th class="n">משוקלל</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="ot"></tbody></table></div>
@@ -65,8 +65,11 @@ function profile(m,t,H){
   $('#os').onclick=()=>{if(!out.sc){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'פרופיל אופק חדש · '+out.n+' מורים','משקל '+f3(out.b),'היום '+f3(out.a)+' · היקף '+f3(out.sc),{...typed(),_ahead:$('#oy').checked})};
   draw();
   H.reopen(m,t,o=>{$('#oy').checked=!!o._ahead;
+    if(Array.isArray(o.__rows)){rows=o.__rows;fromFile=!!o.__file;draw();return}
     if(Array.isArray(o._rows)){rows=o._rows.map(x=>({...blank(),...x,name:''}));draw();return 'השמות לא נשמרים, ולכן העמודה שלהם ריקה.'}
-    want={n:o._n,plan:o._plan||[]};calc();return 'שורות מקובץ לא נשמרות. בחרו שוב את דוח הפרופיל, והדרגות המתוכננות יוחזרו.'});
+    want={n:o._n,plan:o._plan||[]};calc();return 'שורות מקובץ לא נשמרות. בחרו שוב את דוח הפרופיל, והדרגות המתוכננות יוחזרו.'},
+    /* the rows with their names wait in this page's memory only */
+    ()=>({...typed(),_ahead:$('#oy').checked,__rows:rows,__file:fromFile}));
 }
 
 /* ---------- promotion ---------- */

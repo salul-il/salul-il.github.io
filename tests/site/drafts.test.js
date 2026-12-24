@@ -1,0 +1,110 @@
+/* What was typed and not saved: it waits on the screen, or leaving asks first (M-220). All the data is invented. */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
+const own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' }, KEY = 'mosdit-typed';
+let S, C, p, user, all;
+const stored = q => q.evaluate(k => sessionStorage.getItem(k), KEY), note = q => q.locator('[data-draft]');
+const go = async (q, id) => { await S.show(q, id); }, hash = q => q.evaluate(() => location.hash);
+/* the answer to the browser's own question on closing or refreshing, and whether it was asked */
+const refresh = async q => { let asked = false; const f = d => { asked = d.type() === 'beforeunload'; d.accept(); }; q.once('dialog', f); await q.reload(); q.off('dialog', f); await q.waitForSelector('#main h1'); await S.settle(q); return asked; };
+const link = (q, id) => q.evaluate(h => { location.hash = h; }, id);
+
+before(async () => {
+  S = await H.open(); C = await S.context(); all = await H.modules(S.server);
+  user = await S.server.addUser({ modules: all, max_institutions: 2, institutions: [{ code: '111111', name: 'מוסד א', ...own }, { code: '222222', name: 'מוסד ב', ...own }] });
+  await H.organisation(S.server, user, ['expenses', 'upkeep']);
+  p = await S.signIn(C, user);
+});
+after(async () => { if (S) await S.stop(); });
+
+test('a calculator keeps what was typed: another screen, a refresh, and starting again', async () => {
+  await go(p, 'staff'); await p.fill('[data-i="0"][data-c=n]', 'מוסד לדוגמה'); await p.fill('[data-i="0"][data-c=h]', '20'); await p.fill('[data-i="0"][data-c=s]', '0.5');
+  const out = await p.locator('#sbig').innerText(); assert.notEqual(out, '—');
+  await go(p, 'vat'); assert.equal(await note(p).count(), 0); await go(p, 'staff');
+  assert.equal(await p.inputValue('[data-i="0"][data-c=n]'), 'מוסד לדוגמה'); assert.equal(await p.locator('#sbig').innerText(), out); assert.equal(await note(p).count(), 1);
+  assert.equal(await refresh(p), true, 'the browser asks before the page is closed');
+  assert.equal(await p.inputValue('[data-i="0"][data-c=h]'), '20'); assert.equal(await p.locator('#sbig').innerText(), out);
+  await note(p).locator('button').click(); await p.locator('.ask .btn').first().click(); await S.settle(p);
+  assert.equal(await p.inputValue('[data-i="0"][data-c=h]'), ''); assert.equal(await stored(p), null); assert.equal(await refresh(p), false);
+});
+
+test('saving ends it, and a saved calculation opened over typing gives the way back', async () => {
+  await go(p, 'loan'); await p.fill('#lp', '100000'); await p.fill('#ln', '12'); await p.waitForTimeout(30); assert.ok(await stored(p));
+  await p.click('#ls'); await p.waitForSelector('.hist [data-open]'); assert.equal(await stored(p), null);
+  await go(p, 'vat'); await go(p, 'loan'); assert.equal(await p.inputValue('#lp'), '');
+  await p.fill('#lp', '777'); await p.waitForTimeout(30); await p.click('.hist [data-open]'); await S.settle(p);
+  assert.equal(await p.inputValue('#lp'), '100000'); assert.ok((await note(p).innerText()).includes('לפני הפתיחה'));
+  await note(p).locator('button').click(); await S.settle(p); assert.equal(await p.inputValue('#lp'), '777');
+  assert.equal(await refresh(p), false, 'a quick calculator does not ask when the page is closed'); assert.equal(await p.inputValue('#lp'), '777');
+  await p.evaluate(() => MosditDrafts.saved('loan'));
+});
+
+test('tables that are not plain fields come back too', async () => {
+  await go(p, 'tln'); await p.fill('[data-i="0"][data-e="0"]', '15:00'); await p.fill('[data-i="0"][data-k=p]', '25'); await p.waitForTimeout(30);
+  await go(p, 'dates'); await go(p, 'tln'); assert.equal(await p.inputValue('[data-i="0"][data-e="0"]'), '15:00'); assert.equal(await p.inputValue('[data-i="0"][data-k=p]'), '25');
+  await p.evaluate(() => MosditDrafts.saved('tln'));
+  await go(p, 'ofek'); await p.fill('#ot [data-k=name]', 'מורה בדוי'); await p.fill('#ot [data-k=sen]', '7'); await p.waitForTimeout(30);
+  await go(p, 'dates'); await go(p, 'ofek'); assert.equal(await p.inputValue('#ot [data-k=name]'), 'מורה בדוי');
+  assert.ok(!(await stored(p)).includes('מורה בדוי'), 'a name stays in memory');
+  await refresh(p); assert.equal(await p.inputValue('#ot [data-k=sen]'), '7'); assert.equal(await p.inputValue('#ot [data-k=name]'), '');
+  await p.evaluate(() => MosditDrafts.saved('ofek'));
+});
+
+test('names and identity numbers of workers are never kept, so leaving asks', async () => {
+  await go(p, 'vacation'); await p.fill('[data-v="0"][data-k=name]', 'חנוכה'); await p.click('[data-tab=report]');
+  await p.fill('[data-w="0"][data-k=name]', 'עובד בדוי'); await p.fill('[data-w="0"][data-k=id]', '000000018'); await p.waitForTimeout(30);
+  assert.ok(!/עובד בדוי|000000018/.test(await stored(p)));
+  await link(p, 'vat'); await p.waitForSelector('dialog.sure'); assert.equal(await hash(p), '#vacation');
+  await p.locator('dialog.sure .btn').first().click(); assert.equal(await p.inputValue('[data-w="0"][data-k=name]'), 'עובד בדוי');
+  await link(p, 'vat'); await p.locator('dialog.sure .danger').click(); await p.waitForSelector('#va'); assert.equal(await hash(p), '#vat');
+  await go(p, 'vacation'); assert.equal(await p.locator('[data-tab=report]').getAttribute('aria-pressed'), 'true'); assert.equal(await p.inputValue('[data-w="0"][data-k=name]'), '');
+  await p.click('[data-tab=plan]'); assert.equal(await p.inputValue('[data-v="0"][data-k=name]'), 'חנוכה'); await p.evaluate(() => MosditDrafts.saved('vacation'));
+});
+
+test('a new request waits with its items, and is gone after it was sent', async () => {
+  await go(p, 'upkeep'); await p.click('[data-t=order]'); await p.fill('#fi [data-c=name]', 'שולחנות'); await p.click('#fia'); await p.fill('#fi [data-i="1"][data-c=name]', 'כיסאות'); await p.fill('#fn', 'חשבון 12-345-6789012');
+  await p.waitForTimeout(30); assert.ok(!(await stored(p)).includes('6789012'), 'a long number stays in memory');
+  await go(p, 'vat'); await go(p, 'upkeep'); await p.click('[data-t=order]');
+  assert.equal(await p.inputValue('#fi [data-i="1"][data-c=name]'), 'כיסאות'); assert.equal(await p.inputValue('#fn'), 'חשבון 12-345-6789012');
+  await p.fill('#fn', ''); await p.click('#rf [type=submit]'); await p.waitForFunction(() => !document.querySelector('[data-draft]') && document.querySelector('#rl').innerText.includes('שולחנות'));
+  assert.equal(await stored(p), null); assert.equal(await p.inputValue('#fi [data-c=name]'), '');
+});
+
+test('a form that is not kept: a link, the back button and a choice of institution ask first', async () => {
+  await go(p, 'dashboard'); await go(p, 'cash'); await p.click('[data-ct=bank]'); await p.fill('#can', 'חשבון בדוי'); assert.equal(await stored(p), null);
+  await p.goBack(); await p.waitForSelector('dialog.sure'); assert.equal(await hash(p), '#cash'); await p.locator('dialog.sure .btn').first().click(); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
+  await p.selectOption('#ctxBody', 'i:222222'); await p.waitForSelector('dialog.sure'); await p.keyboard.press('Escape'); await p.waitForSelector('dialog.sure', { state: 'detached' });
+  assert.equal(await p.inputValue('#ctxBody'), ''); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
+  await p.selectOption('#ctxBody', 'i:222222'); await p.locator('dialog.sure .danger').click(); await S.settle(p); assert.equal(await p.inputValue('#ctxBody'), 'i:222222');
+  /* what was sent does not ask */
+  await p.click('[data-ct=bank]'); await p.fill('#can', 'חשבון בדוי'); await p.click('#ca [type=submit]'); await S.settle(p); await go(p, 'vat'); assert.equal(await p.locator('dialog').count(), 0);
+  assert.equal(await refresh(p), false);
+});
+
+test('a personal topic: the form waits, and creating it does not ask', async () => {
+  await go(p, 'new-topic'); await p.fill('#nn', 'נושא בדוי'); await go(p, 'vat'); await go(p, 'new-topic'); assert.equal(await p.inputValue('#nn'), 'נושא בדוי');
+  await p.click('#nf [type=submit]'); await p.waitForSelector('#cb'); assert.equal(await stored(p), null); assert.equal(await p.locator('dialog').count(), 0);
+});
+
+test('a calculator says for which institution it was typed', async () => {
+  await go(p, 'salary'); await p.fill('#gr', '10000'); await p.selectOption('#ctxBody', 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
+  await p.waitForTimeout(30); await go(p, 'vat'); await p.selectOption('#ctxBody', 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));
+});
+
+test('the strength form is not touched', async () => {
+  await go(p, 'strength'); await p.locator('#main .calc input:not([type=file])').first().fill('גוף בדוי'); await p.waitForTimeout(30); assert.ok(!(await stored(p) || '').includes('גוף בדוי'));
+  await go(p, 'vat'); assert.equal(await p.locator('dialog').count(), 0);
+});
+
+test('signing out removes everything, and another user in the same tab gets nothing', async () => {
+  assert.ok(await stored(p)); const left = await stored(p);
+  await p.click('#logout'); await p.waitForSelector('#v-login:not([hidden])'); assert.equal(await stored(p), null);
+  await p.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, left]); await p.reload(); await p.waitForFunction(() => window.turnstile && window.turnstile.o);
+  await p.waitForFunction(k => sessionStorage.getItem(k) === null, KEY);
+  await p.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, left]);
+  const other = await S.server.addUser({ modules: all, institutions: [] }), q = await S.signIn(await S.context(), other);
+  await q.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, left]); await q.reload(); await q.waitForSelector('#main h1'); await S.show(q, 'salary');
+  assert.equal(await q.inputValue('#gr'), ''); assert.equal(await stored(q), null);
+});
+
+test('no errors, and no request to another site', () => S.clean());

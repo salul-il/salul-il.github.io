@@ -129,7 +129,7 @@ async function screen(mod,m,t,H){
       ${a.length?`<div class="fl" style="flex-basis:100%">${a.some(x=>x[0]==='pay')?`<label class="f">תאריך התשלום<input type="date" data-x="paid_on" max="${today()}" value="${today()}"></label>`:''}${a.some(x=>x[0]==='invoice')?`<label class="f">מספר חשבונית המס<input data-x="invoice_no" maxlength="30" dir="ltr"></label>`:''}
         ${r.data.file_hash&&a.some(x=>x[0]==='approve')?`<label class="f">בדיקה שקיבלת אותו קובץ (לא חובה)<input type="file" data-fc><small data-fm role="status">הקובץ נבדק בדפדפן ולא נשלח.</small></label>`:''}
         ${people.length?`<label class="f">מי מטפל<select data-as="${id}"><option value="">עוד לא נקבע</option>${people.map(p=>`<option value="${esc(p.id)}" ${p.id===r.handler?'selected':''}>${esc(p.name||'ללא שם')}</option>`).join('')}</select></label>`:''}
-        ${a.some(x=>x[2])?`<label class="f">הערה<input data-n maxlength="500"></label>`:''}</div>
+        ${a.some(x=>x[2])?`<label class="f" data-typed>הערה<input data-n maxlength="500"></label>`:''}</div>
       <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel','record'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}"${x[0]==='approve'&&r.amount?` data-ask="${nm}" data-askq="${esc(`לאשר ${ils(r.amount)}, ${title(r)}?`)}" data-asky="אישור"`:''} aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
   const list=(rs,none)=>rs.length?`<ul class="ulist ${rs.length>100?'long':''}">${rs.map(item).join('')}</ul>`:`<div class="empty">${none}</div>`;
 
@@ -256,6 +256,11 @@ async function screen(mod,m,t,H){
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
           say(got.length?'זוהה: '+got.join(', ')+'. בדקו מול המסמך לפני השליחה. הקובץ לא נשלח ולא נשמר.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
         catch(er){say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
+    /* a new request waits here with its items until it is sent (drafts.js). The change of an existing one is not kept: it may
+       have been approved meanwhile, so leaving it asks instead. */
+    const dk='req-'+k,form=q('#rf');
+    if(!e)MosditDrafts.track(form,dk,{again:()=>draw(true),read:()=>({...MosditDrafts.fields(form),_items:items,_fh:fh}),
+      put:o=>{if(Array.isArray(o._items)&&o._items.length){items=o._items;drawItems()}fh=o._fh||'';H.fillFields(form,o);fhShow()}});
     if(q('#fe'))q('#fe').onclick=()=>{edit=null;draw(true)};
     q('#rf').onsubmit=async ev=>{ev.preventDefault();const g=s=>q(s)?q(s).value.trim():'',bad=(x,s)=>{q('#fz').textContent=x;if(q(s))q(s).focus()},send=!!(ev.submitter&&ev.submitter.dataset.send);q('#fz').textContent='';if(reading)try{await reading}catch(er){}if(!b.isConnected||!q('#rf'))return;
       const o={note:g('#fn')};let its=items.filter(i=>Object.values(i).some(x=>String(x??'').trim()));
@@ -273,7 +278,8 @@ async function screen(mod,m,t,H){
         if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים „רישום בלבד”.','#fk');
         if(send&&o.pay_to==='none')return bad('הוצאה שכבר שולמה היא לרישום בלבד.','#fy')}
       const bs=[...q('#rf').querySelectorAll('button')];bs.forEach(x=>x.disabled=true);
-      try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
+      const typed=MosditDrafts.mark(dk);
+      try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);if(!e)MosditDrafts.saved(dk,typed);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
       catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=heb(er)}}}
 
   /* an activity planned on the yearly budget screen, which is kept in this browser only */

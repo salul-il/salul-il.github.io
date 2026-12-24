@@ -67,11 +67,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(
   b.after(a);b.hidden=true;no.focus({preventScroll:true});a.scrollIntoView({block:'nearest'})},true);
 async function saveCalc(topic,label,value,detail,inputs,tag=Scope.tag()){
   /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
-  let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
+  const typed=MosditDrafts.mark(topic);let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
   if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...tag,ts:Date.now()})){
     /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
     Trail.log('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name,topic);
-    const w=Scope.label(tag);toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''))}
+    MosditDrafts.saved(topic,typed);const w=Scope.label(tag);toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''))}
 }
 const Scope=window.MosditScope;
 /* ---------- opening a saved calculation again ---------- */
@@ -83,14 +83,18 @@ function formState(root){const o={};fieldsIn(root).forEach(e=>{const box=e.type=
   if(v!==d||(v&&!box))o[fieldKey(e)]=v});return o}
 /* Called by a calculator when its screen is ready. If the user opened a saved calculation, fills the fields the same
    way typing does, and then calls after(saved, calc) for whatever is not a plain field. A text that after returns is
-   added to the line at the top of the screen that says which calculation is open. */
+   added to the line at the top of the screen that says which calculation is open.
+   read(): the same values that go to saveCalc. With it, what was typed and not saved waits on the screen (drafts.js), and is put
+   back the same way, without calc. lose(): true when the screen holds something that is not kept, and leaving must ask. */
 let opening=null;
-function reopen(root,t,after){
-  if(!opening||opening.topic!==t.id)return;const c=opening,o=JSON.parse(JSON.stringify(c.inputs));opening=null;
-  fieldsIn(root).forEach(e=>{const k=fieldKey(e);if(!(k in o))return;
+function reopen(root,t,after,read,lose){
+  const c=opening&&opening.topic===t.id?opening:null;
+  if(c){opening=null;const o=JSON.parse(JSON.stringify(c.inputs));fillFields(root,o);openedNote(c,after&&after(o,c))}
+  if(read)MosditDrafts.track(root,t.id,{read,lose,opened:!!c,again:route,put:o=>{fillFields(root,o);return after&&after(o)}})}
+function fillFields(root,o){fieldsIn(root).forEach(e=>{const k=fieldKey(e);if(!(k in o))return;
     if(e.type==='checkbox')e.checked=!!o[k];else if(e.tagName==='SELECT'&&![...e.options].some(x=>x.value===String(o[k])))return;else e.value=o[k];
-    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))});
-  const more=after&&after(o,c),main=$('#main'),p=document.createElement('p');p.className='unote opened';p.setAttribute('role','status');
+    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})}
+function openedNote(c,more){const main=$('#main'),p=document.createElement('p');p.className='unote opened';p.setAttribute('role','status');
   p.innerHTML=`<b>נפתח חישוב שמור:</b> ${esc(c.label)}, <bdi>${esc(c.value)}</bdi>. ${typeof more==='string'?esc(more):'אפשר לשנות ולשמור שוב.'}`;
   const h=main.querySelector('.lead')||main.querySelector('h1');if(h)h.after(p);else main.prepend(p)}
 function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)return;opening=c;
@@ -267,9 +271,10 @@ function vat(m,t){
     st.out={net,v,g};};
   m.querySelectorAll('#vm button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;m.querySelectorAll('#vm button').forEach(x=>x.setAttribute('aria-pressed',x===b));up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v),{...formState(m),_mode:st.mode})};
+  const typed=()=>({...formState(m),_mode:st.mode});
+  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v),typed())};
   MosditSplit.mount($('#vsp'),H());
-  reopen(m,t,o=>{const b=m.querySelector(`#vm [data-m="${o._mode==='ext'?'ext':'add'}"]`);b.click()});
+  reopen(m,t,o=>{const b=m.querySelector(`#vm [data-m="${o._mode==='ext'?'ext':'add'}"]`);b.click()},typed);
 }
 
 /* ---------- loan ---------- */
@@ -297,7 +302,7 @@ function loan(m,t){
   m.querySelectorAll('#lq button').forEach(b=>b.onclick=()=>{$('#ln').value=b.dataset.n;up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
   $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int),formState(m))};
-  reopen(m,t);
+  reopen(m,t,null,()=>formState(m));
 }
 
 /* ---------- dates ---------- */
@@ -325,13 +330,14 @@ function dates(m,t){
     $('#dd').innerHTML=`<dt>ימי עבודה (א׳–ה׳)</dt><dd>${nf0.format(o.wd)}</dd><dt>שבועות</dt><dd>${nf.format(sign(days/7))}</dd><dt>חודשים (בערך)</dt><dd>${nf.format(sign(days/30.4375))}</dd><dt>תאריך אחרי הוספה</dt><dd>${far?`אפשר להוסיף עד ${nf0.format(MAXDAYS)} ימים`:esc(fd(r))}</dd>`;};
   m.querySelectorAll('input,select').forEach(i=>i.oninput=up);up();
   $('#ds').onclick=()=>saveCalc(t.id,`${dmy($('#da').value)} עד ${dmy($('#db').value)}`,nf0.format(o.days)+' ימים',nf0.format(o.wd)+' ימי עבודה',formState(m));
-  reopen(m,t);
+  reopen(m,t,null,()=>formState(m));
 }
 
 /* ---------- custom topics ---------- */
 const parseFields=txt=>txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [k,lab,def]=l.split('|').map(s=>(s||'').trim());return {k,lab:lab||k,def:def||'0'}}).filter(f=>/^[A-Za-z_]\w*$/.test(f.k));
 function compile(fields,formula){const ast=Expr.parse(formula,fields.map(f=>f.k));return (...vals)=>{const env={};fields.forEach((f,i)=>env[f.k]=vals[i]);return Expr.run(ast,env)}}
 function newTopic(m,edit){
+  const me=edit?'edit-'+edit.key:'new-topic';
   const e=edit||{name:'',desc:'',fields:'hours|שעות עבודה|160\nrate|תעריף לשעה|85\nbonus|תוספת %|10',formula:'hours*rate*(1+bonus/100)',unit:'₪',resLabel:'שכר ברוטו'};
   m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלכם עם מגירה במסך הראשי.</p>
   <div class="calc"><form class="panel" id="nf"><div class="fl"><label class="f">שם הנושא<input id="nn" required value="${esc(e.name)}" placeholder="למשל: שכר שעתי"></label><label class="f">תיאור קצר<input id="nd" value="${esc(e.desc)}"></label></div>
@@ -346,9 +352,10 @@ function newTopic(m,edit){
   $('#nf').onsubmit=async ev=>{ev.preventDefault();const fs=parseFields($('#nfl').value);
     try{compile(fs,$('#nfo').value)}catch(er){$('#nerr').textContent='אי אפשר לשמור: '+er.message;return}
     if(!fs.length){$('#nerr').textContent='צריך לפחות שדה אחד עם שם משתנה באנגלית';return}
-    const key=edit?edit.key:'t'+Date.now().toString(36);
-    await put({kind:'topic',key,name:$('#nn').value.trim(),desc:$('#nd').value.trim(),fields:$('#nfl').value,formula:$('#nfo').value,unit:$('#nu').value,resLabel:$('#nrl').value,ts:edit?edit.ts:Date.now()});
-    location.hash='t-'+key};
+    const key=edit?edit.key:'t'+Date.now().toString(36),typed=MosditDrafts.mark(me);
+    if(!await put({kind:'topic',key,name:$('#nn').value.trim(),desc:$('#nd').value.trim(),fields:$('#nfl').value,formula:$('#nfo').value,unit:$('#nu').value,resLabel:$('#nrl').value,ts:edit?edit.ts:Date.now()}))return;
+    MosditDrafts.saved(me,typed);location.hash='t-'+key};
+  MosditDrafts.track($('#nf'),me,{again:route,put:o=>fillFields($('#nf'),o)});
 }
 const fmtU=(v,u)=>typeof v==='boolean'?(v?'כן':'לא'):(!isFinite(v)?'—':(u==='₪'?ils(v):nf.format(v)+(u?' '+u:'')));
 function custom(m,t){
@@ -359,7 +366,7 @@ function custom(m,t){
   let v;const up=()=>{try{v=fn(...fs.map(f=>num($('#cf-'+f.k).value)))}catch(e){v=NaN}$('#cb').textContent=fmtU(v,c.unit)};
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
   $('#cs').onclick=()=>saveCalc(t.id,fs.map(f=>f.lab+' '+$('#cf-'+f.k).value).join(' · '),fmtU(v,c.unit),'',formState(m));
-  reopen(m,t);
+  reopen(m,t,null,()=>formState(m));
   $('#cdel').onclick=async()=>{for(const x of calcs().filter(x=>x.topic===t.id))await del(x.key);await del(c.key);location.hash='dashboard'};
 }
 
@@ -506,9 +513,9 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
-window.MosditDocs.init(H());window.MosditNewYear.init(H());
-function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
+const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
+window.MosditDrafts.init({formState,fieldKey,route,toast});window.MosditDocs.init(H());window.MosditNewYear.init(H());
+function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave(id);renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
   if(MosditDemo.off(m,id));else if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='backup')window.MosditBackup.page(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
@@ -569,10 +576,12 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 /* ---------- entry points used by auth.js ---------- */
 window.MosditApp={
   async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
-    if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
+    if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked')&&!MosditDrafts.hold())route()});this.bound=true}
     const org=Promise.all([MosditRequests.load(),MosditMembers.load()]);
     asked=Date.now();try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">אי אפשר לטעון את הנתונים. רעננו את הדף.</div>';return}
-    await Scope.start({items:()=>S.items,changed:scopeChanged});
+    await Scope.start({items:()=>S.items,changed:scopeChanged,
+      hold:(go,stay)=>FOLLOW.includes(location.hash.slice(1))&&MosditDrafts.guard(go,stay)});
+    try{MosditDrafts.start(await Backend.uid())}catch(e){MosditDrafts.start(null)}
     await View.start({fields:()=>cats().map(k=>({id:k.id,name:k.name,own:ownField(k),topics:catTopics(k.id).map(t=>({id:t.id,name:t.name}))})),items:()=>S.items,changed:renderNav,toast});
     MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await org;route()},
   /* what search.js looks in: only this user's rows, and only topics their license includes */
@@ -583,9 +592,9 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
-  stop(){hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
+  stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditAttention.reset();MosditSteps.reset();MosditMonthly.reset();MosditInstitution.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditMucarim.reset();MosditJobCheck.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
-  topicName:id=>(topicById(id)||{}).name||'',
+  topicName:id=>(topicById(id)||{}).name||'',fill:fillFields,
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},
   /* used by the calendar (info.js) */

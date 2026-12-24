@@ -27,10 +27,11 @@ async function mine(m){
    <div class="row"><button class="btn" type="submit">שליחה</button></div><p class="msg" id="sfe" role="alert"></p></form>
   <div class="sec"><h2>הפניות שלי</h2>${list.length?`<ul class="ulist">${list.map(x=>`<li class="urow"><div class="uinfo"><div><b>${esc(TOPICS[x.topic]||x.topic)}</b></div><div>${text(x.body)}</div>${x.reply?`<div class="unote"><b>תשובת מנהל המערכת:</b><br>${text(x.reply)}</div>`:''}<small>נשלחה ${esc(dt(x.created_at))}</small></div>${state(x)}</li>`).join('')}</ul>`:'<div class="empty">עוד לא נשלחו פניות.</div>'}</div>`;
   const $=s=>m.querySelector(s);
+  MosditDrafts.track($('#sf'),'support',{again:()=>mine(m),put:o=>MosditApp.fill($('#sf'),o)});
   $('#sf').onsubmit=async e=>{e.preventDefault();const b=$('#sf button'),v=$('#sfb').value.trim();
     if(v.length<5){$('#sfe').textContent='כתבו את תוכן הפנייה.';$('#sfb').focus();return}
     b.disabled=true;$('#sfe').textContent='';
-    try{await Backend.supportSend($('#sft').value,v);MosditAuth.toast('הפנייה נשלחה');await mine(m)}
+    try{await Backend.supportSend($('#sft').value,v);MosditDrafts.saved('support');MosditAuth.toast('הפנייה נשלחה');await mine(m)}
     catch(er){b.disabled=false;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעת למספר הפניות המרבי ליום. נסו שוב מחר.':MosditAuth.heb(er)}};
 }
 
@@ -41,7 +42,7 @@ async function all(m){
   if(!m.isConnected)return;
   const open=list.filter(x=>!x.closed).length;
   m.innerHTML=`<h1>${title}</h1><p class="lead">${open?`${open} פניות פתוחות.`:'אין פניות פתוחות.'} המשתמש רואה את התשובה במסך הפניות שלו. לא נשלח אליו מייל.</p>
-  <ul class="ulist">${list.map(x=>`<li class="urow"><div class="uinfo"><div><b>${esc(x.full_name||'ללא שם')}</b>${x.org_name?' · '+esc(x.org_name):''}</div><span class="uemail" dir="ltr">${esc(x.email||'')}</span>
+  <ul class="ulist">${list.map(x=>`<li class="urow" data-typed><div class="uinfo"><div><b>${esc(x.full_name||'ללא שם')}</b>${x.org_name?' · '+esc(x.org_name):''}</div><span class="uemail" dir="ltr">${esc(x.email||'')}</span>
     <div><b>${esc(TOPICS[x.topic]||x.topic)}:</b> ${text(x.body)}</div><small>נשלחה ${esc(dt(x.created_at))}${x.answered_at?' · עודכנה '+esc(dt(x.answered_at)):''}</small>
     <label class="f">תשובה<textarea rows="2" maxlength="2000" data-r="${Number(x.id)}">${esc(x.reply)}</textarea></label></div>${state(x)}
     <div class="uact"><button class="btn" type="button" data-a="${Number(x.id)}" data-done="1">${x.closed?'שמירת התשובה':'שמירה וסגירה'}</button><button class="btn g" type="button" data-a="${Number(x.id)}">${x.closed?'פתיחה מחדש':'שמירה, נשארת פתוחה'}</button></div></li>`).join('')||'<li class="empty">עוד אין פניות.</li>'}</ul>`;

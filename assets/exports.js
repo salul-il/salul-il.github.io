@@ -156,7 +156,7 @@ async function adminForm(box,u){
 function finder(box){
   const d=document.createElement('div');d.className='panel sec';
   d.innerHTML=`<h2>מי הוריד קובץ</h2><p class="note">מקלידים את המספר שבשורה האחרונה של הקובץ, או בוחרים את הקובץ עצמו: המספר מוסתר בו גם אם השורה נמחקה. הקובץ נקרא בדפדפן ולא נשלח.</p>
-   <form class="fl"><label class="f">מספר הקובץ<input id="xf-code" dir="ltr" maxlength="12" autocomplete="off" spellcheck="false"></label><label class="f">או קובץ<input id="xf-file" type="file" accept=".csv,.xlsx,.json,.txt"></label></form>
+   <form class="fl" data-free><label class="f">מספר הקובץ<input id="xf-code" dir="ltr" maxlength="12" autocomplete="off" spellcheck="false"></label><label class="f">או קובץ<input id="xf-file" type="file" accept=".csv,.xlsx,.json,.txt"></label></form>
    <div class="row"><button class="btn g" type="button" id="xf-go">חיפוש</button></div><div id="xf-out" role="status"></div>`;
   box.appendChild(d);const q=s=>d.querySelector(s),out=q('#xf-out'),say=t=>{out.innerHTML=`<p>${esc(t)}</p>`};
   const find=async codes=>{

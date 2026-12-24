@@ -71,10 +71,11 @@ function tln(m,t,H){
   m.addEventListener('input',e=>{const D=e.target.dataset;if(e.target.id==='ts')return draw();
     if(D.e!=null)S.rows[D.i].e[D.e]=e.target.value;else if(D.k)S.rows[D.i][D.k]=e.target.value;calc()});
   $('#tcp').onclick=()=>{const I=idx(),f=S.rows[I[0]].e;I.forEach(i=>{S.rows[i].e=[...f]});draw()};
+  const typed=()=>({...formState($('.panel')),_rows:S.rows});
   $('#tsv').onclick=()=>{if(T.bad)return toast('קודם מתקנים את החריגות');if(!T.sum)return toast('אין עדיין נתונים לשמירה');
-    saveCalc(t.id,'תל״ן · כיתות '+$('#ts').selectedOptions[0].textContent,ils0(T.sum),'גבייה שנתית מרבית',{...formState($('.panel')),_rows:S.rows})};
+    saveCalc(t.id,'תל״ן · כיתות '+$('#ts').selectedOptions[0].textContent,ils0(T.sum),'גבייה שנתית מרבית',typed())};
   draw();
-  reopen(m,t,o=>{if(Array.isArray(o._rows)&&o._rows.length===GRADES.length)S.rows=o._rows;draw()});
+  reopen(m,t,o=>{if(Array.isArray(o._rows)&&o._rows.length===GRADES.length)S.rows=o._rows;draw()},typed);
 }
 /* the maximum of regular תל״ן (five weekly hours) for a grade index */
 const full=i=>5*RATES[level(i)][4];

@@ -66,7 +66,9 @@ function draw(){const box=document.querySelector('#ctx');if(!box||!app)return;kn
   if(h===drawn&&box.firstChild)return;const f=box.contains(document.activeElement)&&document.activeElement.id;
   drawn=h;box.innerHTML=h;box.querySelectorAll('select').forEach(s=>s.onchange=()=>set({[s.id==='ctxBody'?'body':'year']:s.value},s.id));
   if(f&&box.querySelector('#'+f))box.querySelector('#'+f).focus()}
-function set(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{});
+/* a screen that opens again on the choice may hold typing that was not saved: app.hold asks first, and may put the choice back */
+function set(ch,focus){const go=()=>apply(ch,focus);if(app.hold&&app.hold(go,()=>{drawn='';draw()}))return;go()}
+function apply(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{});
   draw();app.changed();if(live&&live.box.isConnected)live.draw();const el=focus&&document.querySelector('#'+focus);if(el)el.focus({preventScroll:true})}
 
 /* the choices for what one row belongs to. '' when the user has no institutions. A body that is no longer in the license stays */

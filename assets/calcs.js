@@ -107,7 +107,7 @@ function staff(m,t,H){
   m.addEventListener('input',e=>{const i=e.target.dataset.i;if(i!=null){R[i][e.target.dataset.c]=e.target.value}calc()});
   m.addEventListener('change',calc);
   $('#ssv').onclick=()=>{if(!out.has){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שיבוץ אפשרי · '+(R[0].n||'מוסד ראשון'),nf.format(Math.round(out.hrs*100)/100)+' ש״ש','היקף '+nf.format(Math.round(out.scope*1000)/1000),formState(m))};
-  calc();reopen(m,t);
+  calc();reopen(m,t,null,()=>formState(m));
 }
 
 /* ===================================================================== */
@@ -137,7 +137,7 @@ function salary(m,t,H){
   window.MosditContrib.attach(m,H,()=>calc());
   m.querySelectorAll('input').forEach(i=>i.oninput=calc);
   $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו'+out.part,'עלות '+ils(out.cost)+out.erPart,formState(m))};
-  calc();reopen(m,t);
+  calc();reopen(m,t,null,()=>formState(m));
 }
 
 /* ===================================================================== */
