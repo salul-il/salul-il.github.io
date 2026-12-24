@@ -68,6 +68,10 @@ window.Backend=Object.freeze({
   /* join details of someone who first came in with Google (supabase/join-details.sql). Only then is the admin notified. */
   async completeJoin(d){const {error}=await sb.rpc('complete_join_request',{full_name:d.full_name,org_name:d.org_name,org_role:d.org_role,phone:d.phone,request_note:d.note});chk(error)},
 
+  /* the first-entry wizard (supabase/setup-request.sql): the institutions asked for, or null. An admin may read anyone's. */
+  async setupRequest(userId){const id=userId||await myId();const {data,error}=await sb.from('setup_requests').select('institutions').eq('user_id',id).maybeSingle();chk(error);return data?data.institutions:null},
+  async submitSetupRequest(insts){const {error}=await sb.rpc('submit_setup_request',{insts});chk(error)},
+
   /* ---- admin only (the database refuses these for everyone else) ---- */
   async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
   async adminSetStatus(userId,status){const {error}=await sb.rpc('admin_set_status',{target:userId,new_status:status});chk(error)},

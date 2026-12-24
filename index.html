@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src https://eqobahftwykbnggteyvx.supabase.co; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src https://eqobahftwykbnggteyvx.supabase.co https://data.gov.il; frame-src https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>מוסדית</title>
 <link rel="stylesheet" href="assets/fonts/fonts.css">
-<link rel="stylesheet" href="assets/style.css?v=54">
-<link rel="stylesheet" href="assets/timetable.css?v=54">
+<link rel="stylesheet" href="assets/style.css?v=70">
+<link rel="stylesheet" href="assets/timetable.css?v=70">
 </head>
 <body class="locked">
 
@@ -119,10 +119,16 @@
           <button class="link" type="button" id="en-out">יציאה</button>
         </div>
 
+        <div id="v-setup" class="view" hidden>
+          <div id="setup-box" class="view"></div>
+          <button class="link" type="button" id="se-out">יציאה</button>
+        </div>
+
         <div id="v-pending" class="view" hidden>
           <h1 id="pe-title">הבקשה ממתינה לאישור</h1>
           <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
           <button class="btn wide" type="button" id="pe-check">בדיקה שוב</button>
+          <button class="btn g wide" type="button" id="pe-setup" hidden></button>
           <button class="link" type="button" id="pe-out">יציאה</button>
         </div>
 
@@ -153,41 +159,43 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="config.js?v=54"></script>
+<script src="config.js?v=70"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
-<script src="assets/backend.js?v=54"></script>
-<script src="assets/errors.js?v=54"></script>
-<script src="assets/exports.js?v=54"></script>
-<script src="assets/expr.js?v=54"></script>
-<script src="assets/changelog.js?v=54"></script>
-<script src="assets/reforms.js?v=54"></script>
-<script src="assets/readers.js?v=54"></script>
-<script src="assets/xls.js?v=54"></script>
-<script src="assets/ocr.js?v=54"></script>
-<script src="assets/trialbalance.js?v=54"></script>
-<script src="assets/finreport.js?v=54"></script>
-<script src="assets/bankbook.js?v=54"></script>
-<script src="assets/reconcile.js?v=54"></script>
-<script src="assets/yearcheck.js?v=54"></script>
-<script src="assets/strength-import.js?v=54"></script>
-<script src="assets/calcs.js?v=54"></script>
-<script src="assets/vacation.js?v=54"></script>
-<script src="assets/tln.js?v=54"></script>
-<script src="assets/validate.js?v=54"></script>
-<script src="assets/staffrules.js?v=54"></script>
-<script src="assets/ofek.js?v=54"></script>
-<script src="assets/timetable.js?v=54"></script>
-<script src="assets/localfiles.js?v=54"></script>
-<script src="assets/banks.js?v=54"></script>
-<script src="assets/masav.js?v=54"></script>
-<script src="assets/payments.js?v=54"></script>
-<script src="assets/orgbudget.js?v=54"></script>
-<script src="assets/license.js?v=54"></script>
-<script src="assets/search.js?v=54"></script>
-<script src="assets/account-data.js?v=54"></script>
-<script src="assets/support.js?v=54"></script>
-<script src="assets/app.js?v=54"></script>
-<script src="assets/admin.js?v=54"></script>
-<script src="assets/auth.js?v=54"></script>
+<script src="assets/backend.js?v=70"></script>
+<script src="assets/errors.js?v=70"></script>
+<script src="assets/exports.js?v=70"></script>
+<script src="assets/expr.js?v=70"></script>
+<script src="assets/changelog.js?v=70"></script>
+<script src="assets/reforms.js?v=70"></script>
+<script src="assets/readers.js?v=70"></script>
+<script src="assets/xls.js?v=70"></script>
+<script src="assets/ocr.js?v=70"></script>
+<script src="assets/trialbalance.js?v=70"></script>
+<script src="assets/finreport.js?v=70"></script>
+<script src="assets/bankbook.js?v=70"></script>
+<script src="assets/reconcile.js?v=70"></script>
+<script src="assets/yearcheck.js?v=70"></script>
+<script src="assets/strength-import.js?v=70"></script>
+<script src="assets/calcs.js?v=70"></script>
+<script src="assets/vacation.js?v=70"></script>
+<script src="assets/tln.js?v=70"></script>
+<script src="assets/validate.js?v=70"></script>
+<script src="assets/staffrules.js?v=70"></script>
+<script src="assets/ofek.js?v=70"></script>
+<script src="assets/timetable.js?v=70"></script>
+<script src="assets/localfiles.js?v=70"></script>
+<script src="assets/banks.js?v=70"></script>
+<script src="assets/masav.js?v=70"></script>
+<script src="assets/payments.js?v=70"></script>
+<script src="assets/orgbudget.js?v=70"></script>
+<script src="assets/license.js?v=70"></script>
+<script src="assets/search.js?v=70"></script>
+<script src="assets/account-data.js?v=70"></script>
+<script src="assets/support.js?v=70"></script>
+<script src="assets/registry.js?v=70"></script>
+<script src="assets/setup.js?v=70"></script>
+<script src="assets/app.js?v=70"></script>
+<script src="assets/admin.js?v=70"></script>
+<script src="assets/auth.js?v=70"></script>
 </body>
 </html>

@@ -92,6 +92,10 @@ begin
       from public.org_members m join public.orgs o on o.id = m.org_id where m.user_id = $1$q$ into runs using t;
     res := res || jsonb_build_object('memberships', coalesce(runs, '[]'));
   end if;
+  if to_regclass('public.setup_requests') is not null then   -- the first-entry wizard, while the account is pending
+    execute 'select institutions from public.setup_requests where user_id = $1' into runs using t;
+    res := res || jsonb_build_object('setup_request', runs);
+  end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));
   return res;
