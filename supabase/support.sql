@@ -1,6 +1,6 @@
 -- Messages from users to the system admin (M-044, version 1.9). Safe to run again.
--- Run after schema.sql, audit-log.sql and privacy.sql. If privacy.sql is run again later, run this file again
--- after it: both define delete_my_data(), and only the version here also deletes the user's messages.
+-- Run after schema.sql, activity-log.sql and audit-log.sql. privacy.sql defines the same delete_my_data() as here,
+-- so it may run before or after. (The first privacy.sql, of version 1.5.6, did not delete messages: run this file after it.)
 -- The site works without this file: until it is installed, the screen offers an email address instead.
 begin;
 
@@ -101,9 +101,11 @@ begin
   if not public.is_approved() or not public.mfa_ok() then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  delete from public.items            where user_id = auth.uid();
-  delete from public.activity_log     where user_id = auth.uid();
-  delete from public.support_messages where user_id = auth.uid();
+  delete from public.items        where user_id = auth.uid();
+  delete from public.activity_log where user_id = auth.uid();
+  if to_regclass('public.support_messages') is not null then   -- installed by support.sql
+    delete from public.support_messages where user_id = auth.uid();
+  end if;
 end $$;
 revoke all on function public.delete_my_data() from public, anon;
 grant execute on function public.delete_my_data() to authenticated;

@@ -12,7 +12,7 @@ cd "$dir"
 "${as[@]}" "$bin/pg_ctl" -D "$dir/db" -w -o "-k $dir -p $PGPORT -c listen_addresses=''" -l "$dir/log" start >/dev/null
 PGDATABASE=postgres psql -XqU supabase_admin -c 'create database mosdit_test'
 psql -XqU supabase_admin -v ON_ERROR_STOP=1 -f "$here/orgs_stub.sql"
-for f in schema activity-log audit-log privacy require-admin-2fa orgs orgs; do
+for f in schema activity-log audit-log privacy account-data support client-errors add-modules join-details require-admin-2fa orgs orgs; do
   # pg_net and pg_cron are stubbed above
   sed '/^create extension/d' "$sql/$f.sql" | psql -XqU postgres -v ON_ERROR_STOP=1 >"$dir/out" || { echo "failed: $f.sql"; exit 1; }
 done
