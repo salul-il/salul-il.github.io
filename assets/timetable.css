@@ -14,8 +14,8 @@
 .ttg .cell:hover{outline:2px solid var(--line2);outline-offset:-2px}
 .ttg td div{padding:4px;font-size:13.5px}
 .ttg small{display:block;color:var(--ink2)}
-.ttg .k-front{background:#e6f1fb;color:#10233c}.ttg .k-ind{background:#e5f6ee;color:#10233c}.ttg .k-stay{background:#fdf3dc;color:#10233c}.ttg .k-role{background:#f0eafa;color:#10233c}
-.ttg [class*="k-"] small{color:#33465f}
+.ttg .k-front{background:var(--k-front);color:var(--k-ink)}.ttg .k-ind{background:var(--k-ind);color:var(--k-ink)}.ttg .k-stay{background:var(--k-stay);color:var(--k-ink)}.ttg .k-role{background:var(--k-role);color:var(--k-ink)}
+.ttg [class*="k-"] small{color:var(--k-ink2)}
 .msgt{white-space:pre-wrap;font:inherit;margin:0}
 @media print{
   html:has(.ttprint),body:has(.ttprint){height:auto}

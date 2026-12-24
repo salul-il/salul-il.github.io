@@ -94,7 +94,7 @@ function edit(m,x,back){
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
-const SCREENS={dashboard:'דשבורד',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'יומן פעילות',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים'};
+const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
   ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
@@ -204,7 +204,7 @@ const api=window.MosditInfo={
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
   stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';if(eye)eye.disconnect()},
   watch,head,has:id=>Object.hasOwn(PAGES,id),
-  nav:a=>open().map(([id,[,n]])=>a(id,n,'#718096')).join(''),
+  nav:a=>open().map(([id,[,n]])=>a(id,n)).join(''),
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},
   search(){return open().length?[{name:'מידע, מועדים ועזרה',entries:of('info').map(x=>({href:'info',title:x.data.title,note:x.data.cat,more:[x.data.text,x.data.who,...list(x.data.steps)].join(' ')}))
