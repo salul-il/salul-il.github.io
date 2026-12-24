@@ -144,18 +144,18 @@ function renderNav(){
   const list=cats(),own=k=>k.id==='misc'||k.id==='mine';
   Scope.draw();
   $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+'<hr>'+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+main('account','account','חשבון ואבטחה')+`<a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
-$('#nav').addEventListener('click',e=>{if(e.target.closest('a'))menu(false)});
+$('#nav').addEventListener('click',e=>{const out=e.target.closest('#navOut');if(out||e.target.closest('a'))menu(false);if(out)$('#logout').click()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
 function taskWin(){const T=tasks();
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src}));
-  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}</li>`;
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due},'link')}</li>`;
   const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
     return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${list.map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
   return `<div class="wins">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',pick('mail'),'mail','משימה מהמייל')+
@@ -164,12 +164,13 @@ function taskWin(){const T=tasks();
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(allowed);
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1>${Lic.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1>${Lic.notice()}${MosditMembers.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
   /* added when the answer comes, so the dashboard does not wait for it */
   MosditMailIn.waiting().then(n=>{const a=m.querySelector('[data-mailin]');if(n&&a&&!a.nextElementSibling)a.insertAdjacentHTML('afterend',` <a class="pill st-pending" href="#mailin">${n===1?'הצעה אחת מחכה':n+' הצעות מחכות'} לאישור</a>`)});
+  if(allowed(topicById('cash')))MosditBankCard.show(m.querySelector('.wins'),{esc,ils});
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
     return `<a class="drawer" href="#${esc(t.id)}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${t.org?'':`<small>${mine.length} חישובים שמורים</small>`}</a>`}).join('')}
@@ -442,12 +443,13 @@ window.MosditDocs.init(H());window.MosditNewYear.init(H());
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
+  if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
   else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
   else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
   else if(id==='search')window.MosditSearch.page(m);
   else if(id==='support')window.MosditSupport.page(m);
+  else if(id==='members'&&MosditMembers.has())MosditMembers.page(m);
   else if(id==='mailin')window.MosditMailIn.page(m);
   else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='new-year')window.MosditNewYear.page(m);
@@ -489,7 +491,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 window.MosditApp={
   async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
-    const org=MosditRequests.load();
+    const org=Promise.all([MosditRequests.load(),MosditMembers.load()]);
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     await Scope.start({items:()=>S.items,changed:scopeChanged});
     MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await org;route()},
@@ -499,10 +501,12 @@ window.MosditApp={
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
+      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditCash.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
+  /* may this user open the screen? used by the guide (info.js) */
+  canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},
   /* used by the calendar (info.js) */
   tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),
   route:()=>route()

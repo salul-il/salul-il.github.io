@@ -24,7 +24,7 @@ function why857(total,byMonth,y,ils){
   const m=Object.keys(byMonth).filter(k=>k.startsWith(y+'|')&&eq(g,-byMonth[k]))[0];
   return m?`ההפרש שווה לסכום של חודש ${m.split('|')[1]}. בדקו אם הוא שולם.`:''}
 
-function mount({el,H,rows}){
+function mount({el,H,rows,changed}){
   const {esc,ils,findCol,readBook,toast}=H,$=s=>el.querySelector(s);
   el.innerHTML=`<h2>התאמה לאישור 857, למאזן ולבנק</h2><p class="note">קודם טוענים למעלה את קובצי מיתר של כל חודשי השנה, כולם יחד. אחר כך בוחרים כאן את הקבצים להשוואה, אחד או יותר. הקבצים נקראים בדפדפן בלבד ולא נשמרים.</p>
    <div class="fl"><label class="f">אישור 857 (PDF)<input id="r8" type="file" accept=".pdf" multiple></label><label class="f">מאזן בוחן (PDF, אקסל או CSV)<input id="rt" type="file" accept=".pdf,.xlsx,.xls,.csv"></label><label class="f">תנועות בנק (אקסל או CSV)<input id="rb" type="file" accept=".xlsx,.xls,.csv"></label></div>
@@ -39,7 +39,7 @@ function mount({el,H,rows}){
     if(!ys.includes(st.year)){const n=y=>new Set(R.filter(r=>r.cy===y).map(r=>r.cm)).size;st.year=ys.slice().sort((a,b)=>n(b)-n(a)||b-a)[0]||''}
     if(!syms.includes(st.sym))st.sym='';
     $('#ry').innerHTML=ys.map(y=>`<option${y===st.year?' selected':''}>${y}</option>`).join('');
-    $('#rs').innerHTML='<option value="">כל המוטבים בקבצים</option>'+syms.map(s=>`<option${s===st.sym?' selected':''}>${esc(s)}</option>`).join('');show()};
+    $('#rs').innerHTML='<option value="">כל המוטבים בקבצים</option>'+syms.map(s=>`<option${s===st.sym?' selected':''}>${esc(s)}</option>`).join('');show();if(changed)changed()};
   const show=()=>{
     const y=st.year,R=mine(),by={};R.forEach(r=>{const k=r.cy+'|'+r.cm;by[k]=r2((by[k]||0)+r.exec)});
     if(!st.f857.length&&!st.tb&&!st.book){$('#rout').innerHTML='';return}
@@ -62,7 +62,7 @@ function mount({el,H,rows}){
     if(st.book){const C=st.book.rows.filter(r=>r.net>0),on=C.filter(r=>st.pick.has(r.text)),inY=r2(on.filter(r=>+r.date.slice(0,4)===y).reduce((s,r)=>s+r.net,0));
       line('בנק, הפקדות של משרד החינוך',st.pick.size?inY:null,st.pick.size?`${on.filter(r=>+r.date.slice(0,4)===y).length} הפקדות בשנה`:'סמנו למטה אילו הפקדות הן של המשרד');
       const due=Object.keys(by).map(k=>{const [a,b]=k.split('|').map(Number);return{y:a,m:b,total:by[k]}}),M=window.BankBook.match(due,on),mm=M.months.filter(d=>d.y===y),rest=M.rest.filter(r=>+r.date.slice(0,4)===y);
-      const names={};C.forEach(r=>{names[r.text]=(names[r.text]||0)+r.net});
+      const names=Object.create(null);C.forEach(r=>{names[r.text]=(names[r.text]||0)+r.net});
       bank=`<h3>הפקדות לפי חודש</h3>`+(mm.length&&st.pick.size?table([['חודש חישוב'],['לפי מיתר',1],['בבנק',1],['הפרש',1],['הפקדות']],mm.map(d=>{const s=r2(d.hits.reduce((q,r)=>q+r.net,0));
           return `<tr class="${d.ok||d.total<=0?'':'ch'}"><td>${d.m}/${d.y}</td><td class="n">${ils(d.total)}</td><td class="n">${d.hits.length?ils(s):'—'}</td><td class="n">${d.ok?ils(0):d.total<=0?'—':ils(r2(s-d.total))}</td><td>${d.total<=0?'לא צפויה הפקדה':d.hits.length?d.hits.map(r=>`${dmy(r.date)}: ${ils(r.net)}`).join('<br>'):'לא נמצאה הפקדה'}</td></tr>`})):'')
         +(mm.length&&rest.length?`<p class="note">הפקדות של המשרד שלא שויכו לאף חודש: ${rest.map(r=>`${dmy(r.date)} ${ils(r.net)}`).join(', ')}.</p>`:'')
@@ -79,6 +79,6 @@ function mount({el,H,rows}){
   input('#rb',async fs=>{const b=await window.BankBook.read(fs[0],H);return{set:()=>{st.book=b;st.pick=new Set(b.rows.filter(r=>r.net>0&&/חינוך/.test(r.text+' '+r.cat)).map(r=>r.text))},msg:`נקלטו ${b.rows.length} תנועות בנק.`}});
   $('#ry').onchange=e=>{st.year=+e.target.value;show()};$('#rs').onchange=e=>{st.sym=e.target.value;show()};
   $('#rout').addEventListener('change',e=>{const i=e.target.dataset.rp;if(i==null)return;const n=st.names[+i];e.target.checked?st.pick.add(n):st.pick.delete(n);show()});
-  return{refresh:fill}}
+  return{refresh:fill,files:()=>({tb:st.tb,book:st.book})}}
 window.MitarReconcile={mount,parse857,why857};
 })();

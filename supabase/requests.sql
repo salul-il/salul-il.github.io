@@ -16,7 +16,7 @@
 --   * Nothing is deleted from the site, only cancelled, and every step is kept with its author.
 --   * No files and no bank details are stored (waits for M-147). A fingerprint of the file (SHA-256) is kept, so an
 --     approver can check in the browser that the file they hold is the one that was sent.
---   * Every approval keeps a copy of exactly what was approved. A manager always signs in with two-factor (org_reach).
+--   * Every approval keeps a copy of exactly what was approved. A manager and an external user always sign in with two-factor (org_reach).
 --     This is an internal approval, not an electronic signature under the law.
 begin;
 
@@ -88,7 +88,7 @@ language sql stable security definer set search_path = '' as $$
      and not exists (select 1 from public.org_access() a where a.org_id = o.id and a.module = mod);
 $$;
 
--- For the menu: which of the two modules the user has anywhere, and whether a manager still has to turn on two-factor.
+-- For the menu: which of the two modules the user has anywhere, and whether a manager or an external user still has to turn on two-factor.
 create or replace function public.req_modules() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -98,7 +98,8 @@ language sql stable security definer set search_path = '' as $$
        select 1 from public.org_members m
          join public.profiles u on u.id = m.user_id and u.status = 'approved'
          join public.orgs o on o.id = m.org_id and o.active
-        where m.user_id = auth.uid() and m.role = 'manager' and o.modules && array['expenses','upkeep']),
+        where m.user_id = auth.uid() and (m.role = 'manager' or (m.role = 'external' and m.perms ?| array['expenses','upkeep']))
+          and o.modules && array['expenses','upkeep']),
     -- how many requests this user can decide on now, for the dashboard
     'waiting', (select coalesce(jsonb_object_agg(z.m, z.n), '{}') from (
        select q.module as m, count(*) as n from unnest(array['expenses','upkeep']) w(m)
