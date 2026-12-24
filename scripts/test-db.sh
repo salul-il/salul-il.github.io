@@ -16,6 +16,6 @@ build(){
 }
 build
 build   # every file must be safe to run again
-for t in isolation secrets errors together exports setup-request content docs signins; do run -f "supabase/tests/$t.sql"; done
+for t in isolation secrets errors together exports setup-request content docs signins keepalive; do run -f "supabase/tests/$t.sql"; done
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."

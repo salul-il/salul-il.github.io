@@ -18,7 +18,7 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Ping Supabase
         run: |
@@ -26,10 +26,11 @@ jobs:
           KEY=$(sed -n 's/^ *supabaseAnonKey: *"\([^"]*\)".*/\1/p' config.js)
           if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "::notice::config.js is not filled in yet, nothing to ping"; exit 0; fi
           for i in 1 2 3 4; do
-            if curl -fsS -X POST "$URL/rest/v1/rpc/keepalive" \
+            # "ok", or a refusal by the database itself (42501) after supabase/close-keepalive.sql
+            if curl -sS --max-time 20 -X POST "$URL/rest/v1/rpc/keepalive" \
                  -H "apikey: $KEY" \
-                 -H "Content-Type: application/json" -d '{}'; then
-              echo; echo "Supabase answered."; exit 0
+                 -H "Content-Type: application/json" -d '{}' | grep -E '^"ok"$|"42501"'; then
+              echo "Supabase answered."; exit 0
             fi
             sleep $((i * 20))
           done
