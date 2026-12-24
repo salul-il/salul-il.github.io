@@ -1,0 +1,2 @@
+-- Already on the live database. Nothing to run here: the result is part of 20261224044328_require_admin_2fa.sql
+-- (source: supabase/harden-permissions.sql). This file must stay: the live database has this version recorded and looks for its file.
