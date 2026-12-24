@@ -6,7 +6,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STAT={pending:'ממתין לאישור',approved:'מאושר',blocked:'חסום'};
 const BUILTIN={budget:'תקציב חודשי (מוכרים + שכ״ל)',vat:'אחוזים ומע״מ',loan:'הלוואה',dates:'תאריכים וימי עבודה',custom:'נושאים אישיים'};
-const DTF=new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short'}),dt=v=>v?DTF.format(new Date(v)):'—'; // made once: a formatter is slow to make
+const DTF=new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short'}),dt=v=>{const d=new Date(v||NaN);return isNaN(d)?'—':DTF.format(d)}; // made once: a formatter is slow to make, and it throws on a date that cannot be read
 let users=[],filter='pending',openId=null,mode='data'; // mode: what the open row shows, 'data' or 'license'
 /* came in with Google and has not filled in the join details yet */
 const partial=u=>u.status==='pending'&&!u.org_name;

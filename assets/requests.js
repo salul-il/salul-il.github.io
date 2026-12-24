@@ -26,7 +26,7 @@ const CLOSED=['paid','done','cancelled','rejected','recorded'],EDIT=['recorded',
 const DAYF=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}),WHENF=new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short'});
 const today=()=>DAYF.format(new Date());
 const day=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
-const when=v=>WHENF.format(new Date(v));
+const when=v=>{const d=new Date(v||NaN);return isNaN(d)?'—':WHENF.format(d)}; // format() throws on a date that cannot be read
 const money=v=>String(v??'').replace(/[₪,\s]/g,'');
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
