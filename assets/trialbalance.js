@@ -144,6 +144,7 @@ function parse(rows,findCol,map){
       /* a sort title inside the expense group can point to fixed assets */
       grp,sec:/רכוש קבוע/.test(sub)?'bal':grp||secOf(sub)})});
   if(!c||!raw.length)return null;
+  if(raw.length>1e4)throw window.MosditReaders.fail('big','בקובץ יותר מ-10,000 חשבונות. שמרו מאזן בוחן של מוסד אחד ונסו שוב.');
   const has=map?{pair:map.debit>=0&&map.credit>=0,bal:map.bal>=0,open:map.open>=0}:any;
   /* which columns hold the year-end balance, and which sign means debit */
   let net=v=>v.d-v.k,flip=false;

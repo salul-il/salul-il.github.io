@@ -177,7 +177,7 @@ function timetable(m,t,H){
   file(){B().innerHTML=`<div class="panel"><h2>גיבוי והעברה למחשב אחר</h2><p>המערכת, כולל שמות העובדים, נשמרת רק בדפדפן הזה. במחשב אחר, או אחרי ניקוי הדפדפן, היא לא תופיע. לכן כדאי להוריד גיבוי ולשמור אותו במקום מאובטח.</p><div class="row"><button class="btn" id="fd" type="button">הורדת גיבוי</button></div>
      <label class="f">טעינת גיבוי<input id="fu" type="file" accept=".json,application/json"></label><p class="note" id="fm" role="status">טעינה מחליפה את כל מה שיש כאן עכשיו.</p></div><div class="sec panel"><h2>מחיקת המערכת מהדפדפן</h2><div class="row"><button class="btn g" id="fx" type="button" data-ask="כל מערכת השעות מהדפדפן">מחיקה</button></div></div>`;
     $('#fd').onclick=async()=>{await window.MosditExport.file({what:'גיבוי מערכת שעות',count:V().staff.length,name:'מערכת שעות '+iso(new Date())+'.json',type:'application/json',body:JSON.stringify(D)})};
-    $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d=null;try{d=clean(JSON.parse(await f.text()))}catch(er){}if(!d){$('#fm').textContent='זה לא קובץ גיבוי של מערכת שעות. דבר לא השתנה.';return}D=d;who=null;save();draw();toast('הגיבוי נטען')};
+    $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d=null,big='';try{d=clean(JSON.parse(await MosditReaders.textOf(f)))}catch(er){big=er.user}if(!d){$('#fm').textContent=big||'זה לא קובץ גיבוי של מערכת שעות. דבר לא השתנה.';return}D=d;who=null;save();draw();toast('הגיבוי נטען')};
     $('#fx').onclick=()=>{D=newData();who=null;q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה'));tab='setup';draw()}}
   };
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');

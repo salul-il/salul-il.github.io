@@ -104,7 +104,7 @@ function people(m,t,H){
     bind(null);
     $('#bd').onclick=async()=>{const n=D.staff.length;const s=await seal(D,pass);await MosditExport.file({what:'פרטי עובדים, קובץ מוצפן',count:n,name:'mosdit-people-'+C.todayIL()+'.mosdit',body:s})};
     $('#bf').onchange=async ev=>{const fl=ev.target.files[0],w=$('#bp').value,x=$('#bm'),g0=gen;ev.target.value='';if(!fl)return;if(!w){x.textContent='קודם מקלידים את סיסמת הגיבוי, ואז בוחרים את הקובץ.';return}
-      x.textContent='פותח…';let d=null;try{d=clean(await unseal(await fl.text(),w))}catch(er){}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום. דבר לא השתנה.';return}D=d;who='';touch();draw();toast('הגיבוי נטען')};
+      x.textContent='פותח…';let d=null,big='';try{d=clean(await unseal(await MosditReaders.textOf(fl),w))}catch(er){big=er.user}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent=big||'הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום. דבר לא השתנה.';return}D=d;who='';touch();draw();toast('הגיבוי נטען')};
     $('#bx').onclick=async ev=>{if(!sure(ev.target))return;const u=user;clearTimeout(timer);dirty=false;gen++;D=null;pass='';q=q.then(()=>LocalFiles.delNote(u,NOTE)).catch(()=>toast('המחיקה נכשלה'));await q;if(m.isConnected)people(m,t,H)}}
   };
   const draw=()=>{if(!D)return;m.querySelectorAll('[data-pt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pt===tab));const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};

@@ -85,6 +85,7 @@ function parse(lines,xlDate){
     if(!name||/^(סהכ|סך)/.test(name)){print('note-'+ctx,vals);return}
     push('notes',ctx,name,l,vals,low)});
 
+  if(raw.length>2000)throw window.MosditReaders.fail('big','בקובץ יותר מ-2,000 שורות של סכומים, וזה לא מבנה של דוח כספי.');
   /* the same group may be listed in the activity statement and again in a note: use one of them */
   const near=(a,b)=>Math.abs(a-b)<=2,Y=[...new Set(raw.flatMap(r=>Object.keys(r.vals)))].map(Number).sort((a,b)=>b-a);
   const sum=(L,y)=>r2(L.reduce((s,r)=>s+(r.vals[y]||0),0));

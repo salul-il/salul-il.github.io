@@ -197,7 +197,7 @@ async function cash(m,t,H){
     b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.find(o=>o.key===x.dataset.s);data.plan.push({id:uid(),dir:s.dir,kind:s.kind,name:s.name,amount:s.amount,freq:'m',day:s.day,from:'',to:'',src:s.key});store();go('plan')});
     $('#cmi').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const say=x=>{const p=m.querySelector('#cmm');if(p)p.textContent=x};say('קורא את הקבצים…');
       const d=await MitarData.load(fs,H);if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;
-      if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':'לא נמצאו בקבצים הכותרות של מיתר.');
+      if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':d.big?`הקובץ לא נקרא: ${d.bad.join(', ')}.`:'לא נמצאו בקבצים הכותרות של מיתר.');
       sug.mitar=s;data.plan.filter(l=>l.src==='mitar').forEach(l=>l.src='');go('plan');say(`הוצע ממוצע של ${s.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. היום בחודש הוא הנחה. בדקו אותו מול הבנק.`)}}
 
   m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;go(x.dataset.ct)});go(data.accounts.length?tab:'bank')}
