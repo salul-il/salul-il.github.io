@@ -561,6 +561,16 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+/* items of a request (requests.js): on a phone every field is under its own label, so the cost is not hidden at the side */
+@media (max-width:640px){
+  .rqi,.rqi tbody{display:block}
+  .rqi thead{display:none}
+  .rqi tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:end;padding:12px;border-bottom:1px solid var(--line)}
+  .rqi td{border:0;padding:0;min-width:0;background:none!important}
+  .rqi td[data-l]{grid-column:1}
+  .rqi td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--mut)}
+  table.rqi td input{width:100%!important;min-width:0!important}
+}
 /* the top bar while scrolling down on a phone: only its first row (app.js) */
 @media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
 @media(prefers-reduced-motion:reduce){.top{transition:none}}

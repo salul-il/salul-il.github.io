@@ -218,6 +218,7 @@ async function screen(mod,m,t,H){
     if(k==='order')body=`<div class="fl">${orgF}${inp('fd','נדרש עד (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${urgent}${noteF}`;
     if(k==='repair')body=`<div class="fl">${orgF}${inp('ft','מה התקלה',d.title)}${inp('fl','איפה',d.place)}</div>${urgent}${noteF}`;
     const names=[...new Set([...(window.MosditPayments?MosditPayments.names():[]),...D.rows.flatMap(r=>[r.data.supplier,...(r.kind==='activity'?r.data.items.map(i=>i.supplier):[])])].filter(Boolean))].sort();
+    const none=ws.length&&!rs.length?`אין מה להציג עדיין. ${k==='repair'?'לקריאה חדשה':k==='contract'?'לחוזה חדש':k==='report'?'לדיווח חדש':'לבקשה חדשה'} ממלאים את הטופס שלמעלה.`:'אין בקשות פתוחות.';
     const NEW={activity:'בקשה לאישור פעילות',expense:'רישום הוצאה',contract:'חוזה לאישור',report:'דיווח לאישור',order:'בקשת הזמנה',repair:'קריאה לאב הבית'},opt=l=>l.map(x=>`<option value="${esc(x)}">`).join('');
     b.innerHTML=(ws.length?`<form class="panel" id="rf" novalidate><h2>${e?'עריכה: '+esc(title(e)):NEW[k]}</h2><datalist id="rcat">${opt(cats)}</datalist><datalist id="rpart">${opt(parts)}</datalist><datalist id="rsup">${opt(names)}</datalist>${body}
       <div class="row">${k==='expense'?`<button class="btn" type="submit" data-send="1">שליחה לאישור תשלום</button><button class="btn g" type="submit">רישום בלבד</button>`:`<button class="btn" type="submit">${k==='repair'?'פתיחת הקריאה':'שליחה לאישור'}</button>`}${e?'<button class="btn g" type="button" id="fe">ביטול העריכה</button>':''}</div><p class="msg" id="fz" role="alert"></p></form>`:'')
@@ -225,7 +226,7 @@ async function screen(mod,m,t,H){
     const q=s=>b.querySelector(s);
     const open=rs.filter(r=>!CLOSED.includes(r.status)),closed=rs.filter(r=>CLOSED.includes(r.status));
     const who=()=>{const u=q('#ru')?q('#ru').value:'',f=l=>l.filter(r=>!u||r.by===u);
-      q('#rl').innerHTML=k==='expense'?list(f(rs),'עוד לא נרשמו הוצאות.'):list(open,'אין בקשות פתוחות.')+(closed.length?`<details class="sec"><summary>סגורות (${closed.length})</summary>${list(closed,'')}</details>`:'');wire(q('#rl'))};
+      q('#rl').innerHTML=k==='expense'?list(f(rs),'עוד לא נרשמו הוצאות.'):list(open,none)+(closed.length?`<details class="sec"><summary>סגורות (${closed.length})</summary>${list(closed,'')}</details>`:'');wire(q('#rl'))};
     if(q('#ru'))q('#ru').onchange=who;
     q('#rl').innerHTML='';who();
     /* wire() runs again on the whole tab after this; the list is already in place, and handlers are simply replaced */
@@ -233,7 +234,7 @@ async function screen(mod,m,t,H){
     let items=e&&d.items?d.items.map(i=>({...i})):k==='activity'?[{name:'',supplier:'',plan:''}]:[{name:'',qty:''}];
     const cols=k==='activity'?[['name','פריט'],['supplier','ספק'],['plan','עלות מתוכננת']]:[['name','מה להזמין'],['qty','כמות']];
     function drawItems(){const el=q('#fi');if(!el)return;
-      el.innerHTML=`<div class="scroll sec"><table><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th><span class="vh">פעולות</span></th></tr></thead><tbody>${items.map((x,i)=>`<tr>${cols.map(c=>`<td><input data-i="${i}" data-c="${c[0]}" value="${esc(x[c[0]]??'')}" aria-label="${c[1]}, שורה ${i+1}" ${c[0]==='plan'?num+' style="width:8em"':`maxlength="${c[0]==='qty'?40:100}" style="width:${c[0]==='qty'?'8em':'100%;min-width:9em'}" ${c[0]==='supplier'?'list="rsup"':''}`}></td>`).join('')}<td><button class="x" type="button" data-ix="${i}" data-ask="שורה ${i+1}" aria-label="מחיקת שורה ${i+1}">×</button></td></tr>`).join('')}</tbody></table></div><div class="row"><button class="btn g" type="button" id="fia">הוספת פריט</button>${k==='activity'?'<span id="fis" role="status"></span>':''}</div>`;
+      el.innerHTML=`<div class="scroll sec"><table class="rqi"><thead><tr>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th><span class="vh">פעולות</span></th></tr></thead><tbody>${items.map((x,i)=>`<tr>${cols.map(c=>`<td data-l="${c[1]}"><input data-i="${i}" data-c="${c[0]}" value="${esc(x[c[0]]??'')}" aria-label="${c[1]}, שורה ${i+1}" ${c[0]==='plan'?num+' style="width:8em"':`maxlength="${c[0]==='qty'?40:100}" style="width:${c[0]==='qty'?'8em':'100%;min-width:9em'}" ${c[0]==='supplier'?'list="rsup"':''}`}></td>`).join('')}<td><button class="x" type="button" data-ix="${i}" data-ask="שורה ${i+1}" aria-label="מחיקת שורה ${i+1}">×</button></td></tr>`).join('')}</tbody></table></div><div class="row"><button class="btn g" type="button" id="fia">הוספת פריט</button>${k==='activity'?'<span id="fis" role="status"></span>':''}</div>`;
       const sum=()=>{const s=q('#fis');if(s)s.textContent='סה״כ מתוכנן: '+ils(items.reduce((t,x)=>t+(moneyOk(x.plan)?+money(x.plan):0),0))};sum();
       el.oninput=ev=>{const i=ev.target;if(i.dataset.c){items[i.dataset.i][i.dataset.c]=i.value;sum()}};
       q('#fia').onclick=()=>{if(items.length>=40)return toast('עד 40 פריטים בבקשה');items.push({});drawItems();el.querySelector(`[data-i="${items.length-1}"]`).focus()};

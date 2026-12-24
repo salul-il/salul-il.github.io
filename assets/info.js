@@ -94,7 +94,7 @@ function edit(m,x,back){
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
-const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים'};
+const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
   ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>

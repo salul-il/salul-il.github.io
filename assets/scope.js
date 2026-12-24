@@ -92,7 +92,7 @@ window.MosditScope=Object.freeze({
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
   stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
-  draw,watch,assign,target,fits:x=>fits(x),tag:()=>tagOf(S),label,all:()=>set({body:'',year:''}),
+  draw,watch,assign,target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),all:()=>set({body:'',year:''}),
   inst:()=>S.body[0]==='i'?S.body.slice(2):'',instName:()=>S.body[0]==='i'?instName(S.body.slice(2)):'',
   schoolYear:()=>S.year[0]==='s'?+S.year.slice(1):0,taxYear:()=>S.year[0]==='t'?+S.year.slice(1):0
 });

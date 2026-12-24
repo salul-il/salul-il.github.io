@@ -84,20 +84,22 @@ async function scenarios(m,t,H){
       <div id="scl" ${used(s,'cls')?'':'hidden'}><h3>הכיתה שנפתחת או נסגרת, במחירים של היום</h3><div class="fl">${CLS.map(([k,l])=>`<label class="f">${l}${inp(k,s[k],l,1)}</label>`).join('')}</div></div>
       <ul class="vlist" id="sw" role="status"></ul>
       <div class="row">${P.list.length<MAX?'<button class="btn g" type="button" id="sa">תרחיש נוסף</button><button class="btn g" type="button" id="sc">שכפול התרחיש</button>':''}${P.list.length>1?`<button class="btn g" type="button" id="sx" data-ask="התרחיש ${esc(s.name||'בלי שם')}">מחיקת התרחיש</button>`:''}</div></div></div>
-     <div class="sec"><h2 id="s3"></h2><div class="scroll"><table><thead><tr><th><span class="vh">סעיף</span></th>${[0,1,2,3].map(i=>`<th class="n">${esc(yn(i))}${i?'':' (היום)'}</th>`).join('')}</tr></thead><tbody id="st"></tbody></table></div><p class="note" id="sq"></p></div>
+     <div class="empty sec" id="s0">התוצאות וההשוואה יופיעו כאן אחרי שממלאים את „המצב היום, לשנה שלמה”.</div>
+     <div class="sec" data-any><h2 id="s3"></h2><div class="scroll"><table><thead><tr><th><span class="vh">סעיף</span></th>${[0,1,2,3].map(i=>`<th class="n">${esc(yn(i))}${i?'':' (היום)'}</th>`).join('')}</tr></thead><tbody id="st"></tbody></table></div><p class="note" id="sq"></p></div>
      <div class="sec" id="sew"><h2>כמה משפיעה כל הנחה לבדה</h2><div class="scroll"><table><thead><tr><th>הנחה</th><th class="n">השפעה על שלוש השנים יחד</th></tr></thead><tbody id="se"></tbody></table></div><p class="note">לעומת מצב בלי שום שינוי. כשכמה הנחות פועלות יחד, הסכום הכולל יכול להיות שונה מסכום השורות.</p></div>
-     <div class="sec"><h2>השוואה בין התרחישים</h2><div class="scroll"><table><thead><tr><th>תרחיש</th>${[1,2,3].map(i=>`<th class="n">${esc(yn(i))}</th>`).join('')}<th class="n">שלוש השנים יחד</th><th class="n">לעומת בלי שינוי</th></tr></thead><tbody id="sr"></tbody></table></div><p class="note">בכל תא: ההכנסות פחות ההוצאות. שורה צהובה: גירעון באחת השנים לפחות.</p>
+     <div class="sec" data-any><h2>השוואה בין התרחישים</h2><div class="scroll"><table><thead><tr><th>תרחיש</th>${[1,2,3].map(i=>`<th class="n">${esc(yn(i))}</th>`).join('')}<th class="n">שלוש השנים יחד</th><th class="n">לעומת בלי שינוי</th></tr></thead><tbody id="sr"></tbody></table></div><p class="note">בכל תא: ההכנסות פחות ההוצאות. שורה צהובה: גירעון באחת השנים לפחות.</p>
       <div class="row"><button class="btn g" type="button" id="so">הורדת ההשוואה</button><button class="btn g" type="button" id="sp">הדפסה</button></div></div>`;
     const $=q=>box.querySelector(q);
     const live=()=>{const s=S(),R=run(P.base,s),Z=run(P.base,null),end=R[YEARS],name=s.name||'בלי שם',any=BASE.some(([k])=>n(P.base[k]));
-      $('#sl').textContent=`${name}: ${end.sum<0?'גירעון':'עודף'} בשלוש השנים יחד`;$('#sg').innerHTML=any?`<bdi dir="ltr">${ils0(Math.abs(end.sum))}</bdi>`:'—';
+      $('#sl').textContent=!any?'ממתין לנתונים של המצב היום':`${name}: ${end.sum<0?'גירעון':'עודף'} בשלוש השנים יחד`;$('#sg').innerHTML=any?`<bdi dir="ltr">${ils0(Math.abs(end.sum))}</bdi>`:'—';
+      $('#s0').hidden=any;box.querySelectorAll('[data-any]').forEach(x=>{x.hidden=!any});
       $('#sd').innerHTML=any?[1,2,3].map(i=>`<dt>${esc(yn(i))}</dt><dd>${ils0(R[i].left)}</dd>`).join('')+`<dt class="sum">בלי שום שינוי, שלוש השנים יחד</dt><dd class="sum">${ils0(Z[YEARS].sum)}</dd>`:'';
       $('#scl').hidden=!used(s,'cls');$('#sw').innerHTML=check(P.base,s).map(x=>`<li>${esc(x)}</li>`).join('');
       box.querySelector(`[data-sc="${P.cur}"]`).textContent=name;$('#s3').textContent='לפי שנה: '+name;
       const line=(l,f,c)=>`<tr class="${c||''}"><td>${l}</td>${R.map(x=>`<td class="n">${f(x)}</td>`).join('')}</tr>`;
       $('#st').innerHTML=line('תלמידים',x=>nf.format(x.students))+line('הכנסות',x=>money(x.income))+line('עלות שכר',x=>money(x.salary))+line('שאר ההוצאות',x=>money(x.other))+line('<b>הכנסות פחות הוצאות</b>',x=>`<b>${money(x.left)}</b>`)+line('תלמידים שחסרים לאיזון',x=>x.left>=0?'—':x.need==null?'אין':nf.format(x.need));
       $('#sq').textContent=R.some(x=>x.need===null)?'„אין”: לפי הנתונים, תלמיד נוסף לא מכניס יותר ממה שהוא עולה, ולכן תוספת תלמידים לא סוגרת את הגירעון.':'תלמידים שחסרים לאיזון: כמה תלמידים נוספים היו סוגרים את הגירעון, אם הם נכנסים לכיתות הקיימות בלי תוספת שכר.';
-      const E=effects(P.base,s);$('#sew').hidden=!E.length;$('#se').innerHTML=E.map(x=>`<tr><td>${x.name}</td><td class="n">${money(x.v)}</td></tr>`).join('');
+      const E=effects(P.base,s);$('#sew').hidden=!any||!E.length;$('#se').innerHTML=E.map(x=>`<tr><td>${x.name}</td><td class="n">${money(x.v)}</td></tr>`).join('');
       $('#sr').innerHTML=[{name:'בלי שינוי',r:Z}].concat(P.list.map(x=>({name:x.name||'בלי שם',r:run(P.base,x)}))).map(x=>`<tr class="${x.r.slice(1).some(y=>y.left<0)?'ch':''}"><td>${esc(x.name)}</td>${x.r.slice(1).map(y=>`<td class="n">${money(y.left)}</td>`).join('')}<td class="n"><b>${money(x.r[YEARS].sum)}</b></td><td class="n">${x.r===Z?'—':money(r2(x.r[YEARS].sum-Z[YEARS].sum))}</td></tr>`).join('')};
     box.oninput=e=>{const p=e.target.dataset.s;if(!p)return;const k=p.split('.'),last=k.pop(),o=k[0]==='base'?P.base:k.length?S()[k[0]]:S();o[last]=e.target.value;if(k[0]==='base'&&P.src){P.src='';$('#ss').textContent=''}store();live()};
     $('#sy').onchange=e=>{P.year=+e.target.value;store();draw('#sy')};

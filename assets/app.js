@@ -89,7 +89,7 @@ const CATS=[
 const T=[
  {id:'loan',cat:'fin',name:'הלוואה',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
  {id:'vat',cat:'misc',name:'אחוזים ומע״מ',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
- {id:'budget',cat:'inst',name:'תקציב חודשי ומיתר',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
+ {id:'budget',cat:'inst',name:'תקציב חודשי ומיתר',desc:'תקציב כולל לחודש תחולה מקובצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
  {id:'mitar',cat:'inst',inside:'budget',name:'ניתוח תשלומי מיתר',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג, והתאמה לאישור 857, למאזן ולבנק.'},
  {id:'vacation',cat:'inst',name:'חופשות וימי פעילות',desc:'חינוך מיוחד: תכנון ההפעלה בחופשות ודוח ביצוע. חינוך טכנולוגי: ימי הזנה והסעה ועלותם.'},
  {id:'tln',cat:'inst',name:'תל״ן',desc:'שעות מעבר לתקן לפי שעות הסיום, צורך בוועדת חריגים, וסכום מרבי לגבייה מההורים.'},
@@ -121,7 +121,7 @@ const T=[
 const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,desc:t.desc||'נושא מותאם אישית',custom:t})));
 const VERSION=((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
 async function activity(m){
-  m.innerHTML=`<h1>היסטוריה</h1><p class="lead">כל מה שהמערכת עשתה בחשבון שלך, עם תאריך ושעה: פעולות שנעשו באתר, ובהמשך גם בדיקות אוטומטיות (מייל, בנק, מערכות משרד החינוך).</p><div id="alog"><p class="note">טוען…</p></div>`;
+  m.innerHTML=`<h1>היסטוריה</h1><p class="lead">מה נעשה בחשבון שלך באתר, עם תאריך ושעה.</p><div id="alog"><p class="note">טוען…</p></div>`;
   let rows=[];try{rows=await Backend.logList(300)}catch(e){$('#alog').innerHTML='<div class="empty">לא ניתן לטעון את היומן.</div>';return}
   const el=document.getElementById('alog');if(!el)return;
   el.innerHTML=rows.length?`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${r.source==='system'?'המערכת':'משתמש'}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד אין פעולות ביומן.</div>'}
@@ -191,7 +191,7 @@ function taskWin(){const T=tasks();
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1>${Lic.notice()}${MosditMembers.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}${View.alerts()}
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p>${Lic.notice()}${MosditMembers.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}${View.alerts()}
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
