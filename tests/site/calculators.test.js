@@ -156,6 +156,17 @@ const EXAMPLES = {
       return [offers.length, data.plan.length, window.MosditCash.dates(offers[0].l, '2026-12-24', '2028-12-31'), window.MosditCommit.state(c, '2027-07-02', []).st, window.MosditCommit.state(c, '2027-06-01', []).st];
     }), [1, 0, ['2027-01-31', '2027-04-30', '2027-07-31'], 'now', 'ok']);
   },
+  async funds(p) {
+    /* the salary of November 2026 was paid on Tuesday 1 December. Seven business days, Sunday to Thursday, end on Thursday 10 December,
+       before the 15th. 1000 reported and 900 deposited, one business day late: 100 is missing, and 50 came back for correction */
+    const r = await p.evaluate(() => {
+      const F = window.MosditFunds, row = { rep: 100000, dep: 90000, depD: '2026-12-13', acc: 85000, ret: 5000 }, x = F.check(row, '2026-11', '2026-12-01', '2026-12-24', a => a / 100);
+      const list = [['קופה', 'סכום'], ['קופה א', '100.10'], ['קופה ב', '7'], ['קופה א', '0.90'], ['סה״כ', '108']];
+      return [F.deadline('2026-11', ''), x.dl, x.state, x.miss, x.open, F.expected({ kind: 'study', rate2: 'reg' }, { base: 1000000 }).ag, F.totals(list).list.map(l => [l.name, l.ag])];
+    });
+    /* a study fund: 2.5% + 7.5% of 10000 is 1000 */
+    assert.deepEqual(r, ['2026-12-15', '2026-12-10', 'late', 10000, 5000, 100000, [['קופה א', 10100], ['קופה ב', 700]]]);
+  },
   async parents(p) {
     const r = await p.evaluate(() => {
       const set = { kids: [{ id: 'k', name: 'דוגמה', cls: 'ז1' }], charges: [{ id: 'c', ag: 1000, due: '2026-10-31', n: 3, cls: '' }], over: {},

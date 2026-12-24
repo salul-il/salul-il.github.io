@@ -69,7 +69,7 @@ if(on){
 }
 
 /* screens about the user's own account, which have nothing to show in the sample */
-const OFF={account:'חשבון ואבטחה','delete-data':'מחיקת נתונים',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',admin:'ניהול',members:'אנשי המוסד והרשאות'};
+const OFF={account:'חשבון ואבטחה','delete-data':'מחיקת נתונים',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',admin:'ניהול',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור'};
 function off(m,id){if(!on||!Object.hasOwn(OFF,id))return false;
   m.innerHTML=`<h1>${OFF[id]}</h1><div class="empty">המסך הזה שייך לחשבון שלך, ולכן הוא לא חלק מהמוסד לדוגמה.</div>`;return true}
 

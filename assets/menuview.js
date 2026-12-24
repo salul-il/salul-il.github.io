@@ -39,7 +39,9 @@ const CHECKS={
   async audit(u){const d=await LocalFiles.getNote(u,'strength-audit'),t=MosditLicense.todayIL(),T=MOSDIT_AUDIT.TYPES;
     const L=(d&&Array.isArray(d.list)?d.list:[]).filter(c=>c&&T[c.type]&&T[c.type].due).map(c=>days(t,T[c.type].due)).filter(x=>x<=SOON).sort((a,b)=>a-b);
     return !L.length?'':L[0]<0?'מועד ההגשה עבר':L[0]===0?'מועד ההגשה היום':L[0]===1?'נשאר יום אחד להגשה':`נשארו ${L[0]} ימים להגשה`},
-  async cash(){const s=await MosditCash.summary();return s&&s.P&&s.planned&&s.low.bal<-s.P.line?'צפויה יתרת חובה מעבר למסגרת':''},
+  async cash(){const s=await MosditCash.summary(),r=await MosditCash.renewals(app.items().filter(x=>x.kind==='docs'));
+    return [s&&s.P&&s.planned&&s.low.bal<-s.P.line?'צפויה יתרת חובה מעבר למסגרת':'',r&&r.n?n(r.n,'התחייבות אחת שהגיע הזמן לטפל בה','התחייבויות שהגיע הזמן לטפל בהן'):''].filter(Boolean).join(', ')},
+  async funds(u){const k=await MosditFunds.attention(u);return k?n(k,'הפקדה אחת באיחור או לתיקון','הפקדות באיחור או לתיקון'):''},
   async parents(u){return MosditParents.expected(await MosditParents.data(u),MosditLicense.todayIL()).late>0?'יש תשלומים באיחור':''}
 };
 function waiting(id){const k=MosditRequests.waiting(id);return k>0?n(k,'בקשה אחת מחכה לאישור שלך','בקשות מחכות לאישור שלך'):''}

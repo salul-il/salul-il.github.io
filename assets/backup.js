@@ -13,7 +13,7 @@ const list=Array.isArray,obj=x=>!!x&&typeof x==='object'&&!list(x),sealed=x=>typ
 const rows=(x,...keys)=>list(x)&&x.every(r=>obj(r)&&keys.every(k=>list(r[k])&&r[k].every(obj)));
 const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudget:['תקציב שנתי ופעילויות',x=>rows(x,'parts','acts')&&x.every(b=>rows(b.acts,'items')&&b.acts.every(a=>a.items.every(i=>typeof i.name==='string')))],cash:['מצב הבנקים ותחזית',x=>obj(x)&&rows(x.accounts||[])&&rows(x.plan||[])&&(x.accounts||[]).every(a=>rows(a.rows||[])&&(a.rows||[]).every(r=>typeof r.date==='string'))],parents:['תשלומי הורים',x=>rows(x,'kids','charges','pays')&&x.every(s=>obj(s.over))],
   people:['פרטי עובדים',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
-  absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj],menu:['התאמת התפריט',obj]};
+  absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj],menu:['התאמת התפריט',obj],fundtrack:['מעקב הפקדות לקופות',obj]};
 const known=n=>Object.hasOwn(NOTES,n),label=n=>known(n)?NOTES[n][0]:'נתונים נוספים ('+n+')';
 const fail=t=>Object.assign(new Error(t),{user:t});
 const SKIP=['scope','backup']; // the choice at the top of the screen, and when the last backup was made
@@ -98,7 +98,7 @@ const read=async uid=>{const n=await L().getNote(uid,'backup');return obj(n)?n:n
 let looked=''; // the user whose empty browser was already compared with the server
 /* a line on the dashboard: the data that was here is gone, or it is time for a backup */
 async function remind(before){
-  try{if(!before||!L()||!L().available())return;
+  try{if(MosditDemo.on||!before||!L()||!L().available())return;
     const uid=await Backend.uid(),every=await L().list(uid),rows=every.filter(r=>r.type!=='note'||!SKIP.includes(r.name)),now=Date.now();let n=await read(uid);
     const line=(tag,html,button,done)=>{if(!before.isConnected||document.querySelector('#bk-rem'))return;
       const p=document.createElement('p');p.className='sec';p.id='bk-rem';p.innerHTML=`<span class="pill st-pending">${tag}</span> ${html} · <button class="link" type="button">${button}</button>`;

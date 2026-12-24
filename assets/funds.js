@@ -196,6 +196,9 @@ async function funds(m,t,H){
     all('[data-e]').forEach(b=>b.onclick=()=>{edit=d.funds.find(f=>f.id===b.dataset.e);draw();$('#lname').focus()});
     all('[data-x]').forEach(b=>b.onclick=()=>{const q=b.dataset.x;d.funds=d.funds.filter(f=>f.id!==q);Object.keys(d.rows).forEach(k=>{if(k.startsWith(q+'|'))delete d.rows[k]});edit=null;store();draw()})}
   draw()}
-window.MosditFunds={reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
+/* for a line outside this screen: how many deposits, in any month until now, are late or came back and were not corrected */
+async function attention(uid){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
+  return g!==gen?0:older(d,d.funds,shift(today.slice(0,7),1),today,String).length}
+window.MosditFunds={attention,reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.funds=funds;
 })();

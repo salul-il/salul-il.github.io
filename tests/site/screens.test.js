@@ -12,7 +12,7 @@ const SIZES = {
   narrow: { viewport: { width: 320, height: 640 }, colorScheme: 'light' },
 };
 /* screens that are not calculators, and so are not in the menu's list of topics */
-const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data', 'backup',
+const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data', 'backup', 'menu',
   'cat-inst', 'cat-staff', 'cat-fin', 'cat-auth', 'cat-misc', 'cat-mine'];
 /* problems that were already there when this test was written, by screen and rule. Remove a line when it is fixed. Never add
    a line for a new problem: fix the screen */
@@ -76,7 +76,7 @@ test('before signing in: the sign-in form, the request to join, and the privacy 
 test('the manager screens open after two-factor sign-in, and stay closed to other users', async () => {
   const c = await S.context(SIZES.computer), p = await S.signIn(c, admin), bad = {};
   await S.show(p, 'admin'); await p.waitForSelector('.urow'); const f = await faults(p, 'admin'); if (f.length) bad.admin = f;
-  for (const id of ['#aud', '#asup', '#aerr', '#asig']) {
+  for (const id of ['#aud', '#asup', '#aerr', '#asig', '#axw']) {
     await S.show(p, 'dashboard'); await S.show(p, 'admin'); await p.waitForSelector('.urow'); await p.click(id); await S.settle(p);
     const g = await faults(p, 'admin ' + id); if (g.length) bad['admin ' + id] = g;
   }

@@ -46,7 +46,14 @@ for(let m=-3;m<=0;m++)[[1,'משכורות עובדים',-148000],[5,'ספק ני
   const date=month(m,d);if(date>day(-1))return;const x=net+(net<0?-1:1)*(m+3)*150;bal+=x;bank.push({date,net:x,text,bal})});
 const line=(id,kind,name,amount,d)=>({id,dir:/^(moe|parents|inc)$/.test(kind)?'in':'out',kind,name,amount,freq:'m',day:d,from:'',to:'',src:''});
 const cash={accounts:[{id:'ac1',name:'חשבון שוטף לדוגמה',rows:bank,manual:null,line:50000},{id:'ac2',name:'חשבון פעילות לדוגמה',rows:[],manual:{bal:24300,date:day(-1)},line:0}],
-  plan:[line('l1','moe','תקציב חודשי',164000,28),line('l2','salary','משכורות',148600,1),line('l3','supp','ניקיון',6200,5),line('l4','loan','החזר הלוואה',4100,15),line('l5','exp','חשמל ומים',5400,18)],end:'school',parents:true,rate:'90',supp:false,suppDay:'10'};
+  plan:[line('l1','moe','תקציב חודשי',164000,28),line('l2','salary','משכורות',148600,1),line('l3','supp','ניקיון',6200,5),line('l4','loan','החזר הלוואה',4100,15),line('l5','exp','חשמל ומים',5400,18)],end:'school',parents:true,rate:'90',supp:false,suppDay:'10',
+  commits:[['lease','מבנה לדוגמה',day(190),'ask',60,14500,'1',month(1,1)],['contract','מיזוג לדוגמה',day(25),'auto',30,1800,'3',month(1,15)],['ins','ביטוח לדוגמה',day(75),'no',30,9600,'12',month(3,1)]]
+    .map(([type,name,end,after,before,amount,freq,pay],i)=>({id:'ct'+i,type,name,end,after,before,amount,freq,pay}))};
+
+/* ---------- payments to pension and study funds (agorot) ---------- */
+const fund=(id,name,kind,rates)=>({id,name,kind,from:ym(-3),to:'',...rates}),fundtrack={funds:[fund('f1','קרן פנסיה לדוגמה','pension',{rate:'teach'}),fund('f2','קרן השתלמות לדוגמה','study',{rate2:'teach'})],rows:{},pay:{}};
+for(let m=-3;m<0;m++){const d=month(m+1,8);if(d>day(0))continue;
+  [['f1',2050000],['f2',1260000]].forEach(([id,ag])=>{const back=id==='f2'&&m===-2?84000:0;fundtrack.rows[id+'|'+ym(m)]={rep:ag,repD:d,dep:ag,depD:d,acc:ag-back,accD:d,...(back?{ret:back,cnt:1,why:'det'}:{})}})}
 
 /* saved calculations, exactly as the screens save them. The budget one fits the sample files of that screen. */
 const CALCS=[
@@ -110,7 +117,7 @@ const trial=[['מיון','שם מיון','חשבון','שם חשבון','חוב�
 const ofek=[['שם משפחה','שם פרטי','ותק לחישוב פרופיל','דרגה ברפורמה','דרגת השכלה','היקף משרה במוסד','היקף משרה ארצי','היקף משרה מקסימלי'],...[[3,2,'BA',1],[8,3,'BA',.9],[12,4,'MA',1],[19,5,'MA',.75],[26,6,'BA',1],[5,2,'BA',.6]].map(([s,g,e,h],i)=>['דוגמה '+(i+1),FIRST[i+1],String(s),String(g),e,String(h),String(h),'1.17'])];
 
 return {until:Y+1+'-08-31',profile:{full_name:'משתמש לדוגמה',org_name:'עמותה לדוגמה',max_institutions:3,institutions:[{code:CA,name:A,amuta:'589999993',amuta_name:'עמותה לדוגמה'},{code:CB,name:B,amuta:'589999993',amuta_name:'עמותה לדוגמה'}]},
-  items,notes:{parents,timetable,orgbudget,cash},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
+  items,notes:{parents,timetable,orgbudget,cash,fundtrack},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
   files:{budget:[{at:'#bs',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}SACAL.csv`,rows:sacal},{at:'#bm',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}MUCARIM.csv`,rows:mucarim},{at:'#mf',name:'mitar.csv',rows:mitar}],
     mitar:[{at:'#mf',name:'mitar.csv',rows:mitar},{at:'#bs',name:'SACAL.csv',rows:sacal},{at:'#bm',name:'MUCARIM.csv',rows:mucarim}],
     students:[{at:'#sx',name:'roster.csv',rows:roster,where:'השדה נמצא בלשונית שבה קולטים קובץ.'}],payments:[{at:'#sx',name:'suppliers.csv',rows:suppliers,where:'השדה נמצא בלשונית שבה קולטים קובץ.'}],
