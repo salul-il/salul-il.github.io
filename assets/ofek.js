@@ -29,19 +29,19 @@ function evalRow(x,ahead,num){
   const sc=w?S.counted(num(x.here),num(x.all),num(x.max))*x.mon:0;
   return {now,w,p:p==null?w:p,sc,gap:rep&&now&&Math.abs(rep-now)>.002}}
 function profile(m,t,H){
-  const {esc,num,nf,saveCalc,topicHist,toast,readFile}=H,$=s=>m.querySelector(s);let rows=[blank()],out={};
+  const {esc,num,nf,saveCalc,topicHist,toast,readFile}=H,$=s=>m.querySelector(s);let rows=[blank()],out={},fromFile=false,want=null;
   const f3=v=>v==null?'—':v.toLocaleString('he-IL',{minimumFractionDigits:3,maximumFractionDigits:3});
   m.innerHTML=`<div class="calc"><div class="panel"><label class="f">דוח פירוט חישוב פרופיל (אקסל או CSV), לא חובה<input id="of" type="file" accept=".xlsx,.csv,.xls"></label>
    <p class="note" id="om" role="status">אפשר לטעון את הדוח או להוסיף מורים ידנית. הנתונים נשארים בדף הזה בלבד ונמחקים כשיוצאים ממנו.</p>
    <label class="check"><input type="checkbox" id="oy"><span>לתכנן לשנה הבאה: להוסיף שנת ותק לכל המורים</span></label></div>
    <div class="res"><div class="lab">משקל ממוצע מתוכנן</div><div class="big" id="ob">—</div><dl id="od"></dl><div class="row"><button class="btn l" id="os" type="button">שמור בתיק</button></div></div></div>
    <div class="sec"><h2>המורים</h2><div class="scroll"><table class="rt stt"><thead><tr><th>שם או כינוי</th><th>תפקיד</th><th>השכלה</th><th>ותק</th><th>דרגה</th><th>דרגה מתוכננת</th><th>מורכבות</th><th>היקף במוסד</th><th>היקף ארצי</th><th>היקף מרבי</th><th>משקל בדוח</th><th class="n">משקל</th><th class="n">מתוכנן</th><th class="n">משוקלל</th><th></th></tr></thead><tbody id="ot"></tbody></table></div>
-   <div class="row"><button class="btn g" id="oa" type="button">הוספת מורה</button><button class="btn g" id="oc" type="button">ניקוי</button></div><div id="ow"></div>
+   <div class="row"><button class="btn g" id="oa" type="button">הוספת מורה</button><button class="btn g" id="oc" type="button" data-ask="כל השורות">ניקוי</button></div><div id="ow"></div>
    <p class="note">היקף משרה נכתב כשבר: 1 הוא משרה מלאה. מורכבות ממלאים רק למנהל ולסגן ראשון. כשההיקף הארצי גבוה מהמרבי, ההיקף במוסד נחתך באותו יחס. מורה בלי דרגה לא נכלל בממוצע.</p>
    <p class="note">טבלת המשקלים: ${S.cite('sheet')}. משקלי המורים נבדקו מול דוח של המשרד. <b>משקלי המנהלים והסגנים לא אומתו</b> ולא תאמו לדוח, ולכן כדאי למלא עבורם את המשקל שמופיע בדוח.</p></div>`+topicHist(t);
   const inp=(i,k,v,w,l,n)=>`<input data-i="${i}" data-k="${k}" value="${esc(v)}" style="width:${w}em" ${n?'inputmode="decimal"':''} aria-label="${l}, שורה ${i+1}">`;
   const draw=()=>{$('#ot').innerHTML=rows.map((x,i)=>{const G=[['','—'],...gradesOf(x.role).map(g=>[g,g])],mg=x.role!=='teacher';
-    return `<tr><td>${inp(i,'name',x.name,9,'שם')}</td><td><select data-i="${i}" data-k="role" aria-label="תפקיד, שורה ${i+1}">${opt(ROLE,x.role)}</select></td><td><select data-i="${i}" data-k="edu" aria-label="השכלה, שורה ${i+1}">${opt([['','—'],...S.EDU],x.edu)}</select></td><td>${inp(i,'sen',x.sen,3.5,'ותק',1)}</td><td><select data-i="${i}" data-k="grade" aria-label="דרגה, שורה ${i+1}">${opt(G,x.grade)}</select></td><td><select data-i="${i}" data-k="plan" aria-label="דרגה מתוכננת, שורה ${i+1}">${opt(G,x.plan)}</select></td><td>${mg?`<select data-i="${i}" data-k="cx" aria-label="מורכבות, שורה ${i+1}">${opt([['','—'],...[1,2,3,4,5,6,7,8].map(n=>[String(n),n])],String(x.cx))}</select>`:''}</td><td>${inp(i,'here',x.here,5,'היקף במוסד',1)}</td><td>${inp(i,'all',x.all,5,'היקף ארצי',1)}</td><td>${inp(i,'max',x.max,4,'היקף מרבי',1)}</td><td>${inp(i,'rep',x.rep,5,'משקל בדוח',1)}</td><td class="n" data-w="${i}"></td><td class="n" data-p="${i}"></td><td class="n" data-s="${i}"></td><td><button class="btn g" type="button" data-del="${i}" aria-label="הסרת שורה ${i+1}">הסרה</button></td></tr>`}).join('');calc()};
+    return `<tr><td>${inp(i,'name',x.name,9,'שם')}</td><td><select data-i="${i}" data-k="role" aria-label="תפקיד, שורה ${i+1}">${opt(ROLE,x.role)}</select></td><td><select data-i="${i}" data-k="edu" aria-label="השכלה, שורה ${i+1}">${opt([['','—'],...S.EDU],x.edu)}</select></td><td>${inp(i,'sen',x.sen,3.5,'ותק',1)}</td><td><select data-i="${i}" data-k="grade" aria-label="דרגה, שורה ${i+1}">${opt(G,x.grade)}</select></td><td><select data-i="${i}" data-k="plan" aria-label="דרגה מתוכננת, שורה ${i+1}">${opt(G,x.plan)}</select></td><td>${mg?`<select data-i="${i}" data-k="cx" aria-label="מורכבות, שורה ${i+1}">${opt([['','—'],...[1,2,3,4,5,6,7,8].map(n=>[String(n),n])],String(x.cx))}</select>`:''}</td><td>${inp(i,'here',x.here,5,'היקף במוסד',1)}</td><td>${inp(i,'all',x.all,5,'היקף ארצי',1)}</td><td>${inp(i,'max',x.max,4,'היקף מרבי',1)}</td><td>${inp(i,'rep',x.rep,5,'משקל בדוח',1)}</td><td class="n" data-w="${i}"></td><td class="n" data-p="${i}"></td><td class="n" data-s="${i}"></td><td><button class="btn g" type="button" data-del="${i}" data-ask="שורה ${i+1}" aria-label="הסרת שורה ${i+1}">הסרה</button></td></tr>`}).join('');calc()};
   const calc=()=>{const ahead=$('#oy').checked;let sc=0,a=0,b=0,miss=0;const gaps=[];
     rows.forEach((x,i)=>{const e=evalRow(x,ahead,num);$(`[data-w="${i}"]`).textContent=f3(e.w||null);$(`[data-p="${i}"]`).textContent=f3(e.p||null);$(`[data-s="${i}"]`).textContent=e.sc?f3(e.sc*e.p):'—';
       if(num(x.here)&&!e.w)miss++;if(e.gap)gaps.push(i+1);sc+=e.sc;a+=e.sc*(e.w||0);b+=e.sc*(e.p||0)});
@@ -54,13 +54,19 @@ function profile(m,t,H){
     else if(k==='grade'){if(same)x.plan=x.grade;draw();$(`[data-i="${i}"][data-k="grade"]`).focus()}else calc()};
   $('#ot').addEventListener('input',e=>{if(e.target.tagName==='INPUT')set(e)});$('#ot').addEventListener('change',e=>{if(e.target.tagName==='SELECT')set(e)});
   $('#ot').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){rows.splice(+d,1);if(!rows.length)rows=[blank()];draw()}});
-  $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];$('#of').value='';draw()};
+  $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];fromFile=false;want=null;$('#of').value='';draw()};
   $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f),H);
       if(!r||!r.length){$('#om').textContent='לא מצאתי בקובץ את העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
-      rows=r;$('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`;draw()}catch(er){$('#om').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
-  /* no names in what is saved */
-  $('#os').onclick=()=>{if(!out.sc){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'פרופיל אופק חדש · '+out.n+' מורים','משקל '+f3(out.b),'היום '+f3(out.a)+' · היקף '+f3(out.sc))};
+      rows=r;fromFile=true;let back='';
+      if(want){const ok=want.n===r.length;if(ok)want.plan.forEach(([i,g])=>{if(r[i]&&gradesOf(r[i].role).includes(g))r[i].plan=g});back=ok?' הדרגות המתוכננות של החישוב השמור הוחזרו. כדאי לוודא שזה אותו דוח.':' מספר השורות שונה מהחישוב השמור, ולכן הדרגות המתוכננות לא הוחזרו.';want=null}
+      $('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`+back;draw()}catch(er){$('#om').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+  /* no names in what is saved, and no rows of a file: only the planned grades, to put back when the file is chosen again */
+  const typed=()=>fromFile?{_n:rows.length,_plan:rows.map((x,i)=>[i,x.plan]).filter(([i,g])=>g!==rows[i].grade)}:{_rows:rows.map(({name,...x})=>x)};
+  $('#os').onclick=()=>{if(!out.sc){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'פרופיל אופק חדש · '+out.n+' מורים','משקל '+f3(out.b),'היום '+f3(out.a)+' · היקף '+f3(out.sc),{...typed(),_ahead:$('#oy').checked})};
   draw();
+  H.reopen(m,t,o=>{$('#oy').checked=!!o._ahead;
+    if(Array.isArray(o._rows)){rows=o._rows.map(x=>({...blank(),...x,name:''}));draw();return 'השמות לא נשמרים, ולכן העמודה שלהם ריקה.'}
+    want={n:o._n,plan:o._plan||[]};calc();return 'שורות מקובץ לא נשמרות. בחרו שוב את דוח הפרופיל, והדרגות המתוכננות יוחזרו.'});
 }
 
 /* ---------- promotion ---------- */

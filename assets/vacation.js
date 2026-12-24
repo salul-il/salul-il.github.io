@@ -65,6 +65,9 @@ function vacation(m,t,H){
   const vname=(v,i)=>v.name.trim()||'חופשה '+(i+1);
   const rateField=`<label class="f">תעריף לשעה (₪)<input id="vrate" type="number" inputmode="decimal" step="0.01" min="0"></label>`;
 
+  /* what is saved with a calculation: the plan as typed. Workers' names and identity numbers are never included. */
+  const typed=()=>({_plan:{rate:S.rate,types:S.types,vacs:S.vacs}});
+
   /* ----- tab 1: plan ----- */
   function plan(b){
     const q=s=>b.querySelector(s);let all=[],tot={};
@@ -73,7 +76,7 @@ function vacation(m,t,H){
       <div class="row"><button class="btn g" type="button" id="vtadd">הוספת סוג כיתה</button></div>
       <p class="note">את התעריף ואת השעות לכל חופשה לוקחים ממכתב הזכאות ומהנחיות המשרד לאותה שנה.</p></div>
       <div class="res"><div class="lab">סה״כ לתשלום, כל החופשות</div><div class="big" id="vtot"></div><dl id="vdl"></dl><div class="row"><button class="btn l" type="button" id="vsave">שמור בתיק</button><button class="btn l" type="button" id="vkeep">שמירת התכנון בדפדפן</button><button class="btn l" type="button" id="vload">טעינת תכנון שמור</button></div>
-      <div class="note">התכנון נשמר רק בדפדפן הזה. בתיק נשמר רק הסיכום.</div></div></div>
+      <div class="note">„שמור בתיק” שומר בחשבון שלך את הסיכום ואת מה שהוקלד בתכנון, כדי לפתוח אותו שוב. השמירה בדפדפן נשארת במכשיר הזה בלבד.</div></div></div>
       <div class="sec"><h2>סיכום לפי חופשה</h2><div class="scroll"><table><thead><tr><th>חופשה</th><th class="n">ימי פעילות</th>${USES.map(u=>`<th class="n">${u[1]}</th>`).join('')}<th class="n">סה״כ שעות</th><th class="n">לתשלום</th><th>מול מכתב הזכאות</th></tr></thead><tbody id="vsum"></tbody><tfoot id="vsumf"></tfoot></table></div></div>
       <div class="sec"><h2>החופשות</h2><p class="note">שעות לכיתה אחת, לכל החופשה. שעות שניתנו למוסד כולו ולא לכיתה נרשמות בשורה האחרונה. לימים בודדים (כמו ערב חג או איסרו חג) מוסיפים חופשה של יום אחד, ואפשר לשכפל.</p><div id="vlist"></div>
       <div class="row"><button class="btn" type="button" id="vadd">הוספת חופשה</button></div></div>`;
@@ -90,7 +93,7 @@ function vacation(m,t,H){
         <div class="scroll"><table><thead><tr><th>סוג כיתה</th>${USES.map(u=>`<th class="n">${u[1]}</th>`).join('')}<th class="n">הוראה ליום, לכיתה</th></tr></thead><tbody>
         ${S.types.map((x,j)=>`<tr><td data-tl="${j}">${esc(x.name)}</td>${USES.map(([k,n])=>`<td class="n">${inp(`data-v="${i}" data-t="${j}" data-u="${k}"`,(v.hours[j]||{})[k],n+' '+x.name)}</td>`).join('')}<td class="n" data-pd="${i}-${j}"></td></tr>`).join('')}
         <tr><td>למוסד כולו</td>${USES.map(([k,n])=>`<td class="n">${inp(`data-v="${i}" data-t="inst" data-u="${k}"`,v.inst[k],n+' למוסד כולו')}</td>`).join('')}<td></td></tr></tbody></table></div>
-        <div class="row"><button class="btn g" type="button" data-dup="${i}">שכפול</button><button class="btn g" type="button" data-rm="${i}">מחיקה</button></div></div>`).join('');
+        <div class="row"><button class="btn g" type="button" data-dup="${i}">שכפול</button><button class="btn g" type="button" data-rm="${i}" data-ask="${esc(vname(v,i))}">מחיקה</button></div></div>`).join('');
       calc()};
     const calc=()=>{const rate=num(S.rate);all=S.vacs.map(v=>planOne(v,S.types,rate,num));
       const T={days:0,total:0,pay:0};USES.forEach(([k])=>{T[k]=0});
@@ -117,7 +120,7 @@ function vacation(m,t,H){
     q('#vtadd').onclick=()=>{S.types.push({name:'',n:''});S.vacs.forEach(v=>v.hours.push({}));draw()};
     q('#vadd').onclick=()=>{S.vacs.push(newVac(S.types.length));draw()};
     q('#vsave').onclick=()=>{const T=tot;if(!T.total)return toast('אין עדיין נתונים לשמירה');
-      saveCalc(t.id,`תכנון ${S.vacs.length} חופשות · ${T.days} ימי פעילות`,num(S.rate)?ils0(T.pay):nf.format(T.total)+' שעות',nf.format(T.total)+' שעות')};
+      saveCalc(t.id,`תכנון ${S.vacs.length} חופשות · ${T.days} ימי פעילות`,num(S.rate)?ils0(T.pay):nf.format(T.total)+' שעות',nf.format(T.total)+' שעות',{_tab:'plan',...typed()})};
     q('#vkeep').onclick=async()=>{try{await LocalFiles.setNote(await Backend.uid(),NOTE,{rate:S.rate,types:S.types,vacs:S.vacs});toast('התכנון נשמר בדפדפן הזה')}catch(e){toast('הדפדפן לא מאפשר שמירה')}};
     q('#vload').onclick=async()=>{let p=null;try{p=await LocalFiles.getNote(await Backend.uid(),NOTE)}catch(e){}
       if(!p)return toast('אין תכנון שמור בדפדפן הזה');S.rate=p.rate;S.types=p.types;S.vacs=p.vacs;S.rv=0;draw();toast('התכנון נטען')};
@@ -136,7 +139,7 @@ function vacation(m,t,H){
       <div class="row"><button class="btn" type="button" id="radd">הוספת עובד</button></div></div>`;
     q('#vrate').value=S.rate;
     const V=window.MosditValidate,filled=()=>S.workers.filter(w=>w.name.trim()||w.id.trim()||num(w.hours));
-    const draw=()=>{q('#rt').innerHTML=S.workers.map((w,i)=>`<tr><td>${i+1}</td><td><input data-w="${i}" data-k="name" value="${esc(w.name)}" autocomplete="off" aria-label="שם, שורה ${i+1}"></td><td><input data-w="${i}" data-k="id" data-check="id" dir="ltr" inputmode="numeric" autocomplete="off" value="${esc(w.id)}" aria-label="מספר זהות, שורה ${i+1}"></td><td><select data-w="${i}" data-k="role" aria-label="התפקיד, שורה ${i+1}">${ROLES.map(([k,n])=>`<option value="${k}" ${w.role===k?'selected':''}>${n}</option>`).join('')}</select></td><td class="n"><input type="number" min="0" step="any" data-w="${i}" data-k="hours" value="${esc(w.hours)}" aria-label="שעות, שורה ${i+1}"></td><td class="n" data-pay="${i}"></td><td><button class="x" type="button" data-wrm="${i}" aria-label="מחיקת שורה ${i+1}">×</button></td></tr>`).join('');
+    const draw=()=>{q('#rt').innerHTML=S.workers.map((w,i)=>`<tr><td>${i+1}</td><td><input data-w="${i}" data-k="name" value="${esc(w.name)}" autocomplete="off" aria-label="שם, שורה ${i+1}"></td><td><input data-w="${i}" data-k="id" data-check="id" dir="ltr" inputmode="numeric" autocomplete="off" value="${esc(w.id)}" aria-label="מספר זהות, שורה ${i+1}"></td><td><select data-w="${i}" data-k="role" aria-label="התפקיד, שורה ${i+1}">${ROLES.map(([k,n])=>`<option value="${k}" ${w.role===k?'selected':''}>${n}</option>`).join('')}</select></td><td class="n"><input type="number" min="0" step="any" data-w="${i}" data-k="hours" value="${esc(w.hours)}" aria-label="שעות, שורה ${i+1}"></td><td class="n" data-pay="${i}"></td><td><button class="x" type="button" data-wrm="${i}" data-ask="שורה ${i+1}" aria-label="מחיקת שורה ${i+1}">×</button></td></tr>`).join('');
       b.querySelectorAll('[data-check]').forEach(V.mark);calc()};
     const calc=()=>{const rate=num(S.rate),W=filled(),p=planOne(S.vacs[S.rv],S.types,rate,num);
       const by=k=>W.filter(w=>w.role===k).reduce((s,w)=>s+num(w.hours),0),g=by('general'),pa=by('para');
@@ -170,7 +173,7 @@ function vacation(m,t,H){
       const cell=v=>{v=String(v);if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;
       const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)']].concat(o.W.map((w,i)=>[i+1,w.name.trim(),w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate)]),[['סה"כ','','','',o.total,r2(o.pay)]]);
       const u=URL.createObjectURL(new Blob(['\uFEFF'+L.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
-    q('#rsave').onclick=()=>{if(!o.total)return toast('אין עדיין נתונים לשמירה');saveCalc(t.id,'דוח ביצוע · '+vname(S.vacs[S.rv],S.rv),o.pay?ils0(o.pay):nf.format(o.total)+' שעות',nf.format(o.total)+' שעות · '+o.W.length+' עובדים')};
+    q('#rsave').onclick=()=>{if(!o.total)return toast('אין עדיין נתונים לשמירה');saveCalc(t.id,'דוח ביצוע · '+vname(S.vacs[S.rv],S.rv),o.pay?ils0(o.pay):nf.format(o.total)+' שעות',nf.format(o.total)+' שעות · '+o.W.length+' עובדים',{_tab:'report',...typed(),_rv:S.rv})};
     draw();
   }
 
@@ -187,7 +190,7 @@ function vacation(m,t,H){
       <div class="row"><button class="btn g" type="button" id="cadd">הוספת חופשה</button></div></div>
       <div class="res"><div class="lab">עלות שנתית כולל מע״מ</div><div class="big" id="ctot"></div><dl id="cdl"></dl><div class="row"><button class="btn l" type="button" id="csave">שמור בתיק</button></div><div class="note" id="cwarn" role="status"></div></div></div>
       <div class="sec"><h2>לפי חודש</h2><p class="note">ימי הזנה: א׳ עד ה׳. ימי הסעה: א׳ עד ו׳, שתי נסיעות ביום. המע״מ לפי השיעור שחל בכל חודש.</p><div class="scroll"><table><thead><tr><th>חודש</th><th class="n">ימי הזנה</th><th class="n">ימי הסעה</th><th class="n">מע״מ</th><th class="n">הזנה</th><th class="n">הסעות</th></tr></thead><tbody id="cm"></tbody><tfoot id="cf"></tfoot></table></div></div>`;
-    const draw=()=>{q('#coff').innerHTML=C.off.map((v,i)=>`<tr><td><input data-o="${i}" data-k="name" value="${esc(v.name)}" aria-label="שם חופשה ${i+1}"></td><td><input type="date" data-o="${i}" data-k="from" value="${esc(v.from)}" aria-label="מתאריך, חופשה ${i+1}"></td><td><input type="date" data-o="${i}" data-k="to" value="${esc(v.to)}" aria-label="עד תאריך, חופשה ${i+1}"></td><td><button class="x" type="button" data-orm="${i}" aria-label="מחיקת חופשה ${i+1}">×</button></td></tr>`).join('');calc()};
+    const draw=()=>{q('#coff').innerHTML=C.off.map((v,i)=>`<tr><td><input data-o="${i}" data-k="name" value="${esc(v.name)}" aria-label="שם חופשה ${i+1}"></td><td><input type="date" data-o="${i}" data-k="from" value="${esc(v.from)}" aria-label="מתאריך, חופשה ${i+1}"></td><td><input type="date" data-o="${i}" data-k="to" value="${esc(v.to)}" aria-label="עד תאריך, חופשה ${i+1}"></td><td><button class="x" type="button" data-orm="${i}" data-ask="חופשה ${i+1}" aria-label="מחיקת חופשה ${i+1}">×</button></td></tr>`).join('');calc()};
     const calc=()=>{o=calendar(C.y,C.off,{pupils:num(C.pupils),meal:num(C.meal),route:num(C.route)});const tot=o.foodCost+o.rideCost;
       q('#cm').innerHTML=o.months.map(x=>`<tr><td>${esc(new Date(x.key+'-01T00:00:00Z').toLocaleDateString('he-IL',{month:'long',year:'numeric',timeZone:'UTC'}))}</td><td class="n">${x.food}</td><td class="n">${x.ride}</td><td class="n">${x.vat}%</td><td class="n">${ils(x.foodCost)}</td><td class="n">${ils(x.rideCost)}</td></tr>`).join('');
       q('#cf').innerHTML=`<tr><td>סה״כ</td><td class="n">${o.food}</td><td class="n">${o.ride}</td><td></td><td class="n">${ils(o.foodCost)}</td><td class="n">${ils(o.rideCost)}</td></tr>`;
@@ -199,10 +202,15 @@ function vacation(m,t,H){
     b.addEventListener('click',e=>{const i=e.target.dataset.orm;if(i!=null){C.off.splice(+i,1);if(!C.off.length)C.off.push({name:'',from:'',to:''});draw()}});
     q('#cadd').onclick=()=>{C.off.push({name:'',from:'',to:''});draw()};
     q('#csave').onclick=()=>{if(!C.off.some(v=>range(v.from,v.to)))return toast('קודם מוסיפים את ימי החופשה');
-      const tot=o.foodCost+o.rideCost;saveCalc(t.id,`ימי הזנה והסעה · ${C.y-1}/${C.y}`,tot?ils0(tot):o.food+' ימי הזנה',o.food+' ימי הזנה · '+o.ride+' ימי הסעה')};
+      const tot=o.foodCost+o.rideCost;saveCalc(t.id,`ימי הזנה והסעה · ${C.y-1}/${C.y}`,tot?ils0(tot):o.food+' ימי הזנה',o.food+' ימי הזנה · '+o.ride+' ימי הסעה',{_tab:'cal',_cal:C})};
     draw();
   }
   show('plan');
+  H.reopen(m,t,o=>{const p=o._plan;
+    if(p&&Array.isArray(p.types)&&Array.isArray(p.vacs)&&p.vacs.length){S.rate=p.rate;S.types=p.types;S.vacs=p.vacs;S.rv=p.vacs[o._rv]?o._rv:0}
+    if(o._cal&&Array.isArray(o._cal.off))S.cal=o._cal;
+    show(TABS.some(x=>x[0]===o._tab)?o._tab:'plan');
+    if(o._tab==='report')return 'התכנון הוחזר. שמות העובדים, מספרי הזהות והשעות שלהם לא נשמרים, וצריך להזין או לטעון אותם שוב.'});
 }
 window.MosditVacation={range,holiday,planOne,calendar};
 window.MosditCalcs.vacation=vacation;

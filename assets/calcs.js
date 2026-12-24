@@ -236,7 +236,7 @@ function strength(m,t,H){
     saveCalc(t.id,['איתנות',c.year,n].filter(Boolean).join(' · '),one(c.score)+' · רמה '+c.level,(c.months<12?`אומדן לפי ${c.months} חודשים`:'אומדן')+' · עודף או גירעון '+ils0(c.summary.surplus)+(used.length?` · כולל ${used.length} סעיפים שהושלמו או פוצלו`:''),{...formState(form),_marks:files.marks()})};
   /* the import boxes above the form are not part of a saved calculation */
   const form=$('.calc');
-  reopen(form,t,o=>{files.restore(o._marks);clear('הנתונים של החישוב השמור מולאו. לחצו על חישוב.')});
+  reopen(form,t,(o,c)=>{files.restore(o._marks);clear(`בחישוב השמור: ${c.value}. הנתונים מולאו, ולחיצה על חישוב מציגה את כל הפירוט.`);return 'הנתונים מולאו בטופס. לחצו על חישוב כדי לראות שוב את הפירוט.'});
 }
 
 window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows,load:mitarLoad};

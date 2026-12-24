@@ -35,7 +35,7 @@ const rent=(tuition,pct)=>tuition>0&&pct>0&&pct<76?Math.round(tuition*5/(115-pct
 const STAGES=[['0-8','א עד ח'],['0-6','א עד ו'],['6-9','ז עד ט'],['8-12','ט עד יב'],['0-12','א עד יב']];
 const DAYS=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
 function tln(m,t,H){
-  const {esc,num,nf,nf0,ils0,toast,saveCalc,topicHead,topicHist}=H;const $=s=>m.querySelector(s);
+  const {esc,num,nf,nf0,ils0,toast,saveCalc,topicHead,topicHist}=H,{formState,reopen}=H;const $=s=>m.querySelector(s);
   const S={rows:GRADES.map(()=>({e:['','','','','',''],s:'',reg:'',tor:'',p:'',c:''}))};let T={sum:0,bad:0};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
      <label class="f">כיתות<select id="ts">${STAGES.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
@@ -72,8 +72,9 @@ function tln(m,t,H){
     if(D.e!=null)S.rows[D.i].e[D.e]=e.target.value;else if(D.k)S.rows[D.i][D.k]=e.target.value;calc()});
   $('#tcp').onclick=()=>{const I=idx(),f=S.rows[I[0]].e;I.forEach(i=>{S.rows[i].e=[...f]});draw()};
   $('#tsv').onclick=()=>{if(T.bad)return toast('קודם מתקנים את החריגות');if(!T.sum)return toast('אין עדיין נתונים לשמירה');
-    saveCalc(t.id,'תל״ן · כיתות '+$('#ts').selectedOptions[0].textContent,ils0(T.sum),'גבייה שנתית מרבית')};
+    saveCalc(t.id,'תל״ן · כיתות '+$('#ts').selectedOptions[0].textContent,ils0(T.sum),'גבייה שנתית מרבית',{...formState($('.panel')),_rows:S.rows})};
   draw();
+  reopen(m,t,o=>{if(Array.isArray(o._rows)&&o._rows.length===GRADES.length)S.rows=o._rows;draw()});
 }
 window.MosditTln={weekly,std,one,rent};
 window.MosditCalcs.tln=tln;
