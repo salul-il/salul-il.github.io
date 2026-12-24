@@ -7,9 +7,13 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const nf=new Intl.NumberFormat('he-IL',{maximumFractionDigits:2});
 const nf2=new Intl.NumberFormat('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2}); // money: always two decimals, so that a column lines up
 const nf0=new Intl.NumberFormat('he-IL',{maximumFractionDigits:0});
-const ils=v=>'₪'+nf2.format(Math.round(v*100)/100);
-const ils0=v=>'₪'+nf0.format(Math.round(v));
-const num=v=>{const x=parseFloat(String(v).replace(/[,₪\s]/g,''));return isFinite(x)?x:0};
+/* rounds half up as money is rounded, the same for a plus and a minus. 1.25*18/100 is 0.22499999999999998 in a computer, so a plain Math.round
+   loses an agora; a zero never comes out as "-0" */
+const round=(v,d=2)=>{const k=10**d,c=Math.round(Math.abs(v)*k*(1+1e-13))/k;return v<0&&c?-c:c};
+const ils=v=>'₪'+nf2.format(round(v));
+const ils0=v=>'₪'+nf0.format(round(v,0));
+/* a number as people and files write it: 1,234.5, ₪100, and a minus as -5, 5-, (5) or with the marks that Hebrew Excel adds around it */
+const num=v=>{const x=parseFloat(String(v).replace(/[,₪\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^[−–](?=[\d.])/,'-').replace(/^\(([\d.]+)\)$/,'-$1').replace(/^([\d.]+)[-−]$/,'-$1'));return isFinite(x)?x:0};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1800)};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -222,18 +226,18 @@ function vat(m,t){
   const st={mode:'add'};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>מע״מ</h2>
    <div class="seg" id="vm" role="group" aria-label="סוג החישוב"><button data-m="add" aria-pressed="true">הוספת מע״מ</button><button data-m="ext" aria-pressed="false">חילוץ מסכום כולל</button></div>
-   <div class="fl" style="margin-top:14px"><label class="f">סכום (₪)<input id="va" type="number" inputmode="decimal"></label><label class="f">שיעור מע״מ %<input id="vr" type="number" inputmode="decimal" value="18"></label></div>
+   <div class="fl" style="margin-top:14px"><label class="f">סכום (₪)<input id="va" type="number" inputmode="decimal"></label><label class="f">שיעור מע״מ %<input id="vr" type="number" inputmode="decimal" min="0" value="18"></label></div>
    <h2 class="sec">אחוזים</h2><div class="fl"><label class="f">כמה זה<input id="pp" type="number"></label><label class="f">אחוז מתוך<input id="pb" type="number"></label></div>
    <div class="fl" style="margin-top:14px"><label class="f">ערך ישן<input id="po" type="number"></label><label class="f">ערך חדש<input id="pn" type="number"></label></div>
    <p class="note">שיעור המע״מ בישראל: 18% (מינואר 2025). ניתן לשנות.</p></div>
    <div class="res"><div class="lab" id="vl"></div><div class="big" id="vb"></div><dl id="vd"></dl><div class="row"><button class="btn l" id="vs">שמור בתיק</button></div></div></div>`+topicHist(t);
-  const up=()=>{const a=num($('#va').value),r=num($('#vr').value)/100;
+  const up=()=>{const a=num($('#va').value),r=Math.max(0,num($('#vr').value))/100;   // a rate below zero is a typing mistake
     const net=st.mode==='add'?a:a/(1+r),v=net*r,g=net+v;
     $('#vl').textContent=st.mode==='add'?'סכום כולל מע״מ':'סכום לפני מע״מ';
     const on=(...ids)=>ids.every(i=>$(i).value.trim()!=='');
     $('#vb').textContent=on('#va')?ils(st.mode==='add'?g:net):'—';
     const pp=num($('#pp').value),pb=num($('#pb').value),po=num($('#po').value),pn=num($('#pn').value);
-    const ch=po?((pn-po)/po*100):0;
+    const ch=po?round((pn-po)/Math.abs(po)*100):0;   // from -100 to -50 is a rise
     $('#vd').innerHTML=(on('#va')?`<dt>לפני מע״מ</dt><dd>${ils(net)}</dd><dt>מע״מ</dt><dd>${ils(v)}</dd><dt>כולל מע״מ</dt><dd>${ils(g)}</dd>`:'')+(on('#pp','#pb')?`<dt>${esc(nf.format(pp))}% מתוך ${esc(nf.format(pb))}</dt><dd>${nf.format(pp*pb/100)}</dd>`:'')+(on('#po','#pn')?`<dt>שינוי מ-${esc(nf.format(po))} ל-${esc(nf.format(pn))}</dt><dd>${po?(ch>=0?'+':'')+nf.format(ch)+'%':'—'}</dd>`:'');
     st.out={net,v,g};};
   m.querySelectorAll('#vm button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;m.querySelectorAll('#vm button').forEach(x=>x.setAttribute('aria-pressed',x===b));up()});
@@ -246,21 +250,21 @@ function vat(m,t){
 const MAXMONTHS=600; // 50 years: more is a typing mistake, and a huge number would freeze the page
 function loan(m,t){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
-   <label class="f">סכום ההלוואה (₪)<input id="lp" type="number"></label>
-   <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01"></label>
+   <label class="f">סכום ההלוואה (₪)<input id="lp" type="number" min="0"></label>
+   <label class="f">ריבית שנתית %<input id="lr" type="number" min="0" step="0.01"></label>
    <label class="f">תקופה (חודשים)<input id="ln" type="number" min="1" max="${MAXMONTHS}"></label></div>
    <p class="note" id="lw" role="status"></p>
    <div class="seg" style="margin-top:14px" id="lq" role="group" aria-label="תקופה מהירה">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n===12?'שנה':n/12+' שנים'}</button>`).join('')}</div>
    <div class="scroll sec"><table><thead><tr><th>שנה</th><th class="n">קרן</th><th class="n">ריבית</th><th class="n">יתרה בסוף</th></tr></thead><tbody id="lt"></tbody></table></div></div>
    <div class="res"><div class="lab">החזר חודשי (שפיצר)</div><div class="big" id="lb"></div><dl id="ld"></dl><div class="bar" id="lbar"><span></span></div><div class="note">לבן: קרן · שקוף: ריבית</div><div class="row"><button class="btn l" id="ls">שמור בתיק</button></div></div></div>`+topicHist(t);
   let o={};
-  const up=()=>{const P=num($('#lp').value),r=num($('#lr').value)/1200,n=Math.max(1,Math.round(num($('#ln').value))),over=n>MAXMONTHS,none=!P||!num($('#ln').value);
+  const up=()=>{const P=num($('#lp').value),r=num($('#lr').value)/1200,n=Math.max(1,Math.round(num($('#ln').value))),over=n>MAXMONTHS,minus=P<0||r<0,none=minus||!P||!(num($('#ln').value)>0);
     m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));
-    $('#lw').textContent=over?`אפשר לחשב עד ${MAXMONTHS} חודשים (${MAXMONTHS/12} שנים).`:'';
+    $('#lw').textContent=over?`אפשר לחשב עד ${MAXMONTHS} חודשים (${MAXMONTHS/12} שנים).`:minus?'הסכום והריבית צריכים להיות אפס או יותר.':'';
     if(over||none){o={};$('#lb').textContent='—';$('#ld').innerHTML=$('#lt').innerHTML='';$('#lbar span').style.width='0';return}
     const pm=r?P*r/(1-(1+r)**-n):P/n,tot=pm*n,int=tot-P;o={P,pm,n,int,tot};
     $('#lb').textContent=ils(pm);
-    $('#ld').innerHTML=`<dt>סך ריבית</dt><dd>${ils0(int)}</dd><dt>סך תשלומים</dt><dd>${ils0(tot)}</dd><dt>ריבית מתוך הכול</dt><dd>${nf.format(tot?int/tot*100:0)}%</dd>`;
+    $('#ld').innerHTML=`<dt>סך ריבית</dt><dd>${ils0(int)}</dd><dt>סך תשלומים</dt><dd>${ils0(tot)}</dd><dt>ריבית מתוך הכול</dt><dd>${nf.format(round(tot?int/tot*100:0))}%</dd>`;
     $('#lbar span').style.width=(tot?P/tot*100:100)+'%';
     let bal=P,rows=[];for(let y=1;y<=Math.ceil(n/12);y++){let pr=0,it=0;for(let k=0;k<12&&(y-1)*12+k<n;k++){const i=bal*r,p=pm-i;it+=i;pr+=p;bal-=p}rows.push(`<tr><td>${y}</td><td class="n">${ils0(pr)}</td><td class="n">${ils0(it)}</td><td class="n">${ils0(Math.max(0,bal))}</td></tr>`)}
     $('#lt').innerHTML=rows.join('');};
@@ -394,7 +398,7 @@ function budget(m,t){
   let out={};
   const calc=()=>{const S0=B.sacal.filter(r=>r.m===B.month),M0=B.muc.filter(r=>r.m===B.month);
     let h0=0,h1=0,s0=0,s1=0;
-    $('#bst').innerHTML=S0.map((r,i)=>{const k=r.cls+'|'+r.trk,nh=B.hours[k]??r.h,ns=Math.round(r.st*nh*r.cost*100)/100;h0+=r.h;h1+=nh;s0+=r.sum;s1+=ns;
+    $('#bst').innerHTML=S0.map((r,i)=>{const k=r.cls+'|'+r.trk,nh=B.hours[k]??r.h,ns=round(r.st*nh*r.cost);h0+=r.h;h1+=nh;s0+=r.sum;s1+=ns;
       return `<tr class="${nh!==r.h?'ch':''}"><td>${esc(r.cls)}</td><td>${esc(r.trk)}</td><td class="n">${nf.format(r.st)}</td><td class="n">${nf.format(r.h)}</td><td class="n"><input type="number" step="0.01" data-h="${esc(k)}" value="${esc(nh)}" aria-label="שעות חדש ${esc(r.cls)} מסלול ${esc(r.trk)}"></td><td class="n">${ils(r.cost)}</td><td class="n">${ils(r.sum)}</td><td class="n">${ils(ns)}</td></tr>`}).join('')||'<tr><td colspan="8" class="note">אין שורות שכ״ל לתחולה זו</td></tr>';
     $('#bsf').innerHTML=`<tr><td colspan="3">סה״כ</td><td class="n">${nf.format(h0)}</td><td class="n">${nf.format(h1)}</td><td></td><td class="n">${ils(s0)}</td><td class="n">${ils(s1)}</td></tr>`;
     const f=h0?h1/h0:1;let m0=0,md=0;
