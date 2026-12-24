@@ -106,8 +106,13 @@ window.Backend=Object.freeze({
 
   /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
-  async vaultCall(q){const {data,error}=await sb.functions.invoke('org-vault',{body:q});
-    if(error){let m='failed';try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)}return data},
+  /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
+     harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
+  async vaultCall(q){for(let again=q.action==='list'||q.action==='mine';;again=false){
+    const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error)return data;
+    let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
+    if(!again)throw new Error(q.action==='save'?'no answer':'failed');
+    await new Promise(r=>setTimeout(r,400+Math.random()*1200))}},
   async vaultDelete(org,mod,ids){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids});chk(error)},
   async vaultEraseState(org){const {data,error}=await sb.rpc('vault_erase_state',{target:org});chk(error);return data},
   async vaultEraseAsk(org,name){const {error}=await sb.rpc('vault_erase_ask',{target:org,confirm_name:name});chk(error)},

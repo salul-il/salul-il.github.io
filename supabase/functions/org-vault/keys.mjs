@@ -6,7 +6,8 @@
    Every ciphertext is AES-256-GCM and is tied to its place (institution, kind, card, field): moved elsewhere it does not open. */
 const enc=new TextEncoder(),dec=new TextDecoder();
 export const b64=u=>{let s='';u=new Uint8Array(u);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
-export const un64=s=>Uint8Array.from(atob(String(s).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+/* a plain loop: a long list decodes thousands of these, and the service gives a worker two seconds of CPU */
+export const un64=s=>{const t=atob(String(s).replace(/-/g,'+').replace(/_/g,'/')),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u};
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
 
 async function lock(key,bytes,place){const iv=rnd(12);
