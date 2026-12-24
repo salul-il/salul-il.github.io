@@ -367,6 +367,7 @@ window.MosditAccount=async function(m){
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
    <section class="panel"><h2>${isAdmin?'פניות מהמשתמשים':'פנייה למנהל המערכת'}</h2><p>${isAdmin?'תקלות, שאלות והצעות ששלחו המשתמשים.':'תקלה, שאלה או הצעה? כתבו למנהל המערכת וקבלו תשובה כאן, באתר.'}</p><a class="btn g" href="#support">${isAdmin?'לרשימת הפניות':'כתיבת פנייה'}</a></section>
+   <section class="panel"><h2>גיבוי הדפדפן</h2><p>מערכת השעות, התקציב השנתי, תחזית הבנקים ונתונים נוספים שמורים רק בדפדפן הזה. אפשר להוריד את כולם בקובץ מוצפן אחד, ולשחזר גם במכשיר אחר.</p><a class="btn g" href="#backup">לגיבוי ולשחזור</a></section>
    <section class="panel" data-deletion><h2>מחיקת נתונים</h2><p>מסך נפרד${isAdmin?' למחיקת כל הנתונים שלך':', למחיקת כל הנתונים שלך או לבקשה למחיקת החשבון'}. שום דבר לא נמחק לפני אישור.</p><a class="btn g" href="#delete-data">למסך המחיקה</a></section>
   </div>`;
   eyes(m);
@@ -393,13 +394,15 @@ async function wipe(){
   let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
   if(!started)return; // locked meanwhile: the data is gone, and the system stays closed
   toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');
-  location.hash='dashboard';MosditApp.stop();started=false;await unlock();
+  await restart();
 }
+/* closes every screen with what it holds in memory, and loads the system again. Also after a restore (backup.js) */
+async function restart(){location.hash='dashboard';MosditApp.stop();started=false;await unlock()}
 
 /* ---------- boot ---------- */
 const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,wipe};
+window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,wipe,restart};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;

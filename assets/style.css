@@ -135,6 +135,11 @@ dialog.sure ul{margin:0 0 12px;padding-inline-start:20px}
 dialog.sure p{margin:0}
 dialog.sure .err{margin-top:12px;color:var(--danger)}
 dialog.sure .row{justify-content:space-between}
+/* what a backup file holds (backup.js) */
+ul.bk{list-style:none;margin:12px 0;padding:0}
+ul.bk li{padding:10px 0;border-top:1px solid var(--line)}
+ul.bk label{font-weight:600}
+ul.bk small{display:block}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
 .note{font-size:14px;color:var(--mut)}
 .sec{margin-top:32px}
