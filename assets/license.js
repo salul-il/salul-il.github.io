@@ -42,7 +42,7 @@ function page(m){
   m.innerHTML=`<h1>הרישיון והמוסדות שלי</h1><p class="lead">מה כלול ברישיון שלך ועד מתי הוא בתוקף. לשינוי או לחידוש פונים למנהל המערכת.</p>
   <div class="acc"><section class="panel"><h2>תוקף</h2><p><span class="pill ${left>30?'on':'st-pending'}">בתוקף עד ${esc(show(p.license_until))}</span></p>
     <p>${left===0?'הרישיון מסתיים היום.':left===1?'נשאר יום אחד.':`נשארו ${left} ימים.`} אחרי התאריך הזה לא תהיה גישה למערכת עד לחידוש.</p></section>
-   <section class="panel"><h2>מודולים</h2>${mods.length?`<p>${mods.map(x=>`<span class="pill on">${esc(name(x))}</span>`).join(' ')}</p>`:'<p>עוד לא נפתחו לך מודולים. פנו למנהל המערכת.</p>'}</section></div>
+   <section class="panel"><h2>מודולים</h2>${mods.length?`<p>${mods.map(x=>`<span class="pill on">${esc(name(x))}</span>`).join(' ')}</p>`:'<p>עוד לא נפתחו לך מודולים. <a href="#support">פנייה למנהל המערכת</a>.</p>'}</section></div>
   <div class="sec"><h2>המוסדות שלי (${list.length} מתוך ${Math.max(max,list.length)})</h2>
    ${list.length?`<div class="scroll"><table><thead><tr><th>סמל מוסד</th><th>שם המוסד</th><th>מספר עמותה או חברה</th><th>שם העמותה או החברה</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.amuta)}${MosditValidate.badge('amuta',e.amuta)}</td><td>${esc(e.amuta_name)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}</div>
   ${list.length<max?`<form class="panel sec" id="li-add" novalidate><h2>הוספת מוסד</h2>${instFields()}<p class="note">אחרי ההוספה רק מנהל המערכת יכול לתקן או להסיר מוסד, אז כדאי לבדוק את הפרטים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`
@@ -56,7 +56,7 @@ function page(m){
     try{p.institutions=await Backend.addInstitution(inst);MosditAuth.toast('המוסד נוסף');page(m)}
     catch(e){b.disabled=false;MosditAuth.toast(/quota/.test(e.message)?'הגעת למספר המוסדות שהרישיון כולל.':/already/.test(e.message)?'המוסד הזה כבר ברשימה.':MosditAuth.heb(e))}};
 }
-const notIncluded=(m,t)=>{m.innerHTML=`<h1>${esc(t)}</h1><div class="empty">המודול הזה לא כלול ברישיון שלך. להוספה פונים למנהל המערכת.<br><a href="#license">מה כלול ברישיון שלי</a></div>`};
+const notIncluded=(m,t)=>{m.innerHTML=`<h1>${esc(t)}</h1><div class="empty">המודול הזה לא כלול ברישיון שלך. להוספה <a href="#support">פונים למנהל המערכת</a>.<br><a href="#license">מה כלול ברישיון שלי</a></div>`};
 /* a line for the dashboard in the last 30 days */
 const notice=()=>{const p=mine();if(p.role==='admin'||!valid(p)||daysLeft(p)>30)return '';
   return `<p><span class="pill st-pending">הרישיון שלך בתוקף עד ${esc(show(p.license_until))}</span> <a href="#license">פרטים</a></p>`};

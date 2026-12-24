@@ -169,8 +169,9 @@ const EXAMPLES = {
   },
   async people(p) {
     const r = await p.evaluate(() => { const C = window.MosditContrib, x = C.calc({ gross: 10000, rates: C.rates('teach'), status: 'reg' }); return [x.pen, x.edu, x.ni, x.health, x.er, x.cost]; });
-    /* 2026: 7703 at the reduced rate and 2297 at the full one. ni 80.11+160.79, health 248.81+118.75, employer 347.41+174.57 */
-    assert.deepEqual(r, [700, 420, 240.9, 367.56, 2711.98, 12711.98]);
+    /* 2026: 7703 at the reduced rate and 2297 at the full one. ni 80.11+160.79, health 248.81+118.75, employer 347.41+174.57.
+       Severance of teachers is 6.224%: pension 750, severance 622.40, study fund 840, so the employer pays 2734.38 */
+    assert.deepEqual(r, [700, 420, 240.9, 367.56, 2734.38, 12734.38]);
   },
   async timetable(p) {
     const r = await p.evaluate(() => {
@@ -194,6 +195,40 @@ const EXAMPLES = {
     await pick(); await p.selectOption('[data-s=license]', 'have');
     await assert.doesNotReject(async () => { for (let i = 0; ; i++) { if ((await server.root.query("select 1 from public.items where kind='docs' and key='docs-123456'")).rowCount) return; if (i > 50) throw new Error('not saved'); await p.waitForTimeout(100); } });
     await p.reload(); await p.waitForSelector('#main .seg button'); await pick(); assert.equal(await p.inputValue('[data-s=license]'), 'have');
+  },
+  async scenarios(p) {
+    const r = await p.evaluate(() => {
+      const S = window.MosditScenarios, s = S.scenario('דוגמה'); s.stu[0] = '-20'; s.sal[0] = '10';
+      return S.run({ students: '100', per: '1,000', other: '', salary: '80000', each: '100', fixed: '5000' }, s).map(y => [y.students, y.income, y.salary, y.other, y.left, y.need, y.sum]);
+    });
+    /* today: 100000 - 80000 - (10000 + 5000) = 5000. Then 20 leave and salaries rise 10%: 80000 - 88000 - 13000 = -21000 a year,
+       and 21000 / (1000 - 100) = 23.3, so 24 more pupils would balance it */
+    const year = [80, 80000, 88000, 13000, -21000, 24];
+    assert.deepEqual(r.map(y => y.slice(0, 6)), [[100, 100000, 80000, 15000, 5000, 0], year, year, year]);
+    assert.deepEqual(r.slice(1).map(y => y[6]), [-21000, -42000, -63000], 'added up over the years');
+  },
+  async absence(p) {
+    const r = await p.evaluate(() => {
+      const T = window.MosditTimetable.newData(), v = T.versions[0], A = window.MosditAbsence.fresh(), who = id => ({ id, name: 'עובד ' + id, table: '-1', base: '', others: '', roles: [], bagrut: [] });
+      v.from = '2026-09-01'; v.to = '2027-08-31'; v.staff = ['a', 'b', 'c'].map(who); v.classes = [{ id: 'z', name: 'ז1' }];
+      const front = { t: 'front', c: 'z', b: '' }, stay = { t: 'stay', c: '', b: '' };
+      v.slots = { 'a|0|1': front, 'a|0|2': front, 'a|0|3': stay, 'b|0|1': stay, 'b|0|3': front, 'c|1|1': front };
+      A.rows.push({ id: 'r', who: 'a', from: '2026-12-27', to: '2026-12-27', type: 'sick' });
+      const K = window.MosditAbsence.book(T, A), need = K.lessons('2026-12-27').filter(l => l.need).map(l => l.h);
+      A.covers['r|2026-12-27|1'] = { by: 'b', st: 'stay' };
+      const m = window.MosditAbsence.book(T, A).month('2026-12'), x = m.staff.a, y = m.staff.b;
+      return [need, x.full, x.front, x.stay, y.onstay, m.open];
+    });
+    /* Sunday 27.12.2026: two lessons need a stand-in and the preparation hour does not. One is taken by b, in a preparation hour of b */
+    assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1]);
+  },
+  async monthly(p) {
+    const r = await p.evaluate(() => {
+      const M = window.MosditMonthly, part = (name, budget, left) => ({ name, budget, left });
+      return [M.share(part('', 1000, 250)), M.share(part('', 0, 0)), M.decisions({ body: { one: true }, bud: [{ name: 'דוגמה', parts: [part('אחזקה', 1000, -100), part('ציוד', 1000, 400)], over: 0 }], tasks: [], late: 0 }, v => '₪' + v, d => d).map(d => [d.now, d.t])];
+    });
+    /* 750 of 1000 is 75%. Only the part that passed its budget needs a decision */
+    assert.deepEqual(r, [75, null, [[1, 'אחזקה: חריגה של ₪100 מהתקציב. לאשר תוספת או לצמצם.']]]);
   },
   async expenses(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },
   async upkeep(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },

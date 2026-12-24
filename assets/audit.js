@@ -9,6 +9,8 @@ const A=window.MOSDIT_AUDIT,K=window.MosditAuditCheck,D=A.DOCS,FT='audit:';
 const today=()=>window.MosditLicense.todayIL(),show=d=>window.MosditLicense.show(d);
 const BY={org:'הבעלות',cpa:'רואה החשבון',gov:'רשות או בנק'};
 const TABS=[['board','מסמכים ולוח בקרה'],['calc','עובדים ושכר'],['score','חישוב איתנות']];
+/* where a trial balance may be, by the kind of audit */
+const TB=['tb26','tbnow','tb'];
 /* the audits of this user, kept in the browser. mem: what was read since the page opened, by audit and document */
 let N=null,uid='',mem={},tab='board',max=140,busy=0,epoch=0,line=Promise.resolve();
 const fresh=()=>({cur:'',list:[]}),newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -106,7 +108,7 @@ async function audit(m,t,H){
     const b=document.createElement('div');o.replaceChildren(b);tab==='calc'?calc(b,c):board(b,c)}
 
   /* ---------- documents ---------- */
-  function board(b,c){const y=A.TYPES[c.type],e=K.evaluate(c,today()),loose=box(c).loose,aux=['cost','scope'].filter(id=>!y.docs.includes(id));
+  function board(b,c){const y=A.TYPES[c.type],e=K.evaluate(c,today()),loose=box(c).loose,aux=['cost','scope','tb'].filter(id=>!y.docs.includes(id)&&!(id==='tb'&&TB.some(x=>y.docs.includes(x))));
     const all=[...y.docs,...aux,...y.opt],pick=v=>opt([['','לבחירה'],...all.map(id=>[id,(y.docs.includes(id)?y.docs.indexOf(id)+1+'. ':'')+D[id].name]),['-','לא להשתמש בקובץ']],v||'');
     const fileRow=(id,f)=>{const live=box(c,id).some(x=>x.key===f.key),nm=f.name||(live?box(c,id).find(x=>x.key===f.key).name:'');
       return `<li>${f.lf?`<button class="link" type="button" data-fo="${esc(f.lf)}"><bdi>${esc(nm)}</bdi></button>`:`<bdi>${esc(nm||K.FMT[f.fmt])}</bdi>`} <span class="note">${nm?esc(K.FMT[f.fmt])+', ':''}${D[id].mem||f.mem?(live?'בזיכרון הדף בלבד':'נבדק ב-'+esc(show(f.at))+', הקובץ לא נשמר'):f.lost?'לא נשמר בדפדפן':'שמור בדפדפן'}</span> <button class="x" type="button" data-fd="${esc(id)}|${esc(f.key)}" data-ask="${esc(nm||'הקובץ')}" aria-label="הסרת ${esc(nm||'הקובץ')}">×</button></li>`};
@@ -173,20 +175,20 @@ async function audit(m,t,H){
       ${hot.length?`<details class="panel sec"><summary>השורות שדורשות טיפול (${hot.length})</summary><p class="note">מוצג כאן בלבד. לא נשמר ולא נכנס להורדה.</p>${tbl(['עובד','ת״ז','מה לבדוק'],hot.slice(0,300).map(([x,w])=>[esc(x.name||'בלי שם'),`<bdi>${esc(x.id||'')}</bdi>${window.MosditValidate.badge('id',x.id)}`,esc(w)]))}${hot.length>300?'<p class="note">מוצגות 300 הראשונות.</p>':''}</details>`:''}
       ${staffSum(E[0],'רשימת העובדים')}${staffSum(S[0],'נתוני משרה')}${costHtml}${fundsHtml}${figs}${any||tb||hasTb(c)?bal:''}`;
     const mx=b.querySelector('#aumx');if(mx)mx.onchange=()=>{const v=H.num(mx.value);if(v>=100&&v<=200){max=v;recalc(c);store();draw('#aumx')}else{mx.value=max;toast('אפשר בין 100 ל-200 אחוז')}};
-    const tbB=b.querySelector('#autb');if(tbB)tbB.onclick=async()=>{const f=await fileOf(c,['tb26','tbnow'])||box(c).tbf;if(!f){toast('קודם מעלים מאזן בוחן');return}
+    const tbB=b.querySelector('#autb');if(tbB)tbB.onclick=async()=>{const f=await fileOf(c,TB);if(!f){toast('קודם מעלים מאזן בוחן');return}
       tbB.disabled=true;try{box(c).tb=K.balance(await window.TrialBalance.read(f,{readBook:H.readBook,findCol:H.findCol,progress(){}}));if(m.isConnected&&cur()===c&&tab==='calc')draw('#autb')}catch(e){toast(e&&e.user||'לא ניתן לקרוא את מאזן הבוחן');tbB.disabled=false}}}
-  const hasTb=c=>['tb26','tbnow'].some(id=>box(c,id).length);
+  const hasTb=c=>TB.some(id=>box(c,id).length);
 
   /* ---------- the score ---------- */
-  function score(b,c){const y=A.TYPES[c.type],tb=['tb26','tbnow'],fin=['fin26','finlast','fin25'];
+  function score(b,c){const y=A.TYPES[c.type],fin=['fin26','finlast','fin25'];
     b.innerHTML=`<div class="panel"><h2>מהמסמכים לחישוב</h2><p class="note">מעביר קובץ שכבר הועלה אל הטופס שלמטה, במקום לבחור אותו שוב. החישוב עצמו הוא מודל האיתנות הקיים.</p><div class="fl"><label class="f">לאיזו שנה<select id="ausy"><option value="cur">שנה אחרונה</option><option value="prev">שנה קודמת</option></select></label></div><div class="row"><button class="btn g" type="button" data-hand="tf">העברת מאזן הבוחן</button><button class="btn g" type="button" data-hand="rf">העברת הדוח הכספי המבוקר</button></div>
-      ${y.docs.includes('tb26')||y.docs.includes('tbnow')?'':'<p class="note">מאזן בוחן לא נדרש להגשה בסוג הבדיקה הזה, אבל הוא ממלא את רוב הסעיפים בחישוב. אפשר לבחור אותו ישירות בטופס.</p>'}</div><div id="aus"></div>`;
+      ${y.docs.includes('tb26')||y.docs.includes('tbnow')?'':'<p class="note">מאזן בוחן לא נדרש להגשה בסוג הבדיקה הזה, אבל הוא ממלא את רוב הסעיפים בחישוב. מעלים אותו בלשונית ״מסמכים ולוח בקרה״, או בוחרים אותו ישירות בטופס.</p>'}</div><div id="aus"></div>`;
     const s=b.querySelector('#aus');
     const save=async(topic,label,value,detail,inputs)=>{await H.saveCalc(topic,label,value,detail,inputs);c.score={value:String(value).slice(0,40),at:today()};store()};
     window.MosditCalcs.strength(s,{id:'strength',cat:'fin',name:'מודל איתנות',sub:true},{...H,saveCalc:save});
     const kind=s.querySelector('#fk'),name=s.querySelector('#fn');name.value=c.name.slice(0,80);
     const want=/unique/.test(c.type)?'tarbuti':['old','new'].includes(c.type)?'mukar':'';if(want&&[...kind.options].some(o=>o.value===want))kind.value=want;
-    b.querySelectorAll('[data-hand]').forEach(x=>x.onclick=async()=>{const isTb=x.dataset.hand==='tf',f=await fileOf(c,isTb?tb:fin);if(!f){toast(isTb?'עוד לא הועלה מאזן בוחן':'עוד לא הועלה דוח כספי מבוקר');return}
+    b.querySelectorAll('[data-hand]').forEach(x=>x.onclick=async()=>{const isTb=x.dataset.hand==='tf',f=await fileOf(c,isTb?TB:fin);if(!f){toast(isTb?'עוד לא הועלה מאזן בוחן':'עוד לא הועלה דוח כספי מבוקר');return}
       const to=s.querySelector('#'+x.dataset.hand),ty=s.querySelector('#ty'),v=b.querySelector('#ausy').value;if(ty.value!==v){ty.value=v;ty.dispatchEvent(new Event('change',{bubbles:true}))}
       const dt=new DataTransfer();dt.items.add(f);to.files=dt.files;const det=to.closest('details');if(det)det.open=true;to.dispatchEvent(new Event('change',{bubbles:true}));to.scrollIntoView({block:'center'})})}
   draw()}

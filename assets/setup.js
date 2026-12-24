@@ -26,7 +26,7 @@ const STEPS={
 const row=(k,e,i)=>`<li data-i="${i}"><div class="t">${e.found?esc(e.name):`<label class="f">שם<input data-name maxlength="120" value="${esc(e.name)}"></label>`}
   <small><span dir="ltr">${esc(e[STEPS[k].key])}</span>${k==='owners'?MosditValidate.badge('amuta',e.no):''}${e.info?' · '+esc(e.info):''}</small>
   ${k==='list'&&st.owners.length>1?`<label class="f">שייך ל<select data-owner>${st.owners.map(o=>`<option value="${esc(o.no)}" ${o.no===e.amuta?'selected':''}>${esc(o.name||o.no)}</option>`).join('')}</select></label>`:''}</div>
-  <button class="link" type="button" data-del data-ask="${esc(e.name||e[STEPS[k].key])}" aria-label="הסרת ${esc(e.name||e[STEPS[k].key])}">הסרה</button></li>`;
+  <button class="link" type="button" data-del data-ask="${esc(e.name||e[STEPS[k].key])}" aria-label="הסרה: ${esc(e.name||e[STEPS[k].key])}">הסרה</button></li>`;
 
 function picker(k){
   const s=STEPS[k],rows=st[k],b=box();
