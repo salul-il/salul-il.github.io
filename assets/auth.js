@@ -392,6 +392,7 @@ window.MosditAccount=async function(m){
 async function wipe(){
   const uid=await Backend.uid();await Backend.deleteAllData();
   let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+  if(files)await MosditBackup.forget();
   if(!started)return; // locked meanwhile: the data is gone, and the system stays closed
   toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');
   await restart();
