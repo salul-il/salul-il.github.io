@@ -50,6 +50,22 @@ select public.delete_my_data();
 select t.no($$insert into public.support_messages(topic,body) values ('idea','one too many')$$, 'the daily limit stays after delete_my_data', 'limit reached');
 select public.request_account_deletion(), public.cancel_account_deletion() from generate_series(1,5);
 select t.no('select public.request_account_deletion()', 'deletion requests have a daily limit', 'limit reached');
+-- A member of an institution without a personal license still has the download and the deletion of their own data
+reset role; create table t.own_lic as select license_until l from public.profiles where id=:B;
+insert into public.items(user_id,key,kind,ts) values (:B,'left','task',1);
+update public.profiles set license_until=null where id=:B;
+select t.be(:B);
+select t.ok(not public.is_approved() and jsonb_array_length(public.export_account()->'memberships')=1, 'a member without a license downloads their own data');
+select t.no($$select public.export_account('aaaaaaaa-0000-0000-0000-000000000001')$$, 'and not of another');
+select public.delete_my_data(); reset role;
+select t.ok(not exists(select 1 from public.items where user_id=:B), 'and deletes it');
+update public.profiles set status='blocked' where id=:B; select t.be(:B);
+select t.no('select public.export_account()', 'a blocked member cannot download'); select t.no('select public.delete_my_data()', 'nor delete');
+reset role; update public.profiles set status='approved' where id=:B;
+create table t.own_mem as select * from public.org_members where user_id=:B; delete from public.org_members where user_id=:B; select t.be(:B);
+select t.no('select public.export_account()', 'without a license and without an institution there is no download'); select t.no('select public.delete_my_data()', 'and no deletion');
+reset role; insert into public.org_members select * from t.own_mem;
+update public.profiles set license_until=(select l from t.own_lic) where id=:B;
 -- An invitation is worth nothing once its sender lost access
 reset role;
 insert into public.org_members(org_id,user_id,role) select id,'aaaaaaaa-0000-0000-0000-000000000001','manager' from public.orgs;

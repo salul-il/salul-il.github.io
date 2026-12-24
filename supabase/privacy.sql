@@ -9,8 +9,16 @@ begin;
 create or replace function public.delete_my_data() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_approved() or not public.mfa_ok() then
+  if auth.uid() is null or not public.mfa_ok() then
     raise exception 'not allowed' using errcode = '42501';
+  end if;
+  -- Someone who belongs only to an institution has no personal license, and may still have their own data
+  if not public.is_approved() then
+    if to_regclass('public.org_members') is null then raise exception 'not allowed' using errcode = '42501'; end if;
+    if not exists (select 1 from public.org_members m join public.profiles p on p.id = m.user_id
+                    where m.user_id = auth.uid() and p.status = 'approved' and p.role <> 'admin') then
+      raise exception 'not allowed' using errcode = '42501';
+    end if;
   end if;
   delete from public.items        where user_id = auth.uid();
   delete from public.activity_log where user_id = auth.uid();
