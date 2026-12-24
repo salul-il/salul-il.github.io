@@ -12,8 +12,6 @@ const opt=(L,v)=>L.map(([k,n])=>`<option value="${k}" ${String(k)===String(v)?'s
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const show=d=>d?d.split('-').reverse().join('/'):'';
 const newVersion=()=>{const d=new Date(),y=d.getMonth()>=7?d.getFullYear():d.getFullYear()-1;return {id:uid(),from:y+'-09-01',to:(y+1)+'-06-30',hours:[8,8,8,8,8,0],classes:[],staff:[],slots:{},acts:[]}};
-/* the one place that adds a staff member to a version */
-function addStaff(v,name,o={}){const p={id:uid(),name:String(name).slice(0,80),table:String(o.table??-1),base:'',others:'',roles:[],bagrut:[]};v.staff.push(p);return p}
 const newData=()=>{const v=newVersion();return {v:1,cur:v.id,versions:[v]}};
 
 /* ---------- calculations on one version (no screen) ---------- */
@@ -46,7 +44,7 @@ function message(a,b,p){
     ...ch.map(c=>`יום ${DAYS[c.d]}, שעה ${c.h}: `+(!old?c.now:c.was&&c.now?`${c.now} (במקום ${c.was})`:c.now?`נוסף ${c.now}`:`בוטל ${c.was}`))].join('\n')}
 /* A new member of staff in a version. card: the id of the card in the list of staff (people.js), when it is known.
    Every way of adding someone goes through here */
-const addStaff=(v,name,x={})=>{const p={id:uid(),...(CARD.test(x.card)?{card:x.card}:{}),name:String(name).slice(0,80),table:x.table||'-1',base:'',others:'',roles:[],bagrut:[]};v.staff.push(p);return p};
+const addStaff=(v,name,x={})=>{const p={id:uid(),...(CARD.test(x.card)?{card:x.card}:{}),name:String(name).slice(0,80),table:String(x.table??-1),base:'',others:'',roles:[],bagrut:[]};v.staff.push(p);return p};
 /* Accept only a file that this screen wrote, field by field. Returns null when it is something else. */
 /* ---------- a kindergarten's week ---------- */
 /* The owner's template: the teacher works mornings and has education hours, the aide's week is a morning and an afternoon.
@@ -274,5 +272,5 @@ function timetable(m,t,H){
       D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={DAYS,addStaff,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={DAYS,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();
