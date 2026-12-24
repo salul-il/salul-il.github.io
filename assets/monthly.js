@@ -8,6 +8,11 @@ const NEAR=90,OLD=7,MAX={dec:9,budget:6,bank:4,ready:6};   // MAX: lines of each
 const PARTS={budget:'תקציב מול ביצוע',bank:'מצב הבנקים',ready:'מוכנות מסמכים',req:'אישורים ותשלומים'};
 const LEVEL={red:['אדום','st-blocked'],yellow:['צהוב','st-pending'],green:['ירוק','on'],none:['עוד לא מולא','']};
 const fresh=()=>({to:'הבעלות',hide:{},text:{}});
+/* what was kept in the browser, or came from a backup file: only known fields come in, as text */
+function clean(d){const o=x=>x&&typeof x==='object'?x:{},p=fresh(),tx=v=>String(v??'').slice(0,600);d=o(d);if(d.to!=null)p.to=tx(d.to).slice(0,80);
+  Object.keys(PARTS).forEach(k=>{if(o(d.hide)[k])p.hide[k]=1});
+  for(const [k,x] of Object.entries(o(d.text)))if(o(x).add||o(x).note)p.text[k]={add:tx(x.add),note:tx(x.note)};
+  return p}
 let D=null,gen=0,mo='';
 const same=(a,b)=>String(a||'').trim()===String(b||'').trim();
 const shift=(m,n)=>{const [y,x]=m.split('-').map(Number),d=new Date(Date.UTC(y,x-1+n,1));return d.toISOString().slice(0,7)};
@@ -109,7 +114,7 @@ async function monthly(m,t,H){
   const {esc,toast,topicHead}=H,L=window.LocalFiles,g=gen,now=MosditLicense.todayIL().slice(0,7);let id=null,timer=0,data=null;
   mo=mo||shift(now,-1);   // the month that has ended
   m.innerHTML=topicHead(t)+'<div id="mb"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{})}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;D=clean(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
   const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
@@ -134,6 +139,6 @@ async function monthly(m,t,H){
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
   $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.csv`,table:rows(data,P,txt(),H)});
   fill();load()}
-window.MosditMonthly={reset(){gen++;D=null;mo=''},decisions,budgets,share};
+window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},decisions,budgets,share};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;
 })();

@@ -18,6 +18,14 @@ const three=()=>['','',''];
 const scenario=name=>({name,...Object.fromEntries(ROWS.map(([k])=>[k,three()])),...Object.fromEntries(CLS.map(([k])=>[k,'']))});
 const plan=year=>({year,base:Object.fromEntries(BASE.map(([k])=>[k,''])),list:PRESETS.map(scenario),cur:0,src:''});
 
+/* what was kept in the browser, or came from a backup file: only known fields come in, as text */
+function clean(d){const out={},o=x=>x&&typeof x==='object'?x:{},tx=v=>String(v??'').slice(0,300);
+  for(const [k,p] of Object.entries(o(d))){const y=Math.floor(+o(p).year);if(!(y>=2000&&y<=2200)||!Array.isArray(p.list)||!p.list.length)continue;const c=plan(y);
+    BASE.forEach(([f])=>{c.base[f]=tx(o(p.base)[f])});c.src=tx(p.src);
+    c.list=p.list.slice(0,MAX).map(x=>{const s=scenario(tx(o(x).name).slice(0,40));ROWS.forEach(([f])=>{s[f]=three().map((_,i)=>tx(o(o(x)[f])[i]))});CLS.forEach(([f])=>{s[f]=tx(o(x)[f])});return s});
+    c.cur=c.list[p.cur]?+p.cur:0;out[k]=c}
+  return out}
+
 /* ---------- the calculation ---------- */
 /* Everything is in the prices of its own year. A percentage applies to the amount of the year before, so it adds up from
    year to year. A new class is typed in the prices of the base year, and rises with the salaries and the other expenses.
@@ -54,7 +62,7 @@ let D=null,gen=0;
 async function scenarios(m,t,H){
   const {esc,ils0,nf,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,budgets=[];const g=gen;
   m.innerHTML=topicHead(t)+'<div id="sn"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D)D=d&&typeof d==='object'?d:{}}if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;D=D||{};id=null}
+  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D)D=clean(d)}if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;D=D||{};id=null}
   if(g!==gen||!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'scenarios',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
   const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',HEB=MosditCohort.HEB,now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
@@ -110,6 +118,6 @@ async function scenarios(m,t,H){
     $('#sp').onclick=()=>MosditExport.print('תרחישי תקציב לשלוש שנים',P.list.length);
     live();if(focus){const f=box.querySelector(focus);if(f){if(!f.matches('button,input,select'))f.tabIndex=-1;f.focus({preventScroll:true})}}}
   draw()}
-window.MosditScenarios={reset(){gen++;D=null},scenario,run,effects,check,fromSacal};
+window.MosditScenarios={reset(){gen++;D=null},clean,scenario,run,effects,check,fromSacal};
 Object.assign(window.MosditCalcs,{scenarios});
 })();

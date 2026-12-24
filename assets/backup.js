@@ -8,8 +8,10 @@ const APP='mosdit-backup',MIN=10,DAY=864e5,EVERY=14,FIRST=7,SNOOZE=7;
 const MAXFILES=100*1048576,MAXREAD=300*1048576; // everything is held in memory while it is encrypted
 /* A new LocalFiles note gets a line here: its name on the screen, and what its data must be */
 const list=Array.isArray,obj=x=>!!x&&typeof x==='object'&&!list(x),sealed=x=>typeof x==='string';
-const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudget:['תקציב שנתי ופעילויות',list],cash:['מצב הבנקים ותחזית',obj],parents:['תשלומי הורים',list],
-  people:['פרטי עובדים',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',obj],
+/* what a screen goes over row by row must be rows */
+const rows=(x,...keys)=>list(x)&&x.every(r=>obj(r)&&keys.every(k=>list(r[k])&&r[k].every(obj)));
+const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudget:['תקציב שנתי ופעילויות',x=>rows(x,'parts','acts')&&x.every(b=>rows(b.acts,'items')&&b.acts.every(a=>a.items.every(i=>typeof i.name==='string')))],cash:['מצב הבנקים ותחזית',x=>obj(x)&&rows(x.accounts||[])&&rows(x.plan||[])&&(x.accounts||[]).every(a=>rows(a.rows||[])&&(a.rows||[]).every(r=>typeof r.date==='string'))],parents:['תשלומי הורים',x=>rows(x,'kids','charges','pays')&&x.every(s=>obj(s.over))],
+  people:['פרטי עובדים',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
   absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj]};
 const known=n=>Object.hasOwn(NOTES,n),label=n=>known(n)?NOTES[n][0]:'נתונים נוספים ('+n+')';
 const fail=t=>Object.assign(new Error(t),{user:t});

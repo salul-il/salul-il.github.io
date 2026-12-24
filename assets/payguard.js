@@ -24,7 +24,7 @@ const trusted=s=>s.chg?s.chg.from:s;
    Sets s.chg and s.log. Returns true when the change has to be verified. */
 function track(s,old,list,at){
   s.log=(old&&old.log||[]).slice();delete s.chg;
-  if(old&&digits(old.phone)&&digits(old.phone)!==digits(s.phone))s.log.push({t:'phone',at,from:old.phone,to:s.phone||''});
+  if(old&&digits(old.phone)!==digits(s.phone))s.log.push({t:'phone',at,from:old.phone||'',to:s.phone||''});
   const now=acc(s);let base=old&&acc(trusted(old))?trusted(old):null,other=!!(old&&old.chg&&old.chg.other),phone=old?(old.chg?old.chg.phone:old.phone):'';
   if(now&&!base){ // a new card: is it someone we already pay to another account?
     const same=list.filter(x=>x.key!==s.key&&samePerson(x,s)&&acc(trusted(x)));
@@ -46,7 +46,7 @@ function undo(s,by,at){if(!s.chg||s.chg.other)return false;
   s.log=(s.log||[]).concat({t:'no',at,from:s.chg.from,to:bankOf(s),by:str(by,60)}).slice(-MAXLOG);Object.assign(s,s.chg.from);delete s.chg;return true}
 
 const day=v=>String(v||'').split('-').reverse().join('/');
-const line=x=>x.t==='phone'?`${day(x.at)}: הטלפון הוחלף מ-${x.from} ל-${x.to||'ריק'}`
+const line=x=>x.t==='phone'?!x.from?`${day(x.at)}: נוסף טלפון ${x.to}`:`${day(x.at)}: הטלפון הוחלף מ-${x.from} ל-${x.to||'ריק'}`
   :x.t==='no'?`${day(x.at)}: השינוי לא אושר, והפרטים הקודמים הוחזרו. החשבון שנדחה: ${show(x.to)}${x.by?'. רשם: '+x.by:''}`
   :`${day(x.at)}: החשבון הוחלף ואומת. לפני: ${show(x.from)}. אחרי: ${show(x.to)}. דיברו עם ${x.who}, טלפון ${x.phone} (${SRC[x.src]})${x.second?'. אישר גם: '+x.second:''}${x.by?'. רשם: '+x.by:''}`;
 
@@ -73,5 +73,5 @@ function twins(rows,all,cards,agorot){
       else if(q.month===p.month&&a&&a===agorot(q.amount)&&!(ref(p)&&ref(q)))t.add('תשלום נוסף באותו סכום לאותו מוטב בחודש הזה')}
     if(t.size)out[p.key]=[...t]}
   return out}
-window.MosditPayGuard={SRC,acc,show,track,verify,undo,line,load,twins};
+window.MosditPayGuard={SRC,nameKey,acc,show,track,verify,undo,line,load,twins};
 })();
