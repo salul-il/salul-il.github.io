@@ -45,12 +45,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(
   no.onclick=()=>{unask();b.focus({preventScroll:true})};
   a.onkeydown=k=>{if(k.key==='Escape'){k.stopPropagation();no.click()}};
   b.after(a);b.hidden=true;no.focus({preventScroll:true});a.scrollIntoView({block:'nearest'})},true);
-async function saveCalc(topic,label,value,detail,inputs){
+async function saveCalc(topic,label,value,detail,inputs,tag=Scope.tag()){
   /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
   logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
   /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
   let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
-  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...Scope.tag(),ts:Date.now()})){const w=Scope.label(Scope.tag());toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''))}
+  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...tag,ts:Date.now()})){const w=Scope.label(tag);toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''))}
 }
 const Scope=window.MosditScope;
 /* ---------- opening a saved calculation again ---------- */
@@ -310,7 +310,7 @@ function custom(m,t){
 /* ---------- monthly budget (MUCARIM + SACAL) ---------- */
 const AFF=[35,556,557,567,568];
 /* Starts empty: the institution's own SACAL and MUCARIM files are loaded in the browser and never stored. */
-const B={sacal:[],muc:[],month:'',hours:{},aff:{}};
+const B={sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}; // code: the code at the start of each file's name
 /* A quote opens a quoted field only at its start, so Hebrew abbreviations with an inner quote mark stay as they are. */
 function csv(txt,by=','){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i++){const ch=txt[i];
   if(q){if(ch==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
@@ -353,7 +353,8 @@ function budget(m,t){
    <label class="f">קובץ SACAL (שכ״ל)<input id="bs" type="file" accept=".csv,text/csv"></label>
    <label class="f">קובץ MUCARIM (מוכרים)<input id="bm" type="file" accept=".csv,text/csv"></label>
    <label class="f">חודש תחולה<select id="bmon"></select></label></div>
-   <p class="note" id="bsrc"></p><p class="note" id="bopen" role="status"></p></div>
+   <div id="binst" style="margin-top:14px"></div>
+   <p class="note" id="bsrc"></p><p class="note" id="bopen" role="status"></p><p class="note" role="status"><b id="bmix"></b></p></div>
     <div class="res"><div class="lab">תקציב כולל לחודש <span id="bml"></span>, אחרי השינויים</div><div class="big" id="btot"></div><dl id="bdl"></dl><div class="note" id="bctl"></div><div class="row"><button class="btn l" id="bsv">שמור בתיק</button><button class="btn l" id="bcp">העתקת סיכום</button></div></div></div>
    <div class="sec"><h2>שכ״ל לפי כיתה ומסלול</h2><p class="note">שנו „שעות חדש״ לכל כיתה ומסלול שמשתנים. שורות עם שינוי מסומנות בצהוב.</p>
      <div class="scroll"><table><thead><tr><th>כיתה</th><th>מסלול</th><th class="n">תלמידים</th><th class="n">שעות</th><th class="n">שעות חדש</th><th class="n">עלות שעה</th><th class="n">לפני</th><th class="n">אחרי</th></tr></thead><tbody id="bst"></tbody><tfoot id="bsf"></tfoot></table></div></div>
@@ -366,6 +367,9 @@ function budget(m,t){
   /* A saved budget keeps the changes the user made, never the rows of the files: the files are chosen again. */
   let want=null;
   let out={};
+  const T1=Scope.target($('#binst'));
+  /* both files are named <code>_<month>_<year>. Two codes mean the files of two institutions were mixed. */
+  const codes=()=>{const {s,m}=B.code;T1.file(s||m);$('#bmix').textContent=s&&m&&s!==m?`שימו לב: לפי השמות, הקבצים שייכים לשני מוסדות (${s} ו-${m}), והסכום הכולל מערבב ביניהם. ודאו שבחרתם את הקבצים הנכונים.`:''};
   const calc=()=>{const S0=B.sacal.filter(r=>r.m===B.month),M0=B.muc.filter(r=>r.m===B.month);
     let h0=0,h1=0,s0=0,s1=0;
     $('#bst').innerHTML=S0.map((r,i)=>{const k=r.cls+'|'+r.trk,nh=B.hours[k]??r.h,ns=Math.round(r.st*nh*r.cost*100)/100;h0+=r.h;h1+=nh;s0+=r.sum;s1+=ns;
@@ -384,16 +388,17 @@ function budget(m,t){
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
   const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f);
       if(kind==='s')B.sacal=sacalRows(rows);else B.muc=mucRows(rows);B.hours={};B.aff={};
+      B.code[kind]=(f.name.match(/^0*(\d{1,9})_\d{1,2}_\d{4}/)||[])[1]||'';codes();
       const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];
       if(want){const has=B.sacal.concat(B.muc).some(r=>r.m===want._month);if(has){B.month=want._month;B.hours={...want._hours};B.aff={...want._aff}}
         fill();$('#bopen').textContent=!has?`בקובץ אין שורות לחודש ${want._month} של החישוב השמור.`:!B.sacal.length||!B.muc.length?'השינויים השמורים הוחזרו. בחרו גם את הקובץ השני, אם היה.':Math.abs(out.before-want._before)<1?'השינויים השמורים הוחזרו, והסכום לפני השינוי זהה לזה שנשמר.':'שימו לב: הסכום לפני השינוי שונה מזה שנשמר. ודאו שאלה אותם קבצים.'}
       else fill();toast('הקובץ נטען')}catch(er){toast(er.user||'לא ניתן לקרוא את הקובץ')}};
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
-  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before})};
+  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}const tag=T1.tag();if(!tag){toast('בחרו לאיזה מוסד שייך החישוב, או „בלי מוסד”');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before},tag)};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
     MosditExport.copy(txt,'הסיכום הועתק')};
-  fill();
-  reopen(m,t,o=>{want=o;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}});fill();$('#bopen').textContent=`נפתח חישוב שמור לחודש ${o._month}. בחרו שוב את הקבצים של החודש, והשינויים שעשיתם יוחזרו.`});
+  fill();codes();
+  reopen(m,t,(o,c)=>{want=o;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}});codes();T1.use(c.inst);fill();$('#bopen').textContent=`נפתח חישוב שמור לחודש ${o._month}. בחרו שוב את הקבצים של החודש, והשינויים שעשיתם יוחזרו.`});
 }
 
 /* ---------- routing ---------- */
