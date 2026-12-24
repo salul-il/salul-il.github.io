@@ -1,0 +1,10 @@
+// Mail worker of מוסדית. Not deployed: see README.md for what has to exist first.
+{
+  "name": "mosdit-mail-in",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "observability": { "enabled": false },
+  "vars": { "SUPABASE_URL": "", "SUPABASE_KEY": "" }
+  // Secret, never in this file: npx wrangler secret put MAIL_SECRET
+}

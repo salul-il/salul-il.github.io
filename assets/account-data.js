@@ -24,6 +24,8 @@ function toRows(d){
     i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst?`${x.name} (${x.inst})`:'סיכום במייל',x.inst?'':x.mail,x.inst?docsText(x):'']:
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
   for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
+  for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',dt(b.created_at),'',b.inst,'',text(b.senders)]);
+  for(const w of (d.mail||{}).waiting||[])rows.push(['מייל שמחכה לאישור',dt(w.created_at),'',w.title,w.due?'עד '+w.due:'',w.from]);
   for(const o of d.memberships||[])rows.push(['שיוך למוסד',dt(o.created_at),'',o.org,o.role,o.title]);
   for(const s of d.signins||[])rows.push(['יומן כניסות',dt(s.at),'',MosditSignins.kindName(s.kind),s.agent,s.ip]); // only in an admin's export
   for(const a of d.activity)rows.push(['יומן פעילות',dt(a.at),'',a.action,'',a.detail]);

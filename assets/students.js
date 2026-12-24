@@ -111,7 +111,7 @@ const ACTS=[['up','עולה כיתה'],['stay','נשאר בשכבה'],['done','�
 function promote(list,year,top,by={}){const o={rows:[],list:[],n:{up:0,stay:0,done:0,left:0,fix:0}},cut=year+'-06-15',from=year+'-09-01';
   for(const s of list){const d=by[s.key]||{},auto=s.to&&s.to<cut?'left':!s.g?'fix':s.g>=top?'done':'up';let act=d.act||auto;if((act==='up'||act==='stay')&&!s.g)act='fix';
     const g=act==='up'?Math.min(14,s.g+1):s.g,p=d.p??s.p;o.n[act]++;o.rows.push({s,act,g,p});
-    if(act==='up'||act==='stay')o.list.push({key:uid(),id:s.id,name:s.name,g,p,raw:'',track:'',birth:s.birth,from,to:''})}
+    if(act==='up'||act==='stay')o.list.push({key:uid(),id:s.id,name:s.name,g,p,raw:'',track:'',birth:s.birth,from,to:'',docs:MosditStudentCard.lasting(s.docs)})}
   return o}
 
 /* ---------- files out ---------- */

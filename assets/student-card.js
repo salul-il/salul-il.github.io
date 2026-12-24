@@ -31,6 +31,8 @@ function clean(o){const r={};if(o&&typeof o==='object')for(const d of known()){c
     if(m.s==='have'){if(DAY.test(m.d))v.d=m.d;if(d.yearly&&Number.isInteger(m.y)&&m.y>2000&&m.y<2100)v.y=m.y;if(d.until&&DAY.test(m.x))v.x=m.x}
     r[d.id]=v}
   return r}
+/* what passes to the next school year: a yearly document is asked for again */
+const lasting=o=>{const r=clean(o);for(const d of DOCS)if(d.yearly)delete r[d.id];return r};
 const cleanNeed=a=>Array.isArray(a)?DOCS.map(d=>d.id).filter(i=>a.includes(i)):counted();
 /* marks a document of a pupil; the date is the day it was received */
 function mark(s,d,v,year,day){s.docs=s.docs||{};if(!v){delete s.docs[d.id];return}
@@ -79,5 +81,5 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
   $('#kx').onclick=()=>{const L=find().filter(s=>lack(s).length);if(!L.length)return toast('אין תלמידים שחסר להם מסמך');
     MosditExport.file({what:'רשימת מסמכים חסרים לתלמידים',count:L.length,name:'מסמכים חסרים '+today+'.csv',table:[['כיתה','שם',...need.map(d=>d.name)]].concat(L.map(s=>[cn(s),s.name||s.id,...need.map(d=>lack(s).includes(d)?'חסר':'')]))})}}
 
-window.MosditStudentCard=Object.freeze({tab,state,lacking,clean,cleanNeed,reset(){view={key:'',cls:'',q:'',miss:false,quick:'health'}}});
+window.MosditStudentCard=Object.freeze({tab,state,lacking,clean,cleanNeed,lasting,reset(){view={key:'',cls:'',q:'',miss:false,quick:'health'}}});
 })();

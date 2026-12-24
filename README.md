@@ -51,6 +51,7 @@
 | `supabase/site-content.sql` | הסברים למסכים, מרכז מידע, מועדים ועזרה. המבנה בלבד: התוכן נשמר במסד ולא במאגר |
 | `supabase/requests.sql` | אישורי הוצאות, חוזים ודיווחים, הזמנות וקריאות אחזקה של מוסד. מריצים רק אחרי `orgs.sql`, ואחריו שוב את `export-control.sql`. עד אז שני המסכים מוסתרים |
 | `supabase/docs-vault.sql` | סוג שורה ומודול למסמכים, וסיכום במייל למי שביקש (מריצים פעם אחת, לפני שהגרסה באתר) |
+| `supabase/mail-in.sql` | כתובת מייל לכל מוסד והצעות למשימה (M-165). מריצים אחרי `audit-log.sql`, ואחריו שוב את `account-data.sql` ואת `support.sql`. לא פותח כתובת: ההפעלה מתוארת ב-`workers/mail-in/README.md` |
 | `supabase/account-data.sql` | הורדת כל הנתונים ומחיקת חשבון (מריצים פעם אחת, אחרי `privacy.sql`). טבלה חדשה עם מידע של משתמש צריכה להתווסף גם לכאן: ל-`export_account`, ועם `on delete cascade` |
 | `supabase/require-admin-2fa.sql` | אימות דו-שלבי חובה למנהלים, על מסד קיים (מריצים פעם אחת, אחרי שגרסה 1.5.7 באוויר) |
 | `supabase/close-keepalive.sql` | סגירת הפונקציה `keepalive` למבקרים ולמשתמשים (M-142). מריצים **רק אחרי** המעבר לתוכנית Pro, ושוב אחרי כל הרצה של `schema.sql` |

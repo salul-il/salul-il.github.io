@@ -460,3 +460,12 @@ summary{cursor:pointer;font-weight:600}
 .autb .check{margin:4px 0}.autb .check input{width:18px;min-width:18px;padding:0}
 .autb .check span{flex:1;min-width:0}
 #aub h3{margin:18px 0 6px}
+
+/* mail and documents that become a task (mailin.js) */
+.mi-dates{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.mi-dates li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;font-size:14.5px}
+.mi-dates span{min-width:0;overflow-wrap:anywhere}
+.mi-dates .btn[aria-pressed=true]{background:var(--acc-soft);border-color:var(--acc);color:var(--acc)}
+.mi-card .uemail,.mi-card p span{overflow-wrap:anywhere}
+#mi-wait:not(:empty)+#mi-in{margin-top:24px}
+#mi-box .uemail{overflow-wrap:anywhere}
