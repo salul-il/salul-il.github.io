@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=dist
 rm -rf "$OUT"; mkdir "$OUT"
-cp -r index.html privacy.html config.js assets _headers "$OUT"/
+cp -r index.html welcome.html privacy.html config.js assets _headers "$OUT"/
 cp google*.html "$OUT"/ 2>/dev/null || true
 
 if [ "${CF_PAGES_BRANCH:-main}" != main ]; then
@@ -38,7 +38,7 @@ def csp(page):
     m = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', open(f'{out}/{page}', encoding='utf-8').read())
     if not m: sys.exit(f'{page}: no Content-Security-Policy line')
     return m[1].rstrip('; ')
-s = open(f'{out}/_headers').read().replace('@INDEX_CSP@', csp('index.html')).replace('@PRIVACY_CSP@', csp('privacy.html'))
+s = open(f'{out}/_headers').read().replace('@INDEX_CSP@', csp('index.html')).replace('@PRIVACY_CSP@', csp('privacy.html')).replace('@WELCOME_CSP@', csp('welcome.html'))
 if '@' in s or max(map(len, s.splitlines())) > 2000: sys.exit('_headers is not valid')
 open(f'{out}/_headers', 'w').write(s)
 PY

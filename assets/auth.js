@@ -385,7 +385,8 @@ window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
-initCaptcha();eyes();show(recovery?'newpass':'login');
+initCaptcha();eyes();/* welcome.html links to #signup */
+show(recovery?'newpass':location.hash==='#signup'&&Backend.allowSignupRequests?'signup':'login');
 queue=endStaleSession().catch(()=>{});
 Backend.onAuth(ev=>{
   if(ev==='PASSWORD_RECOVERY')recovery=true;
