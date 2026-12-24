@@ -23,7 +23,7 @@ function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fr
     p.pays=(Array.isArray(s.pays)?s.pays:[]).slice(0,30).map(x=>({name:tx(x.name,80),var:!!x.var,amount:tx(x.amount,60),when:tx(x.when,60)}));d.staff.push(p)}
   return d}
 /* the staff member's contributions. The ceiling belongs to the extension order only. */
-function contrib(p,num){const j=C.rates(p.job),R=Object.fromEntries(C.FIELDS.map(k=>[k,num(p.r[k])]));R.cap=j?j.cap:0;return C.calc({gross:num(p.gross),base:p.base===''?'':num(p.base),rates:R,status:p.status})}
+function contrib(p,num,later){const j=C.rates(p.job),R=Object.fromEntries(C.FIELDS.map(k=>[k,num(p.r[k])]));R.cap=j?j.cap:0;return C.calc({gross:num(p.gross),base:p.base===''?'':num(p.base),rates:R,status:p.status,later})}
 
 /* ---------- encrypted copy in the browser ---------- */
 let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
@@ -36,12 +36,11 @@ function reset(){flush();gen++;D=null;pass='';user=null}
 
 /* ---------- screen ---------- */
 function people(m,t,H){
-  const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='';
+  const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='',later=C.stale(C.todayIL());
   const opt=(L,v)=>L.map(x=>{const [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('');
   const person=()=>D.staff.find(x=>x.id===who)||D.staff[0]||null,B=()=>$('#pb0');
   const f=(p,k,l,x='')=>`<label class="f">${l}<input data-k="${k}" value="${esc(p[k])}" ${TEXT[k]?`maxlength="${TEXT[k]}"`:''} autocomplete="off" ${x}></label>`,dt=(p,k,l)=>f(p,k,l,'type="date"'),nm='inputmode="decimal"';
   const pick=p=>`<div class="fl noprint"><label class="f">עובד<select id="pw">${opt(D.staff.map(x=>[x.id,x.name||'בלי שם']),p.id)}</select></label></div>`;
-  const sure=b=>{if(b.dataset.sure)return true;const old=b.textContent;b.dataset.sure=1;b.textContent='ללחוץ שוב למחיקה';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent=old}},4000);return false};
   const none=()=>{if(D.staff.length)return false;B().innerHTML='<div class="empty">קודם מוסיפים עובד, בלשונית „פרטי עובד”.</div>';return true};
   /* every field with data-k belongs to the person, data-e to the employer, data-r to the percentages */
   const bind=(p,after)=>{const b=B();b.oninput=e=>{const d=e.target.dataset;if(!d||!m.isConnected)return;const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
@@ -55,34 +54,35 @@ function people(m,t,H){
      <div class="sec panel"><h2>משפחה</h2><div class="fl"><label class="f">מצב משפחתי<select data-k="marital">${opt(FAMILY,p.marital)}</select></label>${f(p,'kids','מספר ילדים עד גיל 18',nm)}</div><p class="note">לא רושמים כאן שמות של בני משפחה, מספרי זהות שלהם או מידע רפואי.</p></div>
      <div class="sec panel"><h2>דירוג</h2><div class="fl">${f(p,'rank','דירוג','list="prl"')}<datalist id="prl">${RANKS.map(x=>`<option value="${x}">`).join('')}</datalist>${f(p,'grade','דרגה')}${f(p,'sen','ותק בשנים',nm)}<label class="f">השכלה<select data-k="edu">${opt([['','—'],...MosditStaff.EDU.map(x=>[x[0],x[1]])],p.edu)}</select></label></div></div>
      <div class="sec panel"><h2>פנסיה וקרן השתלמות</h2><div class="fl">${f(p,'pfund','קופת הפנסיה ושם התוכנית')}${dt(p,'pfrom','תחילת ההפרשה לפנסיה')}${f(p,'efund','קרן ההשתלמות')}${dt(p,'efrom','תחילת ההפרשה לקרן ההשתלמות')}</div><label class="check"><input type="checkbox" data-k="insured" ${p.insured?'checked':''}><span>הגיע עם ביטוח פנסיוני פעיל</span></label><p class="note" id="ph"></p></div>
-     <div class="row"><button class="btn g" id="pd" type="button">מחיקת העובד</button></div>`:'');
+     <div class="row"><button class="btn g" id="pd" type="button" data-ask="${esc(p.name||'העובד')}">מחיקת העובד</button></div>`:'');
     const hint=()=>{const x=$('#ph');if(x)x.textContent=`לפי צו ההרחבה, הזכאות לפנסיה מתחילה ${p.insured?'מיום העבודה הראשון, וההפקדה נעשית אחרי שלושה חודשים או בסוף שנת המס, לפי המוקדם':'אחרי שישה חודשי עבודה'}. הסכם או חוזה יכולים לקבוע מוקדם יותר.`};
     bind(p,d=>{if(d.k==='insured')hint();if(d.k==='name'){const o=$('#pw').selectedOptions[0];if(o)o.textContent=p.name||'בלי שם'}});hint();
     $('#pa').onclick=()=>{const n=$('#pn').value.trim();if(!n)return;const x=blank(n);D.staff.push(x);who=x.id;touch();draw()};$('#pn').onkeydown=e=>{if(e.key==='Enter')$('#pa').click()};
     $('#pi').onclick=async()=>{let T=null;try{T=MosditTimetable.clean(await LocalFiles.getNote(user,'timetable'))}catch(e){}if(!D||!m.isConnected)return;const v=T&&(T.versions.find(x=>x.id===T.cur)||T.versions[0]),L=v?v.staff.filter(x=>x.name.trim()&&!D.staff.some(y=>y.name===x.name.trim())):[];
       if(!L.length){toast(v&&v.staff.length?'כל העובדים ממערכת השעות כבר כאן':'אין עובדים במערכת השעות שבדפדפן הזה');return}
       const tb=MosditStaff.tables();for(const s of L){const x=blank(s.name.trim()),k=(tb[+s.table]||{}).kind;x.rank=k==='ofek'?RANKS[0]:k==='oz'?RANKS[1]:'';x.duties=s.roles.map(r=>r.name).join(', ').slice(0,400);D.staff.push(x)}touch();draw();toast('נוספו '+L.length+' עובדים')};
-    if(p)$('#pd').onclick=e=>{if(!sure(e.target))return;D.staff=D.staff.filter(x=>x!==p);who='';touch();draw()}},
+    if(p)$('#pd').onclick=()=>{D.staff=D.staff.filter(x=>x!==p);who='';touch();draw()}},
 
   contrib(){if(none())return;const p=person();
     const row=(l,k)=>`<label class="f">${l}, %<input data-r="${k}" inputmode="decimal" value="${esc(p.r[k])}" maxlength="8" autocomplete="off"></label>`;
-    B().innerHTML=`<div class="calc"><div class="panel">${pick(p)}<div class="fl"><label class="f">סוג המשרה<select data-k="job" id="pj">${C.jobOptions(p.job)}</select></label><label class="f">מצב בביטוח לאומי<select data-k="status">${C.statusOptions(p.status)}</select></label>${f(p,'gross','שכר ברוטו לחודש (₪)',nm)}${f(p,'base','שכר קובע לפנסיה (₪), אם שונה',nm)}</div>
+    B().innerHTML=`<div class="calc"><div class="panel">${pick(p)}<div class="fl"><label class="f">סוג המשרה<select data-k="job" id="pj">${C.jobOptions(p.job)}</select></label><label class="f">מצב בביטוח לאומי<select data-k="status">${C.statusOptions(p.status)}</select></label>${f(p,'gross','שכר ברוטו לחודש (₪)',nm)}${f(p,'base','שכר קובע לפנסיה (₪), אם שונה',nm)}${C.stale(C.todayIL())?`<label class="f">השכר הוא של<select id="py">${C.monthOptions(later)}</select></label>`:''}</div>
       <h2 class="sec">ניכויים מהעובד</h2><div class="fl">${row('פנסיה','pen')}${row('קרן השתלמות','edu')}</div><h2 class="sec">הפרשות המעסיק</h2><div class="fl">${row('פנסיה','rpen')}${row('פיצויים','sev')}${row('קרן השתלמות','redu')}</div>
       <div id="cn"></div></div><div class="res"><div class="lab">עלות שכר למעסיק</div><div class="big" id="cc">—</div><dl id="cd"></dl></div></div>
      <div class="sec"><h2>כל העובדים</h2><div class="scroll"><table><thead><tr><th>עובד</th><th>סוג המשרה</th><th class="n">ברוטו</th><th class="n">ניכוי פנסיה והשתלמות</th><th class="n">ביטוח לאומי ובריאות</th><th class="n">הפרשות לקופות</th><th class="n">ביטוח לאומי מעסיק</th><th class="n">עלות</th></tr></thead><tbody id="ct"></tbody><tfoot id="cf0"></tfoot></table></div></div>`;
-    const calc=()=>{const x=contrib(p,num);$('#cc').textContent=x.gross?ils(x.cost):'—';
-      $('#cd').innerHTML=x.gross?[['פנסיה, עובד',x.pen],['קרן השתלמות, עובד',x.edu],['ביטוח לאומי, עובד',x.ni],['מס בריאות, עובד',x.health],['פנסיה, מעסיק',x.rpen],['פיצויים, מעסיק',x.sev],['קרן השתלמות, מעסיק',x.redu],['ביטוח לאומי, מעסיק',x.rni],['סך הפרשות המעסיק',x.er]].map(([a,b])=>`<dt>${a}</dt><dd>${ils(b)}</dd>`).join(''):'';
-      $('#cn').innerHTML=C.about(p.job)+(x.capped&&x.gross?'<p class="note">השכר הקובע גבוה מהתקרה שבצו, ולכן הפנסיה חושבה עד התקרה. חוזה יכול לקבוע הפרשה על כל השכר.</p>':'')+C.staleNote(C.todayIL())+`<p class="note">מס הכנסה לא מחושב כאן. ביטוח לאומי: ${C.cite('btl')}, למי שזה מקום העבודה היחיד שלו.</p>`;
-      const R=D.staff.map(s=>[s,contrib(s,num)]),k=[x=>x.gross,x=>x.pen+x.edu,x=>x.ni+x.health,x=>x.rpen+x.sev+x.redu,x=>x.rni,x=>x.cost],td=v=>`<td class="n">${ils(v)}</td>`;
+    const money=v=>v==null?'—':ils(v),plus=(...v)=>v.includes(null)?null:v.reduce((a,b)=>a+b,0);
+    const calc=()=>{const x=contrib(p,num,later);$('#cc').textContent=x.gross?money(x.cost):'—';
+      $('#cd').innerHTML=x.gross?[['פנסיה, עובד',x.pen],['קרן השתלמות, עובד',x.edu],['ביטוח לאומי, עובד',x.ni],['מס בריאות, עובד',x.health],['פנסיה, מעסיק',x.rpen],['פיצויים, מעסיק',x.sev],['קרן השתלמות, מעסיק',x.redu],['ביטוח לאומי, מעסיק',x.rni],['סך הפרשות המעסיק',x.er]].map(([a,b])=>`<dt>${a}</dt><dd>${money(b)}</dd>`).join(''):'';
+      $('#cn').innerHTML=C.about(p.job)+(x.capped&&x.gross?'<p class="note">השכר הקובע גבוה מהתקרה שבצו, ולכן הפנסיה חושבה עד התקרה. חוזה יכול לקבוע הפרשה על כל השכר.</p>':'')+(later?C.LATER.replace(/<\/b>.*<\/p>/,'</b> לכן גם עלות השכר לא מוצגת.</p>'):C.staleNote(C.todayIL()))+`<p class="note">מס הכנסה לא מחושב כאן. ביטוח לאומי: ${C.cite('btl')}, למי שזה מקום העבודה היחיד שלו.</p>`;
+      const R=D.staff.map(s=>[s,contrib(s,num,later)]),k=[x=>x.gross,x=>plus(x.pen,x.edu),x=>plus(x.ni,x.health),x=>plus(x.rpen,x.sev,x.redu),x=>x.rni,x=>x.cost],td=v=>`<td class="n">${money(v)}</td>`;
       $('#ct').innerHTML=R.map(([s,x])=>`<tr class="${s===p?'ch':''}"><td>${esc(s.name)}</td><td>${esc((C.JOBS.find(j=>j.id===s.job)||{name:'לא נבחר'}).name)}</td>${k.map(g=>td(g(x))).join('')}</tr>`).join('');
-      $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(R.reduce((a,x)=>a+g(x[1]),0))).join('')}</tr>`};
-    bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});calc()},
+      $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(plus(...R.map(x=>g(x[1]))))).join('')}</tr>`};
+    bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});const y=$('#py');if(y)y.onchange=()=>{later=!!y.value;calc()};calc()},
 
   notice(){if(none())return;const p=person(),pay=(x,i)=>`<tr><td><input data-p="name" data-i="${i}" value="${esc(x.name)}" maxlength="80" aria-label="סוג התשלום, שורה ${i+1}"></td><td><select data-p="var" data-i="${i}" aria-label="קבוע או לא, שורה ${i+1}">${opt([['0','קבוע'],['1','לא קבוע']],x.var?'1':'0')}</select></td><td><input data-p="amount" data-i="${i}" value="${esc(x.amount)}" maxlength="60" aria-label="סכום, שורה ${i+1}"></td><td><input data-p="when" data-i="${i}" value="${esc(x.when)}" maxlength="60" aria-label="מועד התשלום, שורה ${i+1}"></td><td><button class="btn g" type="button" data-px="${i}" data-ask="${esc(x.name||'שורה '+(i+1))}">הסרה</button></td></tr>`;
     B().innerHTML=`<div class="panel noprint">${pick(p)}<div class="fl">${dt(p,'start','תאריך תחילת העבודה')}${dt(p,'given','תאריך ההודעה')}${f(p,'boss','הממונה הישיר, שם או תפקיד')}${f(p,'scope','היקף משרה, %',nm)}${f(p,'gross','שכר קבוע ברוטו לחודש (₪)',nm)}<label class="f">בסיס השכר<select data-k="basis">${opt(N.BASIS,p.basis)}</select></label>${f(p,'basisx','בסיס אחר, אם נבחר „אחר”')}${f(p,'dayh','שעות ביום עבודה רגיל',nm)}${f(p,'weekh','שעות בשבוע עבודה רגיל',nm)}${f(p,'rest','יום המנוחה השבועי')}</div>
       <label class="f">תפקידים עיקריים<textarea data-k="duties" rows="2" maxlength="400">${esc(p.duties)}</textarea></label>
       <label class="check"><input type="checkbox" data-k="fixed" ${p.fixed?'checked':''}><span>חוזה לתקופה קצובה</span></label><div class="fl" id="ne" ${p.fixed?'':'hidden'}>${dt(p,'end','תאריך סיום החוזה')}</div>
-      <h2 class="sec">רכיבי השכר</h2><div class="scroll"><table class="rt stt"><thead><tr><th>סוג התשלום</th><th>קבוע</th><th>סכום או דרך חישוב</th><th>מועד התשלום</th><th></th></tr></thead><tbody>${p.pays.map(pay).join('')||'<tr><td colspan="5" class="note">עוד אין רכיבים.</td></tr>'}</tbody></table></div><div class="row"><button class="btn g" type="button" id="np">הוספת רכיב</button></div>
+      <h2 class="sec">רכיבי השכר</h2><div class="scroll"><table class="rt stt"><thead><tr><th>סוג התשלום</th><th>קבוע</th><th>סכום או דרך חישוב</th><th>מועד התשלום</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.pays.map(pay).join('')||'<tr><td colspan="5" class="note">עוד אין רכיבים.</td></tr>'}</tbody></table></div><div class="row"><button class="btn g" type="button" id="np">הוספת רכיב</button></div>
       <p class="note">שם, זהות, מען, דירוג וקופות מגיעים מ„פרטי עובד”. האחוזים מגיעים מ„הפרשות”. פרטי המעסיק מגיעים מ„המעסיק וגיבוי”.</p></div>
      <div class="sec panel noprint"><p id="nd"></p><div id="nm"></div><div class="row"><button class="btn" type="button" id="nw">הורדה כקובץ Word</button><button class="btn g" type="button" id="nr">הדפסה</button></div>
       <p class="note">המסמך לא נשלח לאיש. הקובץ שיורד לא מוצפן ויש בו מספר זהות ושכר, ולכן מוחקים אותו מהמחשב אחרי המסירה.</p>
@@ -100,21 +100,21 @@ function people(m,t,H){
     B().innerHTML=`<div class="panel"><h2>פרטי המעסיק</h2><div class="fl">${g('name','שם העמותה או החברה')}${g('num','מספר עמותה או חברה','data-check="corp" inputmode="numeric" dir="ltr"')}${g('addr','מען')}${g('union','ארגון העובדים שצד להסכם הקיבוצי, אם יש')}${g('unionaddr','מען ארגון העובדים')}</div></div>
      <div class="sec panel"><h2>גיבוי מוצפן</h2><p>הפרטים נשמרים רק בדפדפן הזה, מוצפנים בסיסמה שלך. ניקוי הדפדפן מוחק אותם, ולכן כדאי להוריד גיבוי. הקובץ מוצפן באותה סיסמה.</p><div class="row"><button class="btn" type="button" id="bd">הורדת גיבוי</button></div>
       <div class="fl"><label class="f">סיסמת הגיבוי<input id="bp" type="password" autocomplete="off" dir="ltr"></label><label class="f">טעינת גיבוי<input id="bf" type="file" accept=".mosdit"></label></div><p class="note" id="bm" role="status">טעינה מחליפה את כל העובדים שכאן.</p></div>
-     <div class="sec panel"><h2>מחיקת כל פרטי העובדים מהדפדפן</h2><div class="row"><button class="btn g" type="button" id="bx">מחיקה</button></div></div>`;
+     <div class="sec panel"><h2>מחיקת כל פרטי העובדים מהדפדפן</h2><div class="row"><button class="btn g" type="button" id="bx" data-ask="כל פרטי העובדים מהדפדפן">מחיקה</button></div></div>`;
     bind(null);
     $('#bd').onclick=async()=>{const n=D.staff.length;const s=await seal(D,pass);await MosditExport.file({what:'פרטי עובדים, קובץ מוצפן',count:n,name:'mosdit-people-'+C.todayIL()+'.mosdit',body:s})};
     $('#bf').onchange=async ev=>{const fl=ev.target.files[0],w=$('#bp').value,x=$('#bm'),g0=gen;ev.target.value='';if(!fl)return;if(!w){x.textContent='קודם מקלידים את סיסמת הגיבוי, ואז בוחרים את הקובץ.';return}
       x.textContent='פותח…';let d=null;try{d=clean(await unseal(await fl.text(),w))}catch(er){}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום. דבר לא השתנה.';return}D=d;who='';touch();draw();toast('הגיבוי נטען')};
-    $('#bx').onclick=async ev=>{if(!sure(ev.target))return;const u=user;clearTimeout(timer);dirty=false;gen++;D=null;pass='';q=q.then(()=>LocalFiles.delNote(u,NOTE)).catch(()=>toast('המחיקה נכשלה'));await q;if(m.isConnected)people(m,t,H)}}
+    $('#bx').onclick=async()=>{const u=user;clearTimeout(timer);dirty=false;gen++;D=null;pass='';q=q.then(()=>LocalFiles.delNote(u,NOTE)).catch(()=>toast('המחיקה נכשלה'));await q;if(m.isConnected)people(m,t,H)}}
   };
   const draw=()=>{if(!D)return;m.querySelectorAll('[data-pt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pt===tab));const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};
   const open=()=>{$('#pt0').hidden=false;$('#pl').textContent='נשמר בדפדפן הזה בלבד, מוצפן בסיסמה שלך, ולא נשלח לשרת. יציאה מהמערכת נועלת.';draw()};
   const gate=saved=>{B().innerHTML=`<form class="panel" id="pg"><h2>${saved?'פתיחת פרטי העובדים':'בחירת סיסמה'}</h2><p>${saved?'פרטי העובדים שמורים בדפדפן הזה בצורה מוצפנת.':'פרטי העובדים נשמרים בדפדפן הזה בלבד, מוצפנים בסיסמה שתבחרו כאן. בלי הסיסמה אי אפשר לפתוח אותם, גם לא אנחנו.'}</p>
-      <div class="fl"><label class="f">סיסמה${saved?'':` (לפחות ${MIN} תווים)`}<input id="g1" type="password" autocomplete="${saved?'current':'new'}-password" dir="ltr"></label>${saved?'':'<label class="f">הסיסמה שוב<input id="g2" type="password" autocomplete="new-password" dir="ltr"></label>'}</div><div class="row"><button class="btn" type="submit">${saved?'פתיחה':'התחלה'}</button>${saved?'<button class="btn g" type="button" id="gx">שכחתי, מחיקת הכול</button>':''}</div><p class="note" id="gm" role="alert"></p></form>`;
+      <div class="fl"><label class="f">סיסמה${saved?'':` (לפחות ${MIN} תווים)`}<input id="g1" type="password" autocomplete="${saved?'current':'new'}-password" dir="ltr"></label>${saved?'':'<label class="f">הסיסמה שוב<input id="g2" type="password" autocomplete="new-password" dir="ltr"></label>'}</div><div class="row"><button class="btn" type="submit">${saved?'פתיחה':'התחלה'}</button>${saved?'<button class="btn g" type="button" id="gx" data-ask="כל פרטי העובדים מהדפדפן">שכחתי, מחיקת הכול</button>':''}</div><p class="note" id="gm" role="alert"></p></form>`;
     $('#pg').onsubmit=async e=>{e.preventDefault();const w=$('#g1').value,x=$('#gm'),g0=gen;
       if(!saved){if(w.length<MIN){x.textContent=`הסיסמה צריכה לפחות ${MIN} תווים.`;return}if(w!==$('#g2').value){x.textContent='הסיסמאות לא זהות.';return}D=fresh();pass=w;open();return}
       x.textContent='פותח…';let d=null;try{d=clean(await unseal(saved,w))}catch(er){}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent='הסיסמה שגויה.';return}D=d;pass=w;open()};
-    if(saved)$('#gx').onclick=async e=>{if(!sure(e.target))return;try{await LocalFiles.delNote(user,NOTE);gate(null)}catch(er){toast('המחיקה נכשלה')}}};
+    if(saved)$('#gx').onclick=async()=>{try{await LocalFiles.delNote(user,NOTE);gate(null)}catch(er){toast('המחיקה נכשלה')}}};
   m.innerHTML=topicHead(t)+`<p class="note noprint" id="pl" role="status"></p><div class="seg btabs noprint" id="pt0" role="group" aria-label="חלקי המסך" hidden>${TABS.map(([k,n])=>`<button type="button" data-pt="${k}">${n}</button>`).join('')}</div><div id="pb0"></div>`;
   m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{tab=b.dataset.pt;draw()});
   if(D)return open();
@@ -125,5 +125,5 @@ addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
 Object.assign(window.MosditCalcs,{people});
 /* a copy of the staff for org-vault.js, or null while the screen is locked */
 const list=()=>D&&D.staff.map(p=>({...p}));
-window.MosditPeople={list,reset,clean,blank,contrib};
+window.MosditPeople={list,reset,flush,clean,blank,contrib};
 })();

@@ -432,8 +432,9 @@ language plpgsql security definer set search_path = '' as $$
 declare i public.org_invites%rowtype; api_key text; sender text; site text; org text; who text; html text;
 begin
   select * into i from public.org_invites where id = invite;
-  select name into org from public.orgs where id = i.org_id;
-  select nullif(full_name, '') into who from public.profiles where id = i.invited_by;
+  -- Both names were typed by customers, and this mail carries the system's address: nothing in them may turn into a link.
+  select regexp_replace(name, '[.:/\\@[:cntrl:]]+', ' ', 'g') into org from public.orgs where id = i.org_id;
+  select nullif(btrim(regexp_replace(full_name, '[.:/\\@[:cntrl:]]+', ' ', 'g')), '') into who from public.profiles where id = i.invited_by;
   select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
   select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
   select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
@@ -480,6 +481,10 @@ begin
   if not public.is_admin() and (select count(*) from public.org_invites i join public.orgs o on o.id = i.org_id
        where root in (o.id, o.parent) and i.created_at > now() - interval '1 day') >= 50 then
     raise exception 'too many invitations today' using errcode = '42501';
+  end if;
+  if not public.is_admin() and (select count(*) from public.org_invites i join public.orgs o on o.id = i.org_id
+       where root in (o.id, o.parent) and i.email = e and i.created_at > now() - interval '1 day') >= 5 then
+    raise exception 'address invited too often today' using errcode = '42501';
   end if;
   insert into public.org_invites (org_id, email, role, title, perms, valid_until, invited_by)
   values (target, e, new_role, left(btrim(coalesce(new_title, '')), 80), clean, until, auth.uid()) returning id into res;

@@ -13,7 +13,7 @@ const L=()=>window.MosditLicense,toast=t=>MosditAuth.toast(t);
 const day=v=>v?L().show(v):'';
 const ERR=[[/member quota/,'הגעת למספר המשתמשים שהרישיון כולל, יחד עם הזמנות שמחכות. אפשר להסיר משתמש או לבטל הזמנה, או לבקש ממנהל המערכת להגדיל.'],
   [/institution quota/,'הגעת למספר המוסדות שהרישיון כולל. להוספה פונים למנהל המערכת.'],[/already a member/,'האדם הזה כבר משתמש כאן. אפשר לשנות את ההרשאות שלו ברשימה.'],
-  [/too many invitations/,'נשלחו היום 50 הזמנות. אפשר להמשיך מחר.'],[/bad email/,'כתובת המייל לא תקינה.'],[/bad date/,'התאריך לא תקין.'],[/at least one module/,'בחרו הרשאה לפחות לתחום אחד.'],
+  [/invited too often/,'כבר נשלחו היום 5 הזמנות לכתובת הזו. אפשר לנסות שוב מחר.'],[/too many invitations/,'נשלחו היום 50 הזמנות. אפשר להמשיך מחר.'],[/bad email/,'כתובת המייל לא תקינה.'],[/bad date/,'התאריך לא תקין.'],[/at least one module/,'בחרו הרשאה לפחות לתחום אחד.'],
   [/own permissions/,'אי אפשר לשנות את ההרשאות של עצמך.'],[/level above/,'מנהל ממונה, משתנה או מוסר רק על ידי מי שמעליו.'],[/not licensed|permission not allowed/,'התחום הזה לא פתוח כאן.'],
   [/no such member/,'המשתמש כבר לא ברשימה. רעננו את הדף.'],[/orgs_parent_code/,'כבר יש כאן מוסד עם הסמל הזה.'],[/orgs_name_check/,'השם צריך להיות באורך 2 עד 120 תווים.'],[/not found or expired/,'ההזמנה כבר לא בתוקף. בקשו ממי שהזמין לשלוח חדשה.'],
   [/organization not active/,'המוסד לא פעיל כרגע או שהרישיון שלו הסתיים. פנו למי ששלח את ההזמנה.'],[/account not allowed/,'הגישה לחשבון הזה נעצרה בעבר. פנו למנהל המערכת.'],[/^not allowed|two-factor required/,'אין לך הרשאה לפעולה הזו.']];
@@ -112,7 +112,7 @@ async function one(b,o,admin,again){
   const me=await Backend.uid(),may=x=>x.user_id!==me&&(x.role!=='manager'||o.top),who=x=>x.full_name||x.email;
   q('[data-people]').innerHTML=ppl.length?`<ul class="ulist">${ppl.map((x,i)=>{const over=x.valid_until&&x.valid_until<L().todayIL();return `<li class="urow" data-i="${i}"><div class="uinfo"><div><b>${esc(who(x))}</b>${x.title?' · '+esc(x.title):''} <span class="pill ${x.role==='manager'?'on':''}">${esc(ROLE[x.role]||x.role)}</span>${over?' <span class="pill st-blocked">הסתיים</span>':''}</div>
      <span class="uemail" dir="ltr">${esc(x.email)}</span><small>${esc(perms(x.role,x.perms))}${x.valid_until?' · עד '+esc(day(x.valid_until)):''}</small></div>
-     <div class="uact">${may(x)?`<button class="btn g" type="button" data-ch aria-label="שינוי הרשאות: ${esc(who(x))}">שינוי</button><button class="btn g" type="button" data-rm data-ask="${esc(who(x))}" aria-label="הסרת ${esc(who(x))}">הסרה</button>`:x.user_id===me?'<small>זה החשבון שלך</small>':'<small>מנוהל על ידי מי שמעליו</small>'}</div></li>`}).join('')}</ul>`:'<div class="empty">עוד אין כאן משתמשים.</div>';
+     <div class="uact">${may(x)?`<button class="btn g" type="button" data-ch aria-label="שינוי ההרשאות: ${esc(who(x))}">שינוי</button><button class="btn g" type="button" data-rm data-ask="${esc(who(x))}" aria-label="הסרה: ${esc(who(x))}">הסרה</button>`:x.user_id===me?'<small>זה החשבון שלך</small>':'<small>מנוהל על ידי מי שמעליו</small>'}</div></li>`}).join('')}</ul>`:'<div class="empty">עוד אין כאן משתמשים.</div>';
   b.querySelectorAll('[data-people] [data-i]').forEach(li=>{const x=ppl[+li.dataset.i],ch=li.querySelector('[data-ch]'),rm=li.querySelector('[data-rm]');
     if(rm)rm.onclick=async()=>{if(await act(li,()=>Backend.orgRemoveMember(o.id,x.user_id),'המשתמש הוסר, והגישה שלו נסגרה'))again()};
     if(ch)ch.onclick=()=>{const was=li.querySelector('form');if(was)return was.remove();

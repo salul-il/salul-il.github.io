@@ -53,7 +53,9 @@ const DOCS={
   paid3:{name:'אופן תשלום השכר ואסמכתאות, שלושה חודשים',by:'org',mem:true},
   /* not submitted by themselves: the source for the calculations */
   cost:{name:'דוח עלות שכר',by:'cpa',mem:true,aux:true,rule:'מתוכנת השכר, באקסל או CSV: שם, ברוטו, הפרשות מעביד וסך העלות.'},
-  scope:{name:'דוח נתוני משרה',by:'org',mem:true,aux:true,rule:'אקסל או CSV: שם או ת״ז, ואחוז משרה.'}
+  scope:{name:'דוח נתוני משרה',by:'org',mem:true,aux:true,rule:'אקסל או CSV: שם או ת״ז, ואחוז משרה.'},
+  /* for a kind of audit that does not ask for a trial balance (tb26, tbnow) */
+  tb:{name:'מאזן בוחן',by:'cpa',mem:true,aux:true,pdf:true,rule:'PDF, אקסל או CSV. משמש להשוואת השכר ולחישוב האיתנות.'}
 };
 const HEAD=['details','undertake','declare'],GOV=['proper','vat','withhold','books'],CPA=['sector','top5','related','transfer'],REST=['use','funds','f126'],OPT=['fin26','verbal26'];
 const FIN=['employees','fin24','fin25','verbal25'],OLD=[...HEAD,...GOV,...FIN,...CPA,...REST];
@@ -91,7 +93,7 @@ function settle(k,ids,ys){
   const y=ys.filter(v=>v>=2023&&v<=2026).pop(),has=d=>ids.includes(d)?d:'';
   if(k==='fin')return has('finlast')||(y===2024||y===2025||y===2026?has('fin'+String(y).slice(2)):'');
   if(k==='verbal')return has(y===2026?'verbal26':'verbal25');
-  if(k==='tb')return has('tb26')||has('tbnow');
+  if(k==='tb')return has('tb26')||has('tbnow')||k;
   if(k==='cost')return has('cost3')||'cost';
   if(k==='employees'&&!ids.includes(k))return has('planned');
   return k==='scope'?k:has(k)}
@@ -103,8 +105,8 @@ function identify(typeId,fileName,text){
   const a=n.match(/(?:^| )נספח (יא|[א-י])(?= |$)/);
   if(a){const id=ids.find(i=>annex(t,i)===a[1]);if(id)return {docs:[id],how:'annex'}}
   const lead=n.match(/^(\d{1,2})(?=\D|$)/);if(lead&&t.docs[+lead[1]-1]&&!/\d{1,2} \d{1,2} (20)?\d\d/.test(n))return {docs:[t.docs[+lead[1]-1]],how:'number'};
-  /* the title of a document is near its beginning */
-  const top=flat(String(text||'').slice(0,1500));if(top&&(d=find(top,years(top))))return {docs:d,how:'text'};
+  /* the title of a document is near its beginning. A trial balance also holds words that are titles of other documents */
+  for(const n of [200,1500]){const top=flat(String(text||'').slice(0,n));if(top&&(d=find(top,years(top))))return {docs:d,how:'text'}}
   return {docs:[],how:''}}
 /* what to say about a document: the common rule, and what is different for this type */
 const rule=(t,id)=>[DOCS[id].rule,t.rules&&t.rules[id]].filter(Boolean).join(' ');

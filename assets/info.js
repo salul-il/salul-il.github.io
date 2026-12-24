@@ -74,10 +74,10 @@ function edit(m,x,back){
   <form class="panel info-form" id="ief" novalidate>${F.map(field).join('')}
    <label class="f">מצב אימות<select id="ie-status">${opts(STATUS).map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">הערה למנהל בלבד<textarea id="ie-note" rows="2" maxlength="2000">${esc(x.note)}</textarea></label>
-   <div class="row"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="iec">ביטול</button>${x.key&&x.kind!=='screen'?'<button class="btn g" type="button" id="ied">מחיקה</button>':''}</div><p class="msg" id="iem" role="alert"></p></form>`;
+   <div class="row"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="iec">ביטול</button>${x.key&&x.kind!=='screen'?'<button class="btn g" type="button" id="ied" data-ask="הפריט">מחיקה</button>':''}</div><p class="msg" id="iem" role="alert"></p></form>`;
   const q=s=>m.querySelector(s),bad=(t,k)=>{q('#iem').textContent=t;const e=q('#ie-'+k);if(e)e.focus()};
   window.scrollTo(0,0);q('#iec').onclick=back;
-  const del=q('#ied');let armed=false;if(del)del.onclick=async()=>{if(!armed){armed=true;del.textContent='ללחוץ שוב למחיקה';return}
+  const del=q('#ied');if(del)del.onclick=async()=>{
     del.disabled=true;try{await Backend.contentDelete(x.key);await load();toast('הפריט נמחק');back()}catch(e){del.disabled=false;fail(e)}};
   q('#ief').onsubmit=async e=>{e.preventDefault();const out={};
     for(const [k,n,t,must] of F){
@@ -143,7 +143,7 @@ function upcoming(day,span){const r=[];
   for(const x of of('date'))if(fits(x)){const n=next(x.data,day);if(n&&(span==null||days(day,n.from)<=span))r.push({x,n,at:n.from<day?day:n.from})}
   return r.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0)}
 const taskRow=(t,day)=>{const n=days(day,t.due);return `<li class="urow"><div class="uinfo"><label class="check"><input type="checkbox" data-tk="${esc(t.key)}" data-tn="${esc(t.name)}" data-src="${esc(t.src||'self')}" ${t.done?'checked':''}><span><b>${esc(t.name)}</b></span></label>
-  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}</small></div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span><div class="uact">${t.done?'':MosditReminders.button({id:t.key,title:t.name,from:t.due})}<button class="btn g" type="button" data-cd="${esc(t.key)}">מחיקה</button></div></li>`};
+  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}</small></div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span><div class="uact">${t.done?'':MosditReminders.button({id:t.key,title:t.name,from:t.due})}<button class="btn g" type="button" data-cd="${esc(t.key)}" data-ask="${esc(t.name)}">מחיקה</button></div></li>`};
 /* an approximate date goes to the calendar as its last day, the same day that becomes a task */
 const calItem=(x,n)=>({id:taskKey(x,n),title:x.data.title,from:x.data.when?n.to:n.from,to:n.to,note:[x.data.when,x.status==='verified'?'':'המועד לא אומת מול המקור. כדאי לבדוק לפני שמסתמכים עליו.',x.data.caution].filter(Boolean).join(' ')});
 const dateRow=({x,n},day)=>{const d=x.data,a=n?days(day,n.from):0,has=n&&MosditApp.tasks().some(t=>t.key===taskKey(x,n));
@@ -171,7 +171,7 @@ function calendarPage(m){
       try{await Backend.setPrefs({cal_types:pref.types,cal_roles:pref.roles})}catch(e){fail(e)}});
     m.querySelectorAll('[data-ca]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=find(b.dataset.ca),n=next(x.data,day);
       if(await MosditApp.putTask({kind:'task',key:taskKey(x,n),name:x.data.title.slice(0,200),src:'ext',done:false,due:x.data.when?n.to:n.from>=day?n.from:n.to,ts:Date.now()}))toast('נוסף למשימות שלך');draw()});
-    m.querySelectorAll('[data-cd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}await MosditApp.delTask(b.dataset.cd);draw()}});
+    m.querySelectorAll('[data-cd]').forEach(b=>b.onclick=async()=>{await MosditApp.delTask(b.dataset.cd);draw()});
     m.querySelector('#cf').onsubmit=async e=>{e.preventDefault();const name=m.querySelector('#cn').value.trim(),due=m.querySelector('#cdt').value;
       if(!name||!isDay(due))return toast(name?'בחרו תאריך':'כתבו מה צריך לעשות');
       if(await MosditApp.putTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,ts:Date.now()})){toast('נוסף');draw()}};

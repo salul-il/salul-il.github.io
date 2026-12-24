@@ -7,6 +7,7 @@
 "use strict";
 const r2=n=>Math.round(n*100)/100,flat=s=>String(s??'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
 const amt=v=>{let s=String(v??'').replace(/[₪,\s\u200e\u200f]/g,'');if(!s)return null;s=s.replace(/^\((.*)\)$/,'-$1').replace(/^(.*\d)-$/,'-$1');const n=Number(s);return isFinite(n)?r2(n):NaN};
+const MAXPAY=2000,MAXNOTE=20; // more rows than a payer sends in a few years: probably another file
 const mi=(y,m)=>y*12+m-1,days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),dmy=d=>d.split('-').reverse().join('/');
 const KNOWN={inc_dat:'משרד הדתות',inc_welfare:'משרד הרווחה',inc_local:'רשויות מקומיות'},MOE=['inc_moe','inc_services'];
 /* who pays, by the same words that classify an income account in a trial balance */
@@ -52,9 +53,12 @@ function join(files){
    An exact amount only. First one payment to one deposit, the nearest in time, from a week before the payment to two months
    after it. Then what is left of each month together (BankBook.match), for payments that were deposited in one sum or in parts. */
 const near=(p,c)=>{if(p.date){const d=days(c.date,p.date);return d>=-7&&d<=62?Math.abs(d):-1}const d=mi(+c.date.slice(0,4),+c.date.slice(5,7))-mi(p.y,p.m);return d>=0&&d<=2?d*31:-1};
+/* deposits by whole shekels, so a long file is not compared line by line */
+const byAmount=L=>{const m=new Map();L.forEach(c=>{const k=Math.floor(c.net);if(!m.has(k))m.set(k,[]);m.get(k).push(c)});return v=>{const k=Math.floor(v);return[k-1,k,k+1].flatMap(x=>m.get(x)||[])}};
 function match(list,credits){
   const used=new Set(),out=list.map(p=>({p,hits:[],ok:false,how:''})),pairs=[];
-  out.forEach(o=>{if(o.p.sum>0)credits.forEach(c=>{const d=near(o.p,c);if(d>=0&&Math.abs(c.net-o.p.sum)<=1)pairs.push([d,o,c])})});
+  const by=byAmount(credits);
+  out.forEach(o=>{if(o.p.sum>0)by(o.p.sum).forEach(c=>{const d=near(o.p,c);if(d>=0&&Math.abs(c.net-o.p.sum)<=1)pairs.push([d,o,c])})});
   pairs.sort((a,b)=>a[0]-b[0]).forEach(([,o,c])=>{if(o.ok||used.has(c))return;o.ok=true;o.hits=[c];o.how='one';used.add(c)});
   const left={};out.filter(o=>!o.ok).forEach(o=>{const k=o.p.y+'|'+o.p.m;(left[k]=left[k]||[]).push(o)});
   const due=Object.keys(left).map(k=>{const [y,m]=k.split('|').map(Number);return{y,m,total:r2(left[k].reduce((s,o)=>s+o.p.sum,0))}});
@@ -95,14 +99,14 @@ function mount({el,H,shared}){
       const payer=!f.ok||f.need||f.who?`<div class="fl"><label class="f">מי משלם<select data-gw="${i}"><option value="">בחרו</option>${Object.keys(KNOWN).map(k=>`<option value="${k}"${f.who===k?' selected':''}>${KNOWN[k]}</option>`).join('')}<option value="x"${other||f.other?' selected':''}>גוף אחר</option></select></label>${other||f.other?`<label class="f">שם הגוף<input data-gx="${i}" maxlength="60" value="${esc(other)}" autocomplete="off"></label>`:''}</div>`:'';
       const N=[];if(f.ok){N.push(many(f.n,'נקלט תשלום אחד','נקלטו # תשלומים')+'.');if(f.need)N.push('בחרו מי משלם, ואז התשלומים ייכנסו להשוואה.');if(f.bad)N.push(many(f.bad,'שורה אחת לא נקלטה','# שורות לא נקלטו')+', כי התאריך או הסכום לא ברור.');if(f.moe)N.push(many(f.moe,'שורה אחת של משרד החינוך לא נכללה','# שורות של משרד החינוך לא נכללו')+' כאן. משרד החינוך נבדק בחלק שמעל.');
         if(f.printed!=null)N.push(Math.abs(f.printed-f.sum)<=1?'הסכום שנקלט זהה לסך הכול שמופיע בקובץ.':`הסכום שנקלט (${ils(f.sum)}) שונה מסך הכול שמופיע בקובץ (${ils(f.printed)}).`);if(f.more)N.push(`נקרא רק הגיליון ״${f.sheet}״. `+many(f.more,'בקובץ יש עוד גיליון אחד עם נתונים','בקובץ יש עוד # גיליונות עם נתונים')+'.')}
-      return `<h3>${esc(f.name)}</h3>${f.ok?list(N):`<p class="note">${esc(f.why)}</p>`}${payer}${f.ok?`<details><summary>העמודות שזוהו</summary>${cols}</details>`:cols}<div class="row"><button class="btn g" type="button" data-gd="${i}" aria-label="הסרת ${esc(f.name)}">הסרת הקובץ</button></div>`}).join('')}
+      return `<h3>${esc(f.name)}</h3>${f.ok?list(N):`<p class="note">${esc(f.why)}</p>`}${payer}${f.ok?`<details><summary>העמודות שזוהו</summary>${cols}</details>`:cols}<div class="row"><button class="btn g" type="button" data-gd="${i}" aria-label="הסרת הקובץ ${esc(f.name)}">הסרת הקובץ</button></div>`}).join('')}
 
   /* the choices of accounts and deposits belong to the file they were made on */
   function sources(){
     const s=shared(),tb=s.tb,book=s.book;
     if(st.src.tb!==tb){st.src.tb=tb;st.acc={}}if(st.src.book!==book){st.src.book=book;st.dep={}}
     st.accs=tb?tb.accounts.filter(a=>a.sec==='inc'&&!MOE.includes(a.k)):[];
-    const g={};if(book)book.rows.forEach(r=>{if(r.net>0){const t=BB.plain(r.text);if(field(t+' '+r.cat)&&MOE.includes(field(t+' '+r.cat)))return;(g[t]=g[t]||{t,cat:r.cat,rows:[]}).rows.push(r)}});
+    const g=Object.create(null);if(book)book.rows.forEach(r=>{if(r.net>0){const t=BB.plain(r.text);if(field(t+' '+r.cat)&&MOE.includes(field(t+' '+r.cat)))return;(g[t]=g[t]||{t,cat:r.cat,rows:[]}).rows.push(r)}});
     st.names=Object.values(g).map(x=>({...x,sum:r2(x.rows.reduce((a,r)=>a+r.net,0))})).sort((a,b)=>b.sum-a.sum);
     return{tb,book}}
   const same=(w,t)=>KNOWN[w]?field(t)===w:flat(t).includes(w.slice(2));
@@ -132,12 +136,12 @@ function mount({el,H,shared}){
       if(!tb&&!book)N.push('להשוואה, בחרו מאזן בוחן או תנועות בנק בחלק שמעל.');
       if(has&&tv!=null&&Math.abs(tv-total)>1){const g=r2(tv-total),one=P.find(p=>Math.abs(Math.abs(g)-Math.abs(p.sum))<=1);
         N.push(one?`ההפרש מהמאזן שווה לתשלום מ-${when(one)}. בדקו אם הוא נרשם במאזן, ובאיזו שנה.`:'המאזן יכול לכלול הכנסה שנרשמה לפני שהתקבלה, או סכום שהגוף עוד לא שילם. בדקו את כרטיס החשבון.')}
-      facts(P,y).forEach(f=>N.push(f.k==='twice'?`תשלום מ-${when(f.p)} בסך ${ils(f.p.sum)} מופיע ${f.n} פעמים באותו קובץ, באותם פרטים. בדקו שזו לא כפילות.`:f.k==='minus'?`סכום במינוס מ-${when(f.p)}: ${ils(f.p.sum)}. כנראה קיזוז או החזר.`:`אין תשלום בחודשים: ${f.months.join(', ')}. בדקו אם זה צפוי.`));
+      const F=facts(P,y);F.slice(0,MAXNOTE).forEach(f=>N.push(f.k==='twice'?`תשלום מ-${when(f.p)} בסך ${ils(f.p.sum)} מופיע ${f.n} פעמים באותו קובץ, באותם פרטים. בדקו שזו לא כפילות.`:f.k==='minus'?`סכום במינוס מ-${when(f.p)}: ${ils(f.p.sum)}. כנראה קיזוז או החזר.`:`אין תשלום בחודשים: ${f.months.join(', ')}. בדקו אם זה צפוי.`));if(F.length>MAXNOTE)N.push(`ועוד ${F.length-MAXNOTE} הערות דומות.`);
       let pay='';
-      if(book&&P.length){const M=match(P,C),R=M.list.filter(o=>o.p.y===y),rest=M.rest.filter(r=>+r.date.slice(0,4)===y),out=st.names.filter(x=>!D.has(x.t)).flatMap(x=>x.rows.map(r=>({r,t:x.t})));
+      if(book&&P.length){const M=match(P,C),R=M.list.filter(o=>o.p.y===y),rest=M.rest.filter(r=>+r.date.slice(0,4)===y),out=byAmount(st.names.filter(x=>!D.has(x.t)).flatMap(x=>x.rows.map(r=>({net:r.net,r,t:x.t}))));
         if(R.length)pay=table([['מועד'],['תיאור'],['סכום',1],['בבנק']],R.map(o=>{const p=o.p;let b;
           if(o.ok&&o.how==='one')b=esc(dmy(o.hits[0].date));else if(o.ok)b='יחד עם שאר החודש: '+o.hits.map(r=>esc(`${dmy(r.date)} ${ils(r.net)}`)).join(', ');
-          else if(p.sum<0)b='סכום במינוס, לא צפויה הפקדה';else{const s=out.find(x=>near(p,x.r)>=0&&Math.abs(x.r.net-p.sum)<=1);b='לא נמצאה הפקדה בסכום הזה'+(s?`. יש הפקדה בסכום זהה שלא סומנה: ${esc(dmy(s.r.date))}, ${esc(s.t)}`:'')}
+          else if(p.sum<0)b='סכום במינוס, לא צפויה הפקדה';else{const s=out(p.sum).find(x=>near(p,x.r)>=0&&Math.abs(x.r.net-p.sum)<=1);b='לא נמצאה הפקדה בסכום הזה'+(s?`. יש הפקדה בסכום זהה שלא סומנה: ${esc(dmy(s.r.date))}, ${esc(s.t)}`:'')}
           return `<tr class="${o.ok||p.sum<0?'':'ch'}"><td>${esc(when(p))}</td><td>${esc(p.text||p.ref||'')}</td><td class="n">${ils(p.sum)}</td><td>${b}</td></tr>`}));
         if(rest.length)N.push(`הפקדות של הגוף שאין להן תשלום בפירוט: ${rest.slice(0,12).map(r=>`${dmy(r.date)} ${ils(r.net)}`).join(', ')}${rest.length>12?` ועוד ${rest.length-12}`:''}.`)}
       const box=(k,i,on,t)=>`<label class="ok"><input type="checkbox" data-g${k}="${wi}" data-i="${i}"${on?' checked':''}> ${t}</label>`,det=(k,t,b)=>`<details data-k="${esc(k+w)}"${open.has(k+w)?' open':''}><summary>${t}</summary>${b}</details>`;
@@ -150,7 +154,7 @@ function mount({el,H,shared}){
     for(const f of fs){try{const S=(await readBook(f)).filter(s=>s.rows.some(r=>r.filter(c=>flat(c)).length>1));if(!S.length){bad.push(`${f.name}: אין בקובץ טבלה`);continue}
         const G=S.map(s=>({s,g:guess(s.rows)})),b=G.filter(x=>x.g.at>=0).sort((a,b)=>b.s.rows.length-a.s.rows.length)[0]||G.sort((a,b)=>b.s.rows.length-a.s.rows.length)[0];
         const head=[f.name.replace(/\.\w+$/,''),b.s.name,...b.s.rows.slice(0,Math.max(0,b.g.at)).flat()].map(who).find(k=>KNOWN[k])||'';
-        const o={name:f.name,rows:b.s.rows,sheet:b.s.name||'',more:S.length-1,at:b.g.at,map:b.g.map.slice(),why:b.g.why,ok:!b.g.why,who:head,pays:[],need:false};if(o.ok){read(o);if(!o.n&&!o.moe){o.ok=false;o.why='לא נמצאו תשלומים בעמודות שזוהו. סמנו מעל כל עמודה מה יש בה.'}}add.push(o)}
+        const o={name:f.name,rows:b.s.rows,sheet:b.s.name||'',more:S.length-1,at:b.g.at,map:b.g.map.slice(),why:b.g.why,ok:!b.g.why,who:head,pays:[],need:false};if(o.ok){read(o);if(o.n+o.moe>MAXPAY){bad.push(`${f.name}: יש בקובץ יותר מ-${MAXPAY} תשלומים. שמרו קובץ רק עם התשלומים של השנה.`);continue}if(!o.n&&!o.moe){o.ok=false;o.why='לא נמצאו תשלומים בעמודות שזוהו. סמנו מעל כל עמודה מה יש בה.'}}add.push(o)}
       catch(er){bad.push(`${f.name}: ${er&&er.user||'לא הצלחתי לקרוא את הקובץ.'}`)}}
     if(id!==st.load||!el.isConnected)return;add.forEach(o=>{const i=st.files.findIndex(x=>x.name===o.name);if(i>=0)st.files[i]=o;else st.files.push(o)});
     say((add.length?add.some(o=>!o.ok||o.need)?'צריך להשלים פרטים בקובץ שמסומן למטה.':'הקובץ נקלט.':'')+(bad.length?' '+bad.join(' '):''));draw()};
@@ -160,7 +164,7 @@ function mount({el,H,shared}){
     if(b.dataset.gd!=null){st.files.splice(+b.dataset.gd,1);say('הקובץ הוסר.');draw()}
     else if(b.dataset.gk!=null){const f=st.files[+b.dataset.gk],map=[...el.querySelectorAll(`[data-gc="${b.dataset.gk}"]`)].map(s=>s.value),n=k=>map.filter(x=>x===k).length;
       if(COLUMNS.some(c=>c[0]&&n(c[0])>1)){say('סימנתם את אותו סוג בשתי עמודות.');return}if(!n('amount')||!n('date')&&!n('month')){say('צריך לסמן סכום, ובנוסף תאריך או חודש.');return}
-      f.map=map;read(f);f.ok=f.n>0||f.moe>0;if(!f.ok)f.why='לא נמצאו תשלומים בעמודות שסימנתם.';say(f.ok?f.need?'העמודות נקלטו. בחרו מי משלם.':'העמודות נקלטו.':f.why);draw()}});
+      f.map=map;read(f);if(f.n+f.moe>MAXPAY){f.pays=[];f.ok=false;f.why=`יש בקובץ יותר מ-${MAXPAY} תשלומים. שמרו קובץ רק עם התשלומים של השנה.`;say(f.why);draw();return}f.ok=f.n>0||f.moe>0;if(!f.ok)f.why='לא נמצאו תשלומים בעמודות שסימנתם.';say(f.ok?f.need?'העמודות נקלטו. בחרו מי משלם.':'העמודות נקלטו.':f.why);draw()}});
   el.addEventListener('change',e=>{const t=e.target,d=t.dataset;
     if(d.gw!=null){const f=st.files[+d.gw];f.other=t.value==='x';f.who=f.other?'':t.value;if(f.ok)read(f);draw();const x=$(`[data-gx="${d.gw}"]`)||$(`[data-gw="${d.gw}"]`);if(x)x.focus()}
     else if(d.gx!=null){const f=st.files[+d.gx],w=who(t.value);if(w==='moe'){say('משרד החינוך נבדק בחלק שמעל.');return}f.who=w;f.other=!KNOWN[w];if(f.ok)read(f);draw()}

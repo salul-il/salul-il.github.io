@@ -139,10 +139,12 @@ function template(sheets,labels){
       if(bad.length||Object.keys(vals).length)rows.push({name,page:`שורה ${at+n+2}`,grp:'tpl',vals,k:k?k[0]:'',why:[k?'':'שם הסעיף לא מופיע בטופס',bad.length?`הסכום לשנת ${bad.join(', ')} אינו מספר ולא נקרא`:''].filter(Boolean).join('. '),low:false})});
     if(rows.length)return{years:cols.map(c=>c[0]).sort((a,b)=>b-a),rows,checks:[],unit:1,template:true}}
   return null}
+const MAXCOLS=60,MAXROWS=1500; // a report is a few pages; anything longer is another file
 /* the cells of a workbook as lines with a position, from right to left like the lines of a PDF */
 const bookLines=sheets=>sheets.flatMap((s,p)=>[[s.name],...s.rows].map((r,n)=>({page:p+1,where:`${s.name?`גיליון ${s.name}, `:''}שורה ${n}`,
-  items:r.map((c,i)=>{const t=String(c??'').trim(),v=Number(t);return{s:t&&isFinite(v)&&!/^0\d/.test(t)?String(r2(v)):t,x0:-1000*(i+1),x1:-1000*(i+1)+400,h:10}}).filter(i=>i.s)})).filter(l=>l.items.length));
+  items:r.slice(0,MAXCOLS).map((c,i)=>{const t=String(c??'').trim(),v=Number(t);return{s:t&&isFinite(v)&&!/^0\d/.test(t)?String(r2(v)):t,x0:-1000*(i+1),x1:-1000*(i+1)+400,h:10}}).filter(i=>i.s)})).filter(l=>l.items.length));
 
+const LONG=R=>R.fail('long','הקובץ ארוך מדי בשביל דוח כספי. שמרו קובץ רק עם המאזן, הדוח על הפעילויות והבאורים.');
 /* o: {readBook, xlDate, labels:[[key,label]…], progress} */
 async function read(file,o){
   const R=window.MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מדי.');
@@ -150,7 +152,8 @@ async function read(file,o){
   if(R.kind(buf)==='pdf'){
     let lines=await R.pdfLines(buf);r=parse(lines);
     if(!r.rows.length&&lines.blank){lines=await R.pdfLines(buf,{scan:true,progress:o.progress});r=parse(lines);r.scanned=true}}
-  else{const sheets=await o.readBook(file);r=template(sheets,o.labels)||parse(bookLines(sheets),o.xlDate)}
+  else{const sheets=await o.readBook(file);if(sheets.reduce((n,s)=>n+s.rows.filter(x=>x.some(c=>c!=null&&c!=='')).length,0)>MAXROWS*4)throw LONG(R);r=template(sheets,o.labels)||parse(bookLines(sheets),o.xlDate)}
+  if(r.rows.length>MAXROWS)throw LONG(R);
   if(!r.rows.length)throw R.fail('layout','לא נמצאו בקובץ המאזן והבאורים של דוח כספי. אפשר להוריד את התבנית, למלא אותה ולהעלות, או להזין את הסכומים בטופס.');
   return r;
 }

@@ -21,7 +21,7 @@ function toRows(d){
   for(const i of d.items){const x=i.data;rows.push(
     i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
     i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
-    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst?`${x.name} (${x.inst})`:'סיכום במייל',x.inst?'':x.mail,x.inst?docsText(x):'']:
+    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst||x.amuta?`${x.name} (${x.inst||x.amuta})`:'סיכום במייל',x.inst||x.amuta?'':x.mail,x.inst?docsText(x):x.amuta?MosditAmuta.text(x):'']:
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
   for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
   for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',dt(b.created_at),'',b.inst,'',text(b.senders)]);
@@ -41,7 +41,7 @@ async function account(acc,isAdmin){
   let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
   if(!acc.isConnected)return;
   const x=document.createElement('section');x.className='panel';
-  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>הנתונים שלך בשרת: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל, יומן הפעילות ויומן הפעולות. ${isAdmin?'כמנהל, הקובץ כולל גם את יומן הכניסות שלך.':'יומן הכניסות לא נכלל בקובץ. לקבלת הכניסות שלך אפשר <a href="#support">לפנות למנהל המערכת</a>.'} הקובץ לאקסל נוח לקריאה, והקובץ המלא מפורט יותר. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
+  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>הנתונים שלך בשרת: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל, יומן הפעילות ויומן הפעולות. ${isAdmin?'כמנהל, הקובץ כולל גם את יומן הכניסות שלך.':'יומן הכניסות לא נכלל בקובץ. לקבלת הכניסות שלך אפשר <a href="#support">לפנות למנהל המערכת</a>.'} הקובץ לאקסל נוח לקריאה, והקובץ המלא מפורט יותר. מה ששמור רק בדפדפן לא נכלל, ויש לו <a href="#backup">גיבוי נפרד</a>.</p><div class="row">${XBTN}</div>`;
   x.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,null));acc.appendChild(x);
   if(asked&&!isAdmin)acc.querySelector('[data-deletion] p').textContent=`ביקשת למחוק את החשבון ב-${dt(asked)}. אפשר לבטל את הבקשה במסך המחיקה.`}
 
@@ -67,17 +67,21 @@ function confirmDelete({title,gone,stays,yes,run},back){
     if(go.hasAttribute('aria-disabled'))return hold();
     busy=true;err.hidden=true;no.disabled=go.disabled=true;
     try{await run();busy=false;if(d.isConnected)d.close()}
-    catch(e){busy=false;no.disabled=go.disabled=false;err.textContent=heb(e);err.hidden=false;no.focus();hold()}};
+    catch(e){busy=false;no.disabled=go.disabled=false;err.textContent=e.user||heb(e);err.hidden=false;no.focus();hold()}};
   main.appendChild(d);d.showModal();no.focus();hold()}
 
 async function deletionPage(m){
-  const isAdmin=MosditAuth.isAdmin();
+  const isAdmin=MosditAuth.isAdmin(),me=MosditAuth.profile();
+  /* what someone submitted in an institution is the institution's record, and stays there (supabase/requests.sql) */
+  const org=MosditMembers.member()?' בקשות, הוצאות ואישורים שהגשת במוסד נשארים אצל המוסד.':'';
+  /* the database deletes personal data for a valid license of one's own, or for a member of an institution */
+  const own=isAdmin||MosditMembers.member()||!!me&&MosditLicense.valid(me);
   m.innerHTML=`<h1>מחיקת נתונים</h1><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
-  <div class="acc"><section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section></div>`;
+  <div class="acc">${own?`<section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”, ו<a href="#backup">גיבוי של מה ששמור בדפדפן</a>.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section>`:''}</div>`;
   const w=m.querySelector('#wipe');
-  w.onclick=()=>confirmDelete({title:'למחוק את כל הנתונים שלך?',yes:'מחיקה',run:()=>MosditAuth.wipe(),
+  if(w)w.onclick=()=>confirmDelete({title:'למחוק את כל הנתונים שלך?',yes:'מחיקה',run:()=>MosditAuth.wipe(),
     gone:['כל החישובים, הנושאים, המסמכים שסימנת והמשימות','הפניות למנהל המערכת ויומן הפעילות','כתובות המייל לקליטת מסמכים וההצעות שמחכות','הקבצים והנתונים ששמורים בדפדפן הזה'],
-    stays:'אי אפשר לשחזר. נתונים בדפדפן של מכשיר אחר לא נמחקים מכאן.'},w);
+    stays:'אי אפשר לשחזר. נתונים בדפדפן של מכשיר אחר לא נמחקים מכאן.'+org},w);
   if(isAdmin)return; // an admin account cannot be deleted from the site
   let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
   if(!m.isConnected)return;
@@ -92,7 +96,7 @@ async function deletionPage(m){
     b.onclick=asked?async()=>{b.disabled=true;try{await send()}catch(e){b.disabled=false;toast(heb(e))}}
       :()=>confirmDelete({title:'לבקש למחוק את החשבון?',yes:'שליחת הבקשה',run:send,
         gone:['החשבון, ואיתו האפשרות להיכנס למערכת','כל הנתונים ששמרת במערכת'],
-        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'},b)};
+        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'+org},b)};
   draw()}
 
 /* ---------- admin page ---------- */
@@ -127,5 +131,5 @@ async function adminBadge(){
   if(!b){b=document.createElement('span');b.id='delBadge';b.className='badge';a.appendChild(b)}
   b.hidden=!n;b.textContent=n;b.title='בקשות למחיקת חשבון'}
 
-window.MosditAccountData=Object.freeze({account,deletionPage,adminRows,adminBadge});
+window.MosditAccountData=Object.freeze({account,deletionPage,confirmStep:confirmDelete,adminRows,adminBadge});
 })();

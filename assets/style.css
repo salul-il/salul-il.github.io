@@ -15,12 +15,13 @@
   --mut:light-dark(#475569,#9dacc0);
   --line:light-dark(#E2E8F0,#223044);
   --line2:light-dark(#aebccb,#42546d);
+  --field:light-dark(#7e8da2,#5d7291); /* the edge of a field: 3:1 or more */
   /* navy surfaces, and what is written on them */
   --frame:light-dark(#0F2540,#12294a);
   --frame2:light-dark(#1c3657,#1f3a61);
   --frame3:light-dark(#24374f,#223c60);
   --fline:#40536b;
-  --fline2:#6a7f99;
+  --fline2:#7489a4;
   --fink:#ffffff;
   --fmut:#d3deea;
   /* links, focus, the chosen item */
@@ -42,11 +43,17 @@
   --r:16px;
   --r2:10px;
 }
+/* browsers without light-dark() (before Safari 17.5, Chrome 123, Firefox 120): the light colours only */
+@supports not (color:light-dark(#000,#fff)){
+  :root{color-scheme:light;--bg:#F4F6F9;--surface:#ffffff;--sunk:#F8FAFC;--ink:#0F172A;--ink2:#334155;--mut:#475569;--line:#E2E8F0;--line2:#aebccb;--field:#7e8da2;
+    --frame:#0F2540;--frame2:#1c3657;--frame3:#24374f;--acc:#0F2540;--acc-soft:#eaeff5;--warn-soft:#FFFBEB;--warn:#8a5a00;--danger:#BE123C;--ok:#0f6b3f}
+}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
+html{scroll-padding-block:84px 16px} /* a field reached with the keyboard stays clear of the bar */
 body{background:var(--bg);color:var(--ink);font:16.5px/1.6 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 ::placeholder{color:var(--mut);opacity:1}
 h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em;text-wrap:balance;color:light-dark(#0F2540,#e7ecf3)}
@@ -70,7 +77,7 @@ code{background:var(--sunk);border:1px solid var(--line);padding:1px 6px;border-
 .top input,.top select{background-color:var(--frame3);color:var(--fink);border-color:var(--fline2)}
 .top select option{background:var(--surface);color:var(--ink)}
 .top input::placeholder{color:#cbd5e1;opacity:1}
-.top input:focus,.top select:focus{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+.top :is(input,select):is(:focus,:focus-within){border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
 .top :is(a,button):focus-visible{outline-color:#fff}
 .who{margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:14.5px;flex-wrap:wrap}
 .who .nm{color:var(--fmut);margin-inline-end:8px;direction:ltr}
@@ -101,9 +108,13 @@ main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%
 .calc{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}
 label.f{display:grid;gap:6px;font-size:14px;color:var(--ink2);font-weight:500}
-input,select,textarea{font-size:16px;min-height:42px;padding:8px 12px;border:1px solid var(--line2);border-radius:var(--r2);background:var(--surface);width:100%;transition:border-color .15s,box-shadow .15s}
+input,select,textarea{font-size:16px;min-height:42px;padding:8px 12px;border:1px solid var(--field);border-radius:var(--r2);background-color:var(--surface);width:100%;transition:border-color .15s,box-shadow .15s}
 input:hover,select:hover,textarea:hover{border-color:var(--mut)}
-input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+/* own arrow: Safari ignores the background of a native select, and white text on the navy bar disappeared */
+select:not([multiple]){overflow:hidden;appearance:none;-webkit-appearance:none;padding-inline-end:30px;background-repeat:no-repeat;background-position:left 10px center;background-size:12px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237e8da2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E")}
+/* :focus-within: the calendar button inside a date field. The outline shows only in high contrast mode */
+:is(input,select,textarea):is(:focus,:focus-within){outline:2px solid transparent;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 input[type=number]{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
 input[type=file]{padding:7px 8px;font-size:13.5px}
@@ -135,8 +146,15 @@ dialog.sure ul{margin:0 0 12px;padding-inline-start:20px}
 dialog.sure p{margin:0}
 dialog.sure .err{margin-top:12px;color:var(--danger)}
 dialog.sure .row{justify-content:space-between}
+/* what a backup file holds (backup.js) */
+ul.bk{list-style:none;margin:12px 0;padding:0}
+ul.bk li{padding:10px 0;border-top:1px solid var(--line)}
+ul.bk label{font-weight:600}
+ul.bk small{display:block}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
 .note{font-size:14px;color:var(--mut)}
+.stale{margin:0 0 16px;padding:12px 16px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-soft);color:var(--warn)}
+.stale ul{margin:6px 0 0;padding-inline-start:20px}
 .sec{margin-top:32px}
 .empty{padding:28px;border:1px dashed var(--line2);border-radius:var(--r);color:var(--mut);text-align:center;background:var(--surface)}
 .toast{position:fixed;bottom:20px;inset-inline-start:20px;background:var(--frame);color:#fff;padding:10px 16px;border-radius:var(--r2);opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:9;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
@@ -190,7 +208,7 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 .drawer.add small:last-child{border:0;padding:0}
 
 /* ---------- tables & lists ---------- */
-.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.scroll{position:relative;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th{font-weight:600;color:var(--mut);font-size:14px;text-align:start;background:var(--surface);border-bottom:1.5px solid var(--acc);padding:10px 12px;white-space:nowrap}
 td{border-bottom:1px solid var(--line);padding:9px 12px;vertical-align:middle}
@@ -313,7 +331,7 @@ h2 a.catlink{color:inherit;text-decoration:none}
 h2 a.catlink:hover{text-decoration:underline}
 table.rt tr.hd th{background:var(--sunk);color:var(--ink);font-weight:600;padding-top:10px}
 table.rt tr.tot td{font-weight:600;border-top:1px solid var(--line2)}
-table.rt td select{min-height:34px;padding:4px 8px;width:auto;max-width:15em}
+table.rt td select{min-height:34px;padding-block:4px;padding-inline-start:8px;width:auto;max-width:15em}
 table.rt td input{width:8.5em}
 
 .vlist{margin:0;padding-inline-start:20px;line-height:1.8}
@@ -326,7 +344,7 @@ table.rt td input{width:8.5em}
 /* a task on its own line, its date under it; without a date only a calendar button */
 .tlist .check{font-size:16px;color:var(--ink)}
 .tlist .due{width:auto;min-height:32px;padding:2px 6px;font-size:14.5px;color:var(--mut);background:transparent;border-color:transparent}
-.tlist .due:is(:hover,:focus){border-color:var(--line2)}
+.tlist .due:hover{border-color:var(--line2)}
 .tlist .due[value=""]{position:relative;width:38px;color:transparent;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%2364748b' stroke-width='1.6'%3E%3Cpath d='M2.5 4h13v11.5h-13zM2.5 7.5h13M6 2v3.5M12 2v3.5'/%3E%3C/svg%3E") center no-repeat}
 .tlist .due[value=""]::-webkit-datetime-edit{display:none}
 .tlist .due[value=""]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
@@ -423,16 +441,17 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 @media(max-width:700px){.who{flex-basis:0}.find{flex-basis:100%}}
 /* ---------- the body and the year, in the top bar ---------- */
 .ctx{display:flex;gap:8px;min-width:0}
-.ctx select{min-height:38px;padding:4px 10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
+.ctx select{min-height:38px;padding-block:4px;padding-inline-start:10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
 @media(max-width:1100px){.ctx select{max-width:150px}}
 @media(max-width:900px){.ctx{flex:1 1 30%;order:4}.ctx select{flex:1 1 0;max-width:none}}
 @media(max-width:700px){.ctx{flex-basis:100%}}
+@media(max-width:900px){html{scroll-padding-top:176px}}
 .hist li:has(.assign){flex-wrap:wrap}
 .assign{flex:1 1 100%;align-items:end}
 
 
 /* ---------- accessibility and phones (Dec 2026) ---------- */
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.vh,table.rt td input.vh{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;top:8px;inset-inline-start:8px;z-index:20;background:var(--surface);color:var(--ink);border:2px solid var(--acc);border-radius:var(--r2);padding:8px 16px}
 .skip:not(:focus){clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden}
 #main:focus{outline:0}
@@ -513,6 +532,53 @@ summary{cursor:pointer;font-weight:600}
   tr[data-pk] td[data-pi]{grid-column:2/4;grid-row:4;color:var(--ink2)}
   tr[data-pk] td:nth-child(9){grid-column:4;grid-row:2/4;justify-self:end}
 }
+table.dct td label{position:relative}
+table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
+/* on a phone a document of the institution is a small sheet: its name across, then status and date, then state and file (docs.js) */
+@media (max-width:640px){
+  .dct,.dct tbody{display:block}
+  .dct thead{display:none}
+  .dct tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .dct td{border:0;padding:0;min-width:0;background:none!important}
+  .dct td:first-child{grid-column:1/-1}
+  table.dct td select,table.dct td input[type=date]{width:100%;max-width:none}
+  .dct td:last-child{text-align:end;overflow-wrap:anywhere}
+}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+/* the top bar while scrolling down on a phone: only its first row (app.js) */
+@media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
+@media(prefers-reduced-motion:reduce){.top{transition:none}}
+/* the file of an association (amuta.js). On a phone every line is a small sheet: its name across, then status and date, then state and actions */
+.amw{margin-top:16px}
+.amt .pill{white-space:nowrap}
+.amt td label{position:relative}
+.amt td:last-child>*{margin-inline-end:10px}
+@media(max-width:640px){
+  .amt,.amt tbody{display:block}
+  .amt thead{display:none}
+  .amt tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .amt td{border:0;padding:0;min-width:0;background:none}
+  .amt td:first-child,.amt td:last-child{grid-column:1/-1}
+  table.amt td select,table.amt td input[type=date]{width:100%;max-width:none}
+}
+
+/* ---------- the monthly report (monthly.js): one A4 page when printed ---------- */
+.mrep h2{margin:0}
+.mrep h3{margin:20px 0 6px;font-size:17px}
+.mrep h3 small{font-weight:500;color:var(--mut)}
+.mrep .mdec{list-style:none;margin:0;padding:0}
+.mrep .mdec li{padding:6px 0;border-bottom:1px solid var(--line)}
+.mrep td.ch{font-weight:700;color:var(--danger)}
+@media print{
+  body:has(.mrep){background:none!important}
+  .mrep{border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;font-size:10pt;line-height:1.3}
+  .mrep .scroll{box-shadow:none!important;border-radius:0!important}
+  .mrep h2{font-size:15pt}.mrep h3{font-size:11pt;margin:5pt 0 1pt}
+  .mrep :is(p,.note){font-size:8.5pt;margin:1pt 0}
+  .mrep .mdec li{padding:1pt 0;font-size:9.5pt}
+  .mrep .pill{padding:0 5pt;font-size:8pt;line-height:1.3;min-height:0}
+  .mrep :is(th,td){padding:.6pt 5pt;font-size:8.8pt;line-height:1.25}
+  .mrep section{break-inside:avoid}
+}

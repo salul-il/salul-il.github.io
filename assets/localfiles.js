@@ -22,6 +22,12 @@ window.LocalFiles={
   async download(uid,id){const f=await this.get(uid,id);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');
     a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)},
   async del(uid,id){const o=await this.get(uid,id);if(!o)return;await tx('readwrite',s=>{s.delete(id)})},
+  /* for the backup (backup.js): every row of the user with its content, and a write of many rows that is all or nothing.
+     rows: {name, note, ts} for a note, or a file with its id. A row of another user is never replaced. */
+  async all(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set(r.result||[])})},
+  async putAll(uid,rows,gone){await tx('readwrite',s=>{for(const id of gone||[])s.delete(id);
+    for(const x of rows){const o='note' in x?{id:'note:'+uid+':'+x.name,uid,month:'',type:'note',name:x.name,mime:'application/json',size:0,ts:x.ts,blob:new Blob([JSON.stringify(x.note)])}:{...x,uid};
+      const r=s.get(o.id);r.onsuccess=()=>{if(r.result&&r.result.uid!==uid)s.transaction.abort();else s.put(o)}}})},
   async delAll(uid){const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)})}
 };
 })();
