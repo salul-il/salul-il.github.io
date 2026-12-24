@@ -87,6 +87,11 @@ window.Backend=Object.freeze({
   async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
   async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
 
+  /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */
+  async mailList(){const {data,error}=await sb.rpc('mail_in_list');chk(error);return data},
+  async mailBox(inst,act,senders){const {error}=await sb.rpc('mail_box_set',{box_inst:inst,act,box_senders:senders||null});chk(error)},
+  async mailDone(id){const {error}=await sb.rpc('mail_draft_done',{draft:id});chk(error)},
+
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
 
