@@ -7,12 +7,15 @@ const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HO
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
 const SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, 'config.js'), 'utf8'))[1];
+/* a request that is still on its way when a page closes skips the handlers below, so the browser itself has no network */
+const NOWHERE = { server: 'http://127.0.0.1:9' };
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
 async function open() {
-  const server = await stub.start(), browser = await chromium.launch();
+  const server = await stub.start(), browser = await chromium.launch({ proxy: NOWHERE });
   const problems = [];                                   // everything that went wrong in any page
+  const files = { root: SITE };                          // rollback.js replaces the site under an open browser
 
   /* realClock: for a test that goes back and forth with dates of the database, whose clock cannot be stopped */
   async function context({ realClock, ...options } = {}) {
@@ -20,8 +23,8 @@ async function open() {
     if (!realClock) await c.clock.setFixedTime(NOW);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', r => {
-      const file = path.join(SITE, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
-      if (!file.startsWith(SITE + path.sep) || !fs.existsSync(file)) { problems.push('missing file: ' + file.slice(SITE.length)); return r.fulfill({ status: 404, body: '' }); }
+      const file = path.join(files.root, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
+      if (!file.startsWith(files.root + path.sep) || !fs.existsSync(file)) { problems.push('missing file: ' + file.slice(files.root.length)); return r.fulfill({ status: 404, body: '' }); }
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
     });
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
@@ -62,7 +65,7 @@ async function open() {
     look();
   }));
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, context, signIn, show, settle, clean, problems, HOME, stop: async () => { await browser.close(); await server.stop(); } };
+  return { server, files, context, signIn, show, settle, clean, problems, HOME, stop: async () => { await browser.close(); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */
