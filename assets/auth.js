@@ -396,8 +396,9 @@ async function wipe(){
   toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');
   await restart();
 }
-/* closes every screen with what it holds in memory, and loads the system again. Also after a restore (backup.js) */
-async function restart(){location.hash='dashboard';MosditApp.stop();started=false;await unlock()}
+/* closes every screen with what it holds in memory, and loads the system again. Also after a restore (backup.js).
+   A system that was locked meanwhile stays closed. */
+async function restart(){if(!started)return;location.hash='dashboard';MosditApp.stop();started=false;await unlock()}
 
 /* ---------- boot ---------- */
 const bootSearch=location.search;
