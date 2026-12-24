@@ -114,6 +114,7 @@ create trigger audit_profiles after insert or update or delete on public.profile
 
 -- For screens that export or download a list of students or employees: call this BEFORE handing over the
 -- file, and stop if it fails. what = the kind of list, never the names in it.
+-- export_start (export-control.sql) replaces it and closes it; after running this file, run export-control.sql again.
 create or replace function public.log_export(what text, row_count integer) returns void
 language plpgsql security definer set search_path = '' as $$
 begin

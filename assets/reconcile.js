@@ -10,7 +10,7 @@ function parse857(lines){
   const amount=get(/תשלומים שבוצעו\D*?(-?[\d,]+\.\d\d)/),year=+get(/שנת מס\D*(\d{4})/);
   if(!/אישור על תשלום/.test(t)||!amount||!year)return null;
   return{year,amount:Number(amount.replace(/,/g,'')),supplier:get(/מספר ספק בחשב הכללי\D*?(\d+)/),type:get(/סוג תשלום\D*?(\d+)/)}}
-async function read857(file){const R=window.MosditReaders,buf=await file.arrayBuffer();if(R.kind(buf)!=='pdf')throw R.fail('type','אישור 857 צריך להיות קובץ PDF.');
+async function read857(file){const R=window.MosditReaders,buf=await R.bytes(file);if(R.kind(buf)!=='pdf')throw R.fail('type','אישור 857 צריך להיות קובץ PDF.');
   const lines=await R.pdfLines(buf),d=parse857(lines);if(d)return d;
   throw R.fail('layout',!lines.length?'הקובץ סרוק. הורידו את אישור 857 המקורי.':'לא מצאתי בקובץ את שנת המס ואת הסכום של אישור 857.')}
 

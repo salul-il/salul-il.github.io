@@ -207,23 +207,27 @@ function vat(m,t){
 }
 
 /* ---------- loan ---------- */
+const MAXMONTHS=600; // 50 years: more is a typing mistake, and a huge number would freeze the page
 function loan(m,t){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
    <label class="f">סכום ההלוואה (₪)<input id="lp" type="number"></label>
    <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01"></label>
-   <label class="f">תקופה (חודשים)<input id="ln" type="number"></label></div>
+   <label class="f">תקופה (חודשים)<input id="ln" type="number" min="1" max="${MAXMONTHS}"></label></div>
+   <p class="note" id="lw" role="status"></p>
    <div class="seg" style="margin-top:14px" id="lq" role="group" aria-label="תקופה מהירה">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
    <div class="scroll sec"><table><thead><tr><th>שנה</th><th class="n">קרן</th><th class="n">ריבית</th><th class="n">יתרה בסוף</th></tr></thead><tbody id="lt"></tbody></table></div></div>
    <div class="res"><div class="lab">החזר חודשי (שפיצר)</div><div class="big" id="lb"></div><dl id="ld"></dl><div class="bar" id="lbar"><span></span></div><div class="note">לבן: קרן · שקוף: ריבית</div><div class="row"><button class="btn l" id="ls">שמור בתיק</button></div></div></div>`+topicHist(t);
   let o={};
-  const up=()=>{const P=num($('#lp').value),r=num($('#lr').value)/1200,n=Math.max(1,Math.round(num($('#ln').value)));
+  const up=()=>{const P=num($('#lp').value),r=num($('#lr').value)/1200,n=Math.max(1,Math.round(num($('#ln').value))),over=n>MAXMONTHS;
+    m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));
+    $('#lw').textContent=over?`אפשר לחשב עד ${MAXMONTHS} חודשים (${MAXMONTHS/12} שנים).`:'';
+    if(over){o={};$('#lb').textContent='—';$('#ld').innerHTML=$('#lt').innerHTML='';$('#lbar span').style.width='0';return}
     const pm=r?P*r/(1-(1+r)**-n):P/n,tot=pm*n,int=tot-P;o={P,pm,n,int,tot};
     $('#lb').textContent=ils(pm);
     $('#ld').innerHTML=`<dt>סך ריבית</dt><dd>${ils0(int)}</dd><dt>סך תשלומים</dt><dd>${ils0(tot)}</dd><dt>ריבית מתוך הכול</dt><dd>${nf.format(tot?int/tot*100:0)}%</dd>`;
     $('#lbar span').style.width=(tot?P/tot*100:100)+'%';
     let bal=P,rows=[];for(let y=1;y<=Math.ceil(n/12);y++){let pr=0,it=0;for(let k=0;k<12&&(y-1)*12+k<n;k++){const i=bal*r,p=pm-i;it+=i;pr+=p;bal-=p}rows.push(`<tr><td>${y}</td><td class="n">${ils0(pr)}</td><td class="n">${ils0(it)}</td><td class="n">${ils0(Math.max(0,bal))}</td></tr>`)}
-    $('#lt').innerHTML=rows.join('');
-    m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));};
+    $('#lt').innerHTML=rows.join('');};
   m.querySelectorAll('#lq button').forEach(b=>b.onclick=()=>{$('#ln').value=b.dataset.n;up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
   $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int),formState(m))};
@@ -231,27 +235,29 @@ function loan(m,t){
 }
 
 /* ---------- dates ---------- */
+const MAXDAYS=36500; // about 100 years
 function dates(m,t){
   const d0=today(),d1=new Date();d1.setMonth(d1.getMonth()+3);
   const s1=d1.getFullYear()+'-'+String(d1.getMonth()+1).padStart(2,'0')+'-'+String(d1.getDate()).padStart(2,'0');
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>הפרש בין תאריכים</h2><div class="fl">
    <label class="f">מתאריך<input id="da" type="date" value="${d0}"></label><label class="f">עד תאריך<input id="db" type="date" value="${s1}"></label></div>
    <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="dinc" type="checkbox" style="width:22px;min-height:22px;accent-color:var(--em)"> לכלול את יום הסיום</label>
-   <h2 class="sec">הוספת ימים</h2><div class="fl"><label class="f">תאריך בסיס<input id="dc" type="date" value="${d0}"></label><label class="f">ימים להוספה<input id="dn" type="number" value="30"></label>
+   <h2 class="sec">הוספת ימים</h2><div class="fl"><label class="f">תאריך בסיס<input id="dc" type="date" value="${d0}"></label><label class="f">ימים להוספה<input id="dn" type="number" value="30" min="-${MAXDAYS}" max="${MAXDAYS}"></label>
    <label class="f">סוג<select id="dk"><option value="c">ימים קלנדריים</option><option value="w">ימי עבודה (א׳–ה׳)</option></select></label></div>
    <p class="note">ימי עבודה מחושבים כימים א׳–ה׳, ללא התחשבות בחגים.</p></div>
    <div class="res"><div class="lab">ימים בין התאריכים</div><div class="big" id="dbg"></div><dl id="dd"></dl><div class="row"><button class="btn l" id="ds">שמור בתיק</button></div></div></div>`+topicHist(t);
   let o={};
   const up=()=>{if(!$('#da').value||!$('#db').value)return;let a=pd($('#da').value),b=pd($('#db').value),sg=1;if(b<a){[a,b]=[b,a];sg=-1}
     const inc=$('#dinc').checked;const days=Math.round((b-a)/864e5)+(inc?1:0);
-    let wd=0;const c=new Date(a);for(let i=0;i<days;i++){if(c.getDay()<5)wd++;c.setDate(c.getDate()+1)}
-    let r=$('#dc').value?pd($('#dc').value):new Date(),n=Math.round(num($('#dn').value));
+    let wd=Math.floor(days/7)*5;const c=new Date(a);for(let i=0;i<days%7;i++){if(c.getDay()<5)wd++;c.setDate(c.getDate()+1)}
+    let r=$('#dc').value?pd($('#dc').value):new Date(),n=Math.round(num($('#dn').value));const far=Math.abs(n)>MAXDAYS;if(far)n=0;
     if($('#dk').value==='c')r.setDate(r.getDate()+n);else{const st=n<0?-1:1;let k=Math.abs(n);while(k>0){r.setDate(r.getDate()+st);if(r.getDay()<5)k--}}
-    o={days:days*sg,wd,r};
-    $('#dbg').textContent=nf0.format(days*sg)+' ימים';
-    $('#dd').innerHTML=`<dt>ימי עבודה (א׳–ה׳)</dt><dd>${wd}</dd><dt>שבועות</dt><dd>${nf.format(days/7)}</dd><dt>חודשים (בערך)</dt><dd>${nf.format(days/30.4375)}</dd><dt>תאריך אחרי הוספה</dt><dd>${esc(fd(r))}</dd>`;};
+    /* reversed dates: every length is negative, not only the days (|| 0 avoids "-0") */
+    const sign=v=>v*sg||0;o={days:sign(days),wd:sign(wd),r};
+    $('#dbg').textContent=nf0.format(o.days)+' ימים';
+    $('#dd').innerHTML=`<dt>ימי עבודה (א׳–ה׳)</dt><dd>${nf0.format(o.wd)}</dd><dt>שבועות</dt><dd>${nf.format(sign(days/7))}</dd><dt>חודשים (בערך)</dt><dd>${nf.format(sign(days/30.4375))}</dd><dt>תאריך אחרי הוספה</dt><dd>${far?`אפשר להוסיף עד ${nf0.format(MAXDAYS)} ימים`:esc(fd(r))}</dd>`;};
   m.querySelectorAll('input,select').forEach(i=>i.oninput=up);up();
-  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,o.days+' ימים',o.wd+' ימי עבודה',formState(m));
+  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,nf0.format(o.days)+' ימים',nf0.format(o.wd)+' ימי עבודה',formState(m));
   reopen(m,t);
 }
 
@@ -306,7 +312,7 @@ async function readFile(file){return (await readBook(file))[0].rows}
 /* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table or XML saved as xls, or text
    with commas, tabs or semicolons, in UTF-8, UTF-16 or Windows-1255. */
 async function readBook(file){return (await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}))} // a file that was downloaded from here reads like the original
-async function sheets(file){const R=window.MosditReaders,buf=await file.arrayBuffer(),k=R.kind(buf);
+async function sheets(file){const R=window.MosditReaders,buf=await R.bytes(file),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
@@ -370,7 +376,7 @@ function budget(m,t){
       const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];
       if(want){const has=B.sacal.concat(B.muc).some(r=>r.m===want._month);if(has){B.month=want._month;B.hours={...want._hours};B.aff={...want._aff}}
         fill();$('#bopen').textContent=!has?`בקובץ אין שורות לחודש ${want._month} של החישוב השמור.`:!B.sacal.length||!B.muc.length?'השינויים השמורים הוחזרו. בחרו גם את הקובץ השני, אם היה.':Math.abs(out.before-want._before)<1?'השינויים השמורים הוחזרו, והסכום לפני השינוי זהה לזה שנשמר.':'שימו לב: הסכום לפני השינוי שונה מזה שנשמר. ודאו שאלה אותם קבצים.'}
-      else fill();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
+      else fill();toast('הקובץ נטען')}catch(er){toast(er.user||'לא ניתן לקרוא את הקובץ')}};
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
   $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before})};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;

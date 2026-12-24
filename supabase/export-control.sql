@@ -1,6 +1,7 @@
 -- Downloads: a number for every file, and what each user may take out (M-033, M-034).
--- Run once, after schema.sql and audit-log.sql; safe to run again. Changes no existing data and no existing function.
+-- Run once, after schema.sql and audit-log.sql; safe to run again. Changes no existing data.
 -- If it ran before members of an institution without a personal license were let in (version 1.33), run it again with orgs.sql.
+-- It also closes log_export, the older record without a number and without a daily limit: run it again after audit-log.sql, which opens it.
 -- Until it runs, the site works as before: files carry a visible line without a number, and nothing is blocked.
 --
 -- Limit, stated plainly: most files are made in the user's browser from data that user may already read. These rules
@@ -66,6 +67,8 @@ revoke all on function public.export_start(text, integer, text)      from public
 revoke all on function public.admin_set_export_rules(uuid, text[])   from public, anon;
 grant execute on function public.export_start(text, integer, text)    to authenticated;
 grant execute on function public.admin_set_export_rules(uuid, text[]) to authenticated;
+-- The site calls export_start and turns to log_export only where export_start is missing, so from here on nobody needs it.
+revoke all on function public.log_export(text, integer)              from public, anon, authenticated;
 
 commit;
 
