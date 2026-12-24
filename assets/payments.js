@@ -10,7 +10,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const shift=(mo,n)=>{const [y,m]=mo.split('-').map(Number);return iso(new Date(y,m-1+n,1)).slice(0,7)};
 /* "1,234.50" -> 123450 agorot; NaN when it is not a positive amount with up to two decimals */
-const agorot=v=>{const s=String(v??'').replace(/[₪,\s]/g,'');if(!s||!/^\d{0,11}(\.\d+)?$/.test(s)||s==='.')return NaN;
+const agorot=v=>{const s=MosditExport.signed(v);if(!s||!/^\d{0,11}(\.\d+)?$/.test(s)||s==='.')return NaN;
   const x=+s*100,n=Math.round(x);return n>0&&Math.abs(x-n)<1e-3?n:NaN};
 /* a change of account that nobody verified yet (payguard.js) */
 const HELD='פרטי הבנק השתנו ועוד לא אומתו בטלפון. מאמתים בלשונית „ספקים ומוטבים”';

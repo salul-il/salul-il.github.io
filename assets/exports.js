@@ -23,6 +23,11 @@ const ZW=['\u200c','\u200d'],zw=code=>toBits(code).replace(/./g,x=>ZW[x]);
 /* A file that comes back in: without the hidden characters in the headings and without the visible line */
 const strip=rows=>{const out=rows.filter(r=>!String(r[0]??'').startsWith('הופק ממוסדית · ')).map((r,i)=>i?r:r.map(c=>typeof c==='string'?bare(c):c));
   if(out.length<rows.length)while(out.length&&out[out.length-1].every(c=>c===''||c==null))out.pop();return out};
+/* An amount from a cell or a field as plain text with its sign in front: (500), 500-, −500 and hidden direction marks.
+   A dash alone is an empty cell.
+   Every reader of amounts starts here, and then decides what to do with text that is not a number */
+const signed=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–—]/g,'-');
+  return s==='-'?'':s.replace(/^\(-?([\d.]+)\)$/,'-$1').replace(/^([\d.]+)-$/,'-$1')};
 const bare=s=>String(s??'').replace(/[\u200c\u200d]/g,'');
 /* Way 2: which cells are written inside quotes. The values are the same either way, and any part of the file will do.
    The bits go round and round; before each round comes START, which tells where a round begins. */
@@ -150,5 +155,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'לא ניתן לקרוא את הקובץ.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,strip,csv,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,signed,strip,csv,decode});
 })();
