@@ -106,8 +106,9 @@ async function adminRows(m,users,reload){
   const at=new Map(reqs.map(r=>[r.user_id,r.requested_at])),waiting=users.filter(u=>at.has(u.id));
   if(waiting.length){const p=document.createElement('p');p.className='lead';
     p.innerHTML='ביקשו למחוק את החשבון: '+waiting.map(u=>`<span dir="ltr">${esc(u.email)}</span>`).join(', ')+'. המשתמשים מופיעים ברשימה „הכול”.';m.querySelector('.lead').after(p)}
+  const byId=new Map(users.map(u=>[u.id,u]));
   list.querySelectorAll('[data-acct]').forEach(box=>{
-    const u=users.find(x=>x.id===box.dataset.acct);if(!u)return;
+    const u=byId.get(box.dataset.acct);if(!u)return;
     box.innerHTML=`<button class="btn g" type="button" data-more>${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
     box.querySelector('[data-more]').onclick=()=>{
       const li=box.closest('li'),old=li.querySelector('[data-acctbox]');if(old)return old.remove();

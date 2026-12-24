@@ -20,8 +20,11 @@ function slotsOf(v){const st=new Set(v.staff.map(x=>x.id)),cl=new Set(v.classes.
   return Object.entries(v.slots).map(([k,o])=>{const [s,d,h]=k.split('|');return {s,d:+d,h:+h,...o}}).filter(x=>st.has(x.s)&&x.h<=(v.hours[x.d]||0)&&(x.t!=='front'||cl.has(x.c))).sort((a,b)=>a.d-b.d||a.h-b.h)}
 /* A class with more than one teacher in the same hour (may be on purpose, when a class is split into groups). */
 function clashes(v){const by={};slotsOf(v).filter(x=>x.t==='front').forEach(x=>{const k=x.c+'|'+x.d+'|'+x.h;(by[k]=by[k]||[]).push(x)});return Object.values(by).filter(a=>a.length>1)}
-function planOf(v,p,num){
-  const L=slotsOf(v).filter(x=>x.s===p.id),n=t=>L.filter(x=>x.t===t).length,subj={};
+/* the hours of each person. Going over all the hours again for every person froze the screen in a large institution */
+function byStaff(v){const m=new Map();if(v)slotsOf(v).forEach(x=>{const l=m.get(x.s);l?l.push(x):m.set(x.s,[x])});return m}
+/* own: byStaff(v), when it is asked for many people */
+function planOf(v,p,num,own=byStaff(v)){
+  const L=own.get(p.id)||[],n=t=>L.filter(x=>x.t===t).length,subj={};
   L.filter(x=>x.t==='front').forEach(x=>{const k=x.b||'בלי מקצוע';subj[k]=(subj[k]||0)+1});
   const bg=(p.bagrut||[]).map(b=>S.bagrut({...b,total:num(b.total),hours:num(b.hours),pupils:num(b.pupils)})),bh=bg.reduce((s,x)=>s+x.hours,0),bp=bg.reduce((s,x)=>s+x.pct,0);
   const roles=p.roles||[],rp=roles.reduce((s,x)=>s+num(x.pct),0),rh=roles.reduce((s,x)=>s+num(x.hours),0);
@@ -36,10 +39,10 @@ function planOf(v,p,num){
   return {...j,front:n('front'),ind:n('ind'),stay:n('stay'),role:n('role'),subj,bh,bp,rp,rh,pct:rp+bp,warn}}
 const slotText=(v,x)=>x.t==='front'?[(v.classes.find(c=>c.id===x.c)||{}).name,x.b].filter(Boolean).join(', '):TN[x.t]+(x.b?', '+x.b:'');
 /* What changed for one person between two versions: [{d,h,was,now}] */
-function changes(a,b,id){const m=v=>Object.fromEntries((v?slotsOf(v):[]).filter(x=>x.s===id).map(x=>[x.d+'|'+x.h,slotText(v,x)])),A=m(a),B=m(b);
+function changes(a,b,id,was=byStaff(a),now=byStaff(b)){const m=(v,own)=>Object.fromEntries((own.get(id)||[]).map(x=>[x.d+'|'+x.h,slotText(v,x)])),A=m(a,was),B=m(b,now);
   return [...new Set([...Object.keys(A),...Object.keys(B)])].filter(k=>A[k]!==B[k]).map(k=>{const [d,h]=k.split('|').map(Number);return {d,h,was:A[k]||'',now:B[k]||''}}).sort((x,y)=>x.d-y.d||x.h-y.h)}
-function message(a,b,p){
-  const ch=changes(a,b,p.id),old=a&&a.staff.some(x=>x.id===p.id);if(!ch.length)return '';
+function message(a,b,p,was,now){
+  const ch=changes(a,b,p.id,was,now),old=a&&a.staff.some(x=>x.id===p.id);if(!ch.length)return '';
   return [`שלום ${p.name},`,old?`החל מ-${show(b.from)} יש שינוי במערכת השעות שלך:`:`זו מערכת השעות שלך, החל מ-${show(b.from)}:`,
     ...ch.map(c=>`יום ${DAYS[c.d]}, שעה ${c.h}: `+(!old?c.now:c.was&&c.now?`${c.now} (במקום ${c.was})`:c.now?`נוסף ${c.now}`:`בוטל ${c.was}`))].join('\n')}
 /* A new member of staff in a version. card: the id of the card in the list of staff (people.js), when it is known.
@@ -192,7 +195,8 @@ function timetable(m,t,H){
     /* on paper: up to ten columns on a page, and the next ones on pages of their own */
     const wide=(cols,cell)=>{if(cols.length<=10)return one(cols,cell);const n=Math.ceil(cols.length/Math.ceil(cols.length/10));
       return `<div class="noprint">${one(cols,cell)}</div>`+Array.from({length:Math.ceil(cols.length/n)},(_,i)=>`<div class="onprint">${one(cols.slice(i*n,i*n+n),cell)}</div>`).join('')};
-    const at=(f,d,h)=>L1.filter(x=>x.d===d&&x.h===h&&f(x)),cls=x=>`<div class="k-front">${esc(x.b)}${x.b?'<br>':''}<small>${name(x.s)}</small></div>`,mine=x=>`<div class="k-${x.t}">${esc(slotText(v,x))}</div>`;
+    const hour=new Map();L1.forEach(x=>{const k=x.d+'|'+x.h,l=hour.get(k);l?l.push(x):hour.set(k,[x])});
+    const at=(f,d,h)=>(hour.get(d+'|'+h)||[]).filter(f),cls=x=>`<div class="k-front">${esc(x.b)}${x.b?'<br>':''}<small>${name(x.s)}</small></div>`,mine=x=>`<div class="k-${x.t}">${esc(slotText(v,x))}</div>`;
     if(view.k==='all'){title='מערכת כללית';body=wide(v.classes,(c,d,h)=>at(x=>x.t==='front'&&x.c===c.id,d,h).map(cls).join(''))}
     if(view.k==='inst'){title='מערכת מוסדית';body=wide(v.staff,(c,d,h)=>at(x=>x.s===c.id,d,h).map(mine).join(''))}
     if(view.k==='class'){title='מערכת כיתה '+esc(v.classes.find(x=>x.id===view.id).name);body=grid(v,(d,h)=>at(x=>x.t==='front'&&x.c===view.id,d,h).map(cls).join(''))}
@@ -201,7 +205,7 @@ function timetable(m,t,H){
     $('#wk').onchange=e=>{view={k:e.target.value,id:''};draw()};if($('#wi'))$('#wi').onchange=e=>{view.id=e.target.value;draw()};$('#wp').onclick=()=>window.MosditExport.print('מערכת שעות',V().staff.length)},
 
   plan(){const v=V();if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
-    const R=v.staff.map(p=>[p,planOf(v,p,num)]),subs={};R.forEach(([,r])=>Object.entries(r.subj).forEach(([k,n])=>{subs[k]=(subs[k]||0)+n}));const sum=k=>R.reduce((s,x)=>s+x[1][k],0);
+    const own=byStaff(v),R=v.staff.map(p=>[p,planOf(v,p,num,own)]),subs={};R.forEach(([,r])=>Object.entries(r.subj).forEach(([k,n])=>{subs[k]=(subs[k]||0)+n}));const sum=k=>R.reduce((s,x)=>s+x[1][k],0);
     B().innerHTML=`<h2>תכנון משרה לכל עובד</h2><div class="scroll"><table class="stt"><thead><tr><th>עובד</th><th>מקצועות</th><th class="n">פרונטלי</th><th class="n">פרטני</th><th class="n">שהייה</th><th class="n">תפקיד</th><th class="n">שעות בגרות</th><th class="n">סה״כ</th><th class="n">היקף משרה</th><th class="n">גמולים</th><th>לבדיקה</th></tr></thead><tbody>${R.map(([p,r])=>`<tr class="${r.over?'ch':''}"><td>${esc(p.name)}</td><td>${Object.entries(r.subj).map(([k,n])=>esc(k)+' '+n).join(', ')||'—'}</td><td class="n">${r.front}</td><td class="n">${r.ind}</td><td class="n">${r.stay}</td><td class="n">${r.role}</td><td class="n">${n2(r.bh)}</td><td class="n">${n2(r.total)}</td><td class="n">${pc(r.scope)}${num(p.others)?`<br><small>${pc(r.all)} כולל אחרים</small>`:''}</td><td class="n">${n2(r.pct)}%</td><td class="chk">${r.warn.map(esc).join('<br>')||(r.scope==null?'חסרות שעות למשרה מלאה':'תקין')}</td></tr>`).join('')}</tbody>
      <tfoot><tr><td colspan="2">סה״כ</td>${['front','ind','stay','role','bh','total'].map(k=>`<td class="n">${n2(sum(k))}</td>`).join('')}<td colspan="3"></td></tr></tfoot></table></div>
      <p class="note">גמולים: אחוזי תפקיד ובגרות יחד. שעות הבגרות נכנסות לסך השעות. בעוז לתמורה הן נחשבות שעות תפקיד פרונטליות, ולכן נוספות להן גם פרטני ושהייה.</p>
@@ -229,7 +233,7 @@ function timetable(m,t,H){
     if($('#gp'))$('#gp').onclick=()=>window.MosditExport.print('מערכת שבועית לגנים',R.rows.length)},
 
   msg(){const v=V(),O=near(v).filter(x=>x!==v&&!x.draft&&x.from<v.from);if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
-    if(prev!=='-'&&!O.some(x=>x.id===prev))prev=O.length?O[O.length-1].id:'-';const a=O.find(x=>x.id===prev),M=v.staff.map(p=>[p,message(a,v,p)]).filter(x=>x[1]);
+    if(prev!=='-'&&!O.some(x=>x.id===prev))prev=O.length?O[O.length-1].id:'-';const a=O.find(x=>x.id===prev),was=byStaff(a),now=byStaff(v),M=v.staff.map(p=>[p,message(a,v,p,was,now)]).filter(x=>x[1]);
     B().innerHTML=`<div class="panel"><p>נוסח מוכן לכל עובד שהמערכת שלו השתנתה לעומת גרסה קודמת. המערכת לא שולחת את ההודעה: מעתיקים ושולחים.</p><label class="f">השוואה לגרסה<select id="mp">${opt([...O.map(x=>[x.id,'מ-'+show(x.from)]),['-','בלי השוואה, המערכת המלאה']],prev)}</select></label></div>
      ${M.map(([p,x],i)=>`<div class="sec panel"><h2>${esc(p.name)}</h2><pre class="msgt">${esc(x)}</pre><div class="row"><button class="btn g" type="button" data-cp="${i}">העתקה</button></div></div>`).join('')||'<div class="sec empty">אין שינויים לעומת הגרסה שנבחרה.</div>'}`;
     $('#mp').onchange=e=>{prev=e.target.value;draw()};

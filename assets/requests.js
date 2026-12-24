@@ -22,9 +22,11 @@ async function mark(file){if(file.size>HASHMAX)throw Object.assign(new Error('bi
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')}
 const short=h=>h.slice(0,12).toUpperCase().replace(/(.{4})(?=.)/g,'$1-');
 const CLOSED=['paid','done','cancelled','rejected','recorded'],EDIT=['recorded','submitted','returned','open'];
-const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+/* made once: a formatter is slow to make, and a long list asks for thousands of dates */
+const DAYF=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}),WHENF=new Intl.DateTimeFormat('he-IL',{dateStyle:'short',timeStyle:'short'});
+const today=()=>DAYF.format(new Date());
 const day=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
-const when=v=>new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
+const when=v=>WHENF.format(new Date(v));
 const money=v=>String(v??'').replace(/[₪,\s]/g,'');
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
@@ -129,7 +131,7 @@ async function screen(mod,m,t,H){
         ${people.length?`<label class="f">מי מטפל<select data-as="${id}"><option value="">עוד לא נקבע</option>${people.map(p=>`<option value="${esc(p.id)}" ${p.id===r.handler?'selected':''}>${esc(p.name||'ללא שם')}</option>`).join('')}</select></label>`:''}
         ${a.some(x=>x[2])?`<label class="f">הערה<input data-n maxlength="500"></label>`:''}</div>
       <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel','record'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}"${x[0]==='approve'&&r.amount?` data-ask="${nm}" data-askq="${esc(`לאשר ${ils(r.amount)}, ${title(r)}?`)}" data-asky="אישור"`:''} aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
-  const list=(rs,none)=>rs.length?`<ul class="ulist">${rs.map(item).join('')}</ul>`:`<div class="empty">${none}</div>`;
+  const list=(rs,none)=>rs.length?`<ul class="ulist ${rs.length>100?'long':''}">${rs.map(item).join('')}</ul>`:`<div class="empty">${none}</div>`;
 
   const TABS=()=>{const top=D.orgs.some(o=>mod==='expenses'?o.top:o.manages),wait=D.rows.filter(waiting).length;
     return mod==='expenses'?[...(top?[['wait',`מחכה לאישור (${wait})`]]:[]),['activity','פעילויות'],['expense','הוצאות'],['contract','חוזים'],['report','דיווחים'],...(D.orgs.some(o=>o.all)?[['pay','העברות']]:[])]

@@ -18,16 +18,19 @@ const classes=c=>String(c||'').split(',').map(norm).filter(Boolean);
 
 /* ---------- counting ---------- */
 /* what one pupil owes: every charge of their class, in the amount set for them if there is one, split to its months */
+const LATER=new Map(),laterOnce=(d,n)=>{const k=d+'|'+n;let x=LATER.get(k);if(!x){if(LATER.size>2000)LATER.clear();LATER.set(k,x=later(d,n))}return x};
 function dues(set,kid){
   const out=[];set.charges.forEach(c=>{const o=set.over[kid.id+'|'+c.id],cl=classes(c.cls);
     if(o==null&&cl.length&&!cl.includes(norm(kid.cls)))return;
     const total=o==null?c.ag:o,n=c.n||1,part=Math.floor(total/n);if(!total)return;
-    for(let i=0;i<n;i++)out.push({c:c.id,date:later(c.due,i),ag:i?part:total-part*(n-1)})});
+    for(let i=0;i<n;i++)out.push({c:c.id,date:laterOnce(c.due,i),ag:i?part:total-part*(n-1)})});
   return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
 /* A payment covers the charge it was given for, and what is left of it, or a payment without a charge, covers the
    oldest debts first. A payment dated in the future (a post-dated cheque) is not counted as paid until its date. */
-function account(set,kid,now){
-  const L=dues(set,kid).map(d=>({...d,left:d.ag,bare:d.ag})),P=set.pays.filter(p=>p.kid===kid.id).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),paid=P.filter(p=>p.date<=now),wait=P.filter(p=>p.date>now);
+/* mine: the payments of this pupil, from paysOf(set), when it is asked for many pupils */
+const paysOf=set=>{const m=new Map();set.pays.forEach(p=>{const l=m.get(p.kid);l?l.push(p):m.set(p.kid,[p])});return m};
+function account(set,kid,now,mine=set.pays.filter(p=>p.kid===kid.id)){
+  const L=dues(set,kid).map(d=>({...d,left:d.ag,bare:d.ag})),P=mine.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0),paid=P.filter(p=>p.date<=now),wait=P.filter(p=>p.date>now);
   const cover=(list,k)=>{const rest=list.map(p=>{let a=p.ag;if(p.c)for(const d of L)if(d.c===p.c&&a){const x=Math.min(a,d[k]);d[k]-=x;a-=x}return a});
     let r=rest.reduce((s,x)=>s+x,0);for(const d of L){const x=Math.min(r,d[k]);d[k]-=x;r-=x}return r};
   const credit=cover(paid,'left');L.forEach(d=>d.bare=d.left);cover(wait,'bare');
@@ -36,8 +39,8 @@ function account(set,kid,now){
 /* for the bank estimate: open amounts by date, post-dated payments on their own date, and debts that are late */
 function expected(sets,now){
   const by={};let late=0,due=0,got=0;const add=(d,a)=>{if(a)by[d]=(by[d]||0)+a};
-  sets.forEach(s=>s.kids.forEach(k=>{const a=account(s,k,now);late+=a.late;due+=a.due;got+=a.due-a.dueOpen;
-    a.list.forEach(d=>{if(d.date>=now)add(d.date,d.bare)});s.pays.forEach(p=>{if(p.kid===k.id&&p.date>now)add(p.date,p.ag)})}));
+  sets.forEach(s=>{const of=paysOf(s);s.kids.forEach(k=>{const own=of.get(k.id)||[],a=account(s,k,now,own);late+=a.late;due+=a.due;got+=a.due-a.dueOpen;
+    a.list.forEach(d=>{if(d.date>=now)add(d.date,d.bare)});own.forEach(p=>{if(p.date>now)add(p.date,p.ag)})})});
   return{list:Object.keys(by).sort().map(date=>({date,ag:by[date]})),late,rate:due?got/due*100:null}}
 
 /* ---------- files ---------- */
@@ -50,13 +53,16 @@ function table(rows,cols,need,H){
     const g=(r,k)=>c[k]>=0?str(r[c[k]]):'';
     return rows.slice(i+1).map(r=>({...Object.fromEntries(Object.keys(cols).map(k=>[k,g(r,k)])),name:c.last>=0&&c.first>=0?(g(r,'last')+' '+g(r,'first')).trim():g(r,'full')})).filter(r=>r.name&&!/^(סהכ|סך הכל)/.test(norm(r.name)))}
   return null}
-const same=(a,b)=>norm(a.name)===norm(b.name)&&norm(a.cls)===norm(b.cls);
-/* finds the pupil of a row. The class is needed only when two pupils have the same name */
-function match(set,r){const w=norm(r.name).split(' ').sort().join(' '),L=set.kids.filter(k=>norm(k.name).split(' ').sort().join(' ')===w),M=r.cls?L.filter(k=>norm(k.cls)===norm(r.cls)):L;return M.length===1?M[0]:null}
+const who=k=>norm(k.name)+'\n'+norm(k.cls),same=(a,b)=>who(a)===who(b);
+const HE=new Intl.Collator('he'),ORDER=new Intl.Collator('he',{numeric:true});
+/* the words of a name in any order, and the pupils of each such name */
+const words=n=>norm(n).split(' ').sort().join(' '),named=set=>{const m=new Map();set.kids.forEach(k=>{const w=words(k.name),l=m.get(w);l?l.push(k):m.set(w,[k])});return m};
+/* finds the pupil of a row. The class is needed only when two pupils have the same name. names: named(set), for many rows */
+function match(set,r,names=named(set)){const L=names.get(words(r.name))||[],M=r.cls?L.filter(k=>norm(k.cls)===norm(r.cls)):L;return M.length===1?M[0]:null}
 /* payments of a file. A row equal to a payment that is already here (pupil, date, amount) is not added again */
 function readPays(set,rows,H){
-  const add=[],bad=[],have={};let dup=0;const key=p=>[p.kid,p.date,p.ag].join('|');set.pays.forEach(p=>have[key(p)]=(have[key(p)]||0)+1);
-  rows.forEach(r=>{const k=match(set,r),date=BankBook.day(r.date,H.xlDate),a=ag(r.amount);
+  const add=[],bad=[],have={},names=named(set);let dup=0;const key=p=>[p.kid,p.date,p.ag].join('|');set.pays.forEach(p=>have[key(p)]=(have[key(p)]||0)+1);
+  rows.forEach(r=>{const k=match(set,r,names),date=BankBook.day(r.date,H.xlDate),a=ag(r.amount);
     if(!k||!date||!a){bad.push(r.name+': '+(!k?'לא נמצא תלמיד אחד בשם ובכיתה האלה':!date?'תאריך לא ברור':'סכום לא תקין'));return}
     const p={id:uid(),kid:k.id,date,ag:a,how:HOW.includes(r.how)?r.how:'אחר',c:''};if(have[key(p)]){have[key(p)]--;dup++;return}add.push(p)});
   return{add,bad,dup}}
@@ -81,8 +87,8 @@ async function parents(m,t,H){
   const S=()=>all.find(s=>s.id===cur),box=()=>m.querySelector('#pb');
   /* the question before a deletion is asked by app.js (data-ask) */
   const drop=(b,fn)=>{b.onclick=()=>{fn();store();draw()}};
-  const opt=(l,v)=>l.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join(''),clsOf=s=>[...new Set(s.kids.map(k=>k.cls).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he',{numeric:true}));
-  const kidOpts=(s,v)=>s.kids.slice().sort((a,b)=>a.name.localeCompare(b.name,'he')).map(k=>`<option value="${esc(k.id)}" ${k.id===v?'selected':''}>${esc(k.name)}${k.cls?' · '+esc(k.cls):''}</option>`).join('');
+  const opt=(l,v)=>l.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join(''),clsOf=s=>[...new Set(s.kids.map(k=>k.cls).filter(Boolean))].sort(ORDER.compare);
+  const kidOpts=(s,v)=>s.kids.slice().sort((a,b)=>HE.compare(a.name,b.name)).map(k=>`<option value="${esc(k.id)}" ${k.id===v?'selected':''}>${esc(k.name)}${k.cls?' · '+esc(k.cls):''}</option>`).join('');
 
   function draw(){const list=all.filter(MosditScope.mine),s=list.find(x=>x.id===cur)||list[0],free=all.map(x=>({x,name:x.name+' · '+x.year}));cur=s?s.id:'';
     m.querySelector('#pp').innerHTML=`<form class="panel" id="pn" novalidate><div class="fl">${s?`<label class="f">רשימה<select id="pc">${list.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="pi" maxlength="80" list="pil" autocomplete="off" value="${s?'':esc(MosditScope.instName())}"><datalist id="pil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label><label class="f">שנת לימודים<input id="py" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">רשימה חדשה</button></div>
@@ -98,7 +104,7 @@ async function parents(m,t,H){
     ({st,kids,ch,pay,file})[tab](box(),s)}
 
   /* ---- status ---- */
-  function st(b,s){const now=today(),A=s.kids.map(k=>({k,a:account(s,k,now)})),sum=k=>A.reduce((x,o)=>x+o.a[k],0),$=q=>b.querySelector(q);
+  function st(b,s){const now=today(),of=paysOf(s),A=s.kids.map(k=>({k,a:account(s,k,now,of.get(k.id)||[])})),sum=k=>A.reduce((x,o)=>x+o.a[k],0),$=q=>b.querySelector(q);
     if(!s.kids.length||!s.charges.length){b.innerHTML=`<div class="empty sec">${s.kids.length?'עוד אין חיובים. מוסיפים אותם בלשונית „חיובים”.':'עוד אין תלמידים. מוסיפים אותם בלשונית „תלמידים”.'}</div>`;return}
     const due=sum('due'),CL=clsOf(s);if(!CL.includes(cls))cls='';
     b.innerHTML=`<div class="calc sec"><div class="panel"><div class="fl"><label class="f">כיתה<select id="sc"><option value="">כל הכיתות</option>${opt(CL,cls)}</select></label><label class="f">להציג<select id="so"><option value="">את כולם</option><option value="open" ${only==='open'?'selected':''}>רק עם יתרה פתוחה</option><option value="late" ${only==='late'?'selected':''}>רק עם איחור</option></select></label></div>
@@ -107,7 +113,7 @@ async function parents(m,t,H){
       <div class="res"><div class="lab">יתרה פתוחה</div><div class="big">${money(sum('open'))}</div><dl><dt>סך החיובים</dt><dd>${money(sum('total'))}</dd><dt>שולם</dt><dd>${money(sum('paid'))}</dd><dt>שיקים ותשלומים עתידיים</dt><dd>${money(sum('wait'))}</dd><dt>באיחור</dt><dd>${money(sum('late'))}</dd><dt>שולם ממה שהגיע מועדו</dt><dd>${due?H.nf0.format((due-sum('dueOpen'))/due*100)+'%':'—'}</dd>${sum('credit')?`<dt>שולם מעבר לחיוב</dt><dd>${money(sum('credit'))}</dd>`:''}</dl></div></div>
       <div class="sec" id="sk"></div><div class="sec" id="stt"></div>
       <div class="sec"><h2>לפי חיוב</h2><div class="scroll"><table><thead><tr><th>חיוב</th><th>סוג</th><th class="n">תלמידים</th><th class="n">סך החיוב</th><th class="n">פתוח</th></tr></thead><tbody>${s.charges.map(c=>{const R=A.map(o=>o.a.list.filter(d=>d.c===c.id)).filter(l=>l.length),f=R.flat();return `<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td class="n">${R.length}</td><td class="n">${money(f.reduce((x,d)=>x+d.ag,0))}</td><td class="n">${money(f.reduce((x,d)=>x+d.left,0))}</td></tr>`}).join('')}</tbody></table></div></div>`;
-    const shown=()=>A.filter(o=>(!cls||o.k.cls===cls)&&(!only||o.a[only]>0)).sort((x,y)=>x.k.cls.localeCompare(y.k.cls,'he',{numeric:true})||x.k.name.localeCompare(y.k.name,'he'));
+    const shown=()=>A.filter(o=>(!cls||o.k.cls===cls)&&(!only||o.a[only]>0)).sort((x,y)=>ORDER.compare(x.k.cls,y.k.cls)||HE.compare(x.k.name,y.k.name));
     const rows=()=>{const R=shown();$('#stt').innerHTML=`<h2>לפי תלמיד <small class="note">${R.length}</small></h2>`+(R.length?`<div class="scroll"><table><thead><tr><th>תלמיד</th><th>כיתה</th><th class="n">חיוב</th><th class="n">שולם</th><th class="n">עתידי</th><th class="n">פתוח</th><th class="n">באיחור</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${R.map(({k,a})=>`<tr class="${a.late?'ch':''}"><td>${esc(k.name)}</td><td>${esc(k.cls)}</td><td class="n">${money(a.total)}</td><td class="n">${money(a.paid)}</td><td class="n">${a.wait?money(a.wait):''}</td><td class="n">${a.credit?'זכות '+money(a.credit):money(a.open)}</td><td class="n">${a.late?money(a.late):''}</td><td><button class="btn g" type="button" data-k="${esc(k.id)}" aria-label="פירוט: ${esc(k.name)}">פירוט</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">אין תלמידים שמתאימים לסינון.</div>');
       b.querySelectorAll('[data-k]').forEach(x=>x.onclick=()=>{open=x.dataset.k;card();const h=$('#sk h2');h.scrollIntoView({block:'center'});h.focus({preventScroll:true})})};
     /* one pupil: the amount of each charge can be changed, 0 cancels it for them */
@@ -153,7 +159,7 @@ async function parents(m,t,H){
     drop($('#kall'),()=>{all.splice(all.indexOf(s),1);cur='';open=''});
     $('#ki').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;let r;try{r=table(await readFile(f,1e4),KCOL,[],H)}catch(er){$('#km').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.';return}
       if(!m.isConnected||S()!==s)return;if(!r){$('#km').textContent='לא נמצאה בקובץ עמודה של שם התלמיד (או שם משפחה ושם פרטי). בדקו שבשורה הראשונה יש כותרות.';return}
-      let n=0;r.forEach(x=>{const k={id:uid(),name:str(x.name),cls:str(x.cls,20),parent:str(x.parent)};if(!s.kids.some(y=>same(y,k))){s.kids.push(k);n++}});
+      let n=0;const have=new Set(s.kids.map(who));r.forEach(x=>{const k={id:uid(),name:str(x.name),cls:str(x.cls,20),parent:str(x.parent)};if(!have.has(who(k))){have.add(who(k));s.kids.push(k);n++}});
       store();if(tab!=='kids')return;draw();m.querySelector('#km').textContent=`נוספו ${n} תלמידים. ${r.length-n} כבר היו ברשימה.`}}
 
   /* ---- charges ---- */

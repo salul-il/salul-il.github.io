@@ -26,6 +26,7 @@ install mail-in
 install license-packages
 install weekly-mail        # installed switched off
 install job-log            # changes the commands of the scheduled checks so each run is recorded; after everything that schedules one
+install speed              # last: indexes and limits for the tables above
 
 # check    reads only. On a complete database every column is true.
 check check-install

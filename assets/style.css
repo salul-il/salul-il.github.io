@@ -298,6 +298,8 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .ulist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 .urow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
 .urow:last-child{border-bottom:0}
+/* a long list: rows far from the view are not laid out until the page is scrolled to them */
+.ulist.long>.urow{content-visibility:auto;contain-intrinsic-size:auto 150px}
 .uinfo{flex:1 1 280px;display:grid;gap:3px}
 .uemail{font-size:13.5px;color:var(--ink2);text-align:right}
 .unote{font-size:13.5px;color:var(--ink2);background:var(--sunk);border-inline-start:2px solid var(--acc);padding:4px 10px;border-radius:4px}
