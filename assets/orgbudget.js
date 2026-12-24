@@ -27,7 +27,7 @@ function summary(b){const used=p=>b.acts.filter(a=>a.part===p).flatMap(a=>a.item
   const parts=b.parts.map(p=>{const it=used(p.name),budget=val(p,'amount'),pay=payOf(b,p.name).reduce((s,x)=>s+x.cost,0),exp=pay+it.reduce((s,i)=>s+spent(i),0);return {name:p.name,budget,plan:sum(it,'plan'),actual:pay+sum(it,'actual'),left:budget-exp}});
   const split=sum(b.parts,'amount'),frame=val(b,'frame');return {parts,frame,split,free:frame-split,left:parts.reduce((s,p)=>s+p.left,0)}}
 /* cost of each item in the same kind of activity, by year. One year, however its marks are typed, is one column */
-function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).sort((a,b)=>a.year<b.year?-1:1),items={},years={};
+function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).sort((a,b)=>(yearNum(a.year)||+a.year||0)-(yearNum(b.year)||+b.year||0)||(a.year<b.year?-1:1)),items={},years={};
   bs.forEach(b=>{years[bare(b.year)]=years[bare(b.year)]||b.year});
   bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{if(!i.name.trim()||!typed(i.actual)&&!val(i,'plan'))return;const y=years[bare(b.year)];const r=items[i.name.trim()]=items[i.name.trim()]||{};r[y]=(r[y]||0)+spent(i)})));
   return {years:Object.values(years),items}}

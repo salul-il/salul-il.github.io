@@ -27,12 +27,13 @@ async function open() {
 
   /* realClock: for a test that goes back and forth with dates of the database, whose clock cannot be stopped.
      profile: a folder of a browser that is closed and opened again, as on a real computer. Otherwise nothing is kept */
-  async function context({ isMobile, profile, realClock, ...options } = {}) {
+  /* at: another moment for the page's clock, for a test about a change of month or year */
+  async function context({ isMobile, profile, realClock, at = NOW, ...options } = {}) {
     if (isMobile && BROWSER !== 'firefox') options.isMobile = true;       // Firefox cannot act as a phone; it gets the same size and touch
     const o = { locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options };
     const c = profile ? await playwright[BROWSER].launchPersistentContext(profile, { proxy: NOWHERE, ...o }) : await browser.newContext(o);
     if (profile) profiles.push(c);
-    if (!realClock) await c.clock.setFixedTime(NOW);
+    if (!realClock) await c.clock.setFixedTime(at);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', r => {
       const file = path.join(files.root, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));

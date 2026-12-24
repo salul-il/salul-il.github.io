@@ -86,6 +86,19 @@ test('a personal topic: the form waits, and creating it does not ask', async () 
   await p.click('#nf [type=submit]'); await p.waitForSelector('#cb'); assert.equal(await stored(p), null); assert.equal(await p.locator('dialog').count(), 0);
 });
 
+test('another part of the same screen: an open form asks first, and nothing else does', async () => {
+  const dlg = p.locator('dialog.sure'), tab = k => p.locator(`#main [data-ct=${k}]`), on = k => tab(k).getAttribute('aria-pressed');
+  await go(p, 'cash'); await tab('bank').click(); await tab('plan').click(); assert.equal(await dlg.count(), 0, 'an empty form');
+  await tab('bank').click(); await p.fill('#can', 'חשבון חדש'); await tab('plan').click();
+  assert.match(await dlg.innerText(), /בחלק הזה של המסך/); assert.equal(await on('bank'), 'true');
+  await dlg.locator('.btn').first().click(); assert.equal(await p.inputValue('#can'), 'חשבון חדש'); assert.equal(await p.evaluate(() => document.activeElement.dataset.ct), 'plan');
+  await tab('bank').click(); assert.equal(await dlg.count(), 0); assert.equal(await p.inputValue('#can'), 'חשבון חדש', 'the part that is open already');
+  await tab('plan').click(); await dlg.locator('.danger').click(); await p.waitForSelector('[data-ct=plan][aria-pressed=true]'); await tab('bank').click(); assert.equal(await p.inputValue('#can'), '');
+  await p.fill('#can', 'חשבון שנשמר'); await p.click('#ca button[type=submit]'); await S.settle(p); await tab('plan').click(); assert.equal(await dlg.count(), 0, 'after it was saved');
+  /* a form that waits by itself is not asked about */
+  await go(p, 'expenses'); await p.locator('#main .btabs button').nth(1).click(); await p.locator('#rf input:not([type=file]):not([type=date]):visible').first().fill('בקשה'); await p.locator('#main .btabs button').first().click(); assert.equal(await dlg.count(), 0);
+});
+
 test('a calculator says for which institution it was typed', async () => {
   await go(p, 'salary'); await p.fill('#gr', '10000'); await p.selectOption('#ctxBody', 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
   await p.waitForTimeout(30); await go(p, 'vat'); await p.selectOption('#ctxBody', 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));

@@ -2,7 +2,8 @@
    Two kinds of screens:
    1. A calculator, or a form that asked for it with track(): what is typed waits there. It comes back when the user returns to
       the screen, and after the page is refreshed, until it is saved, cleared, or the user signs out.
-   2. Any other form: nothing is kept, and the user is asked before a change of screen or of institution removes it.
+   2. Any other form: nothing is kept, and the user is asked before a change of screen, of institution, or of a part of the
+      same screen (a tab, or another button of the bar that is above the form) removes it.
    Closing the page warns in both cases, except for the few quick calculators in QUICK.
 
    Where it is kept: in this page's memory, and for a refresh in sessionStorage, which belongs to one tab and goes away with it.
@@ -58,19 +59,27 @@ function typed(e){const x=e.target,b=!filling&&x.closest&&x.closest('#main')&&!x
 document.addEventListener('submit',e=>{sent.add(e.target)});
 /* isTrusted: a download is started by a click that the page makes itself, and it is not the user doing something else */
 document.addEventListener('click',e=>{if(e.isTrusted&&!e.target.closest('dialog')&&!e.target.closest('[type=submit]'))touched.forEach(x=>{const b=boxOf(x);if(b)sent.delete(b)})},true);
-function risk(){if(SKIP.includes(at))return false;
-  for(const x of touched){const b=x.isConnected&&boxOf(x);if(!b){touched.delete(x);continue}if(!b.dataset.kept&&!('free' in b.dataset)&&!sent.has(b)&&changed(x))return true}
-  return !!(cur&&cur.root.isConnected&&cur.lose&&cur.lose())}
+function waiting(){const l=[];
+  for(const x of touched){const b=x.isConnected&&boxOf(x);if(!b){touched.delete(x);continue}if(!b.dataset.kept&&!('free' in b.dataset)&&!sent.has(b)&&changed(x)&&!l.includes(b))l.push(b)}
+  return l}
+const risk=()=>!SKIP.includes(at)&&(waiting().length>0||!!(cur&&cur.root.isConnected&&cur.lose&&cur.lose()));
 let asking=null;
-function ask(go,stay){if(asking){asking.go=go;return}
+function ask(go,stay,part){if(asking){asking.go=go;return}
   const d=document.createElement('dialog'),a=asking={go};d.className='sure';d.setAttribute('aria-labelledby','lv-t');d.setAttribute('aria-describedby','lv-d');
-  d.innerHTML=`<h2 id="lv-t">יש כאן הקלדה שלא נשמרה</h2><p id="lv-d">אם עוברים עכשיו, מה שהוקלד במסך הזה יימחק.</p><div class="row"><button class="btn" type="button">להישאר כאן</button><button class="btn danger" type="button">לעבור בלי לשמור</button></div>`;
+  d.innerHTML=`<h2 id="lv-t">יש כאן הקלדה שלא נשמרה</h2><p id="lv-d">אם עוברים עכשיו, מה שהוקלד ${part?'בחלק הזה של המסך':'במסך הזה'} יימחק.</p><div class="row"><button class="btn" type="button">להישאר כאן</button><button class="btn danger" type="button">לעבור בלי לשמור</button></div>`;
   const [no,yes]=d.querySelectorAll('button');let left=false;
   no.onclick=()=>d.close();yes.onclick=()=>{left=true;d.close()};
-  d.onclose=()=>{asking=null;d.remove();if(left){touched.clear();if(cur)cur.lose=null;a.go()}else if(stay)stay()};
+  d.onclose=()=>{asking=null;d.remove();if(left){if(!part){touched.clear();if(cur)cur.lose=null}a.go()}else if(stay)stay()};
   main().appendChild(d);d.showModal();no.focus()}
 /* true: the user was asked, and go() runs only if they agree */
 const guard=(go,stay)=>risk()&&(ask(go,stay),true);
+/* Another part of the same screen. What a calculator keeps by itself (lose) is still there, so only forms count, and not a
+   form that the bar itself is part of. data-stays: a form that the bar does not remove. */
+let moving=null;
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#main .seg button');if(!b||b===moving||SKIP.includes(at))return;
+  if(!waiting().some(f=>!f.contains(b)&&!('stays' in f.dataset)))return;
+  e.preventDefault();e.stopImmediatePropagation();if(b.getAttribute('aria-pressed')==='true')return;   // the open part again: nothing to do
+  ask(()=>{if(!b.isConnected)return;moving=b;try{b.click()}finally{moving=null}},()=>{if(b.isConnected)b.focus()},true)},true);
 /* the address already changed (a link, or the back button): it is put back until the user agrees */
 function hold(){if(pass){pass=false;return false}if(!risk())return false;
   const to=location.hash;history.replaceState(history.state,'','#'+at);ask(()=>{pass=true;if(location.hash===to){pass=false;app.route()}else location.hash=to});return true}
