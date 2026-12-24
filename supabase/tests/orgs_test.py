@@ -27,7 +27,7 @@ def eq(name, res, want): check(name, res == (want, None), res)
 def no(name, res, why): check(name, res[1] is not None and why in res[1], res)
 
 def account(name, confirmed=True, mfa=False):
-    uid = db(f"insert into auth.users (email, email_confirmed_at) values ('{name}@example.test', {'now()' if confirmed else 'null'}) returning id")
+    uid = db(f"insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ('{name}@example.test', {'now()' if confirmed else 'null'}, jsonb_build_object('org_name', 'Org')) returning id")
     if mfa: db(f"insert into auth.mfa_factors (user_id, status) values ('{uid}', 'verified')")
     U[name] = uid
 

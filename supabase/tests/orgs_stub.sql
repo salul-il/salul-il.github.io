@@ -20,8 +20,9 @@ create table auth.identities (id uuid primary key default gen_random_uuid(), use
 create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users on delete cascade, status text);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
-create table vault.decrypted_secrets (name text, decrypted_secret text);
-insert into vault.decrypted_secrets values ('mosdit_brevo_api_key', 'test'), ('mosdit_notify_sender', 'noreply@example.test'), ('mosdit_site_url', 'https://example.test/');
+create table vault.secrets (name text, decrypted_secret text);
+create view vault.decrypted_secrets as select * from vault.secrets;
+insert into vault.secrets values ('mosdit_brevo_api_key', 'test'), ('mosdit_notify_sender', 'noreply@example.test'), ('mosdit_site_url', 'https://example.test/');
 create table net.sent (id bigint generated always as identity, body jsonb);
 create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into net.sent (body) values (body) returning id $$;
 create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ select 1::bigint $$;
