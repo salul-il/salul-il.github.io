@@ -79,6 +79,7 @@ function payments(m,t,H){
       ${f('name','שם המוטב','maxlength="100"')}${f('id','מספר זהות, ח״פ או ע״ר',ltr+' maxlength="12" data-check="any"')}${f('phone','טלפון מוכר של המוטב','dir="ltr" inputmode="tel" maxlength="20"')}${f('address','כתובת (לא חובה)','maxlength="150"')}${f('bank','קוד בנק',ltr+' maxlength="3"')}${f('branch','סניף',ltr+' maxlength="4"')}${f('account','מספר חשבון',ltr+' maxlength="14"')}${f('iban','IBAN (לא חובה)','dir="ltr" maxlength="30"')}</div>
       <p class="note">אם יש IBAN באישור ניהול החשבון, כדאי להזין אותו: הוא מגלה טעות הקלדה. אפשר גם להזין אותו לבד, והבנק, הסניף והחשבון יתמלאו ממנו.</p><p class="note">הטלפון משמש לאימות אם החשבון ישתנה בעתיד. כשהחשבון משתנה, עורכים את הכרטיס ולא מוחקים אותו: בכרטיס חדש אין למה להשוות.</p><div id="sfm" role="status"></div>
       <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה לרשימה'}</button>${edit?'<button class="btn g" type="button" id="sfc">ביטול</button>':''}</div></form>
+     <div class="sec panel" id="bd"></div>
      <div class="sec panel"><h2>קליטה מאקסל או CSV</h2><label class="f">קובץ<input id="sx" type="file" accept=".xlsx,.xls,.csv,text/csv"></label><p class="note">העמודות מזוהות לפי הכותרות ואפשר לתקן. אם יש עמודת סכום, השורות נכנסות גם לתשלומים של החודש הנבחר (${esc(P.month)}).</p><div id="sxr"></div></div>
      <div class="sec"><h2>הרשימה <small class="note">${P.suppliers.length} כרטיסים</small></h2>${P.suppliers.length?`<div class="scroll"><table><thead><tr><th>שם</th><th>סוג</th><th>מזהה</th><th>בנק</th><th>סניף</th><th>חשבון</th><th>בדיקה</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${P.suppliers.map(s=>{const c=checkSupplier(s);return `<tr class="${c.errors.length||s.chg?'ch':''}"><td>${esc(s.name)}</td><td>${KINDS[s.kind]}</td><td class="n">${esc(s.id)}${MosditValidate.badge('any',s.id)}</td><td>${esc(c.b.bank?c.b.bank+' '+c.b.name:s.bank)}</td><td class="n">${esc(c.b.branch||s.branch)}</td><td class="n">${esc(s.account||c.b.account)}</td><td>${issues(c.errors,c.warns.concat(bad[s.key]||[]))}${s.chg?`<div><b>החשבון השתנה ועוד לא אומת</b></div>`:''}${(s.log||[]).length?`<details><summary>היסטוריית שינויים (${s.log.length})</summary><ul class="vlist">${s.log.slice().reverse().map(x=>`<li>${esc(G.line(x))}</li>`).join('')}</ul></details>`:''}</td><td>${s.chg?`<button class="btn" type="button" data-sv="${esc(s.key)}">אימות השינוי</button> `:''}<button class="btn g" type="button" data-se="${esc(s.key)}">עריכה</button> <button class="btn g" type="button" data-sd="${esc(s.key)}" data-ask="${esc(s.name)} וכל התשלומים שלו">מחיקה</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">עוד אין כרטיסים.</div>'}</div>
      <div class="sec panel"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את הכרטיסים, התשלומים וקודי המוסד, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p>
@@ -91,6 +92,7 @@ function payments(m,t,H){
       if(edit)P.suppliers[P.suppliers.findIndex(x=>x.key===edit.key)]=s;else P.suppliers.push(s);
       edit=null;ver=wait?s.key:'';touch();toast(wait?'הכרטיס נשמר. החשבון שונה מהקודם, וצריך לאמת אותו':'הכרטיס נשמר בדף');go('list');if(wait)focusVer()};
     if(V)bindVer(b,V);b.querySelectorAll('[data-sv]').forEach(x=>x.onclick=()=>{ver=x.dataset.sv;edit=null;go('list');focusVer()});
+    MosditBankDoc.panel($('#bd'),{esc,card:()=>({...formNow(),edit:!!edit}),apply:fromDoc});
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     b.querySelectorAll('[data-se]').forEach(x=>x.onclick=()=>{edit=sup(x.dataset.se);go('list');body().querySelector('[data-s=name]').focus()});
     b.querySelectorAll('[data-sd]').forEach(x=>x.onclick=()=>{const k=x.dataset.sd;P.suppliers=P.suppliers.filter(s=>s.key!==k);P.pays=P.pays.filter(p=>p.sid!==k);if(edit&&edit.key===k)edit=null;touch();go('list')});
@@ -102,6 +104,18 @@ function payments(m,t,H){
       if(P.dirty&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='יש שינויים שלא נשמרו, והפתיחה תחליף אותם. ללחוץ שוב כדי להמשיך.';return}
       em.textContent='פותח…';try{const p=load(await unseal(await fl.text(),$('#ep').value));if(!m.isConnected)return;p.month=P.month;P=p;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}};
     if(P.imp)preview($('#sxr'))}
+
+  /* details approved from a bank's confirmation go to the form, and nothing is saved until the form is. When the payee
+     already has a card, that card opens, so that a change of account is seen as a change. */
+  const formNow=()=>{const o={};body().querySelectorAll('[data-s]').forEach(i=>o[i.dataset.s]=i.value.trim());return o};
+  function fromDoc(v){let note='הפרטים בטופס. בדקו ושמרו את הכרטיס.';
+    const own=!edit&&v.id?P.suppliers.filter(s=>idOk(s.id)===v.id):[];
+    if(own.length===1){const typed=formNow();edit=own[0];go('list');note=`ל${edit.name} כבר יש כרטיס, והוא נפתח לעריכה עם הפרטים מהאישור. בדקו ושמרו.`;if(typed.phone&&!edit.phone)v={phone:typed.phone,...v}}
+    const f=k=>body().querySelector(`[data-s=${k}]`);
+    for(const k in v){const i=f(k);i.value=v[k];i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}))}
+    if(!v.iban&&f('iban').value&&(v.bank||v.branch||v.account)){const n=formNow(),b=MosditBanks.iban(n.iban);
+      if(b.error||+b.bank!==MosditBanks.code(n.bank)||+b.branch!==+n.branch||+b.account!==+n.account.replace(/\D/g,'')){f('iban').value='';note+=' ה-IBAN הקודם לא התאים, ולכן נמחק מהטופס.'}}
+    body().querySelector('#sfm').textContent=note;f('name').focus({preventScroll:true});body().querySelector('#sf').scrollIntoView({block:'center'})}
 
   /* verifying a change: who was called, on which number, and where the number came from */
   const focusVer=()=>{const h=body().querySelector('#vh');if(h){h.focus({preventScroll:true});h.scrollIntoView({block:'center'})}};

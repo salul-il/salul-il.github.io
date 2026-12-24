@@ -96,5 +96,5 @@ const MAXSCAN=30,SCALE=200/72; // 200 dots per inch
 function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCode(...b);
   return s.startsWith('PK')?'xlsx':s.includes('%PDF-')?'pdf':b[0]===0xD0&&b[1]===0xCF?'xls':'text'}
 
-window.MosditReaders={kind,xlsx,pdfLines,fail,bytes,MAX};
+window.MosditReaders={kind,xlsx,pdfLines,toLines,fail,bytes,MAX};
 })();

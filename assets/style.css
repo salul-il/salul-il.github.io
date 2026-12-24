@@ -505,6 +505,12 @@ summary{cursor:pointer;font-weight:600}
 #mi-wait:not(:empty)+#mi-in{margin-top:24px}
 #mi-box .uemail{overflow-wrap:anywhere}
 
+/* details found in a bank's account confirmation (bankdoc.js) */
+.bdoc{list-style:none;margin:0;padding:0}
+.bdoc li{padding:10px 0;border-bottom:1px solid var(--line)}
+.bdoc small{display:block;color:var(--mut);overflow-wrap:anywhere}
+.bdoc small span{display:block}
+
 /* on a phone a payment is a small sheet: name and amount first, the bank details under them (payments.js) */
 @media (max-width:640px){
   table:has([data-pk]),table:has([data-pk]) tbody{display:block}
