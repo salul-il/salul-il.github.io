@@ -7,6 +7,7 @@ const SRC={
   btl:{t:'ביטוח לאומי, שיעורי דמי הביטוח לעובדים שכירים',u:'https://www.btl.gov.il/Insurance/Rates/Pages/%D7%9C%D7%A2%D7%95%D7%91%D7%93%D7%99%D7%9D%20%D7%A9%D7%9B%D7%99%D7%A8%D7%99%D7%9D.aspx',d:'נבדק 24.12.2026'},
   state:{t:'נציבות שירות המדינה, ביטוח פנסיוני',u:'https://www.gov.il/BlobFolder/reports/pension-insurance-2026-csc/he/pension-insurance-csc-2026.pdf',d:'01.2026'},
   pform:{t:'משרד החינוך, טופס א׳1 הפקדות לקרן פנסיה',u:'https://meyda.education.gov.il/files/Hashavut/tfasim/NsmKerenPensiaA1.pdf',d:'08.2025'},
+  poh:{t:'משרד החינוך, הפרשות לפנסיה לעובדי הוראה',u:'https://poh.education.gov.il/administrative/salary/training-gemel/pension/',d:'נבדק 24.12.2026'},
   eform:{t:'משרד החינוך, טופס א׳4 קרן השתלמות לעובד הוראה',u:'https://meyda.education.gov.il/files/Hashavut/tfasim/NsmKerenHeshtlmotA4.pdf',d:'08.2025'},
   /* The order itself was read on a payroll company's site, not on gov.il. The screen says so. */
   order:{t:'צו ההרחבה להגדלת ההפרשות לביטוח פנסיוני, 23.05.2016',u:'https://www.hilan.co.il/מרכז-ידע/חקיקה/צווי-הרחבה/צו-הרחבה-בדבר-הגדלת-ההפרשות-לביטוח-פנסיוני-במשק/',d:'נוסח הצו באתר חילן, נבדק 24.12.2026'}
@@ -17,6 +18,7 @@ const cite=k=>`<a href="${encodeURI(decodeURI(SRC[k].u))}" target="_blank" rel="
 const AVG=13769;
 const PENSION={
   state:{name:'פנסיה צוברת, תנאי עובדי המדינה',pen:7,rpen:7.5,sev:6,src:['state','pform'],note:'העובד בוחר ניכוי של 6% או 7%. מי שלא בחר, מנכים לו 6%.'},
+  teach:{name:'פנסיה צוברת, עובדי הוראה',pen:7,rpen:7.5,sev:6.224,src:['poh','pform'],note:'פיצויים: 6.224% בקרן צוברת, לפי משרד החינוך. בקרן ותיקה 6%. העובד בוחר ניכוי של 6% או 7%, ומי שלא בחר, מנכים לו 6%.'},
   order:{name:'פנסיה לפי צו ההרחבה (המינימום בחוק)',pen:6,rpen:6.5,sev:6,cap:AVG,src:['order'],note:'חובה מגיל 21 לגבר ו-20 לאישה: אחרי שישה חודשי עבודה, או מהיום הראשון למי שהגיע עם ביטוח פנסיוני פעיל.'},
   budget:{name:'פנסיה תקציבית',pen:2,rpen:0,sev:0,src:['state'],note:'קיימת רק אצל מעסיק ציבורי, לעובדים ותיקים. המעסיק לא מפריש לקופה.'},
   none:{name:'בלי פנסיה',pen:0,rpen:0,sev:0,src:[],note:''}
@@ -28,8 +30,8 @@ const STUDY={
 };
 /* kind of job -> its pension and study fund */
 const JOBS=[
-  ['teach','עובד הוראה, פנסיה צוברת','state','teach'],
-  ['teachreg','עובד הוראה בקרן השתלמות רגילה או מקוצרת (מגיל 55)','state','reg'],
+  ['teach','עובד הוראה, פנסיה צוברת','teach','teach'],
+  ['teachreg','עובד הוראה בקרן השתלמות רגילה או מקוצרת (מגיל 55)','teach','reg'],
   ['teachold','עובד הוראה, פנסיה תקציבית','budget','teach'],
   ['adminst','עובד מינהלה, תנאים כמו עובדי המדינה','state','reg'],
   ['admin','עובד מינהלה ושירותים, המינימום בחוק','order','none'],
