@@ -52,6 +52,7 @@
 | `supabase/docs-vault.sql` | סוג שורה ומודול למסמכים, וסיכום במייל למי שביקש (מריצים פעם אחת, לפני שהגרסה באתר) |
 | `supabase/account-data.sql` | הורדת כל הנתונים ומחיקת חשבון (מריצים פעם אחת, אחרי `privacy.sql`). טבלה חדשה עם מידע של משתמש צריכה להתווסף גם לכאן: ל-`export_account`, ועם `on delete cascade` |
 | `supabase/require-admin-2fa.sql` | אימות דו-שלבי חובה למנהלים, על מסד קיים (מריצים פעם אחת, אחרי שגרסה 1.5.7 באוויר) |
+| `supabase/close-keepalive.sql` | סגירת הפונקציה `keepalive` למבקרים ולמשתמשים (M-142). מריצים **רק אחרי** המעבר לתוכנית Pro, ושוב אחרי כל הרצה של `schema.sql` |
 | `supabase/orgs.sql` | בעלויות, מוסדות, תפקידים והזמנות (M-061, M-109). מוסיף טבלאות ופונקציות בלבד. עוד לא הופעל במסד החי, והאתר עוד לא משתמש בו |
 | `supabase/tests/run.sh` | בדיקות ההפרדה של `orgs.sql`: מקים PostgreSQL זמני, מתקין את כל הסקריפטים ובודק מי רואה מה. לא נוגע במסד החי |
 | `supabase/join-details.sql` | השלמת פרטי הצטרפות למי שנכנס לראשונה עם Google, על מסד קיים (מריצים פעם אחת, אחרי שגרסה 1.6 באוויר) |
@@ -78,7 +79,7 @@
 - [x] שלב 3.4: ‏URL Configuration ‏(Site URL ו-Redirect URL)
 - [x] שלב 4: ‏Brevo – חשבון (תוכנית Free, 2FA ב-SMS), שולח מאומת, מפתח SMTP ומפתח API בשם סלול (בלי תוקף; ה-API מוגבל ל-Transactional email), Custom SMTP ב-Supabase (Sender name: סלול), 30 מיילים בשעה, שלוש התבניות בעברית עם נושא „… במערכת סלול”
 - [x] keepalive.yml משתמש במפתחות Brevo בתחילת כל חודש, כדי שלא יפוגו אחרי 90 יום בלי שימוש
-- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות, קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
+- [x] שלב 5: הגדרות אבטחה (סיסמה 8+ אותיות וספרות (מגרסה 1.28 האתר דורש 12, ויש לעדכן גם ב-Supabase), קוד בתוקף 10 דק', Confirm email, Secure password change, TOTP מופעל)
 - [x] שלב 8: הרצה ראשונה של המשימה ששומרת על Supabase פעיל (9.12.2026, Supabase ענה "ok")
 - [x] שלב 8.4: ארבעת הסודות של Brevo ב-GitHub (`BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `BREVO_API_KEY`, `NOTIFY_EMAIL`). הרצה #5 (15.12.2026): „SMTP key works.” ו-„API key works.”
 - [x] חשבון Google נפרד לסלול: `salulpost@gmail.com`. הוא Owner בפרויקט Google Cloud, השולח ב-Brevo וב-Custom SMTP של Supabase, ו-`NOTIFY_EMAIL` ב-GitHub

@@ -534,7 +534,8 @@ create extension if not exists pg_cron;
 select cron.schedule('mosdit-license-reminders', '0 7 * * *', 'select public.send_license_reminders()');
 
 -------------------------------------------------------------------------------
--- 7. Called twice a week by GitHub so the free project is never paused
+-- 7. Called twice a week by GitHub so the free project is never paused.
+--    On a paid plan run close-keepalive.sql, and again after every run of this file, which opens it.
 -------------------------------------------------------------------------------
 create or replace function public.keepalive() returns text
 language sql security definer set search_path = '' as $$ select 'ok'::text $$;
