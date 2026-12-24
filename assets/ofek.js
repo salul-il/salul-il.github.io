@@ -3,7 +3,7 @@
    Teachers' details stay in this page only: they are not saved in the browser and never sent to the server. */
 (function(){
 "use strict";
-const S=window.MosditStaff,TABS=[['profile','תכנון פרופיל'],['promo','קידום בדרגה'],['conv','קובץ המרה לקביעת דרגה']];
+const S=window.MosditStaff,TABS=[['profile','תכנון פרופיל'],['promo','קידום בדרגה'],['conv','קובץ המרה לקביעת דרגה'],['jobs','נתוני משרה: שכר מול עושר']];
 const ROLE=[['teacher','מורה'],['mgr','מנהל'],['dep','סגן ראשון']];
 const opt=(L,v)=>L.map(o=>{const [k,n]=Array.isArray(o)?o:[o,o];return `<option value="${k}" ${k===v?'selected':''}>${n}</option>`}).join('');
 const gradesOf=r=>r==='teacher'?S.GRADES:S.MGRADES;
@@ -132,7 +132,7 @@ function conv(m,t,H){
 function ofek(m,t,H){
   m.innerHTML=H.topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-ot="${k}">${n}</button>`).join('')}</div><div id="obody"></div>`;
   const draw=k=>{m.querySelectorAll('[data-ot]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ot===k));
-    const o=m.querySelector('#obody'),b=o.cloneNode(false);o.replaceWith(b);({profile,promo,conv})[k](b,t,H)};
+    const o=m.querySelector('#obody'),b=o.cloneNode(false);o.replaceWith(b);({profile,promo,conv,jobs:MosditJobCheck.tab})[k](b,t,H)};
   m.querySelectorAll('[data-ot]').forEach(b=>b.onclick=()=>draw(b.dataset.ot));draw('profile')}
 Object.assign(window.MosditCalcs,{ofek});
 window.MosditOfek={reportRows,convRows,convCheck,evalRow};
