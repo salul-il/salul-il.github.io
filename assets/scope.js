@@ -9,7 +9,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const NOTE='scope',NONE='-',C=()=>window.MosditCohort;
 /* screens whose data is one set for the whole browser, not kept per institution */
 const SHARED=['timetable','people','students','parents','cash','payments','ofek','vacation'];
-let S={body:'',year:''},uid=null,app=null,gen=0,drawn='',eye=null;
+let S={body:'',year:''},uid=null,app=null,gen=0,drawn='',eye=null,live=null;
 
 /* the institutions of the license. The admin has no license, so: those that have a documents list */
 function insts(){const p=window.MosditAuth&&MosditAuth.profile()||{},l=(p.institutions||[]).map(i=>({code:String(i.code),name:i.name||'',amuta:String(i.amuta||''),amuta_name:i.amuta_name||''}));
@@ -45,7 +45,7 @@ function draw(){const box=document.querySelector('#ctx');if(!box||!app)return;kn
   drawn=h;box.innerHTML=h;box.querySelectorAll('select').forEach(s=>s.onchange=()=>set({[s.id==='ctxBody'?'body':'year']:s.value},s.id));
   if(f&&box.querySelector('#'+f))box.querySelector('#'+f).focus()}
 function set(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{});
-  draw();app.changed();const el=focus&&document.querySelector('#'+focus);if(el)el.focus({preventScroll:true})}
+  draw();app.changed();if(live&&live.box.isConnected)live.draw();const el=focus&&document.querySelector('#'+focus);if(el)el.focus({preventScroll:true})}
 
 /* ---------- changing what one saved calculation belongs to ---------- */
 function assign(li,x,save){if(li.querySelector('.assign'))return li.querySelector('.assign').remove();
@@ -55,6 +55,30 @@ function assign(li,x,save){if(li.querySelector('.assign'))return li.querySelecto
   li.appendChild(d);d.querySelector('select').focus();
   d.querySelector('button').onclick=()=>{const v=k=>{const e=d.querySelector(`[data-k=${k}]`);return e?e.value:k==='body'?b:''},{inst,amuta,year,...rest}=x;
     save({...rest,...(v('body')===b?{...(inst?{inst}:{}),...(amuta?{amuta}:{})}:{}),...tagOf({body:v('body')===b?'':v('body'),year:v('year')})})}}
+
+/* ---------- which institution a calculation on the screen is saved under ---------- */
+/* For a screen whose result always belongs to one institution. An institution chosen in the top bar decides. When the top bar
+   shows all bodies, or one association, box gets a list: the institution of the file, or the only one there is, is already
+   chosen, and otherwise the user has to choose before saving. box stays empty when there are no institutions.
+   Returns {file(code): the institution code in the name of the file, use(inst): choose, tag(): what to save, or null when a choice is missing}. */
+function target(box){
+  let picked=null,code='';                            // picked: null = not chosen by the user, '' = without an institution
+  const can=()=>S.body===NONE?[]:insts().filter(i=>S.body[0]==='i'?i.code===S.body.slice(2):S.body[0]==='a'?i.amuta===S.body.slice(2):true);
+  const byFile=()=>insts().find(i=>i.code===code),nm=i=>i.name?`${i.name} (${i.code})`:instName(i.code);
+  const now=()=>{const l=can(),f=byFile();if(S.body[0]==='i')return S.body.slice(2);if(S.body===NONE)return '';
+    if(picked!==null&&(picked===''||l.some(i=>i.code===picked)))return picked;
+    return f&&l.some(i=>i.code===f.code)?f.code:l.length===1?l[0].code:l.length?null:''};
+  const draw=()=>{const l=can(),f=byFile(),c=now(),own=S.body[0]==='i',focus=box.contains(document.activeElement);
+    if(!insts().length)return void(box.innerHTML='');
+    const warn=f&&c!==null&&c!==f.code?`לפי שם הקובץ, הוא של ${nm(f)}. ודאו שהמוסד נכון.`:'';
+    box.innerHTML=(own||S.body===NONE||!l.length?`<p class="note">${c?`החישוב יישמר תחת ${esc(nm(insts().find(i=>i.code===c)||{code:c}))}.`:'החישוב יישמר בלי מוסד.'} לשינוי: הרשימה בראש המסך.</p>`
+      :`<label class="f">המוסד של החישוב<select>${c===null?'<option value="?" selected>בחרו מוסד</option>':''}${l.map(i=>opt(i.code,nm(i),c)).join('')}${opt('','בלי מוסד',c)}</select></label>`)+
+      `<p class="note" role="status">${warn?`<b>${esc(warn)}</b>`:esc((f&&c===f.code&&picked===null&&!own?'המוסד זוהה לפי שם הקובץ.':''))}</p>`;
+    const s=box.querySelector('select');if(s){s.onchange=()=>{if(s.value!=='?'){picked=s.value;draw()}};if(focus)s.focus()}};
+  live={box,draw};draw();
+  return {file(v){code=String(v||'').replace(/^0+/,'');draw()},use(v){picked=v&&insts().some(i=>i.code===v)?v:null;draw()},
+    tag(){const c=now();if(c===null){const s=box.querySelector('select');if(s)s.focus();return null}
+      return tagOf({body:c?'i:'+c:S.body[0]==='a'?S.body:'',year:S.year})}}}
 
 /* ---------- a line on the screens that are not split by institution ---------- */
 function watch(m,id){if(eye)eye.disconnect();
@@ -67,8 +91,8 @@ window.MosditScope=Object.freeze({
   /* a: {items(): every saved row, changed(): called after the user chose something else} */
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
-  stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
-  draw,watch,assign,fits:x=>fits(x),tag:()=>tagOf(S),label,all:()=>set({body:'',year:''}),
+  stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
+  draw,watch,assign,target,fits:x=>fits(x),tag:()=>tagOf(S),label,all:()=>set({body:'',year:''}),
   inst:()=>S.body[0]==='i'?S.body.slice(2):'',instName:()=>S.body[0]==='i'?instName(S.body.slice(2)):'',
   schoolYear:()=>S.year[0]==='s'?+S.year.slice(1):0,taxYear:()=>S.year[0]==='t'?+S.year.slice(1):0
 });
