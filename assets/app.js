@@ -122,6 +122,10 @@ const T=[
  {id:'budgets',cat:'inst',org:true,name:'תקציבי המוסד',desc:'התקציב השנתי והפעילויות של המוסד, משותפים למי שהורשה ושמורים מוצפנים בשרת.'},
  {id:'pupils',cat:'inst',org:true,name:'מצבת התלמידים של המוסד',desc:'רשימת התלמידים לפי שנה, משותפת למי שהורשה במוסד ושמורה מוצפנת בשרת, עם הבדיקות וההשוואה לתקצוב.'},
  {id:'schedule',cat:'staff',org:true,name:'מערכת השעות של המוסד',desc:'מערכת השעות ותכנון המשרה, משותפים למי שהורשה במוסד ושמורים מוצפנים בשרת. מכאן מפרסמים למורים.'},
+ {id:'absences',cat:'staff',org:true,name:'היעדרויות של המוסד',desc:'היעדרויות ומילוי מקום לפי מערכת השעות של המוסד, משותפים למי שהורשה ושמורים מוצפנים בשרת.'},
+ {id:'forecasts',cat:'inst',org:true,also:'fin',name:'תרחישי המוסד',desc:'התרחישים לשלוש שנים של המוסד, משותפים למי שהורשה ושמורים מוצפנים בשרת.'},
+ {id:'banks',cat:'fin',org:true,name:'בנקים והתחייבויות של המוסד',desc:'יתרות, מה שצפוי להיכנס ולצאת והתחייבויות, משותפים למי שהורשה במוסד ושמורים מוצפנים בשרת. בלי תנועות ובלי מספרי חשבון.'},
+ {id:'fees',cat:'inst',org:true,name:'תשלומי ההורים של המוסד',desc:'חיובים, תשלומים ויתרה לכל תלמיד, משותפים למי שהורשה במוסד ושמורים מוצפנים בשרת.'},
  {id:'myschedule',cat:'staff',org:true,name:'המערכת שלי',desc:'מערכת השעות השבועית האישית של מורה. כל מורה רואה רק את עצמו.'},
  {id:'orgbudget',cat:'inst',name:'תקציב שנתי ופעילויות',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
  {id:'scenarios',cat:'inst',also:'fin',needs:'orgbudget',name:'תרחישים לשלוש שנים',desc:'מה קורה לתקציב אם יש פחות תלמידים, נפתחת כיתה או עולה השכר. מקלידים את ההנחות ומשווים בין התרחישים.'},
@@ -175,7 +179,7 @@ function renderNav(){
   const list=seenCats(open),own=ownField;
   Scope.draw();
   $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+(list.some(own)?'<hr>':'')+View.nav(a)+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditOrgMove.has()?a('org-move','העברה מהדפדפן לשרת'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
@@ -506,6 +510,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   else if(id==='search')window.MosditSearch.page(m);
   else if(id==='support')window.MosditSupport.page(m);
   else if(id==='members'&&MosditMembers.has())MosditMembers.page(m);
+  else if(id==='org-move'&&MosditOrgMove.has())MosditOrgMove.page(m,H());
   else if(id==='mailin')window.MosditMailIn.page(m);
   else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='new-year')window.MosditNewYear.page(m);
@@ -519,7 +524,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
-const FOLLOW=['absence','people','cash','parents','monthly','docs','orgbudget','scenarios','timetable','search'];
+const FOLLOW=['org-move','absence','people','cash','parents','monthly','docs','orgbudget','scenarios','timetable','search'];
 function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
@@ -560,7 +565,7 @@ window.MosditApp={
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(S.items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
+      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditOrgMove.has()?[['org-move','העברה מהדפדפן לשרת']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
   stop(){hideChanged();clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
     MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditVault.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},

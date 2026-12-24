@@ -86,16 +86,31 @@ function trim(A){const by=new Map(A.rows.map(r=>[r.id,r]));for(const k of Object
 
 /* ---------- screen ---------- */
 function absence(m,t,H){
-  const {esc,toast,topicHead}=H,L=window.LocalFiles,$=s=>m.querySelector(s),{DAYS,slotText}=MosditTimetable;
-  const TABS=[['day','מי חסר'],['month','סיכום חודשי לשכר'],['set','הגדרות וגיבוי']];
-  let T=null,D=fresh(),user=null,tab='day',date=today(),mo=today().slice(0,7),edit=null,q=Promise.resolve();
+  const L=window.LocalFiles,at=()=>m.querySelector('#ab1');
+  m.innerHTML=H.topicHead(t)+'<div id="ab1"></div>';
+  (async()=>{let user=null,T=null,D=null,q=Promise.resolve();try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,TT),a=await L.getNote(user,NOTE);T=d&&MosditTimetable.clean(d);D=a&&clean(a)}catch(e){user=null}
+    if(!m.isConnected||!at())return;
+    if(!T||!T.versions.some(v=>!v.draft&&v.staff.length)){at().innerHTML='<div class="empty">המסך הזה עובד לפי מערכת השעות, ובדפדפן הזה עוד אין מערכת עם עובדים. <a href="#timetable">למערכת השעות</a></div>';return}
+    /* one body at a time: each has a timetable of its own */
+    const mine=T.versions.filter(MosditScope.mine),real=mine.filter(v=>v.staff.length);
+    if(!real.length||MosditScope.bodies(real).length>1){at().innerHTML=real.length?MosditScope.ask(real):'<div class="empty">לגוף שנבחר בראש המסך אין עדיין מערכת שעות עם עובדים. <a href="#timetable">למערכת השעות</a></div>';return}
+    const ids=l=>new Set(l.flatMap(v=>v.staff.map(p=>p.id))),here=ids(mine);
+    board(at(),{T:{...T,versions:mine},D:D||fresh(),hidden:new Set([...ids(T.versions)].filter(i=>!here.has(i))),
+      store(x){if(!user)return;const o=JSON.parse(JSON.stringify(x));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>H.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))},
+      clear(){q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>H.toast('המחיקה נכשלה'))}},H)})();
+}
+/* The screen itself, in m. Also for what an institution shares (org-work.js). X: T the timetable, D the absences, hidden: staff of
+   bodies that are not shown, store(D) after a change, org: shared, so without a backup file and without clear() */
+function board(m,X,H){
+  const {esc,toast}=H,{T,hidden}=X,$=s=>m.querySelector(s),{DAYS,slotText}=MosditTimetable;
+  const TABS=[['day','מי חסר'],['month','סיכום חודשי לשכר'],['set',X.org?'הגדרות':'הגדרות וגיבוי']];
+  let D=X.D,tab='day',date=today(),mo=today().slice(0,7),edit=null;
   const opt=(l,v)=>l.map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('');
-  const save=()=>{if(!user)return;const o=JSON.parse(JSON.stringify(D));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))};
+  const save=()=>X.store(D);
   /* names come from the timetable: from the newest version that has the person */
-  let hidden=new Set(); // staff of bodies that are not shown now
   const shown=()=>({...D,rows:D.rows.filter(r=>!hidden.has(r.who))});
   const names=()=>{const n={};T.versions.forEach(v=>v.staff.forEach(p=>{n[p.id]=p.name}));return n};
-  let NM={};const name=id=>NM[id]||'עובד שהוסר מהמערכת',ext=id=>(D.ext.find(x=>x.id===id)||{}).name||'ממלא מקום שהוסר';
+  const NM=names(),name=id=>NM[id]||'עובד שהוסר מהמערכת',ext=id=>(D.ext.find(x=>x.id===id)||{}).name||'ממלא מקום שהוסר';
   const who=by=>by===NONE?'בלי מחליף':by.startsWith('x:')?ext(by.slice(2)):name(by);
   const B=()=>$('#ab0'),n2=n=>H.nf.format(n),hrs=r=>r.h1?r.h1===r.h2?`שעה ${r.h1}`:`שעות ${r.h1} עד ${r.h2}`:'יום מלא';
   const dayName=d=>{const i=new Date(parse(d)).getUTCDay();return i===6?'שבת':'יום '+DAYS[i]},cap=(n,one,many)=>n===1?one:n+' '+many;
@@ -160,34 +175,26 @@ function absence(m,t,H){
      <div class="sec panel"><h2>ממלאי מקום מבחוץ</h2><form class="row abd" id="xf"><label class="f">שם<input id="xn" maxlength="80" autocomplete="off"></label><button class="btn g" type="submit">הוספה</button></form><div class="chips sec">${D.ext.map(p=>`<span class="chip">${esc(p.name)} <button type="button" data-xx="${p.id}" data-ask="${esc(p.name)}" aria-label="הסרת ${esc(p.name)}">×</button></span>`).join('')||'<span class="note">עוד לא נוספו.</span>'}</div></div>
      <div class="sec panel"><h2>ימים בלי לימודים</h2><p class="note">שבתות וימי חג מזוהים לבד. חופשות, חול המועד וימים מיוחדים מוסיפים כאן, כדי שלא ייספרו כהיעדרות.</p><form id="vf0"><div class="fl"><label class="f">שם<input id="vn" maxlength="80"></label><label class="f">מתאריך<input id="v1" type="date"></label><label class="f">עד תאריך<input id="v2" type="date"></label></div><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>
       ${D.off.length?`<ul class="vlist">${D.off.map((o,i)=>`<li>${esc(o.name||'בלי שם')}, ${show(o.from)}${o.from===o.to?'':' עד '+show(o.to)} <button class="link" type="button" data-vx="${i}" data-ask="${esc(o.name||show(o.from))}" aria-label="הסרת ${esc(o.name||show(o.from))}">הסרה</button></li>`).join('')}</ul>`:''}</div>
-     <div class="sec panel"><h2>גיבוי</h2><p>ההיעדרויות נשמרות רק בדפדפן הזה. הגיבוי מוצפן בסיסמה. את מערכת השעות מגבים במסך שלה, ובמחשב אחר טוענים קודם אותה.${hidden.size?' הקובץ כולל את כל המוסדות, וטעינה מחליפה את של כולם.':''}</p><div class="fl"><label class="f">סיסמה לקובץ, לפחות ${MIN} תווים<input type="password" id="fp" autocomplete="new-password"></label></div><div class="row abd"><button class="btn g" type="button" id="fd">הורדת גיבוי</button><label class="f">טעינת גיבוי<input type="file" id="fu" accept=".mosdit"></label></div><p class="note" id="sm" role="status">טעינה מחליפה את כל מה שיש כאן עכשיו.</p></div>
-     <div class="sec panel"><h2>מחיקת רשומות ישנות</h2><p class="note">כדאי למחוק מה שכבר לא צריך לשכר.</p><div class="row abd"><label class="f">היעדרויות שהסתיימו לפני<input type="date" id="od"></label><button class="btn g" type="button" id="ob" data-ask="כל ההיעדרויות שהסתיימו לפני התאריך שנבחר">מחיקה</button><button class="btn g" type="button" id="oz" data-ask="${hidden.size?'כל ההיעדרויות של הגוף שמוצג כאן':'כל ההיעדרויות וההגדרות במסך הזה'}">מחיקת הכול</button></div></div>`;
+     ${X.org?'':`<div class="sec panel"><h2>גיבוי</h2><p>ההיעדרויות נשמרות רק בדפדפן הזה. הגיבוי מוצפן בסיסמה. את מערכת השעות מגבים במסך שלה, ובמחשב אחר טוענים קודם אותה.${hidden.size?' הקובץ כולל את כל המוסדות, וטעינה מחליפה את של כולם.':''}</p><div class="fl"><label class="f">סיסמה לקובץ, לפחות ${MIN} תווים<input type="password" id="fp" autocomplete="new-password"></label></div><div class="row abd"><button class="btn g" type="button" id="fd">הורדת גיבוי</button><label class="f">טעינת גיבוי<input type="file" id="fu" accept=".mosdit"></label></div><p class="note" id="sm" role="status">טעינה מחליפה את כל מה שיש כאן עכשיו.</p></div>`}
+     <div class="sec panel"><h2>מחיקת רשומות ישנות</h2><p class="note">כדאי למחוק מה שכבר לא צריך לשכר.</p><div class="row abd"><label class="f">היעדרויות שהסתיימו לפני<input type="date" id="od"></label><button class="btn g" type="button" id="ob" data-ask="כל ההיעדרויות שהסתיימו לפני התאריך שנבחר">מחיקה</button>${X.org?'':`<button class="btn g" type="button" id="oz" data-ask="${hidden.size?'כל ההיעדרויות של הגוף שמוצג כאן':'כל ההיעדרויות וההגדרות במסך הזה'}">מחיקת הכול</button>`}</div></div>`;
     B().querySelectorAll('[data-of]').forEach(c=>c.onchange=()=>{const on=new Set(D.offer);c.checked?on.add(c.dataset.of):on.delete(c.dataset.of);D.offer=STATES.map(s=>s[0]).filter(s=>on.has(s));save()});
     $('#oa').onchange=e=>{D.admin=e.target.checked;save()};$('#oi').onchange=e=>{D.ind=e.target.checked;save()};
     $('#xf').onsubmit=e=>{e.preventDefault();const n=$('#xn').value.trim();if(!n)return;D.ext.push({id:uid(),name:n});save();draw();$('#xn').focus()};
     B().querySelectorAll('[data-xx]').forEach(b=>b.onclick=()=>{const k='x:'+b.dataset.xx;if(Object.values(D.covers).some(c=>c.by===k))return toast('יש שעות שרשומות על השם הזה, ולכן הוא לא הוסר');D.ext=D.ext.filter(x=>x.id!==b.dataset.xx);save();draw()});
     $('#vf0').onsubmit=e=>{e.preventDefault();const a=$('#v1').value,b=$('#v2').value||a;if(parse(a)==null||parse(b)==null||b<a)return toast('בדקו את התאריכים');D.off.push({name:$('#vn').value.trim(),from:a,to:b});D.off.sort((x,y)=>x.from<y.from?-1:1);save();draw();$('#vn').focus()};
     B().querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{D.off.splice(+b.dataset.vx,1);save();draw()});
-    $('#fd').onclick=async()=>{const p=$('#fp').value;if(p.length<MIN)return say(`בוחרים סיסמה של ${MIN} תווים לפחות.`);
+    if(!X.org)$('#fd').onclick=async()=>{const p=$('#fp').value;if(p.length<MIN)return say(`בוחרים סיסמה של ${MIN} תווים לפחות.`);
       try{const x=await MosditPayments.seal(D,p,APP);say(await MosditExport.file({what:'היעדרויות, קובץ מוצפן',count:D.rows.length,name:'mosdit-absence-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}};
-    $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!$('#fp').value){e.target.value='';return say('כותבים קודם את הסיסמה של הקובץ, ואז בוחרים אותו שוב.')}
+    if(!X.org)$('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!$('#fp').value){e.target.value='';return say('כותבים קודם את הסיסמה של הקובץ, ואז בוחרים אותו שוב.')}
       let d=null;try{d=clean(await MosditPayments.unseal(await f.text(),$('#fp').value,APP))}catch(er){}if(!m.isConnected||!$('#sm'))return;if(!d){e.target.value='';return say('הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של היעדרויות. דבר לא השתנה.')}
       D=d;edit=null;save();draw();toast('הגיבוי נטען')};
     $('#ob').onclick=()=>{const d=$('#od').value;if(parse(d)==null)return toast('בחרו תאריך');const n=D.rows.length;D.rows=D.rows.filter(r=>r.to>=d||hidden.has(r.who));trim(D);edit=null;save();draw();toast(n===D.rows.length?'אין מה למחוק':cap(n-D.rows.length,'נמחקה היעדרות אחת','היעדרויות נמחקו'))};
-    $('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size&&D.rows.some(r=>hidden.has(r.who))){D.rows=D.rows.filter(r=>hidden.has(r.who));trim(D);save();return draw()}D=fresh();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה'));draw()}}
+    if(!X.org)$('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size&&D.rows.some(r=>hidden.has(r.who))){D.rows=D.rows.filter(r=>hidden.has(r.who));trim(D);save();return draw()}D=fresh();X.clear();draw()}}
   };
   const draw=()=>{m.querySelectorAll('[data-ab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ab===tab));const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};
-  m.innerHTML=topicHead(t)+'<div id="ab1"></div>';
-  (async()=>{try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,TT),a=await L.getNote(user,NOTE);T=d&&MosditTimetable.clean(d);D=a&&clean(a)||fresh()}catch(e){user=null}
-    if(!m.isConnected||!$('#ab1'))return;
-    if(!T||!T.versions.some(v=>!v.draft&&v.staff.length)){$('#ab1').innerHTML='<div class="empty">המסך הזה עובד לפי מערכת השעות, ובדפדפן הזה עוד אין מערכת עם עובדים. <a href="#timetable">למערכת השעות</a></div>';return}
-    /* one body at a time: each has a timetable of its own */
-    const mine=T.versions.filter(MosditScope.mine),real=mine.filter(v=>v.staff.length);
-    if(!real.length||MosditScope.bodies(real).length>1){$('#ab1').innerHTML=real.length?MosditScope.ask(real):'<div class="empty">לגוף שנבחר בראש המסך אין עדיין מערכת שעות עם עובדים. <a href="#timetable">למערכת השעות</a></div>';return}
-    const ids=l=>new Set(l.flatMap(v=>v.staff.map(p=>p.id))),here=ids(mine);hidden=new Set([...ids(T.versions)].filter(i=>!here.has(i)));T={...T,versions:mine};
-    NM=names();$('#ab1').innerHTML=`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-ab="${k}">${n}</button>`).join('')}</div><div id="ab0"></div>`;
-    m.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{tab=b.dataset.ab;edit=null;draw()});draw()})();
+  m.innerHTML=`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-ab="${k}">${n}</button>`).join('')}</div><div id="ab0"></div>`;
+  m.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{tab=b.dataset.ab;edit=null;draw()});draw();
 }
 window.MosditCalcs.absence=absence;
-window.MosditAbsence={book,clean,overlap,trim,fresh};
+window.MosditAbsence={TYN,board,book,clean,overlap,trim,fresh};
 })();

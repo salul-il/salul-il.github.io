@@ -18,6 +18,10 @@ const plan=o=>({parts:(o.parts||[]).map(p=>pick(p,['name','amount'])),acts:(o.ac
 const toBudget=(x,org)=>({id:x.id,name:org,year:x.data.name,frame:txt(x.data.frame),...(x.data.draft?{draft:true}:{}),...(x.data.lock?{lock:x.data.lock}:{}),...plan(x.hidden)});
 const toRow=(b,rev)=>({...(rev?{id:b.id,rev}:{}),data:{name:b.year,frame:txt(b.frame),...(b.draft?{draft:YES}:{}),...(b.lock?{lock:b.lock}:{})},hidden:plan(b)});
 
+/* the saved budgets of an institution, to fill an estimate from (org-work.js) */
+async function read(O){const call=(action,o)=>Backend.vaultCall({action,module:'budgets',org:O.id,...o}),l=(await call('list')).rows.filter(r=>r.data);if(!l.length)return [];
+  return (await call('open',{ids:l.map(r=>r.id),why:'view'})).rows.map(x=>toBudget({id:x.id,data:l.find(r=>r.id===x.id).data,hidden:x.hidden},O.name))}
+
 async function budgets(m,t,H){
   const F=MosditVault.frame('budgets',m,t,H,'נשמר מוצפן בשרת ומשותף למי שמנהל המוסד הרשה. שינוי נשמר רק בלחיצה על „שמירה בשרת”. לא כותבים כאן מידע רפואי, מספרי זהות או פרטי בנק.');if(!F)return;
   const {O,box}=F,{esc,toast}=H,call=(action,o)=>Backend.vaultCall({action,module:'budgets',org:O.id,...o}),$=s=>box.querySelector(s);
@@ -105,5 +109,5 @@ function transfers(m,t,H){
   refresh()}
 
 Object.assign(window.MosditCalcs,{budgets,transfers});
-window.MosditOrgMoney=Object.freeze({reset});
+window.MosditOrgMoney=Object.freeze({reset,read,toRow,toBudget});
 })();

@@ -26,6 +26,11 @@ const json=v=>JSON.stringify(toRow(v));
 const blank=v=>!v.staff.length&&!v.classes.length&&!v.acts.length;
 const changed=w=>w.D.versions.filter(v=>{const b=w.base.get(v.id);return b?b.json!==json(v):!blank(v)}),gone=w=>[...w.base.keys()].filter(k=>!w.D.versions.some(v=>v.id===k));
 
+/* the saved timetable of an institution, for the absences (org-work.js). Null when there is none */
+async function read(org){const call=(action,o)=>Backend.vaultCall({action,module:'schedule',org,...o}),l=(await call('list')).rows.filter(r=>r.data);if(!l.length)return null;
+  const D=window.MosditTimetable.clean({v:1,versions:(await call('open',{ids:l.map(r=>r.id),why:'view'})).rows.map(x=>toVersion({data:l.find(r=>r.id===x.id).data,hidden:x.hidden}))});
+  if(D)D.versions.sort((a,b)=>a.from<b.from?-1:1);return D}
+
 async function schedule(m,t,H){const TT=window.MosditTimetable;
   const F=MosditVault.frame('schedule',m,t,H,'מערכת השעות נשמרת מוצפנת בשרת ומשותפת למי שמנהל המוסד הרשה. מי שמורשה כאן רואה את כל העובדים, השעות ואחוזי הגמול. מורה שצריך לראות רק את עצמו מקבל הרשאה ל„המערכת שלי”. לא כותבים כאן מידע רפואי או סיבה להיעדרות.');if(!F)return;
   const {O,box}=F,{esc,toast}=H,$=s=>box.querySelector(s),run=act(toast),call=(action,o)=>Backend.vaultCall({action,module:'schedule',org:O.id,...o});
@@ -150,5 +155,5 @@ function pupils(m,t,H){const ST=window.MosditStudents,HEB=MosditCohort.HEB;
   refresh()}
 
 Object.assign(window.MosditCalcs,{schedule,myschedule,pupils});
-window.MosditOrgSchool=Object.freeze({reset});
+window.MosditOrgSchool=Object.freeze({reset,read,toRow,toVersion,act,bar,barState,failed});
 })();

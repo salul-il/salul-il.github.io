@@ -62,10 +62,11 @@ function readPays(set,rows,H){
   return{add,bad,dup}}
 /* a saved file is input like any other: only known fields come in */
 function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Error('format');const int=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+  const seen=new Set(),fresh=x=>{const v=/^[\w-]{1,40}$/.test(x)&&!seen.has(x)?x:uid();seen.add(v);return v};   // a payment keeps its id
   return o.sets.map(s=>{const kids=(s.kids||[]).map(k=>({id:str(k.id,40),name:str(k.name),cls:str(k.cls,20),parent:str(k.parent)})).filter(k=>k.id&&k.name),K=new Set(kids.map(k=>k.id));
     const charges=(s.charges||[]).filter(c=>str(c.id)&&int(c.ag)&&isDate(c.due)).map(c=>({id:str(c.id,40),name:str(c.name),type:TYPES.includes(c.type)?c.type:'אחר',ag:c.ag,due:c.due,n:Math.min(12,Math.max(1,int(c.n)||1)),cls:str(c.cls,200)})),C=new Set(charges.map(c=>c.id));
     const over={};Object.entries(s.over||{}).forEach(([k,v])=>{const [a,b]=k.split('|');if(K.has(a)&&C.has(b)&&int(v)!=null)over[k]=v});
-    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:uid(),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:''}))}})}
+    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:fresh(p.id),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:''}))}})}
 
 /* ---------- screen ---------- */
 const TABS=[['st','מצב הגבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
@@ -73,11 +74,17 @@ const TABS=[['st','מצב הגבייה'],['kids','תלמידים'],['ch','חיו
 let gen=0;
 const data=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D)D=Array.isArray(d)?d:[]}return D};
 async function parents(m,t,H){
-  const {esc,ils,toast,topicHead,readFile}=H,L=window.LocalFiles,money=a=>ils(a/100);let id=null,timer=0,edit=null,only='',cls='';
+  const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
   const g=gen;try{id=await Backend.uid();if(g===gen)await data(id)}catch(e){if(g===gen){D=D||[];id=null}}
   if(g!==gen||!m.isConnected)return;
-  let all=D;const store=()=>{clearTimeout(timer);const x=all;timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  board(m,{all:D,alive:x=>D===x,swap:x=>{D=x},store:x=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)},
+    where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+/* The lists themselves, inside #pp of m. Also for the lists that an institution shares (org-work.js). X: all the lists, store(all)
+   after a change, where: the line about where it is kept, org: the name of the institution. Without org: alive and swap, for a file */
+function board(m,X,H){
+  const {esc,ils,toast,readFile}=H,money=a=>ils(a/100),MosditScope=X.org?window.MosditScope.none(X.org):window.MosditScope,tabs=X.org?TABS.filter(x=>x[0]!=='file'):TABS;let edit=null,only='',cls='';
+  let all=X.all;const store=()=>X.store(all);if(!tabs.some(x=>x[0]===tab))tab='st';
   const S=()=>all.find(s=>s.id===cur),box=()=>m.querySelector('#pb');
   /* the question before a deletion is asked by app.js (data-ask) */
   const drop=(b,fn)=>{b.onclick=()=>{fn();store();draw()}};
@@ -86,13 +93,13 @@ async function parents(m,t,H){
 
   function draw(){const list=all.filter(MosditScope.mine),s=list.find(x=>x.id===cur)||list[0],free=all.map(x=>({x,name:x.name+' · '+x.year}));cur=s?s.id:'';
     m.querySelector('#pp').innerHTML=`<form class="panel" id="pn" novalidate><div class="fl">${s?`<label class="f">רשימה<select id="pc">${list.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="pi" maxlength="80" value="${esc(MosditScope.instName())}"></label><label class="f">שנת לימודים<input id="py" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">רשימה חדשה</button></div>
-      <p class="note">${id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'} לא להזין מספרי זהות, כרטיסי אשראי או פרטי בנק.</p>${s?MosditScope.ownLine(s.id,s.name,s):''}</form>${MosditScope.loose(free,['רשימה אחת','רשימות','מוצגת'])}
-      ${s?'':`<div class="row"><button class="btn g" type="button" id="pf0">פתיחת קובץ מוצפן</button></div><div id="pb"></div>`}
-      ${s?`<div class="seg btabs sec" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-qt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="pb"></div>`:''}`;
+      <p class="note">${X.where} לא להזין מספרי זהות, כרטיסי אשראי או פרטי בנק.</p>${s?MosditScope.ownLine(s.id,s.name,s):''}</form>${MosditScope.loose(free,['רשימה אחת','רשימות','מוצגת'])}
+      ${s?'':X.org?'<div class="empty">עוד אין כאן רשימות.</div>':`<div class="row"><button class="btn g" type="button" id="pf0">פתיחת קובץ מוצפן</button></div><div id="pb"></div>`}
+      ${s?`<div class="seg btabs sec" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-qt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="pb"></div>`:''}`;
     MosditScope.take(m,free,()=>{store();draw()});MosditScope.own(m.querySelector('#pp'),()=>s,()=>{store();draw()});
     m.querySelector('#pn').onsubmit=e=>{e.preventDefault();const name=str(m.querySelector('#pi').value),year=str(m.querySelector('#py').value,20);if(!name||!year)return toast('צריך שם מוסד ושנת לימודים');if(all.some(x=>x.name===name&&x.year===year&&(MosditScope.mine(x)||!MosditScope.bodyOf(x))))return toast('כבר יש רשימה למוסד ולשנה האלה');
       cur=uid();all.push({id:cur,...MosditScope.mark(),name,year,kids:[],charges:[],over:{},pays:[]});tab='kids';open='';store();draw()};
-    if(!s){m.querySelector('#pf0').onclick=()=>file(box());return}
+    if(!s){if(m.querySelector('#pf0'))m.querySelector('#pf0').onclick=()=>file(box());return}
     m.querySelector('#pc').onchange=e=>{cur=e.target.value;open='';edit=null;cls='';draw()};
     m.querySelectorAll('[data-qt]').forEach(b=>b.onclick=()=>{tab=b.dataset.qt;edit=null;draw()});
     ({st,kids,ch,pay,file})[tab](box(),s)}
@@ -173,8 +180,8 @@ async function parents(m,t,H){
     let sure=false;$('#ff').onchange=()=>{sure=false};
     $('#fo').onclick=async()=>{const f=$('#ff').files[0];if(!f)return say('בחרו קובץ לפתיחה.');if(all.length&&!sure){sure=true;return say('הפתיחה תחליף את כל הרשימות, של כל המוסדות. ללחוץ שוב כדי להמשיך.')}say('פותח…');
       let n;try{n=load(await MosditPayments.unseal(await f.text(),$('#fp').value))}catch(e){return say('הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
-      if(!m.isConnected||D!==all)return;D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
+      if(!m.isConnected||!X.alive(all))return;X.swap(all=n);cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
-window.MosditParents={reset(){gen++;D=null;cur='';tab='st';open=''},data,dues,account,expected,table,match,readPays,load,later,KCOL,PCOL};
+window.MosditParents={reset(){gen++;D=null;cur='';tab='st';open=''},board,data,dues,account,expected,table,match,readPays,load,later,KCOL,PCOL};
 Object.assign(window.MosditCalcs,{parents});
 })();

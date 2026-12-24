@@ -1,6 +1,7 @@
 /* org-vault.js: working data that an institution keeps on the server, encrypted, and shares between its people (M-077).
    Two screens are here: payees (suppliers and payees) and team (staff). The others are in org-money.js (budgets,
-   transfers) and in org-school.js (timetable, pupils, a teacher's own hours), and use frame() and boss() of this file. Encryption, permissions and the log are on the server:
+   transfers), in org-school.js (timetable, pupils, a teacher's own hours) and in org-work.js (absences, estimates, banks,
+   parents' payments), and use frame() and boss() of this file. Encryption, permissions and the log are on the server:
    supabase/functions/org-vault and supabase/org-vault.sql. Until both are on, vault_state says off and nothing appears.
    The list holds only the last digits of identity and account numbers. The rest comes by a click, is logged, and is
    hidden again after a minute. Nothing from here is written to the browser's storage. */
@@ -26,11 +27,13 @@ const OFF={on:false,need_2fa:false,waiting:[],orgs:[]};
 let S=OFF,run=0,view={};
 async function load(){const me=++run;let r=null;try{r=await Backend.vaultState()}catch(e){}if(me===run)S=Object.assign({},OFF,r||{});return S.on}
 const orgsOf=mod=>S.orgs.filter(o=>o.module===mod&&(mod!=='myschedule'||!o.manages));
-const MODS=['payees','team','budgets','transfers','schedule','pupils','myschedule'];
+const MODS=['payees','team','budgets','transfers','schedule','pupils','myschedule','absences','forecasts','banks','fees'];
 /* waiting: what two-factor would open. A manager sees every teacher's hours in the timetable, so „my hours” is not for managers */
 const has=id=>MODS.includes(id)&&S.on&&(S.need_2fa&&S.waiting.includes(id)||orgsOf(id).length>0);
 const can=(id,org)=>orgsOf(id).some(o=>o.id===org);
-const reset=()=>{run++;S=OFF;view={};window.MosditOrgMoney.reset();window.MosditOrgSchool.reset()};
+/* what the other files of the shared screens hold in memory */
+const forget=()=>['MosditOrgMoney','MosditOrgSchool','MosditOrgWork','MosditOrgMove'].forEach(k=>window[k].reset());
+const reset=()=>{run++;S=OFF;view={};forget()};
 
 const names=d=>d.f.filter(x=>!x[4]).map(x=>x[0]),secret=d=>d.f.filter(x=>x[4]).map(x=>x[0]);
 const today=()=>{const x=new Date();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
@@ -50,7 +53,7 @@ function frame(mod,m,t,H,text){const {esc,topicHead}=H,mine=orgsOf(mod);
 /* what only a manager of the institution has: who saw and changed, everything in one file, and erasing */
 const boss={
   html:(O,n,holds,esc)=>O.manages?`<div class="sec panel" id="vm"><h2>למנהל המוסד</h2><div class="row"><button class="btn g" type="button" id="vh">מי ראה ושינה</button><button class="btn g" type="button" id="vx" ${n?'':'disabled'}>הורדת כל הנתונים</button></div><p class="note">הקובץ שיורד לא מוצפן ${holds}, ולכן מוחקים אותו מהמחשב אחרי השימוש.</p><div id="vhl"></div>
-       <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את כל מה ש${esc(O.name)} שמר כאן: ספקים, מוטבים, עובדים, תקציבים, העברות, מערכת שעות ותלמידים, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><p id="vew">המחיקה דורשת שני אנשים: אחד מבקש, ומנהל נוסף מאשר תוך 14 ימים.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vne" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit" disabled>בקשה למחיקה</button><button class="btn g" type="button" id="vec" hidden>ביטול הבקשה</button></div></form></div>`:'',
+       <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את כל מה ש${esc(O.name)} שמר כאן: ספקים, מוטבים, עובדים, תקציבים, תרחישים, העברות, בנקים והתחייבויות, מערכת שעות, היעדרויות, תלמידים ותשלומי הורים, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><p id="vew">המחיקה דורשת שני אנשים: אחד מבקש, ומנהל נוסף מאשר תוך 14 ימים.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vne" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit" disabled>בקשה למחיקה</button><button class="btn g" type="button" id="vec" hidden>ביטול הבקשה</button></div></form></div>`:'',
   /* everything, for the file. A damaged card cannot be in it, and the user is told */
   async all(call,toast){const r=await call('open',{why:'export'});if(r.broken)toast(`${r.broken} כרטיסים פגומים לא נכללו בקובץ`);return r.rows},
   wire(box,O,mod,{act,name,toast,esc,done,file}){const $=s=>box.querySelector(s);if(!O.manages)return;
@@ -64,7 +67,7 @@ const boss={
       $('#vew').textContent=!asked?'המחיקה דורשת שני אנשים: אחד מבקש, ומנהל נוסף מאשר תוך 14 ימים.':mine?`ביקשת למחוק ב-${day}. הבקשה מחכה לאישור של מנהל נוסף, ועד אז דבר לא נמחק.`:`יש בקשה למחוק הכול, של ${asked.by||'מנהל אחר'}, מ-${day}. אישור שלך מוחק מיד.`};look();
     $('#vec').onclick=()=>act($('#ve'),async()=>{await Backend.vaultEraseCancel(O.id);toast('הבקשה בוטלה')}).then(look);
     $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vne').value;act($('#ve'),async()=>{if(!asked){await Backend.vaultEraseAsk(O.id,n);$('#vne').value='';toast('הבקשה נרשמה. מנהל נוסף צריך לאשר');return}
-      const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);window.MosditOrgMoney.reset();window.MosditOrgSchool.reset();await done()}).then(look)}}};
+      const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);forget();await done()}).then(look)}}};
 
 function screen(mod,m,t,H){
   const {esc,toast}=H,d=DEF[mod],pay=mod==='payees',G=window.MosditPayGuard;
@@ -140,5 +143,7 @@ function screen(mod,m,t,H){
   refresh()}
 
 Object.assign(window.MosditCalcs,{payees:(m,t,H)=>screen('payees',m,t,H),team:(m,t,H)=>screen('team',m,t,H)});
-window.MosditVault=Object.freeze({load,has,any:()=>MODS.some(has),can,reset,live:()=>S.on?MODS:[],frame,boss,heb});
+/* institutions where the user may write, each with what may be written there: for the move from the browser (org-move.js) */
+const writable=()=>{const by=new Map();S.orgs.filter(o=>o.can_write&&o.module!=='myschedule').forEach(o=>{if(!by.has(o.id))by.set(o.id,{id:o.id,name:o.name,mods:[]});by.get(o.id).mods.push(o.module)});return [...by.values()]};
+window.MosditVault=Object.freeze({load,has,writable,any:()=>MODS.some(has),can,reset,live:()=>S.on?MODS:[],frame,boss,heb});
 })();

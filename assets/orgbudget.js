@@ -87,6 +87,6 @@ function board(box,data,{store,note,name:only='',write=true,remove=store},H){
     if(isClosed(b)||!write){box.querySelectorAll('[data-o],#opn,#opa,#oa :is(input,select,button),[data-ia],[data-ad],[data-ix],#obd').forEach(x=>{x.disabled=true});if($('#obo'))$('#obo').onclick=()=>{delete b.lock;store(b);draw()}}
     totals()}
   draw();return {draw(id){if(id)cur=id;draw()}}}
-window.OrgBudget={board,sameYear:(a,b)=>bare(a)===bare(b),PARTS,CATS,reset(){gen++;D=null;cur=''},summary,compare,data:read,save,yearNum,yearOf,nextYear,activate,dropDraft};
+window.OrgBudget={board,yearKey:bare,sameYear:(a,b)=>bare(a)===bare(b),PARTS,CATS,reset(){gen++;D=null;cur=''},summary,compare,data:read,save,yearNum,yearOf,nextYear,activate,dropDraft};
 Object.assign(window.MosditCalcs,{orgbudget});
 })();

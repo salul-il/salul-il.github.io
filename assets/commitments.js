@@ -52,8 +52,8 @@ function offers(data,docs){
 
 /* ---------- the tab ---------- */
 let edit=null,note='';
-function tab(b,{data,keep,put,cut,swap,moved,store,go,H,today,where,money,dmy,uid}){
-  const $=s=>b.querySelector(s),{ils,toast}=H,docs=fromDocs(H.items('docs')),L=data.commits;
+function tab(b,{scope:MosditScope,files,data,keep,put,cut,swap,moved,store,go,H,today,where,money,dmy,uid}){
+  const $=s=>b.querySelector(s),{ils,toast}=H,docs=fromDocs(files),L=data.commits;
   const e=edit||{type:'lease',freq:'1',after:'ask',before:BEFORE},src=e.doc&&docs.find(d=>d.key===e.doc);
   const opt=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${k}" ${k===String(cur)?'selected':''}>${Array.isArray(n)?n[0]:n}</option>`).join('');
   const names=window.MosditPayments?[...new Set(MosditPayments.names())]:[],free=docs.filter(d=>!L.some(c=>c.doc===d.key));
@@ -103,5 +103,5 @@ function tab(b,{data,keep,put,cut,swap,moved,store,go,H,today,where,money,dmy,ui
     if(!b.isConnected)return;if(done){toast('נוסף למשימות שלך');again('#kh')}else x.disabled=false});
   if($('#kd'))$('#kd').onclick=()=>MosditExport.file({what:'מרשם התחייבויות',name:'mosdit-commitments.csv',table:[['סוג','עם מי ועל מה','סיום או חידוש','מה קורה בסיום','תאריך התזכורת','סכום לתשלום','כל כמה זמן','התשלום הקרוב'],...rows.map(({c,s})=>[TYPES[c.type][0],c.name,dmy(s.end),AFTER[c.after],dmy(s.act),c.amount||'',c.amount?FREQ[c.freq]:'',dmy(c.pay)])]});
 }
-window.MosditCommit={tab,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
+window.MosditCommit={TYPES,tab,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
 })();
