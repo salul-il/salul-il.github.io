@@ -25,6 +25,7 @@ window.Backend=Object.freeze({
     const t=(c.amr||[]).map(a=>a.timestamp).filter(Number.isFinite);return t.length&&Number.isFinite(c.iat)&&Number.isFinite(c.exp)?{start:Math.min(...t),iat:c.iat,exp:c.exp}:null}catch(e){return null}},
   async user(){const {data,error}=await sb.auth.getUser();chk(error);return data.user},
   async uid(){return myId()},
+  async weeklyMailActive(){const {data,error}=await sb.rpc('weekly_mail_active');chk(error);return data===true},   // supabase/weekly-mail.sql
   async setPrefs(prefs){const {error}=await sb.auth.updateUser({data:prefs});chk(error)},
 
   /* ---- sign in / sign up ---- */

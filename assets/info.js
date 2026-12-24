@@ -1,5 +1,5 @@
 /* info.js: the explanation at the top of each screen, the information center (#info), the yearly calendar (#calendar)
-   and the help page (#help). M-125, M-173, M-128, M-009, M-115.
+   and the help page (#help). M-125, M-173, M-128, M-009, M-115, M-011.
    No text of an item is written here: this file is public. Everything comes from the database (supabase/site-content.sql),
    which sends a client only what the admin exposed. Until that file is installed, nothing of this appears. */
 (function(){
@@ -9,7 +9,7 @@ const CATS=['כוח אדם ושכר','תלמידים ושילוב','כספים �
 const TYPES={gan:'גני ילדים',yesodi:'יסודי',high:'על יסודי',special:'חינוך מיוחד',amuta:'עמותה או חל״צ'};
 const ROLES={owner:'בעלות',manager:'מנהל',office:'מזכירות',finance:'כספים ושכר',maint:'מנהל משק',counselor:'יועצת',teacher:'עובד הוראה'};
 const STATUS={verified:'אומת',partial:'אומת חלקית',unverified:'לא אומת'};
-const GROUPS={deadline:'מועד הגשה או דיווח',vacation:'חופשה'},REPEAT={none:'חד-פעמי',year:'חוזר כל שנה',month:'חוזר כל חודש'};
+const PARTS={faq:'שאלות נפוצות',guide:'מדריך שימוש'},GROUPS={deadline:'מועד הגשה או דיווח',vacation:'חופשה'},REPEAT={none:'חד-פעמי',year:'חוזר כל שנה',month:'חוזר כל חודש'};
 const SOON=30,WEEK=7;
 let C=[],ready=Promise.resolve(),onLoad=()=>{},pref={types:[],roles:[]},run=0;
 const admin=()=>MosditAuth.isAdmin(),of=k=>C.filter(x=>x.kind===k),toast=t=>MosditAuth.toast(t);
@@ -61,7 +61,7 @@ const FORM={
   info:[['title','כותרת','text',1],['cat','קטגוריה','pick',CATS],['text','תקציר','area'],['who','למי זה נוגע','text'],['steps','פירוט וצעדים, אחד בכל שורה','lines'],SRC,['checked','המקור נבדק לאחרונה','date']],
   date:[['title','מה המועד','text',1],['group','סוג','pick',GROUPS],['from','מתאריך','date',1],['to','עד תאריך (אם זו תקופה)','date'],['repeat','חזרה','pick',REPEAT],['when','איך לכתוב את המועד, אם אין יום מדויק','text'],
     ['who','למי זה נוגע','text'],['types','סוגי מוסד (ריק: כולם)','many',TYPES],['roles','תפקידים (ריק: כולם)','many',ROLES],['caution','הערה שמופיעה ליד המועד','text'],SRC],
-  faq:[['q','שאלה','text',1],['cat','קטגוריה','text'],['a','תשובה','area',1]]};
+  faq:[['q','שאלה, או שם הפעולה במדריך','text',1],['group','איפה זה מופיע','pick',PARTS],['cat','קטגוריה','text'],['a','תשובה, או מה עושים כאן','area',1],['steps','צעדים, אחד בכל שורה','lines'],['go','מזהה המסך, לכפתור שפותח אותו (למשל budget)','text'],['tip','כדאי לדעת','text']]};
 const opts=o=>Array.isArray(o)?o.map(v=>[v,v]):Object.entries(o);
 function edit(m,x,back){
   const F=FORM[x.kind],d=x.data,val=([k,,t])=>t==='lines'?list(d[k]).join('\n'):t==='src'?list(d[k]).map(l=>l.t+(l.u?' | '+l.u:'')).join('\n'):d[k]||'';
@@ -116,12 +116,23 @@ function infoPage(m){
     m.querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>{infoTab=b.dataset.it;draw()});wire(m,draw)};
   draw()}
 
-/* ---------- help ---------- */
+/* ---------- help: the guide, by screen, and the questions. Only parts of screens that this user can open ---------- */
+const inGuide=x=>x.data.group==='guide',usable=x=>!x.data.go||(x.data.go==='admin'?admin():MosditApp.canOpen(x.data.go));
+let helpTab='',helpWord='',helpAt='';
 function helpPage(m){
-  const draw=()=>{if(!m.isConnected)return;const F=of('faq'),cats=[...new Set(F.map(x=>x.data.cat||'כללי'))];
-    m.innerHTML=`<h1>עזרה</h1>${lead('צעדים ראשונים ושאלות נפוצות. לא מצאתם תשובה? <a href="#support">פנייה למנהל המערכת</a>.')}${admin()?'<div class="row"><button class="btn g" type="button" data-in="faq">+ שאלה חדשה</button></div>':''}`+
-    (cats.map(c=>`<div class="sec panel"><h2>${esc(c)}</h2>${F.filter(x=>(x.data.cat||'כללי')===c).map(x=>`<details class="faq"><summary>${esc(x.data.q)}${exposed(x)}</summary><p>${esc(x.data.a).replace(/\n/g,'<br>')}</p>${noteOf(x)}${admin()?`<div class="row">${tools(x)}</div>`:''}</details>`).join('')}</div>`).join('')||'<div class="sec empty">עוד אין כאן תוכן.</div>');
-    wire(m,draw)};
+  const item=x=>{const d=x.data;return `<details class="faq" data-h="${esc(x.key)}"><summary>${esc(d.q)}${exposed(x)}</summary><p>${esc(d.a).replace(/\n/g,'<br>')}</p>${list(d.steps).length?`<ol class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}${d.tip?`<p class="note"><b>כדאי לדעת:</b> ${esc(d.tip)}</p>`:''}${noteOf(x)}${d.go||admin()?`<div class="row">${d.go?`<a class="btn g" href="#${esc(d.go)}">פתיחת המסך</a>`:''}${tools(x)}</div>`:''}</details>`};
+  const fill=()=>{const w=helpWord.toLowerCase().split(/\s+/).filter(Boolean),A=of('faq').filter(usable),
+      R=A.filter(x=>w.length?w.every(k=>[x.data.q,x.data.a,x.data.cat,x.data.tip,...list(x.data.steps)].join(' ').toLowerCase().includes(k)):inGuide(x)===(helpTab==='guide')),cats=[...new Set(R.map(x=>x.data.cat||'כללי'))];
+    m.querySelector('#hlist').innerHTML=cats.map(c=>`<div class="sec panel"><h2>${esc(c)}</h2>${R.filter(x=>(x.data.cat||'כללי')===c).map(item).join('')}</div>`).join('')||`<div class="sec empty">${w.length?'לא נמצאה תשובה.':'עוד אין כאן תוכן.'}</div>`;
+    m.querySelector('#hcount').textContent=w.length?(R.length===1?'נמצאה תשובה אחת':'נמצאו '+R.length+' תשובות'):'';wire(m,draw)};
+  const draw=()=>{if(!m.isConnected)return;const A=of('faq').filter(usable),n=k=>A.filter(x=>inGuide(x)===(k==='guide')).length;
+    const at=helpAt&&A.find(x=>x.key===helpAt);helpAt='';if(at){helpTab=inGuide(at)?'guide':'faq';helpWord=''}else if(!helpTab||!n(helpTab))helpTab=n('guide')?'guide':'faq';
+    m.innerHTML=`<h1>עזרה</h1>${lead('איך עובדים עם כל מסך, ותשובות לשאלות נפוצות. לא מצאתם? <a href="#support">פנייה למנהל המערכת</a>.')}
+    <div class="fl"><label class="f">חיפוש בעזרה<input id="hq" type="search" value="${esc(helpWord)}"></label></div><p class="note" id="hcount" role="status"></p>
+    ${n('guide')&&n('faq')?`<div class="seg btabs" role="group" aria-label="חלקי העזרה">${['guide','faq'].map(k=>`<button type="button" data-ht="${k}" aria-pressed="${helpTab===k}">${PARTS[k]} (${n(k)})</button>`).join('')}</div>`:''}${admin()?'<div class="row"><button class="btn g" type="button" data-in="faq">+ פריט חדש</button></div>':''}<div id="hlist"></div>`;
+    m.querySelector('#hq').oninput=e=>{helpWord=e.target.value;fill()};
+    m.querySelectorAll('[data-ht]').forEach(b=>b.onclick=()=>{helpTab=b.dataset.ht;helpWord='';draw();m.querySelector(`[data-ht="${helpTab}"]`).focus()});fill();
+    if(at){const d=[...m.querySelectorAll('[data-h]')].find(e=>e.dataset.h===at.key);if(d){d.open=true;d.scrollIntoView({block:'center'});d.querySelector('summary').focus({preventScroll:true})}}};
   draw()}
 
 /* ---------- calendar ---------- */
@@ -132,12 +143,14 @@ function upcoming(day,span){const r=[];
   for(const x of of('date'))if(fits(x)){const n=next(x.data,day);if(n&&(span==null||days(day,n.from)<=span))r.push({x,n,at:n.from<day?day:n.from})}
   return r.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0)}
 const taskRow=(t,day)=>{const n=days(day,t.due);return `<li class="urow"><div class="uinfo"><label class="check"><input type="checkbox" data-tk="${esc(t.key)}" data-tn="${esc(t.name)}" data-src="${esc(t.src||'self')}" ${t.done?'checked':''}><span><b>${esc(t.name)}</b></span></label>
-  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}</small></div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span><div class="uact"><button class="btn g" type="button" data-cd="${esc(t.key)}">מחיקה</button></div></li>`};
+  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}</small></div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span><div class="uact">${t.done?'':MosditReminders.button({id:t.key,title:t.name,from:t.due})}<button class="btn g" type="button" data-cd="${esc(t.key)}">מחיקה</button></div></li>`};
+/* an approximate date goes to the calendar as its last day, the same day that becomes a task */
+const calItem=(x,n)=>({id:taskKey(x,n),title:x.data.title,from:x.data.when?n.to:n.from,to:n.to,note:[x.data.when,x.status==='verified'?'':'המועד לא אומת מול המקור. כדאי לבדוק לפני שמסתמכים עליו.',x.data.caution].filter(Boolean).join(' ')});
 const dateRow=({x,n},day)=>{const d=x.data,a=n?days(day,n.from):0,has=n&&MosditApp.tasks().some(t=>t.key===taskKey(x,n));
   return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3><div>${esc(d.when||(n||d).from&&show((n||d).from)+((n?n.to>n.from:d.to)?' עד '+show((n||d).to):''))}${n?' · <b>'+esc(d.when&&a>WEEK?'בקירוב '+left(n,day):left(n,day))+'</b>':''}</div>
   ${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}${d.caution?`<span class="unote">${esc(d.caution)}</span>`:''}${links(d)}${noteOf(x)}</div>
   <div>${n&&a<=WEEK?'<span class="pill st-blocked">קרוב</span> ':''}${d.repeat&&d.repeat!=='none'?`<span class="pill">${esc(REPEAT[d.repeat]||'')}</span> `:''}${state(x)}${exposed(x)}</div>
-  <div class="uact">${n&&d.group!=='vacation'?has?'<span class="note">במשימות שלי</span>':`<button class="btn g" type="button" data-ca="${esc(x.key)}">הוספה למשימות שלי</button>`:''}${tools(x)}</div></li>`};
+  <div class="uact">${n&&d.group!=='vacation'?has?'<span class="note">במשימות שלי</span>':`<button class="btn g" type="button" data-ca="${esc(x.key)}">הוספה למשימות שלי</button>`:''}${n?MosditReminders.button(calItem(x,n)):''}${tools(x)}</div></li>`};
 function calendarPage(m){
   let group='deadline';
   const draw=()=>{if(!m.isConnected)return;const day=today(),near=upcoming(day),D=of('date');
@@ -180,8 +193,10 @@ function head(m){
       const live=['admin','account','activity','support','license'].includes(key);
       if(x.data.text&&!live){l.dataset.was=l.textContent;l.textContent=x.data.text}
       box=document.createElement('div');box.dataset.infoHead=key;box.className='info-head';
-      box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
+      const g=of('faq').find(y=>inGuide(y)&&y.data.go===key&&usable(y));
+      box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||g||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${g?'<a class="btn g" href="#help" data-gd>איך משתמשים</a>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
       const b=box.querySelector('button');if(b)b.onclick=()=>{const p=box.querySelector('.panel');p.hidden=!p.hidden;b.setAttribute('aria-expanded',!p.hidden)};
+      const gd=box.querySelector('[data-gd]');if(gd)gd.onclick=()=>{helpAt=g.key};
       l.after(box)}}
   if(id==='dashboard'&&!m.querySelector('[data-soon]')&&of('date').length){const day=today();
     const up=upcoming(day,SOON).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
@@ -202,12 +217,12 @@ const api=window.MosditInfo={
   /* not awaited: the site opens at once, and the texts join when they arrive */
   start(redraw){C=[];api.installed=false;onLoad=redraw;const me=run+1;
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
-  stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';if(eye)eye.disconnect()},
+  stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';helpTab='';helpWord='';helpAt='';if(eye)eye.disconnect()},
   watch,head,has:id=>Object.hasOwn(PAGES,id),
   nav:a=>open().map(([id,[,n]])=>a(id,n,'#718096')).join(''),
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},
   search(){return open().length?[{name:'מידע, מועדים ועזרה',entries:of('info').map(x=>({href:'info',title:x.data.title,note:x.data.cat,more:[x.data.text,x.data.who,...list(x.data.steps)].join(' ')}))
-    .concat(of('date').map(x=>{const n=next(x.data,today());return {href:'calendar',title:x.data.title,note:x.data.when||(n?show(n.from):'עבר'),more:x.data.who||''}}),of('faq').map(x=>({href:'help',title:x.data.q,note:x.data.cat,more:x.data.a||''})))}]:[]}
+    .concat(of('date').map(x=>{const n=next(x.data,today());return {href:'calendar',title:x.data.title,note:x.data.when||(n?show(n.from):'עבר'),more:x.data.who||''}}),of('faq').filter(usable).map(x=>({href:'help',title:x.data.q,note:x.data.cat,more:[x.data.a,...list(x.data.steps)].join(' ')})))}]:[]}
 };
 })();
