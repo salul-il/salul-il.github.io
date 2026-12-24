@@ -58,8 +58,8 @@ const orgbudget=[budget('b1',A,HP,.95,true),budget('b2',A,HY,1,false),budget('b3
 /* what the Ministry pays the school every month. Last month one item came short, and the bank shows it as well */
 const MAIN='מוכרים סגורים - חרדי',AIDES='סייעות כיתתיות',PAID=[[MAIN,69167],['מזכירים',6800],[AIDES,10200],['הזנת יוח"א',2215]].map(([t,s])=>({t,s:m=>t===AIDES&&m===-1?s/2:t===MAIN?s+m*90:s}));
 const moe=m=>PAID.reduce((n,p)=>n+p.s(m),0);
-const moves=(bal,L)=>{const out=[];for(let m=-3;m<=0;m++)L.forEach(([d,text,net])=>{const date=month(m,d);if(date>day(-1))return;const x=typeof net==='function'?net(m):net;bal+=x;out.push({date,net:x,text,bal})});return out};
-const bank=moves(84400,[[1,'משכורות עובדים',m=>-72000-(m+3)*150],[2,'שכירות, מבנה לדוגמה',-11000],[5,'ספק ניקיון לדוגמה',-5200],[10,'גביית תשלומי הורים',m=>12160-(m+3)*80],[12,'העברה מאת '+kids[17].name.replace(/ \d+$/,''),120],[15,'החזר הלוואה',-3618.1],[18,'חשמל ומים',m=>-2600-(m+3)*70],[28,'משרד החינוך, תקציב חודשי',moe]]);
+const moves=(bal,L)=>{const out=[];for(let m=-3;m<=0;m++)L.forEach(([d,text,net])=>{const date=month(m,d);if(date>day(-1))return;const x=typeof net==='function'?net(m):net;if(!x)return;bal+=x;out.push({date,net:x,text,bal})});return out};
+const bank=moves(84400,[[1,'משכורות עובדים',m=>-72000-(m+3)*150],[2,'שכירות, מבנה לדוגמה',-11000],[3,'העברה להסעות לדוגמה',m=>m?0:-4200],[5,'ספק ניקיון לדוגמה',-5200],[10,'גביית תשלומי הורים',m=>12160-(m+3)*80],[12,'העברה מאת '+kids[17].name.replace(/ \d+$/,''),120],[15,'החזר הלוואה',-3618.1],[18,'חשמל ומים',m=>-2600-(m+3)*70],[28,'משרד החינוך, תקציב חודשי',moe]]);
 const side=moves(21600,[[1,'העברה מחשבון שוטף',1500],[12,'קייטרינג לדוגמה',m=>-900-(m+3)*120],[28,'עמלת בנק',-18]]);
 const high=moves(38200,[[1,'משכורות עובדים',-61500],[5,'ספק ניקיון לדוגמה',-4300],[18,'חשמל ומים',-3900],[28,'משרד החינוך, תקציב חודשי',75000]]);
 const line=(id,kind,name,amount,d,own)=>({id,...(own||OA),dir:/^(moe|parents|inc)$/.test(kind)?'in':'out',kind,name,amount,freq:'m',day:d,from:'',to:'',src:''});

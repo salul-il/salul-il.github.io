@@ -9,6 +9,8 @@ const DAYS=5,SHOW=100; // days between a payment written by hand and its deposit
 const HOWTO=[[/שיק|שק |צ'?ק/,'שיק'],[/מזומן/,'מזומן'],[/הוראת קבע|הו"?ק/,'הוראת קבע']];
 /* words of the bank, not of a person. They are left out of the name that is remembered for a payer */
 const BANK=new Set('העברה העברת הפקדה הפקדת זיכוי זיכויים תשלום תשלומים שיק שיקים שק צק מזומן מזומנים בנק סניף חשבון מחשבון לחשבון הוראת קבע מסב מאת עי על ידי עבור לטובת אינטרנט באינטרנט מיידית מיידי זהב ביט bit paybox פייבוקס כרטיס אשראי דיגיטל נייד אפליקציה לאומי הפועלים פועלים דיסקונט מזרחי טפחות הבינלאומי בינלאומי מרכנתיל יהב מסד אוצר החייל ירושלים גביית גביה הורים ישראכרט מקס כאל ויזה אמריקן אקספרס גמא משולם נדרים פלוס קארדקום טרנזילה בעמ'.split(' '));
+/* money that came back: a returned cheque, standing order or transfer */
+const BACK=/(החזר|חזר|ביטול|סירוב).{0,12}(שיק|שק|צק|הוראת קבע|העברה)|(שיק|שק|צק|הוראת קבע|העברה).{0,12}(חוזר|חזר|הוחזר|סורב)/;
 const words=s=>BankBook.plain(String(s??'').replace(/[־–]/g,' ')).replace(/^ללא תיאור$/,'').toLowerCase().split(' ').filter(w=>w.length>1);
 const payer=t=>{const l=words(t).filter(w=>!BANK.has(w));return l.length>1?l.join(' ').slice(0,80):''};
 const hash=s=>{let h=5381;for(const c of s)h=(h*33^c.codePointAt(0))>>>0;return h.toString(36)};
@@ -57,7 +59,7 @@ function suggest(set,sets,movements,from,now){
     const L=[...r.near].filter(id=>fits(id,r.ag));if(L.length){r.g='pick';r.opts=one(L.slice(0,8));r.why='חלק מהשם, והסכום מתאים';return}
     const A=byAmount(r.ag).filter(id=>fits(id,r.ag));r.g='none';r.opts=A.length<=5?one(A):[];r.why=r.opts.length?'לא נמצא שם. ברשימה: מי שהסכום מתאים לו':'לא נמצא תלמיד מתאים'});
   /* money that went back: a returned cheque or standing order, in the amount of a payment that is written */
-  const back=all.filter(r=>r.ag<0&&r.date>=from&&/(החזר|חזר|ביטול|סירוב).{0,12}(שיק|שק|צק|הוראת קבע|העברה)|(שיק|שק|צק|הוראת קבע|העברה).{0,12}(חוזר|חזר|הוחזר|סורב)/.test(BankBook.plain(r.text)))
+  const back=all.filter(r=>r.ag<0&&r.date>=from&&BACK.test(BankBook.plain(r.text)))
     .map(r=>({...r,ag:-r.ag,who:[...new Set(set.pays.filter(p=>p.ag===-r.ag&&p.date<=r.date&&ago(p.date,r.date)<=60).map(p=>p.kid))].map(id=>by.get(id)).filter(Boolean)})).filter(r=>r.who.length);
   return{rows,back}}
 
@@ -121,5 +123,5 @@ async function panel(el,o){
   $('#pbs').onclick=()=>{const {out,bad}=chosen();if(bad.length){$('#pbe').textContent='יש הפקדה שנבחר לה „תלמיד אחר” בלי שם מהרשימה. בחרו שם, או „לא לרשום”.';bad[0].focus();return}
     const payers=set.payers&&set.payers.slice(),ids=record(set,out,uid);v.undo={ids,payers};v.msg=out.length===1?'הפקדה אחת נרשמה.':`${out.length} הפקדות נרשמו.`;save();toast('התשלומים נרשמו')};
 }
-window.MosditParentsBank=Object.freeze({suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
+window.MosditParentsBank=Object.freeze({words,keyed,BANK,BACK,suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
 })();
