@@ -140,11 +140,11 @@
 <div id="app" hidden>
   <button class="skip" id="skip" type="button">דילוג לתוכן</button>
   <header class="top">
-    <button class="topbtn menub" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav">תפריט</button>
     <a class="logo" href="#dashboard" aria-label="מוסדית, המסך הראשי"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>מוסדית</span></a>
     <form class="find" role="search"><input id="q" type="search" placeholder="חיפוש" aria-label="חיפוש במערכת" maxlength="100" autocomplete="off"></form>
     <div class="ctx" id="ctx" role="group" aria-label="הגוף והשנה שעובדים עליהם"></div>
-    <div class="who"><span class="nm" id="whoName"></span><a class="topbtn" href="#admin" id="adminLink" hidden>ניהול <span class="badge" id="pendBadge" hidden></span></a><a class="topbtn" href="#activity">היסטוריה</a><a class="topbtn acct" href="#account">חשבון ואבטחה</a><button class="topbtn" id="logout" type="button">יציאה</button></div>
+    <div class="who"><span class="nm" id="whoName"></span><a class="topbtn" href="#admin" id="adminLink" hidden>ניהול <span class="badge" id="pendBadge" hidden></span></a><a class="topbtn inmenu" href="#activity">היסטוריה</a><a class="topbtn inmenu" href="#account">חשבון ואבטחה</a><button class="topbtn inmenu" id="logout" type="button">יציאה</button></div>
+    <button class="topbtn menub" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>תפריט</button>
   </header>
   <div class="wrap">
     <nav id="nav" aria-label="נושאים"></nav>

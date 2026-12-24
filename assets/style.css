@@ -77,7 +77,8 @@ code{background:var(--sunk);border:1px solid var(--line);padding:1px 6px;border-
 .topbtn{color:var(--fink);background:transparent;border:1px solid transparent;border-radius:var(--r2);padding:6px 12px;min-height:38px;display:inline-flex;align-items:center;gap:6px;text-decoration:none;cursor:pointer;font-size:14.5px;font-weight:500}
 .topbtn:hover{background:var(--frame2);border-color:var(--fline2)}
 #logout{border-color:#8fa6c2}
-.menub{display:none;border-color:var(--fline2)}
+.menub,.onphone{display:none}
+.menub{border-color:#8fa6c2;font-weight:600;min-height:44px;padding-inline:14px;gap:8px}
 .badge{background:#f59e0b;color:#1f1300;border-radius:99px;padding:0 7px;font-size:12px;font-weight:700;line-height:18px}
 .wrap{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:calc(100vh - 66px)}
 nav{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;margin-block:26px;margin-inline-start:24px;align-self:start}
@@ -86,8 +87,10 @@ nav a:hover{background:var(--sunk);color:var(--ink)}
 nav a.field{font-size:16px;font-weight:500;min-height:44px}
 nav a.field svg{flex:none;color:var(--acc)}
 nav a.open{font-weight:700;color:var(--ink)}
-nav a.sub{padding-inline-start:43px}
+nav .sub{padding-inline-start:43px}
 nav a[aria-current]{background:var(--acc-soft);color:var(--acc);font-weight:700;border-inline-start-color:var(--acc)}
+nav button.sub{display:block;width:100%;text-align:start;background:none;border:0;border-inline-start:4px solid transparent;border-radius:var(--r2);padding-block:8px;padding-inline-end:12px;min-height:36px;font-size:15px;color:var(--ink2);cursor:pointer}
+nav button.sub:hover{background:var(--sunk);color:var(--ink)}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
@@ -259,7 +262,10 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 @media(max-width:900px){
   .wrap{grid-template-columns:minmax(0,1fr);min-height:0}
   .menub{display:inline-flex}
-  .top .acct{display:none} /* it is in the menu */
+  /* the logo keeps the corner, the menu button the other one; history, account and sign-out are in the menu */
+  .top .inmenu{display:none}
+  .onphone{display:block}
+  .menub{order:1}
   nav{margin:12px;align-self:auto}
   body:not(.menu) nav,body.menu main{display:none}
   .calc{grid-template-columns:minmax(0,1fr)}
@@ -275,8 +281,6 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
   .tabs button{font-size:14px;white-space:nowrap}
   table{font-size:14.5px}
   th,td{padding:7px 8px}
-  .who .nm{display:none}
-  .topbtn{padding:6px 10px}
   .rates label.f{grid-template-columns:minmax(0,1fr) 76px 88px;gap:10px}
 }
 @media(prefers-reduced-motion:reduce){.toast,.drawer,input{transition:none}}
@@ -400,12 +404,15 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 /* ---------- search box in the top bar ---------- */
 .find{flex:0 1 240px;min-width:110px}
 .find input{min-height:38px;padding:4px 12px;font-size:14px}
-@media(max-width:600px){.top{padding-block:8px;gap:8px}.find{flex:1 1 100%;order:3}}
+@media(max-width:1100px){.top{padding-block:8px;row-gap:8px}.who .nm{display:none}}
+@media(max-width:900px){.top{gap:8px}.who{flex:1 1 50%;justify-content:flex-end}.find{flex:1 1 60%;order:3}}
+@media(max-width:700px){.who{flex-basis:0}.find{flex-basis:100%}}
 /* ---------- the body and the year, in the top bar ---------- */
 .ctx{display:flex;gap:8px;min-width:0}
 .ctx select{min-height:38px;padding:4px 10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
 @media(max-width:1100px){.ctx select{max-width:150px}}
-@media(max-width:600px){.ctx{flex:1 1 100%;order:4}.ctx select{flex:1 1 0;max-width:none}}
+@media(max-width:900px){.ctx{flex:1 1 30%;order:4}.ctx select{flex:1 1 0;max-width:none}}
+@media(max-width:700px){.ctx{flex-basis:100%}}
 .hist li:has(.assign){flex-wrap:wrap}
 .assign{flex:1 1 100%;align-items:end}
 
