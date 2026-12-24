@@ -61,6 +61,29 @@ const twins=l=>l.flatMap((a,i)=>l.slice(i+1).filter(b=>fits(a,b)&&(a.idn&&a.idn=
 /* what is empty in a is filled from b */
 function join(a,b){const z=blank();for(const k of Object.keys(LABEL))if(isBlank(k,a[k],z))a[k]=b[k];if(!MosditScope.bodyOf(a))Object.assign(a,MosditScope.kept(b));return a}
 
+/* ---------- from a file (intake.js): the fields of the card that a list of staff usually has ---------- */
+const W=(k,name,re,text)=>({k,name,re,text});
+const COLS=[W('last','שם משפחה',/^(שם )?ה?משפחה$/),W('first','שם פרטי',/^(שם )?פרטי$/),W('idn','מספר זהות',/^((מס(פר)? )?(ה?זהות|ת\.?"?ז\.?|תעודת ה?זהות)|תז|דרכון)$/,true),W('phone','טלפון',/^(מס(פר)? )?(טל(פון)?|נייד|סלולרי)( נייד)?$/,true),W('mail','מייל',/^(מייל|אי?מייל|דוא"?ל|כתובת (מייל|דוא"?ל)|e-?mail)$/i),W('street','רחוב ומספר',/^(ה?רחוב( ומספר)?|כתובת|מען)$/),W('city','יישוב',/^(ה?י?ישוב|עיר)$/),W('zip','מיקוד',/^מיקוד$/,true),W('marital','מצב משפחתי',/^מצב משפחתי$/),W('kids','מספר ילדים עד גיל 18',/^(מס(פר)? )?ילדים( עד גיל 18)?$/),W('start','תחילת עבודה',/^(תאריך )?(תחילת ה?עבודה|תחילת העסקה|התחלה|קליטה)$/),W('rank','דירוג',/^דירוג$/),W('grade','דרגה',/^דרגה$/,true),W('sen','ותק בשנים',/^ו?ותק( בשנים)?$/),W('scope','היקף משרה, %',/^(היקף|אחוז|%) ?ה?משרה(, ?%)?$/),W('gross','שכר ברוטו לחודש',/^(שכר )?ברוטו( לחודש)?( \(?₪\)?)?$/),W('pfund','קופת פנסיה',/^(קופת|קרן) ה?פנסיה$/),W('efund','קרן השתלמות',/^קרן ה?השתלמות$/),{...W('full','שם מלא',/^(שם|שם מלא|ה?עובדת?|שם ה?עובדת?)$/),hide:true}];
+const TITLE=Object.fromEntries(COLS.map(c=>[c.k,c.name])),FILL=COLS.map(c=>c.k).filter(k=>!['last','first','full'].includes(k)),bareId=v=>String(v||'').replace(/[\s-]/g,'').replace(/^0+/,''),same=(k,a,b)=>k==='idn'?bareId(a)===bareId(b):MosditIntake.norm(a)===MosditIntake.norm(b);
+/* A person is known by the identity number, and by the name when one of the two has no number. An empty field is filled;
+   a field that already says something else changes only when the row is marked. Only the cards of the chosen body are compared:
+   the same person in another institution gets a card there too, and a card without a body is assigned only when it is marked */
+function readStaff(staff,rows,xlDate){const R={add:[],same:0,diff:[],bad:[]},key=n=>words(n).sort().join(' ');
+  /* cards by the number and by the words of the name. seen: the same for the rows that were already read */
+  const nums=MosditIntake.index(staff,p=>bareId(p.idn)),names=MosditIntake.index(staff,p=>key(p.name)),seen={i:new Map(),n:new Map()},near=(i,n,v,name)=>[...new Set([...(v.idn&&i.get(bareId(v.idn))||[]),...(n.get(key(name))||[])])].filter(p=>v.idn&&p.idn?same('idn',v.idn,p.idn):!!key(name)&&key(p.name)===key(name)),push=(m,k,x)=>{const l=m.get(k);l?l.push(x):m.set(k,[x])};
+  rows.forEach(r=>{const name=(r.last||r.first?`${r.last||''} ${r.first||''}`:r.full||'').trim().slice(0,TEXT.name);if(MosditIntake.total(name)||MosditIntake.example(name))return;
+    const v={},bad=[];for(const k of FILL)if(r[k])v[k]=tx(r[k],TEXT[k]||20);
+    if(v.idn){v.idn=v.idn.replace(/[\s-]/g,'');if(/^\d{5,8}$/.test(v.idn))v.idn=v.idn.padStart(9,'0');if(!MosditValidate.check('person',v.idn).ok)bad.push('ספרת הביקורת של מספר הזהות לא מתאימה')}
+    if(v.start){v.start=BankBook.day(r.start,xlDate)||'';if(!v.start)bad.push('תאריך תחילת העבודה לא ברור')}
+    if(v.marital){const x=FAMILY.find(x=>x[0]&&MosditIntake.norm(v.marital).replace(/ה$/,'').replace('נשוא','נשוי')===x[1]);v.marital=x?x[0]:'';if(!x)delete v.marital}
+    for(const k of ['gross','sen','kids','scope'])if(v[k]){let s=MosditExport.signed(v[k]).replace(/%/g,'');if(!/^\d+(\.\d+)?$/.test(s))bad.push(`${TITLE[k]}: לא מספר`);else{if(k==='scope'&&+s<=1.5&&!/%/.test(v[k]))s=String(Math.round(+s*1e4)/100);v[k]=s}}
+    if(!name)bad.unshift('חסר שם');
+    if(!bad.length&&near(seen.i,seen.n,v,name).length)bad.push('מופיע פעמיים בקובץ');if(bad.length)return R.bad.push({who:name,why:bad.join(', ')});const it={name,idn:v.idn||''};if(it.idn)push(seen.i,bareId(it.idn),it);push(seen.n,key(name),it);
+    const all=near(nums,names,v,name),here=all.filter(MosditScope.mine),free=here.length?[]:all.filter(p=>!MosditScope.bodyOf(p)),L=here.concat(free),show=[name,v.idn||'',v.phone||'',v.start?v.start.split('-').reverse().join('/'):'',FILL.filter(k=>v[k]&&!['idn','phone','start'].includes(k)).map(k=>TITLE[k]).join(', ')];
+    if(L.length>1)return R.bad.push({who:name,why:new Set(L.map(MosditScope.bodyOf)).size>1?'רשום ביותר ממוסד אחד. בוחרים מוסד בראש המסך ומעלים שוב':'יש ברשימה כמה עובדים באותו שם. מוסיפים מספר זהות בקובץ ובכרטיס'});
+    if(!L.length)return R.add.push({o:{name,v},show,why:all.length?'יש לו כרטיס גם אצל '+[...new Set(all.map(p=>MosditScope.label(MosditScope.kept(p))))].join(', '):''});const p=L[0],K=FILL.filter(k=>v[k]&&!same(k,v[k],p[k])),over=K.filter(k=>p[k]),ask=[free.length&&'כבר רשום ללא שיוך, וישויך ל'+MosditScope.label(MosditScope.mark()),K.length&&alike(p.name,name)==='order'&&!(v.idn&&p.idn)&&'רשום בשם '+p.name,over.length&&'יחליף את הרשום: '+over.map(k=>TITLE[k]).join(', ')].filter(Boolean);if(!K.length&&!free.length)return R.same++;
+    const o={id:p.id,v:Object.fromEntries(K.map(k=>[k,v[k]]))};if(ask.length)R.diff.push({o,show,why:ask.join('. ')});else R.add.push({o,show,why:'השלמה בכרטיס קיים: '+K.map(k=>TITLE[k]).join(', ')})});return R}
+
 /* ---------- encrypted copy in the browser ---------- */
 let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
 const seal=(d,w)=>MosditPayments.seal(d,w,APP),unseal=(t,w)=>MosditPayments.unseal(t,w,APP);
@@ -105,7 +128,14 @@ function people(m,t,H){
      <div class="sec panel"><h2>משפחה</h2><div class="fl"><label class="f">מצב משפחתי<select data-k="marital">${opt(FAMILY,p.marital)}</select></label>${f(p,'kids','מספר ילדים עד גיל 18',nm)}</div><p class="note">לא רושמים כאן שמות של בני משפחה, מספרי זהות שלהם או מידע רפואי.</p></div>
      <div class="sec panel"><h2>דירוג</h2><div class="fl">${f(p,'rank','דירוג','list="prl"')}<datalist id="prl">${RANKS.map(x=>`<option value="${x}">`).join('')}</datalist>${f(p,'grade','דרגה')}${f(p,'sen','ותק בשנים',nm)}<label class="f">השכלה<select data-k="edu">${opt([['','—'],...MosditStaff.EDU.map(x=>[x[0],x[1]])],p.edu)}</select></label></div></div>
      <div class="sec panel"><h2>פנסיה וקרן השתלמות</h2><div class="fl">${f(p,'pfund','קופת הפנסיה ושם התוכנית')}${dt(p,'pfrom','תחילת ההפרשה לפנסיה')}${f(p,'efund','קרן ההשתלמות')}${dt(p,'efrom','תחילת ההפרשה לקרן ההשתלמות')}</div><label class="check"><input type="checkbox" data-k="insured" ${p.insured?'checked':''}><span>הגיע עם ביטוח פנסיוני פעיל</span></label><p class="note" id="ph"></p></div>
-     <div class="row"><button class="btn g" id="pd" type="button" data-ask="${esc(p.name||'העובד')}">מחיקת העובד</button></div>`:'');
+     <div class="row"><button class="btn g" id="pd" type="button" data-ask="${esc(p.name||'העובד')}">מחיקת העובד</button></div>`:'')+'<div class="sec panel" id="pxin"></div>';
+    MosditIntake.box($('#pxin'),{id:'px',title:'קליטת עובדים מאקסל',note:'צריך רק שם. כל שאר העמודות הן רשות, ומה שלא ברשימת העמודות לא נקלט.',what:'רשימת עובדים',file:'עובדים לדוגמה',unit:'עובדים',head:['עובד','מספר זהות','טלפון','תחילת עבודה','פרטים נוספים'],cols:COLS,need:[['last+first','full']],
+      sample:[['דוגמה','רחל','','050-0000000','','הדוגמה 1','בני ברק','','נשואה',2,'01/09/2026',RANKS[0],'3',5,80,9000,'','']],read:r=>readStaff(D.staff,r,H.xlDate),
+      take:L=>{const was=JSON.stringify(D.staff),d=D,had=D.staff.length,by=new Map(D.staff.map(x=>[x.id,x]));L.forEach(o=>{const x=o.id?by.get(o.id):blank(o.name);Object.assign(x,o.v);if(!o.id||!MosditScope.mine(x))Object.assign(x,MosditScope.mark());if(!o.id)D.staff.push(x)});if(D.staff[had])who=D.staff[had].id;touch();draw();linked(D.staff.slice(had));return()=>{if(D!==d)return;D.staff=JSON.parse(was);touch();draw()}}},H);
+    /* new cards of people who are already in the timetable: they wait for approval in the list, as always */
+    const linked=async N=>{let T=null;try{T=await table()}catch(e){}const o=$('#px-m');if(!T||!D||!o||!N.length)return;
+      const E=entriesOf(T.versions.filter(MosditScope.mine)),n=match(E.filter(x=>!D.staff.some(c=>c.id===x.card)),N,free1(E)).length;if(!n||!o.querySelector('#px-u'))return;
+      o.insertAdjacentHTML('beforeend',`<p>${n===1?'עובד אחד מהקובץ כבר רשום':n+' עובדים מהקובץ כבר רשומים'} במערכת השעות. <button class="link" type="button" id="pxl">לאישור ההתאמה</button></p>`);$('#pxl').onclick=()=>{tab='list';draw()}};
     const hint=()=>{const x=$('#ph');if(x)x.textContent=`לפי צו ההרחבה, הזכאות לפנסיה מתחילה ${p.insured?'מיום העבודה הראשון, וההפקדה נעשית אחרי שלושה חודשים או בסוף שנת המס, לפי המוקדם':'אחרי שישה חודשי עבודה'}. הסכם או חוזה יכולים לקבוע מוקדם יותר.`};
     bind(p,d=>{if(d.k==='insured')hint();if(d.k==='name'){const o=$('#pw').selectedOptions[0];if(o)o.textContent=p.name||'בלי שם'}});hint();
     MosditScope.take(B(),free(),()=>{touch();draw()});MosditScope.own(B(),()=>p,()=>{touch();draw()});
@@ -201,5 +231,5 @@ addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
 Object.assign(window.MosditCalcs,{people});
 /* roster(): the names in the list, for a screen that offers them, or null while the list is locked */
 const roster=()=>D?D.staff.map(c=>({id:c.id,name:c.name,...MosditScope.kept(c)})):null;
-window.MosditPeople={reset,flush,clean,blank,contrib,roster,match,fits,alike,twins,join};
+window.MosditPeople={readStaff,reset,flush,clean,blank,contrib,roster,match,fits,alike,twins,join};
 })();

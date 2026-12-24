@@ -51,6 +51,20 @@ function offers(data,docs,every=data.plan){
     const twin=old?null:data.plan.find(p=>p.dir==='out'&&!String(p.src).startsWith('c:')&&Math.abs(p.amount-l.amount)<=l.amount*.02);
     return{c,l,old,twin}}).filter(Boolean)}
 
+/* ---------- from a file (intake.js) ---------- */
+const FROM=[['type','סוג',/^סוג( ה?התחייבות)?$/],['name','עם מי ועל מה',/^(עם מי( ועל מה)?|שם|ספק|שם ה?ספק|תיאור|ה?התחייבות)$/],['end','תאריך סיום',/^(ה?סיום|תאריך (ה?סיום|ה?חידוש)|סיום או חידוש|בתוקף עד|תוקף)$/],['after','מה קורה בסיום',/^(מה קורה בסיום|חידוש)$/],['before','ימים לתזכורת',/^(ימים לתזכורת|להזכיר כמה ימים לפני|ימי הודעה מראש)$/],['amount','סכום לתשלום',/^(סכום( לתשלום( אחד)?)?|תשלום)( \(?₪\)?)?$/],['freq','כל כמה זמן',/^(כל כמה זמן( משלמים)?|תדירות)$/],['pay','התשלום הקרוב',/^(ה?תשלום ה?(קרוב|הבא)|תאריך ה?תשלום( ה?קרוב)?)$/]].map(([k,name,re])=>({k,name,re}));
+const pickOf=(o,v)=>{const n=MosditIntake.norm(v);return Object.keys(o).find(k=>MosditIntake.norm(Array.isArray(o[k])?o[k][0]:o[k])===n)};
+const FREQS={'כל חודש':'1','חודשי':'1','פעם בחודש':'1','דו חודשי':'2','רבעוני':'3','חצי שנתי':'6','שנתי':'12','חד פעמי':'o'};
+/* free: those without a body, that are not shown now. One of them gets the chosen body only when it is marked */
+function readRows(list,rows,xlDate,uid,show,free=[]){const R={add:[],same:0,diff:[],bad:[]},seen=new Set(),n=MosditIntake.norm,at=c=>c.type+'|'+n(c.name),shown=MosditIntake.index(list,at),hidden=MosditIntake.index(free,at);
+  rows.filter(r=>!MosditIntake.total(r.name)&&!MosditIntake.example(r.name)).forEach(r=>{const name=String(r.name||'').slice(0,80),type=r.type?pickOf(TYPES,r.type):'other',a=MosditIntake.agorot(r.amount),day=v=>v?BankBook.day(v,xlDate):'',end=day(r.end),pay=day(r.pay),freq=r.freq?FREQS[n(r.freq)]||pickOf(FREQ,r.freq):'1',after=r.after?pickOf(AFTER,r.after):'ask',before=r.before?+r.before:BEFORE,k=(type||'')+'|'+n(name);
+    const why=!name?'חסר עם מי ועל מה':!type?'הסוג לא מוכר. אפשר: '+Object.values(TYPES).map(t=>t[0]).join(', '):seen.has(k)?'מופיע פעמיים בקובץ':r.end&&!end||r.pay&&!pay?'תאריך לא ברור':Number.isNaN(a)||a<0?'סכום לא תקין':!freq?'לא ברור כל כמה זמן משלמים':!after?'לא ברור מה קורה בסיום. אפשר: '+Object.values(AFTER).join(', '):!Number.isInteger(before)||before<0||before>999?'ימים לתזכורת: מספר בין 0 ל-999':a&&!pay?'יש סכום, וחסר תאריך התשלום הקרוב':a&&end&&pay>end&&after!=='auto'?'התשלום הקרוב הוא אחרי תאריך הסיום':'';
+    if(why)return R.bad.push({who:name,why});seen.add(k);
+    const c={id:uid(),type,name,end,after,before,amount:a?a/100:0,freq,pay:a?pay:''},L=shown.get(k)||[],lost=!L.length&&(hidden.get(k)||[])[0],old=L[0]||lost,row={o:c,show:show(c)};if(!old)return R.add.push(row);if(L.length>1)return R.bad.push({who:name,why:'רשומה יותר מפעם אחת. אם היא של כמה מוסדות, בוחרים מוסד בראש המסך ומעלים שוב'});
+    /* what the file does not say stays as it is, and a date that is kept in the documents screen stays tied to it */
+    if(!r.after)c.after=old.after;if(!r.before)c.before=old.before;if(!r.end||old.doc)c.end=old.end||'';if(a==null){c.amount=old.amount;c.pay=old.pay;c.freq=old.freq}else if(!r.freq)c.freq=old.freq;c.id=old.id;if(old.doc)c.doc=old.doc;row.show=show(c);
+    if(!lost&&['end','after','before','amount','freq','pay'].every(k=>String(c[k]||'')===String(old[k]||'')))return R.same++;R.diff.push({...row,why:lost?'כבר רשומה ללא שיוך, ותשויך ל'+MosditScope.label(MosditScope.mark()):'יחליף את ההתחייבות הרשומה'})});return R}
+
 /* ---------- the tab ---------- */
 let edit=null,note='';
 /* data: what is shown for the chosen body. keep: everything. put and cut work on both */
@@ -78,7 +92,11 @@ function tab(b,{data,keep,put,cut,again:redraw,store,go,H,today,where,money,dmy,
       return`<tr class="${s.st==='now'||s.st==='over'?'ch':''}"><td>${TYPES[c.type][0]}</td><td>${who}${MosditScope.ownLine(c.id,c.name,c)}</td><td>${s.end?dmy(s.end):''}<div class="note">${AFTER[c.after]}</div></td><td><span class="pill ${VIEW[s.st][1]}">${VIEW[s.st][0]}</span></td><td class="n">${c.amount?`${ils(c.amount)}<div class="note">${FREQ[c.freq]}</div>`:''}</td><td>${s.end?`<div class="note">${dmy(s.act)}</div>`:''}${remind(x)}</td><td><button class="btn g" type="button" data-ke="${esc(c.id)}" aria-label="עריכה: ${who}">עריכה</button> <button class="btn g" type="button" data-kr="${esc(c.id)}" data-ask="${who}" aria-label="מחיקה: ${who}">מחיקה</button></td></tr>`}).join('')}</tbody></table></div>
      <p class="note">„תזכורת במשימות שלי” שומרת בתיק שלך בשרת את הסוג, את השם ואת התאריך, בלי הסכום.</p>
      <p class="note">שום התחייבות לא נכנסת לתחזית לבד. מוסיפים אותה בלשונית „צפוי להיכנס ולצאת”. ${wait?`<button class="link" type="button" id="kg">${wait===1?'הצעה אחת מחכה':wait+' הצעות מחכות'} שם</button>`:''}</p>
-     <div class="row"><button class="btn g" type="button" id="kd">הורדה לאקסל</button></div>`:'<div class="empty">עוד לא נרשמו התחייבויות. רושמים כאן שכירות, חוזים, ביטוחים והלוואות, כדי לא לפספס מועד חידוש.</div>'}</div>`;
+     <div class="row"><button class="btn g" type="button" id="kd">הורדה לאקסל</button></div>`:'<div class="empty">עוד לא נרשמו התחייבויות. רושמים כאן שכירות, חוזים, ביטוחים והלוואות, כדי לא לפספס מועד חידוש.</div>'}</div><div class="sec panel" id="kin"></div>`;
+  const cells=c=>[TYPES[c.type][0],c.name,dmy(c.end)||'',c.amount||'',c.amount?FREQ[c.freq]:'',dmy(c.pay)||''];
+  MosditIntake.box($('#kin'),{id:'kx0',title:'קליטת התחייבויות מאקסל',note:'שורה לכל חוזה, ביטוח, שכירות או הלוואה. שום דבר לא נכנס לתחזית לבד.',what:'מרשם התחייבויות',file:'התחייבויות לדוגמה',unit:'התחייבויות',head:['סוג','עם מי ועל מה','סיום או חידוש','סכום (₪)','כל כמה זמן','התשלום הקרוב'],cols:FROM,need:[['name']],
+    sample:[['שכירות','דוגמה: מבנה ברחוב הדוגמה','31/08/2027',AFTER.ask,90,12000,FREQ[1],'01/01/2027']],read:r=>readRows(L,r,H.xlDate,uid,cells,keep.commits.filter(c=>!L.includes(c)&&!MosditScope.bodyOf(c))),
+    take:N=>{const was=JSON.stringify(keep.commits);const by=new Map(keep.commits.map((x,i)=>[x.id,i]));N.forEach(c=>{const i=by.get(c.id);if(i===undefined)return keep.commits.push(Object.assign(c,MosditScope.mark()));const o=keep.commits[i];keep.commits[i]=Object.assign(c,MosditScope.mine(o)?MosditScope.kept(o):MosditScope.mark())});edit=null;redraw();return()=>{keep.commits=JSON.parse(was);redraw()}}},H);
   const again=(focus,text)=>{note=text||'';go('com');const f=document.querySelector(focus);if(f)f.focus({preventScroll:focus==='#kh'?false:true});note=''};
   MosditScope.take(b,keep.commits.map(x=>({x})),redraw);MosditScope.own(b,k=>keep.commits.find(c=>c.id===k),redraw);
   const kind=()=>{$('#kl').hidden=$('#kt').value!=='loan'};kind();$('#kt').onchange=kind;
@@ -110,5 +128,5 @@ function tab(b,{data,keep,put,cut,again:redraw,store,go,H,today,where,money,dmy,
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v));
 const load=l=>(Array.isArray(l)?l:[]).filter(c=>c&&typeof c==='object'&&c.id&&typeof c.name==='string'&&Object.hasOwn(TYPES,c.type)&&Object.hasOwn(FREQ,c.freq)&&Object.hasOwn(AFTER,c.after)
   &&Number.isInteger(c.before)&&c.before>=0&&c.before<=3650&&(!c.end||isDay(c.end))&&(!c.pay||isDay(c.pay)));
-window.MosditCommit={tab,load,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
+window.MosditCommit={tab,readRows,load,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
 })();

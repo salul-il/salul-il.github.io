@@ -138,15 +138,15 @@ function students(m,t,H){
   const dt=d=>d?d.split('-').reverse().join('.'):'';
   const years=()=>Object.keys(MosditCohort.HEB).filter(y=>Math.abs(y-MosditCohort.schoolYear(new Date()))<=2).map(y=>`<option value="${y}" ${+y===S.year?'selected':''}>${MosditCohort.HEB[y]}</option>`).join('');
   /* reads a file and shows which column is which, before anything is taken from it */
-  function preview(el,done,verb){const I=S.imp,wide=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<wide)I.map.push('');
+  function preview(el,done,verb,into){const I=S.imp,to=into?MosditIntake.dest({x:S}):{html:'',stop:false},wide=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<wide)I.map.push('');
     const P=pupils(I.rows,I.at,I.map,H),ok=I.map.includes('id')||I.map.includes('name')||I.map.includes('last');
-    el.innerHTML=`<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${FIELDS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('person',plain(r[i])):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <p>${nf0.format(P.length)} תלמידים. עמודה שמסומנת „לא לקלוט” לא נכנסת למערכת.</p><div class="row"><button class="btn" type="button" id="iy" ${P.length&&ok?'':'disabled'}>${verb}</button><button class="btn g" type="button" id="in">ביטול</button></div>`;
-    el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el,done,verb)});
+    el.innerHTML=`${to.html}<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${FIELDS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('person',plain(r[i])):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p>${nf0.format(P.length)} תלמידים. עמודה שמסומנת „לא לקלוט” לא נכנסת למערכת.</p><div class="row"><button class="btn" type="button" id="iy" ${P.length&&ok&&!to.stop?'':'disabled'}>${verb}</button><button class="btn g" type="button" id="in">ביטול</button></div>`;
+    el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el,done,verb,into)});
     el.querySelector('#in').onclick=()=>{S.imp=null;el.innerHTML=''};
     el.querySelector('#iy').onclick=()=>{S.imp=null;done(P)}}
-  const choose=(input,el,done,verb)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
-    try{const rows=await readFile(f,1e4);if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
+  const choose=(input,el,done,verb,into)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
+    try{const rows=await readFile(f,1e4);if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
 
   function list(b){const $=s=>b.querySelector(s),e=edit||{...last,id:'',name:'',birth:'',to:''},C=check(S.list,S.year),bad=S.list.filter(s=>C[s.key].errors.length).length,now=iso(new Date());
     const on=S.list.filter(s=>inOn(s,now)),cls={};on.forEach(s=>{const k=label(s.g,s.p)||'בלי כיתה';cls[k]=cls[k]||{n:0,o:s.g*100+ +(s.p||0)};cls[k].n++});const names=Object.keys(cls).sort((x,y)=>cls[x].o-cls[y].o);
@@ -183,7 +183,7 @@ function students(m,t,H){
       if(edit)S.list[S.list.findIndex(x=>x.key===edit.key)]=s;else{S.list.push(s);last={g:s.g,p:s.p,track:s.track,from:s.from}}
       edit=null;touch();toast('נשמר ברשימה');go('list');m.querySelector('#sbody [data-s=id]').focus()};
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
-    choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה');
+    choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה',true);
     $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.xlsx',table:[TPL],text:[0],form:true});
     if($('#ex'))$('#ex').onclick=()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list');MosditScope.watch(m,'students')};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!S.list.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}

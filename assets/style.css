@@ -686,3 +686,6 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 @media screen and (prefers-contrast:more) and (forced-colors:none){
   :root{--line:var(--field);--line2:var(--field);--mut:var(--ink2);--fline:var(--fline2);--fmut:var(--fink)}
 }
+/* ---------- a file in place of typing (intake.js) ---------- */
+.intake h3{margin:18px 0 8px}
+.intake details{margin-top:16px}
