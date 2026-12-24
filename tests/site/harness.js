@@ -8,21 +8,31 @@ const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or web
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
 const SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, 'config.js'), 'utf8'))[1];
+/* exact colors of pictures in a PDF: not among the site's files. pdf.js goes on without it, and only the text is read */
+const MISSING_OK = /pdfjs[^/]*\/wasm\/qcms_bg\.wasm$/;
+/* not faults: the server's refusals (whether the screen handles them is checked there), a note of the text recognition, and
+   Firefox telling that it did not look for an icon of the site */
+const NOISE = /the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico/;
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
+process.env.LC_ALL = 'C.UTF-8';                          // otherwise a browser on Linux cannot give a file a Hebrew name
+
 async function open() {
   const server = await stub.start(), browser = await playwright[BROWSER].launch();
-  const problems = [];                                   // everything that went wrong in any page
+  const profiles = [], problems = [];                    // everything that went wrong in any page
 
-  async function context({ isMobile, ...options } = {}) {
+  /* profile: a folder of a browser that is closed and opened again, as on a real computer. Otherwise nothing is kept */
+  async function context({ isMobile, profile, ...options } = {}) {
     if (isMobile && BROWSER !== 'firefox') options.isMobile = true;       // Firefox cannot act as a phone; it gets the same size and touch
-    const c = await browser.newContext({ locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options });
+    const o = { locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options };
+    const c = profile ? await playwright[BROWSER].launchPersistentContext(profile, o) : await browser.newContext(o);
+    if (profile) profiles.push(c);
     await c.clock.setFixedTime(NOW);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', r => {
       const file = path.join(SITE, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
-      if (!file.startsWith(SITE + path.sep) || !fs.existsSync(file)) { problems.push('missing file: ' + file.slice(SITE.length)); return r.fulfill({ status: 404, body: '' }); }
+      if (!file.startsWith(SITE + path.sep) || !fs.existsSync(file)) { if (!MISSING_OK.test(file)) problems.push('missing file: ' + file.slice(SITE.length)); return r.fulfill({ status: 404, body: '' }); }
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
     });
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
@@ -36,8 +46,7 @@ async function open() {
     c.on('page', p => {
       const where = () => new URL(p.url()).hash || 'sign-in';
       p.on('pageerror', e => problems.push(`${where()}: ${e.message}`));
-      /* a refused answer of the server is shown by the screen itself; whether the screen handles it is checked there */
-      p.on('console', m => { if (m.type() === 'error' && !/the server responded with a status of 4\d\d/.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
+      p.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
     });
     return c;
   }
@@ -63,7 +72,7 @@ async function open() {
     look();
   }));
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, context, signIn, show, settle, clean, problems, HOME, stop: async () => { await browser.close(); await server.stop(); } };
+  return { server, context, signIn, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */
