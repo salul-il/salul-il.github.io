@@ -57,10 +57,10 @@ function checkFile(id,f,name,no){
 const covers=(f,name)=>{const n=A.years(flat(name));return n.length?n:A.years(String(f.text).slice(0,200000)).filter(y=>y<=2026)};
 
 /* ---------- tables of employees ---------- */
-const EMP={id:/^(ת\.?"?ז\.?|תעודת זהות|מס(פר|'|\.)? ?(תעודת )?זהות|זהות|ת"ז עובד)$/,no:/^(עובד ?\(מס'?\)|מס(פר|'|\.)? ?ה?עובד|קוד עובד)$/,name:/^(עובד ?\(שם\)|שם( ה?עובד| מלא| ומשפחה)?|שם פרטי ומשפחה|שם משפחה ופרטי|שם משפחה ושם פרטי|עובד)$/,last:/^(שם )?משפחה$/,first:/^(שם )?פרטי$/,
-  inst:/^(סמל( ה?מוסד)?|קוד מוסד)$/,dept:/^(שם |קוד )?מחלקה$/,edu:/השכלה|תואר/,role:/תפקיד|מקצוע/,scope:/((אחוז|היקף|%|חלקיות|אחוזי) ?ה?משרה)|^משרה$/};
-const COST={id:EMP.id,no:EMP.no,name:EMP.name,last:EMP.last,first:EMP.first,inst:EMP.inst,dept:EMP.dept,role:EMP.role,scope:EMP.scope,total:/^(סה"?כ|סך) ?(הכל )?ה?עלות|^עלות (ה?מעביד|ה?מעסיק|כוללת|ה?שכר|ה?העסקה)( כוללת)?$|^סה"?כ עלות/,gross:/ברוטו/};
-const F126={id:EMP.id,name:EMP.name,last:EMP.last,first:EMP.first,gross:/ברוטו|משכורת|^שכר|הכנסה/};
+const EMP={id:/^(ת\.? ?"?ז\.?|(מס(פר|\.)? )?ת\.? ?ז\.?|ת\.? ?זהות|זהות ה?עובד|תעודת זהות|מס(פר|'|\.)? ?(תעודת )?זהות|זהות|ת"ז עובד)$/,no:/^(עובד ?\(מס'?\)|מס(פר|'|\.)? ?ה?עובד|קוד עובד)$/,name:/^(עובד ?\(שם\)|שם( ה?עובד| מלא| ומשפחה)?|שם פרטי ומשפחה|שם משפחה ופרטי|שם משפחה ושם פרטי|עובד)$/,last:/^(שם )?משפחה$/,first:/^(שם )?פרטי$/,
+  inst:/^(סמל( ה?מוסד)?|קוד מוסד)$/,dept:/^(שם |קוד )?מחלקה$/,edu:/השכלה|תואר/,role:/תפקיד|מקצוע/,scope:/((אחוז|היקף|%|חלקיות|אחוזי) ?ה?משרה)|^משרה$/,hours:/שעות/};
+const COST={id:EMP.id,no:EMP.no,name:EMP.name,last:EMP.last,first:EMP.first,inst:EMP.inst,dept:EMP.dept,role:EMP.role,scope:EMP.scope,total:/^עלות$|^(סה"?כ|סך) ?(הכל )?ה?עלות|^עלות (ה?מעביד|ה?מעסיק|כוללת|ה?שכר|ה?העסקה)( כוללת)?$|^סה"?כ עלות/,gross:/ברוטו/};
+const F126={id:EMP.id,name:EMP.name,last:EMP.last,first:EMP.first,gross:/ברוטו|משכורת|^שכר|^(סה"?כ )?הכנסה/};
 /* the longest titles first: the title of a percentage repeats the words of the amount beside it */
 const FUND={id:/^(ת\.?"?ז\.?|תעודת זהות|מס(פר|'|\.)? זהות)/,name:EMP.name,pA:/B ?\/ ?A/,pC:/D ?\/ ?C/,B:/הועבר.*(גמל|פנסי)/,D:/הועבר.*השתלמות/,C:/שכר.*השתלמות/,A:/לתגמולים|קצבה/,gross:/ברוטו/};
 const word=s=>flat(s).split(' ').filter(Boolean).sort().join(' '); // first and family name in any order
@@ -90,10 +90,12 @@ const group=(L,keyOf)=>{const m=new Map();L.forEach(x=>{const k=keyOf(x);(m.get(
 const person=x=>idKey(x.id)||'n:'+word(x.name||'')||'r:'+x.at;
 
 /* full: the annex, which must have every column. max: largest scope for one person, in percent */
-function staffList(sheets,{full=true,max=140}={}){
+function staffList(sheets,{full=true,max=140,hours=false}={}){
   const T=tables(sheets,EMP,full?3:2),L=T.rows,out=[],hot=[],c=T.cols,has=k=>c.has(k);
   if(!L.length)return {rows:[],issues:[bad('לא נמצאה בקובץ טבלת עובדים. צריך שורת כותרת עם שם, ת״ז ואחוז משרה.')],hot,sum:null};
-  if(full)[['id','ת״ז'],['role','תפקיד'],['edu','השכלה'],['scope','אחוז משרה']].forEach(([k,n])=>{if(!has(k))out.push(bad(`חסרה עמודה: ${n}.`))});
+  /* hours: the annex of this type asks for weekly hours, and its instructions for the scope */
+  const byH=hours&&has('hours')&&!has('scope');
+  if(full)[['id','ת״ז'],['role','תפקיד'],['edu','השכלה'],...(byH?[]:[['scope','אחוז משרה']]),...(hours&&!has('hours')?[['hours','שעות העסקה שבועיות']]:[])].forEach(([k,n])=>{if(!has(k))out.push(bad(`חסרה עמודה: ${n}.`))});
   else if(!has('scope'))out.push(bad('לא נמצאה עמודה של אחוז משרה.'));
   /* 0.5 and 50 are both used for half a position: decided for the whole file */
   const sc=L.map(x=>isNum(x.scope)?num(x.scope):null),k=sc.reduce((a,v)=>Math.max(a,v||0),0)<=3?100:1;L.forEach((x,i)=>{x.pct=sc[i]==null?null:r2(sc[i]*k)});
@@ -101,24 +103,32 @@ function staffList(sheets,{full=true,max=140}={}){
   if(full||has('id')){flag(x=>!idKey(x.id),'בלי ת״ז',!full);flag(x=>idKey(x.id)&&!window.MosditValidate.check('id',x.id).ok,'עם ת״ז שספרת הביקורת שלה שגויה')}
   if(full&&has('role'))flag(x=>!x.role&&!x.group,'בלי תפקיד');if(full&&has('edu'))flag(x=>!x.edu,'בלי השכלה',true);
   if(has('scope')){flag(x=>x.pct==null,'בלי אחוז משרה');flag(x=>x.pct!=null&&x.pct<=0,'עם אחוז משרה אפס או שלילי')}
+  if(byH){out.push(warn('יש שעות שבועיות ואין אחוז משרה. בהנחיות מופיעים שניהם, וכדאי להוסיף.'));flag(x=>!(num(x.hours)>0),'בלי שעות שבועיות')}
   if(full&&L.every(x=>!x.inst))out.push(warn('לא נמצאו סמלי מוסד. הרשימה צריכה להיות מחולקת לפי מוסד.'));
   const P=group(L,person),over=[...P.values()].filter(v=>sum(v,x=>x.pct)>max+1e-6);
   if(over.length){out.push(warn(cnt(`עובדים עם היקף משרה כולל מעל ${max}%`,over.length)));over.forEach(v=>hot.push([v[0],`היקף כולל ${sum(v,x=>x.pct)}%`]))}
   const twice=[...group(L.filter(x=>idKey(x.id)),x=>person(x)+'|'+x.inst+'|'+flat(x.role)).values()].filter(v=>v.length>1);
   if(twice.length){out.push(warn(cnt('עובדים שמופיעים יותר מפעם אחת באותו מוסד ובאותו תפקיד',twice.length)));twice.forEach(v=>hot.push([v[0],'מופיע פעמיים']))}
-  return {rows:L,issues:out,hot,sum:{people:P.size,fte:r2(sum(L,x=>x.pct)/100),inst:[...group(L,x=>x.inst||'').entries()].map(([i,v])=>({inst:i,people:group(v,person).size,fte:r2(sum(v,x=>x.pct)/100)})),groups:[...group(L,x=>x.group||'').entries()].filter(([g])=>g).map(([g,v])=>({group:g,people:group(v,person).size,fte:r2(sum(v,x=>x.pct)/100)}))}}}
+  return {rows:L,issues:out,hot,sum:{people:P.size,...(byH?{hours:sum(L,x=>num(x.hours)||0)}:{}),fte:r2(sum(L,x=>x.pct)/100),inst:[...group(L,x=>x.inst||'').entries()].map(([i,v])=>({inst:i,people:group(v,person).size,fte:r2(sum(v,x=>x.pct)/100)})),groups:[...group(L,x=>x.group||'').entries()].filter(([g])=>g).map(([g,v])=>({group:g,people:group(v,person).size,fte:r2(sum(v,x=>x.pct)/100)}))}}}
 
 /* months of the title "MM/YY-MM/YY" as a list of yyyy-mm */
 function period(sheets){for(const s of sheets)for(const r of s.rows.slice(0,8)){const m=r.join(' ').match(/(?<![\d/])(\d{1,2})\/(\d{4}|\d{2})\s*[-–]\s*(\d{1,2})\/(\d{4}|\d{2})(?![\d/])/);if(!m)continue;
     const y=v=>+v<100?2000+ +v:+v;let a=y(m[2])*12+ +m[1]-1,b=y(m[4])*12+ +m[3]-1;if(a>b)[a,b]=[b,a];if(b-a>23||+m[1]>12||+m[3]>12)continue;
     return Array.from({length:b-a+1},(_,i)=>`${Math.floor((a+i)/12)}-${String((a+i)%12+1).padStart(2,'0')}`)}
-  return []}
+  /* a sheet for every month: all of them must say which one */
+  const M=sheets.filter(s=>s.rows.length>1).map(s=>{const m=[s.name,...s.rows.slice(0,4).map(r=>r.join(' '))].map(t=>String(t).match(/^\s*(?:.*חודש\D{0,8})?(\d{1,2})[\/.\-](20\d\d)\s*$/)).find(m=>m&&+m[1]>=1&&+m[1]<=12);return m?`${m[2]}-${m[1].padStart(2,'0')}`:''});
+  return M.length&&M.every(Boolean)?[...new Set(M)].sort():[]}
 /* payroll cost report. Every numeric column that is not a known field is a cost of the employer, beside the gross */
 function costReport(sheets){
-  const T=tables(sheets,COST,2),L=T.rows,out=[],hot=[],months=period(sheets);
+  let T=tables(sheets,COST,2);if(!T.cols.has('gross')){const o=tables(sheets,{...COST,gross:/^סה"?כ ה?(תשלומים|שכר|משכורת)$/},2);if(o.cols.has('gross'))T=o}
+  const L=T.rows,out=[],hot=[],months=period(sheets);
   if(!L.length||!T.cols.has('gross'))return {rows:[],months,issues:[bad('לא נמצאה בקובץ טבלת שכר. צריך שורת כותרת עם שם עובד, ברוטו וסך העלות.')],hot,sum:null};
-  const hasT=T.cols.has('total'),nm=new Map();
-  L.forEach(x=>{x.g=num(x.gross)||0;x.parts=[];x.map.forEach((k,i)=>{const t=String(T.titles[i]??'').trim();if(k||!t||!isNum(x.row[i])||/^(מס(פר)? (עובד|תג|זהות)|עובד|קוד|חודש|תאריך|ימי|שעות)/.test(flat(t)))return;x.parts.push([t,num(x.row[i])]);nm.set(t,r2((nm.get(t)||0)+num(x.row[i])))});
+  let hasT=T.cols.has('total');const nm=new Map(),skip=/^(מס(פר)? (עובד|תג|זהות)|עובד|קוד|חודש|תאריך|ימי|שעות)/;
+  /* a total under another title: a column that equals the sum of all the others. Without this it would be counted twice */
+  if(!hasT){const cand=T.map.map((k,i)=>i).filter(i=>!T.map[i]&&L.some(x=>isNum(x.row[i])&&num(x.row[i])));
+    const t=cand.find(i=>{const v=L.filter(x=>isNum(x.row[i])&&num(x.row[i]));return v.length>=L.length*.8&&v.filter(x=>{const all=cand.filter(j=>j!==i&&isNum(x.row[j])&&!skip.test(flat(T.titles[j]))).map(j=>num(x.row[j]));return all.some(Boolean)&&Math.abs((num(x.gross)||0)+all.reduce((a,b)=>a+b,0)-num(x.row[i]))<=1}).length>=v.length*.8});
+    if(t!=null){hasT=true;L.forEach(x=>{x.map=x.map.slice();x.map[t]='total';x.total=String(x.row[t]??'')})}}
+  L.forEach(x=>{x.g=num(x.gross)||0;x.parts=[];x.map.forEach((k,i)=>{const t=String(T.titles[i]??'').trim();if(k||!t||!hasT&&/^(סהכ|סך)/.test(flat(t))||!isNum(x.row[i])||skip.test(flat(t)))return;x.parts.push([t,num(x.row[i])]);nm.set(t,r2((nm.get(t)||0)+num(x.row[i])))});
     x.c=hasT&&isNum(x.total)?num(x.total):r2(x.g+x.parts.reduce((a,p)=>a+p[1],0));x.diff=r2(x.g+x.parts.reduce((a,p)=>a+p[1],0)-x.c)});
   if(!hasT)out.push(warn('אין בדוח עמודה של סך העלות, ולכן היא חושבה מסכום העמודות.'));
   const off=L.filter(x=>Math.abs(x.diff)>1);
@@ -133,9 +143,10 @@ function costReport(sheets){
   const people=[...P.values()].map(v=>({id:v[0].id,no:v[0].no,name:v[0].name,dept:v[0].dept||'',g:sum(v,x=>x.g),c:sum(v,x=>x.c)})).sort((a,b)=>b.c-a.c);
   return {rows:L,months,issues:out,hot,people,sum:{...S,people:P.size,er:r2(S.cost-S.gross),parts:off.length>=L.length*.5?[]:[...nm.entries()].filter(p=>p[1]),dept:[...group(people,x=>x.dept).entries()].map(([d,v])=>({dept:d,people:v.length,gross:sum(v,x=>x.g),cost:sum(v,x=>x.c)})).sort((a,b)=>b.cost-a.cost)}}}
 
-function form126(sheets,name){const T=tables(sheets,F126,2),ys=A.years(flat(name)),L=T.rows;
+function form126(sheets,name){let T=tables(sheets,F126,2);if(!T.cols.has('gross')){const o=tables(sheets,{...F126,gross:/^(סה"?כ )?ה?תשלומים/},2);if(o.cols.has('gross'))T=o}
+  const ys=A.years(flat(name)),L=T.rows;
   const y=ys[ys.length-1]||A.years(sheets.map(s=>s.name+' '+s.rows.slice(0,8).map(r=>r.join(' ')).join(' ')).join(' ')).filter(v=>v<=2026).pop()||0;
-  if(!L.length)return {rows:[],year:y,issues:[bad('לא נמצאה בקובץ טבלת עובדים של טופס 126.')],hot:[],sum:null};
+  if(!L.length)return {rows:[],year:y,issues:[warn('לא נמצאה בקובץ טבלת עובדים של טופס 126. אם זה חלק א׳, לוודא שגם חלק ב׳ הועלה.')],hot:[],sum:null};
   const out=[],hot=[],no=L.filter(x=>idKey(x.id)&&!window.MosditValidate.check('id',x.id).ok);
   if(no.length){out.push(warn(cnt('שורות עם ת״ז שספרת הביקורת שלה שגויה',no.length)));no.forEach(x=>hot.push([x,'ת״ז שגויה']))}
   if(!y)out.push(warn('לא זוהתה שנת המס של הטופס. כדאי לכתוב אותה בשם הקובץ.'));
@@ -173,7 +184,7 @@ function cross(d){
   const t25=y126(2025);
   if(E&&t25){const m=misplaced(E,t25.rows,x=>x.inst+'|'+x.group);if(m.length){add('employees',bad(cnt('שורות שלא באותו סדר כמו בטופס 126 לשנת 2025',m.length)));list(m,'לא באותו סדר כמו בטופס 126')}
     const a=absent(E,t25.rows);if(a.length){add('employees',warn(cnt('עובדים ברשימה שלא נמצאו בטופס 126 לשנת 2025',a.length)));list(a,'לא בטופס 126 לשנת 2025')}}
-  if(E&&S){const at=group(S,person),diff=[...group(E,person).entries()].filter(([k,v])=>at.has(k)&&Math.abs(sum(v,x=>x.pct)-sum(at.get(k),x=>x.pct))>1);
+  if(E&&S){const at=group(S,person),diff=[...group(E,person).entries()].filter(([k,v])=>at.has(k)&&v.some(x=>x.pct!=null)&&Math.abs(sum(v,x=>x.pct)-sum(at.get(k),x=>x.pct))>1);
     if(diff.length){add('employees',warn(cnt('עובדים עם אחוז משרה שונה בין הרשימה לבין דוח נתוני המשרה',diff.length)));diff.forEach(([k,v])=>hot.push([v[0],`ברשימה ${sum(v,x=>x.pct)}%, בנתוני המשרה ${sum(at.get(k),x=>x.pct)}%`]))}}
   const F=(d.funds||[]).flatMap(x=>x.rows);
   [...new Set(F.map(x=>x.year))].forEach(y=>{const t=y126(y),L=F.filter(x=>x.year===y);if(!t)return;const at=lookup(t.rows);

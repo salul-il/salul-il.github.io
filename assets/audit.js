@@ -23,11 +23,11 @@ const reset=()=>{epoch++;N=null;uid='';mem={};tab='board';max=140;busy=0};
 
 /* ---------- reading the files ---------- */
 /* the calculations of one document, by its kind */
-const READERS={employees:x=>K.staffList(x.sheets,{max}),planned:x=>K.staffList(x.sheets,{full:false,max}),scope:x=>K.staffList(x.sheets,{full:false,max}),cost:x=>K.costReport(x.sheets),cost3:x=>K.costReport(x.sheets),f126:x=>K.form126(x.sheets,x.name),funds:x=>K.fundsReport(x.sheets,x.name)};
+const READERS={employees:(x,c)=>K.staffList(x.sheets,{max,hours:!!A.TYPES[c.type].hours}),planned:x=>K.staffList(x.sheets,{full:false,max}),scope:x=>K.staffList(x.sheets,{full:false,max}),cost:x=>K.costReport(x.sheets),cost3:x=>K.costReport(x.sheets),f126:x=>K.form126(x.sheets,x.name),funds:x=>K.fundsReport(x.sheets,x.name)};
 const parsed=(c,ids)=>[].concat(ids).flatMap(id=>box(c,id)).map(x=>x.data).filter(Boolean);
 /* all the calculations again, after any change of files or of the largest scope */
 function recalc(c){
-  Object.keys(READERS).forEach(id=>box(c,id).forEach(x=>{if(x.sheets)x.data=READERS[id](x)}));
+  Object.keys(READERS).forEach(id=>box(c,id).forEach(x=>{if(x.sheets)x.data=READERS[id](x,c)}));
   const one=(...ids)=>{const L=parsed(c,ids);return L.length?{rows:L.flatMap(x=>x.rows)}:null};
   const X=K.cross({employees:one('employees','planned'),scope:one('scope'),costs:parsed(c,['cost','cost3']),f126:parsed(c,'f126'),funds:parsed(c,'funds')});
   const to={cost:c.docs.cost3&&!box(c,'cost').length?'cost3':'cost',employees:box(c,'employees').length?'employees':'planned'};
@@ -84,7 +84,7 @@ async function audit(m,t,H){
       <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-au="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`:newForm();
     if(!c)return bindNew();
     q('#aucs').onchange=e=>{if(e.target.value==='+'){N.cur='';q('#aub').innerHTML='';b.innerHTML=newForm();bindNew();q('#aun').focus()}else{N.cur=e.target.value;store();keep=null;draw('#aucs')}};
-    q('#auty').onchange=e=>{c.type=e.target.value;store();draw('#auty')};q('#auki').onchange=e=>{c.kind=e.target.value;store();draw('#auki')};
+    q('#auty').onchange=e=>{c.type=e.target.value;recalc(c);store();draw('#auty')};q('#auki').onchange=e=>{c.kind=e.target.value;store();draw('#auki')};
     q('#audel').onclick=async()=>{await dropCase(c);keep=null;toast('הבעלות נמחקה מהדפדפן');draw('#aucs')};
     m.querySelectorAll('[data-au]').forEach(x=>x.onclick=()=>{tab=x.dataset.au;draw(`[data-au="${tab}"]`)})}
   const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
@@ -111,7 +111,7 @@ async function audit(m,t,H){
     const fileRow=(id,f)=>{const live=box(c,id).some(x=>x.key===f.key),nm=f.name||(live?box(c,id).find(x=>x.key===f.key).name:'');
       return `<li>${f.lf?`<button class="link" type="button" data-fo="${esc(f.lf)}"><bdi>${esc(nm)}</bdi></button>`:`<bdi>${esc(nm||K.FMT[f.fmt])}</bdi>`} <span class="note">${nm?esc(K.FMT[f.fmt])+', ':''}${D[id].mem||f.mem?(live?'בזיכרון הדף בלבד':'נבדק ב-'+esc(show(f.at))+', הקובץ לא נשמר'):f.lost?'לא נשמר בדפדפן':'שמור בדפדפן'}</span> <button class="x" type="button" data-fd="${esc(id)}|${esc(f.key)}" data-ask="${esc(nm||'הקובץ')}" aria-label="הסרת ${esc(nm||'הקובץ')}">×</button></li>`};
     const row=(r,opted)=>{const id=r.id,d=D[id],x=c.docs[id]||{files:[]},an=A.annex(y,id),off=d.only&&!d.only.includes(c.kind);
-      return `<tr id="r-${id}"><td class="n">${opted?'':r.no}</td><td><b>${esc(d.name)}</b>${an?` <span class="note">נספח ${esc(an.length>1?an[0]+'״'+an[1]:an+'׳')}</span>`:''}<div class="note">${d.rule?esc(d.rule)+' ':''}מכין: ${BY[d.by]}.${d.both?' מגישים Excel וגם PDF.':''}</div>
+      return `<tr id="r-${id}"><td class="n">${opted?'':r.no}</td><td><b>${esc(d.name)}</b>${an?` <span class="note">נספח ${esc(an.length>1?an[0]+'״'+an[1]:an+'׳')}</span>`:''}<div class="note">${A.rule(y,id)?esc(A.rule(y,id))+' ':''}מכין: ${BY[d.by]}.${d.both?' מגישים Excel וגם PDF.':''}</div>
         ${x.files.length?`<ul class="vlist aufl">${x.files.map(f=>fileRow(id,f)).join('')}</ul>`:''}${off?'':`<label class="link">${x.files.length?'הוספת קובץ':'בחירת קובץ'}<input class="vh" type="file" data-fa="${id}" aria-label="קובץ: ${esc(d.name)}"></label>`}</td>
        <td>${off?'':`${d.exp?`<label class="f">בתוקף עד<input type="date" data-ex="${id}" value="${esc(x.exp||'')}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}"></label>`:''}
         ${d.sign&&x.files.length?`<label class="check"><input type="checkbox" data-sg="${id}" ${x.signed?'checked':''}><span>חתום: ${esc(d.sign.join(', '))}</span></label>`:''}
@@ -154,7 +154,7 @@ async function audit(m,t,H){
     const issues=[['רשימת העובדים',['employees','planned']],['נתוני משרה',['scope']],['עלות שכר',['cost','cost3']],['טופס 126',['f126']],['קופות וקרנות',['funds']]].map(([n,ids])=>[n,ids.filter(id=>box(c,id).length).flatMap(id=>rec(c,id).calc||[])]).filter(x=>x[1].length);
     const hot=[...E,...S,...C,...T,...F].flatMap(d=>d.hot).concat(X.hot),any=E.length||S.length||C.length||T.length||F.length;
     const need=[['employees','רשימת העובדים (נספח ד׳)',E],['scope','דוח נתוני משרה',S],['cost','דוח עלות שכר',C],['f126','טופס 126',T],['funds','קופות וקרנות',F]].filter(x=>!x[2].length);
-    const staffSum=(d,n)=>d&&d.sum?`<section class="panel sec"><h2>${n}</h2><p>${nf.format(d.sum.people)} עובדים, <b>${nf.format(d.sum.fte)}</b> משרות מלאות.</p>${d.sum.inst.length>1||d.sum.inst[0].inst?tbl(['סמל מוסד','עובדים','משרות מלאות'],d.sum.inst.map(x=>[esc(x.inst||'בלי סמל'),x.people,nf.format(x.fte)])):''}${d.sum.groups.length?tbl(['קבוצה','עובדים','משרות מלאות'],d.sum.groups.map(x=>[esc(x.group),x.people,nf.format(x.fte)])):''}</section>`:'';
+    const staffSum=(d,n)=>d&&d.sum?`<section class="panel sec"><h2>${n}</h2><p>${nf.format(d.sum.people)} עובדים, <b>${nf.format(d.sum.hours||d.sum.fte)}</b> ${d.sum.hours?'שעות שבועיות':'משרות מלאות'}.</p>${d.sum.hours?'':d.sum.inst.length>1||d.sum.inst[0].inst?tbl(['סמל מוסד','עובדים','משרות מלאות'],d.sum.inst.map(x=>[esc(x.inst||'בלי סמל'),x.people,nf.format(x.fte)])):''}${d.sum.groups.length&&!d.sum.hours?tbl(['קבוצה','עובדים','משרות מלאות'],d.sum.groups.map(x=>[esc(x.group),x.people,nf.format(x.fte)])):''}</section>`:'';
     const q1=X.cost,parts=C.flatMap(d=>d.sum?d.sum.parts:[]).reduce((a,[k,v])=>(a[k]=(a[k]||0)+v,a),Object.create(null));
     const dept=q1?Object.values(q1.people.reduce((a,p)=>{const k=p.dept||'';a[k]=a[k]||{k,n:0,g:0,c:0};a[k].n++;a[k].g+=p.g;a[k].c+=p.c;return a},Object.create(null))).sort((x,y)=>y.c-x.c):[];
     const costHtml=q1&&q1.people.length?`<section class="panel sec"><h2>עלות שכר</h2><p class="note">תקופה: ${esc(months(q1.months))}${q1.months.length?`, ${q1.months.length===1?'חודש אחד':q1.months.length+' חודשים'}`:''}.</p>

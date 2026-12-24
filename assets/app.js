@@ -301,21 +301,30 @@ const AFF=[35,556,557,567,568];
 /* Starts empty: the institution's own SACAL and MUCARIM files are loaded in the browser and never stored. */
 const B={sacal:[],muc:[],month:'',hours:{},aff:{}};
 /* A quote opens a quoted field only at its start, so Hebrew abbreviations with an inner quote mark stay as they are. */
-function csv(txt){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i++){const ch=txt[i];
+function csv(txt,by=','){const rows=[];let r=[],f='',q=false;for(let i=0;i<txt.length;i++){const ch=txt[i];
   if(q){if(ch==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
-  else if(ch==='"'&&!f)q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f=''}else f+=ch}
+  else if(ch==='"'&&!f)q=true;else if(ch===by){r.push(f);f=''}else if(ch==='\n'){r.push(f.replace(/\r$/,''));rows.push(r);r=[];f=''}else f+=ch}
   if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(c=>c.trim()))}
+/* the character between the columns of a text file: the one that appears most in its first lines, outside quotes */
+const sep=t=>{const h=t.split('\n',10).join('\n').replace(/(^|[,;\t])"[^"]*"/g,'$1'),n=c=>h.split(c).length;return [',','\t',';'].reduce((a,c)=>n(c)>n(a)?c:a)};
 /* First sheet of an Excel file, or the rows of a CSV file. */
 async function readFile(file){return (await readBook(file))[0].rows}
-/* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table saved as xls, or CSV in UTF-8 / Windows-1255. */
+/* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table or XML saved as xls, or text
+   with commas, tabs or semicolons, in UTF-8, UTF-16 or Windows-1255. */
 async function readBook(file){return (await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}))} // a file that was downloaded from here reads like the original
 async function sheets(file){const R=window.MosditReaders,buf=await R.bytes(file),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
-  let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
+  const b=new Uint8Array(buf,0,Math.min(2,buf.byteLength)),u16=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'';
+  let t=new TextDecoder(u16||'utf-8').decode(buf);if(!u16&&t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
+  t=t.replace(/^\uFEFF/,'');
+  /* Excel 2003 XML. A cell may say in which column it is (Index) */
+  if(/urn:schemas-microsoft-com:office:spreadsheet/.test(t.slice(0,3000))){const d=new DOMParser().parseFromString(t,'application/xml'),all=(n,x)=>[...n.getElementsByTagNameNS('*',x)],at=c=>{for(const a of c.attributes)if(a.localName==='Index')return +a.value-1;return -1};
+    const s=all(d,'Worksheet').map(w=>({name:[...w.attributes].filter(a=>a.localName==='Name').map(a=>a.value)[0]||'',rows:all(w,'Row').map(r=>{const o=[];all(r,'Cell').forEach(c=>{const i=at(c);while(i>o.length&&i<16384)o.push('');o.push(all(c,'Data').map(x=>x.textContent.trim()).join(' '))});return o}).filter(r=>r.some(Boolean))})).filter(x=>x.rows.length);
+    if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק או פגום.')}
   if(/<table[\s>]/i.test(t))return [...new DOMParser().parseFromString(t,'text/html').querySelectorAll('table')].map(x=>({name:'',rows:[...x.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()))}));
-  return [{name:'',rows:csv(t.replace(/^\uFEFF/,''))}]}
+  return [{name:'',rows:csv(t,sep(t))}]}
 /* Shared file helpers, passed to calculators through H(). Reuse these, do not write new copies. */
 /* Excel serial date (e.g. 45658) -> Date, or null when the text is not a serial number. */
 const xlDate=s=>{s=String(s??'').trim();return /^\d{5}(\.\d+)?$/.test(s)?new Date(1899,11,30+Math.floor(+s)):null};

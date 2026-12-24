@@ -13,7 +13,7 @@ const NEW='אם הגוף הוקם אחרי השנה הזאת, מצרפים הצ�
 const DOCS={
   details:{name:'פרטי הבעלות ותיאור מילולי של הפעילות',annex:'א',by:'org',sign:['מורשי חתימה'],mem:true,rule:'ממלאים את סעיפים א׳ עד ד׳ בנספח ומוסיפים תיאור מילולי של כל הפעילויות.'},
   undertake:{name:'כתב התחייבות של מנהלי הבעלות',annex:'ב',by:'org',sign:['כל מורשי החתימה','אישור עו״ד או רו״ח'],mem:true,rule:'חייבים לחתום כל מורשי החתימה, ולא רק חלק מהם.'},
-  declare:{name:'הצהרת שכר והפרשות וחוות דעת רו״ח',annex:'ג',by:'cpa',sign:['מורשי חתימה','אימות עו״ד','רו״ח'],mem:true,years:[2023,2024,2025],rule:'ההצהרה, חוות דעת על ההצהרה וחוות דעת בדבר איתנות פיננסית. '+NEW},
+  declare:{name:'הצהרת שכר והפרשות וחוות דעת רו״ח',annex:'ג',by:'cpa',sign:['מורשי חתימה','אימות עו״ד','רו״ח'],mem:true,years:[2023,2024,2025],rule:'שלושה חלקים: ההצהרה, חוות דעת רו״ח על ההצהרה, וחוות דעת רו״ח נפרדת בדבר איתנות פיננסית (עסק חי). '+NEW},
   register:{name:'תעודת רישום של העמותה או החברה',by:'gov'},
   proper:{name:'אישור ניהול תקין',by:'gov',exp:true,only:['amuta','chalatz','hekdesh'],rule:'גוף שפועל פחות משנתיים מצרף אישור חלופי מרשם התאגידים.'},
   vat:{name:'אישור על מעמד הגוף במע״מ',by:'gov',rule:'מלכ״ר או עוסק מורשה.'},
@@ -24,10 +24,10 @@ const DOCS={
   fin25:{name:'דוח כספי מבוקר 2025',by:'cpa',sign:['רו״ח'],years:[2025],rule:'עם פירוט מלא של הפעילויות ומקורות ההכנסה, כולל כל משרד ממשלתי. '+NEW},
   verbal25:{name:'דוח מילולי 2025',by:'org',sign:['מורשי חתימה'],years:[2025],only:['amuta','chalatz'],rule:'לפי סעיף 37א לחוק העמותות. מי שאינו עמותה או חל״צ מציין שאינו חייב.'},
   tb26:{name:'מאזן בוחן מלא 2026',by:'cpa',years:[2026],mem:true,rule:NEW},
-  sector:{name:'דוח מיוחד: הכנסות והוצאות לפי מגזרי פעילות',annex:'ה',by:'cpa',sign:['רו״ח, על כל עמוד'],years:[2024,2025]},
-  top5:{name:'דוח מיוחד: שכר והנהלה וכלליות',annex:'ו',by:'cpa',sign:['רו״ח, על כל עמוד'],years:[2024,2025],mem:true,rule:'חמשת מקבלי השכר הגבוה והוצאות הנהלה וכלליות.'},
+  sector:{name:'דוח מיוחד: הכנסות והוצאות לפי מגזרי פעילות',annex:'ה',by:'cpa',sign:['רו״ח, על כל עמוד'],years:[2024,2025],rule:'דוח נפרד לכל שנה, עם כל המוסדות של הבעלות, גם אלה שלא מתוקצבים.'},
+  top5:{name:'דוח מיוחד: שכר והנהלה וכלליות',annex:'ו',by:'cpa',sign:['רו״ח, על כל עמוד','האחראי לכספים בבעלות'],years:[2024,2025],mem:true,rule:'חמשת מקבלי השכר הגבוה והוצאות הנהלה וכלליות.'},
   related:{name:'דוח מיוחד: עסקאות עם צדדים קשורים',annex:'ז',by:'cpa',sign:['רו״ח, על כל עמוד'],years:[2024,2025],mem:true,rule:'מגישים דוח חתום גם כשאין צדדים קשורים.'},
-  transfer:{name:'הצהרת מורשי החתימה על העברת כספים',annex:'ח',by:'org',sign:['מורשי חתימה'],mem:true},
+  transfer:{name:'הצהרת מורשי החתימה על העברת כספים',annex:'ח',by:'org',sign:['מורשי חתימה'],mem:true,rule:'הצהרה שהבעלות לא מעבירה לאחרים כספים שנגבו מהתלמידים.'},
   use:{name:'התחייבות לאופן השימוש בכספי המשרד',annex:'ט',by:'org',sign:['מורשי חתימה','אימות עו״ד'],mem:true},
   funds:{name:'דוח מיוחד: תשלומים לקופות וקרנות',annex:'י',by:'cpa',sign:['רו״ח, על כל עמוד'],both:true,years:[2024,2025],mem:true,rule:'הפרשות מעביד בלבד. העובדים באותו סדר כמו בטופס 126 חלק ב׳ של אותה שנה.'},
   f126:{name:'טופס 126, חלקים א׳ וב׳',by:'cpa',both:true,years:[2024,2025],mem:true,rule:'גוף שלא פעל בשנה מסוימת מצהיר על כך.'},
@@ -60,7 +60,7 @@ const FIN=['employees','fin24','fin25','verbal25'],OLD=[...HEAD,...GOV,...FIN,..
 const type=(file,name,due,early,docs,more)=>({name,url:BASE+file+'-tashpach.docx',due,early,docs,opt:OPT,...more});
 const TYPES={
   old:type('baalutvatika','בעלות ותיקה, מוכר שאינו רשמי','2026-12-31','',OLD),
-  oldunique:type('baalutvatikaunique','בעלות ותיקה, תרבותי ייחודי או פטור','2026-12-31','',OLD,{annex:{f126:'יא'}}),
+  oldunique:type('baalutvatikaunique','בעלות ותיקה, תרבותי ייחודי או פטור','2026-12-31','',OLD,{annex:{f126:'יא'},hours:true,rules:{undertake:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',declare:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',employees:'בטבלה שבנספח יש עמודה של שעות העסקה שבועיות, ובהנחיות כתוב אחוז משרה. כדאי לכלול את שתיהן.'}}),
   new:type('newbaalut','בעלות חדשה, מוכר שאינו רשמי','2027-03-31','2027-02-26',[...OLD,'tb26','guarantee']),
   newpetor:type('newpetor','בעלות חדשה, מוסד פטור','2027-03-31','2027-02-26',[...HEAD,...GOV,...FIN,'tb26',...CPA,...REST,'guarantee']),
   newunique:type('baalutunique','בעלות חדשה, תרבותי ייחודי','2027-05-07','2027-04-30',[...HEAD,...GOV,...FIN,'tb26',...CPA,...REST,'guarantee']),
@@ -70,7 +70,7 @@ const TYPES={
 };
 const KINDS={amuta:'עמותה',chalatz:'חברה לתועלת הציבור (חל״צ)',hekdesh:'הקדש',company:'חברה או גוף אחר'};
 /* general rules of the instructions, for every kind */
-const RULES=['ההגשה היא במערכת הממוחשבת של משרד החינוך, ולא דרך מוסדית.','מורשי החתימה חותמים בתחתית כל עמוד. מסמך לא חתום לא מתקבל.','לא מגישים בכתב יד. מדפיסים את הטופס, חותמים וסורקים.','הגשה חלקית או באיחור נחשבת כאילו לא הוגשה.'];
+const RULES=['ההגשה היא במערכת הממוחשבת של משרד החינוך, ולא דרך מוסדית.','מורשי החתימה חותמים בתחתית כל עמוד. מסמך לא חתום לא מתקבל.','לא מגישים בכתב יד. מדפיסים את הטופס, חותמים וסורקים.','הגשה חלקית או באיחור נחשבת כאילו לא הוגשה.','סורקים כל נספח למקום שלו במערכת. לפי נוהלי הרישוי לתשפ״ז, שם המשתמש ניתן רק למורשה חתימה, ובלי ״סיום קליטה״ הבקשה לא עוברת לבדיקה.','שאלות על מילוי המסמכים, לפי ההנחיות: 073-3904616, ימים א׳ עד ה׳, 09:30 עד 12:00.'];
 
 /* ---------- which document a file is ---------- */
 const flat=s=>String(s??'').replace(/[\u200c-\u200f\u202a-\u202e]/g,'').replace(/["'״׳”“’‘`]/g,'').replace(/[_\-–.,()]+/g,' ').replace(/\s+/g,' ').trim();
@@ -106,6 +106,8 @@ function identify(typeId,fileName,text){
   /* the title of a document is near its beginning */
   const top=flat(String(text||'').slice(0,1500));if(top&&(d=find(top,years(top))))return {docs:d,how:'text'};
   return {docs:[],how:''}}
+/* what to say about a document: the common rule, and what is different for this type */
+const rule=(t,id)=>[DOCS[id].rule,t.rules&&t.rules[id]].filter(Boolean).join(' ');
 const annex=(t,id)=>(t.annex&&t.annex[id])||(DOCS[id].annex||'');
-window.MOSDIT_AUDIT=Object.freeze({DOCS,TYPES,KINDS,RULES,PAGE,PROC,CHECKED,annex,identify,years,flat});
+window.MOSDIT_AUDIT=Object.freeze({DOCS,TYPES,KINDS,RULES,PAGE,PROC,CHECKED,annex,rule,identify,years,flat});
 })();
