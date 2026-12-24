@@ -24,7 +24,7 @@ function why857(total,byMonth,y,ils){
   const m=Object.keys(byMonth).filter(k=>k.startsWith(y+'|')&&eq(g,-byMonth[k]))[0];
   return m?`ההפרש שווה לסכום של חודש ${m.split('|')[1]}. בדקו אם הוא שולם.`:''}
 
-function mount({el,H,rows}){
+function mount({el,H,rows,changed}){
   const {esc,ils,findCol,readBook,toast}=H,$=s=>el.querySelector(s);
   el.innerHTML=`<h2>התאמה לאישור 857, למאזן ולבנק</h2><p class="note">קודם טוענים למעלה את קובצי מיתר של כל חודשי השנה, כולם יחד. אחר כך בוחרים כאן את הקבצים להשוואה, אחד או יותר. הקבצים נקראים בדפדפן בלבד ולא נשמרים.</p>
    <div class="fl"><label class="f">אישור 857 (PDF)<input id="r8" type="file" accept=".pdf" multiple></label><label class="f">מאזן בוחן (PDF, אקסל או CSV)<input id="rt" type="file" accept=".pdf,.xlsx,.xls,.csv"></label><label class="f">תנועות בנק (אקסל או CSV)<input id="rb" type="file" accept=".xlsx,.xls,.csv"></label></div>
@@ -39,7 +39,7 @@ function mount({el,H,rows}){
     if(!ys.includes(st.year)){const n=y=>new Set(R.filter(r=>r.cy===y).map(r=>r.cm)).size;st.year=ys.slice().sort((a,b)=>n(b)-n(a)||b-a)[0]||''}
     if(!syms.includes(st.sym))st.sym='';
     $('#ry').innerHTML=ys.map(y=>`<option${y===st.year?' selected':''}>${y}</option>`).join('');
-    $('#rs').innerHTML='<option value="">כל המוטבים בקבצים</option>'+syms.map(s=>`<option${s===st.sym?' selected':''}>${esc(s)}</option>`).join('');show()};
+    $('#rs').innerHTML='<option value="">כל המוטבים בקבצים</option>'+syms.map(s=>`<option${s===st.sym?' selected':''}>${esc(s)}</option>`).join('');show();if(changed)changed()};
   const show=()=>{
     const y=st.year,R=mine(),by={};R.forEach(r=>{const k=r.cy+'|'+r.cm;by[k]=r2((by[k]||0)+r.exec)});
     if(!st.f857.length&&!st.tb&&!st.book){$('#rout').innerHTML='';return}
@@ -79,6 +79,6 @@ function mount({el,H,rows}){
   input('#rb',async fs=>{const b=await window.BankBook.read(fs[0],H);return{set:()=>{st.book=b;st.pick=new Set(b.rows.filter(r=>r.net>0&&/חינוך/.test(r.text+' '+r.cat)).map(r=>r.text))},msg:`נקלטו ${b.rows.length} תנועות בנק.`}});
   $('#ry').onchange=e=>{st.year=+e.target.value;show()};$('#rs').onchange=e=>{st.sym=e.target.value;show()};
   $('#rout').addEventListener('change',e=>{const i=e.target.dataset.rp;if(i==null)return;const n=st.names[+i];e.target.checked?st.pick.add(n):st.pick.delete(n);show()});
-  return{refresh:fill}}
+  return{refresh:fill,files:()=>({tb:st.tb,book:st.book})}}
 window.MitarReconcile={mount,parse857,why857};
 })();

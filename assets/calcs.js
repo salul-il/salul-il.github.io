@@ -11,14 +11,18 @@
 /* ===================================================================== */
 /* Topic -> classification, from the user's sheet. Unknown topics can be classified on screen. */
 const MITAR_CLASS={'אגרת שכפול יסודי':'שירותים','גפן - מוכש"ר':'שירותים','ה.נלוות ח.מיוחד-מוסד':'שירותים','הזנת יוח"א':'שירותים','העשרה ח.מיוחד-מוסד':'שירותים','הפרא רפואי - חרדי':'שירותים','חופש.מוכר.חנ"מ-חרדי':'מוכרים','מ.יובל מ. סגור-חרדי':'מוכרים','מוכר.סגור-ג.טיול-חרד':'מוכרים','מוכרים סגורים - חרדי':'מוכרים','מזכירים':'שירותים','מסיבות כית.וסל תרבות':'שירותים','סייעות כיתתיות':'מוכרים','סיעות כית.ב"ס חריגות':'מוכרים',"ע.סוצ'פרא רפואי-חרדי":'שירותים','רופא פרא רפואי-חרדי':'שירותים','שרותי היקף - ח.מיוחד':'שירותים','שרתים':'שירותים','תשלומי הורים חומרים':'שירותים','סל תלמיד לעולה-עי"ס':'מוכרים'};
+/* year and month of a cell in any form that the files use: 09/2026, an Excel date, or a word when a CSV was saved again
+   from Excel (אוג-19, Aug-19). y is '' and m is 0 when not found */
+const MONTHS=['ינו|jan','פבר|feb','מרץ|מרס|mar','אפר|apr','מאי|may','יונ|jun','יול|jul','אוג|aug','ספט|sep','אוק|oct','נוב|nov','דצמ|dec'].map(x=>new RegExp('^\\s*('+x+')','i'));
+function monthOf(v,xlDate){
+  const t=String(v||''),s=t.trim(),xd=xlDate(s);if(xd)return{y:xd.getFullYear(),m:xd.getMonth()+1};
+  const y=s.match(/(\d{4})/),y2=s.match(/[\/.\-](\d{2})$/),m=/^\s*(\d{1,2})[\/.\-]/.exec(t);
+  return{y:y?+y[1]:y2?2000+ +y2[1]:'',m:m?+m[1]:MONTHS.findIndex(r=>r.test(t))+1}}
 /* rows of a Mitar payments file, or null. y: year the payment is for; cy, cm: year and month it was calculated */
 function mitarRows(rows,H){
   const {num,xlDate,findCol}=H,h=rows[0]||[],ci={y:findCol(h,['חודש תחולה']),c:findCol(h,['חודש חישוב']),s:findCol(h,['סמל מוטב']),t:findCol(h,['תאור נושא','תיאור נושא']),due:findCol(h,['סך הכל מגיע']),paid:findCol(h,['שולם']),ex:findCol(h,['יתרת ביצוע החודש'])};
   if(ci.y<0||ci.t<0||ci.ex<0)return null;
-  const yr=s=>{s=String(s||'').trim();let x;const xd=xlDate(s);if(xd)return xd.getFullYear();if(x=s.match(/(\d{4})/))return +x[1];if(x=s.match(/[\/.\-](\d{2})$/))return 2000+ +x[1];return ''};
-  /* a CSV saved again from Excel writes the month as a word: אוג-19, Aug-19 */
-  const MON=['ינו|jan','פבר|feb','מרץ|מרס|mar','אפר|apr','מאי|may','יונ|jun','יול|jul','אוג|aug','ספט|sep','אוק|oct','נוב|nov','דצמ|dec'].map(x=>new RegExp('^\\s*('+x+')','i'));
-  const mo=s=>{const xd=xlDate(s),t=String(s||''),x=/^\s*(\d{1,2})[\/.\-]/.exec(t);return xd?xd.getMonth()+1:x?+x[1]:MON.findIndex(r=>r.test(t))+1};
+  const yr=s=>monthOf(s,xlDate).y,mo=s=>monthOf(s,xlDate).m;
   return rows.slice(1).map(r=>({y:yr(r[ci.y]),cy:ci.c>=0?yr(r[ci.c]):'',cm:ci.c>=0?mo(r[ci.c]):0,sym:ci.s>=0?String(r[ci.s]||'').trim():'',topic:String(r[ci.t]||'').trim(),due:ci.due>=0?num(r[ci.due]):0,paid:ci.paid>=0?num(r[ci.paid]):0,exec:num(r[ci.ex])})).filter(r=>r.topic)}
 /* several monthly files together; a month that repeats in another file is counted once.
    Codes are compared without leading zeros, which Excel drops */
@@ -35,8 +39,8 @@ function mitar(m,t,H){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובצי תשלומים ממיתר (CSV או אקסל)<input id="mf" type="file" accept=".csv,.xlsx,.xls,text/csv" multiple></label><label class="f">שנה<select id="my"></select></label></div>
    <p class="note" id="msrc">העלו את קובץ התשלומים שמייצאים ממערכת מיתר, או כמה קבצים חודשיים יחד. הם נקראים בדפדפן בלבד ולא נשמרים. העמודות מזוהות לפי הכותרות: חודש תחולה, תאור נושא, סך הכל מגיע, שולם, יתרת ביצוע החודש.</p></div>
    <div class="res"><div class="lab">ביצוע בשנה <span id="myl"></span></div><div class="big" id="mbig">—</div><dl id="mdl"></dl><div class="row"><button class="btn l" id="msv">שמור בתיק</button></div></div></div>
-   <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div><div class="sec panel tbi" id="mrec"></div>`+topicHist(t);
-  const rec=window.MitarReconcile.mount({el:$('#mrec'),H,rows:()=>st.rows});
+   <div class="sec"><h2>לפי נושא</h2><p class="note">נושא שלא מופיע בטבלת הסיווג מסומן בצהוב. בחרו לו סיווג.</p><div class="scroll"><table><thead><tr><th>נושא</th><th>סיווג</th><th class="n">סך הכל מגיע</th><th class="n">שולם</th><th class="n">ביצוע</th></tr></thead><tbody id="mt"></tbody><tfoot id="mft"></tfoot></table></div></div><div class="sec panel tbi" id="mrec"></div><div class="sec panel tbi" id="mgov"></div>`+topicHist(t);
+  const rec=window.MitarReconcile.mount({el:$('#mrec'),H,rows:()=>st.rows,changed:()=>gov.refresh()}),gov=window.MosditMinistries.mount({el:$('#mgov'),H,shared:()=>rec.files()});
   let out={},want='';
   const calc=()=>{const R=st.rows.filter(r=>String(r.y)===String(st.year));const by={};
     R.forEach(r=>{const k=r.topic;by[k]=by[k]||{due:0,paid:0,exec:0};by[k].due+=r.due;by[k].paid+=r.paid;by[k].exec+=r.exec});
@@ -243,7 +247,7 @@ function strength(m,t,H){
   reopen(form,t,(o,c)=>{files.restore(o._marks);clear(`בחישוב השמור: ${c.value}. הנתונים מולאו, ולחיצה על חישוב מציגה את כל הפירוט.`);return 'הנתונים מולאו בטופס. לחצו על חישוב כדי לראות שוב את הפירוט.'});
 }
 
-window.MitarData={CLASS:MITAR_CLASS,rows:mitarRows,load:mitarLoad};
+window.MitarData={CLASS:MITAR_CLASS,month:monthOf,rows:mitarRows,load:mitarLoad};
 window.MosditCohort={GRADES,HEB,birthYear,schoolYear};
 window.MosditCalcs={mitar,staff,salary,cohort,ids,strength};
 })();
