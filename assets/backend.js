@@ -91,6 +91,19 @@ window.Backend=Object.freeze({
   async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
   async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
 
+  /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
+  async orgState(){const {data,error}=await sb.rpc('org_state');chk(error);return data},
+  async orgMembers(org){const {data,error}=await sb.rpc('org_list_members',{target:org});chk(error);return data||[]},
+  async orgInvites(org){const {data,error}=await sb.from('org_invites').select('id,email,role,title,perms,valid_until,expires_at').eq('org_id',org).is('accepted_at',null).is('cancelled_at',null).gt('expires_at',new Date().toISOString()).order('created_at');chk(error);return data||[]},
+  async orgInvite(org,email,v){const {data,error}=await sb.rpc('org_invite',{target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error);return data},
+  async orgSetMember(org,member,v){const {error}=await sb.rpc('org_set_member',{target:org,member,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error)},
+  async orgRemoveMember(org,member){const {error}=await sb.rpc('org_remove_member',{target:org,member});chk(error)},
+  async orgAcceptInvite(id){const {error}=await sb.rpc('org_accept_invite',{invite:id});chk(error)},
+  async orgCancelInvite(id){const {error}=await sb.rpc('org_cancel_invite',{invite:id});chk(error)},
+  async orgAddInstitution(owner,name,code,mods){const {data,error}=await sb.rpc('org_add_institution',{owner_id:owner,org_name:name,org_code:code,mods});chk(error);return data},
+  async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
+  async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
+
   /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */
   async mailList(){const {data,error}=await sb.rpc('mail_in_list');chk(error);return data},
   async mailBox(inst,act,senders){const {error}=await sb.rpc('mail_box_set',{box_inst:inst,act,box_senders:senders||null});chk(error)},

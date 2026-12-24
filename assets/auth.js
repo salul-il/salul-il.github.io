@@ -69,7 +69,7 @@ function needCap(){if(Backend.captchaSiteKey&&!capToken){msg('השלימו את 
 function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.turnstile.reset(capWidget)}
 
 /* ---------- views ---------- */
-const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','pending'];
+const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','invite','pending'];
 /* 'details' is the join form without email and password, for someone who first came in with Google. */
 let details=false;
 const JOIN={h:$('#v-signup h1').textContent,p:$('#v-signup .note').textContent};
@@ -114,7 +114,7 @@ let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){joinSent=setupLater=false;if(started||$('#auth').hidden)lock('login');return}
+  if(!s){joinSent=setupLater=false;MosditMembers.signedOut();if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
   span=Backend.sessionSpan(s);
@@ -126,6 +126,12 @@ async function doEvaluate(){
   const pr=await Backend.myProfile();
   // Two-factor was turned on from another device: this session is still one-step, so sign in again.
   if(!pr){await Backend.signOut();lock('login');return msg('צריך להיכנס שוב.')}
+  // Invited to an institution: no join request is needed. This also runs on every return to the tab, so keep an open invitation.
+  const lic=pr.role==='admin'||MosditLicense.valid(pr);
+  if(pr.status==='pending'||pr.status==='approved'&&!lic&&!started){
+    if($('#auth').hidden===false&&!$('#v-invite').hidden&&$('#v-invite').firstChild)return;
+    if(await MosditMembers.invited()){lock('invite');return MosditMembers.gate($('#v-invite'),evaluate)}
+  }
   if(pr.status==='pending'&&!pr.org_name&&!joinSent){
     // This also runs on every return to the tab: keep what the user has already typed.
     if($('#auth').hidden||!details){lock('details');await fillName()}
@@ -152,10 +158,11 @@ async function doEvaluate(){
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
   // Someone who works in an organization needs no personal license: its license opens the organization's screens.
-  if(!MosditLicense.valid(pr)&&!await MosditRequests.load()){
+  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load()]),MosditRequests.any()||MosditMembers.inside())){
+    const mem=MosditMembers.member();
     lock('pending');$('#pe-setup').hidden=true;
-    $('#pe-title').textContent=pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
-    $('#pe-text').textContent=pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
+    $('#pe-title').textContent=mem?'אין כרגע גישה דרך המוסד':pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
+    $('#pe-text').textContent=mem?'הרישיון של המוסד הסתיים, או שההרשאה שלך נסגרה. פנו למנהל המוסד.':pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
     return;
   }
   isAdmin=pr.role==='admin';profile=pr;

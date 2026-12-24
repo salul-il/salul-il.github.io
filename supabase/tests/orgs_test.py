@@ -69,7 +69,7 @@ join('ownerA', A2, 'headA2', 'manager', mfa=True)
 join('ownerB', B1, 'headB1', 'manager', mfa=True)
 join('headA1', A1, 'secA1', 'staff', '{"budget":"read","staff":"write"}')
 join('ownerA', A, 'finA', 'staff', '{"budget":"write"}')
-join('headA1', A1, 'cpaA1', 'external', '{"budget":"read"}')
+join('headA1', A1, 'cpaA1', 'external', '{"budget":"read"}', mfa=True)
 account('stranger')
 
 def add(user, org, key, module, aal='aal1'):
@@ -90,7 +90,7 @@ eq('head A1 sees only A1', as_('headA1', KEYS, M2), 'b1,s1')
 eq('head A2 sees only A2', as_('headA2', KEYS, M2), 'b2,p2')
 eq('secretary sees A1 modules given', as_('secA1', KEYS), 'b1,s1')
 eq('owner-level staff: one module, all schools', as_('finA', KEYS), 'b1,b2,top')
-eq('external sees nothing directly', as_('cpaA1', KEYS), '')
+eq('external sees nothing directly', as_('cpaA1', KEYS, M2), '')
 eq('stranger sees nothing', as_('stranger', KEYS), '')
 eq('admin sees all', as_('admin', KEYS, M2), 'b1,b2,b3,p2,s1,top')
 eq('admin without two-factor sees nothing', as_('admin', KEYS), '')
@@ -114,7 +114,7 @@ no('no insert in a sister school', add('headA1', A2, 'x', 'budget', M2), DENY)
 no('no insert at the owner', add('headA1', A, 'x', 'budget', M2), DENY)
 no('no insert in another owner', add('ownerA', B1, 'x', 'budget', M2), DENY)
 no('module the school does not have', add('ownerA', A1, 'x', 'salary', M2), DENY)
-no('external cannot insert', add('cpaA1', A1, 'x', 'budget'), DENY)
+no('external cannot insert', add('cpaA1', A1, 'x', 'budget', M2), DENY)
 no('a record cannot change school', as_('ownerA', f"update public.org_items set org_id='{A2}' where key='b1'", M2), 'cannot move')
 as_('ownerA', f"update public.org_items set created_by='{U['headB1']}', updated_by='{U['headB1']}', data='{{\"v\":2}}' where key='b1'", M2)
 eq('author cannot be faked', psql("select created_by || ' ' || updated_by from public.org_items where key='b1'"), f"{U['headA1']} {U['ownerA']}")
@@ -124,10 +124,11 @@ for t in ('orgs', 'org_members', 'org_invites'):
 
 # --- external users: only through org_open, and logged ---------------------------------------------------------
 VIEWS = "select count(*) from public.audit_log where action='org_view'"
-eq('external opens the module', as_('cpaA1', f"select string_agg(key, ',') from public.org_open('{A1}', 'budget')"), 'b1')
+no('external without two-factor opens nothing', as_('cpaA1', f"select * from public.org_open('{A1}', 'budget')"), 'not allowed')
+eq('external opens the module', as_('cpaA1', f"select string_agg(key, ',') from public.org_open('{A1}', 'budget')", M2), 'b1')
 eq('the opening is logged', psql(VIEWS + f" and actor='{U['cpaA1']}' and detail->>'module'='budget'"), '1')
-no('external: other module', as_('cpaA1', f"select * from public.org_open('{A1}', 'staff')"), 'not allowed')
-no('external: other school', as_('cpaA1', f"select * from public.org_open('{A2}', 'budget')"), 'not allowed')
+no('external: other module', as_('cpaA1', f"select * from public.org_open('{A1}', 'staff')", M2), 'not allowed')
+no('external: other school', as_('cpaA1', f"select * from public.org_open('{A2}', 'budget')", M2), 'not allowed')
 eq('staff opens too', as_('secA1', f"select count(*) from public.org_open('{A1}', 'budget')"), '1')
 eq('without a log row', psql(VIEWS), '1')
 
@@ -183,7 +184,7 @@ db(f"update public.orgs set active = false where id = '{A}'")
 eq('closed owner closes its schools', as_('headA1', KEYS, M2), '')
 db(f"update public.orgs set active = true, license_until = current_date + 365 where id = '{A}'")
 db(f"update public.org_members set valid_until = public.today_il() - 1 where user_id = '{U['cpaA1']}'")
-no('external after the end date', as_('cpaA1', f"select * from public.org_open('{A1}', 'budget')"), 'not allowed')
+no('external after the end date', as_('cpaA1', f"select * from public.org_open('{A1}', 'budget')", M2), 'not allowed')
 db(f"update public.org_members set valid_until = null where user_id = '{U['cpaA1']}'")
 as_('admin', f"select public.admin_set_status('{U['secA1']}', 'blocked')", M2)
 eq('blocked account loses the organization', as_('secA1', KEYS), '')
@@ -238,6 +239,24 @@ no('member quota covers the whole owner', invite('ownerA', A2, 'n1', 'staff', P)
 db(f"update public.orgs set max_members = 1 where id = '{S}'")
 join('admin', S, 'headS', 'manager', mfa=True)
 eq('standalone head reaches only it', as_('headS', ORGS, M2), 'Standalone')
+
+# --- org_state: everything the site asks at sign-in -----------------------------------------------------------------
+ST = "select %s from (select public.org_state() s) x"
+NAMES = ST % "(select string_agg(o->>'name', ',') from jsonb_array_elements(s->'orgs') o)"
+FLAGS = ST % "concat_ws(' ', s->>'member', s->>'need_2fa', jsonb_array_length(s->'invites'), jsonb_array_length(s->'orgs'))"
+eq('state: owner manages the owner and its schools', as_('ownerA', NAMES, M2), 'Owner A,School A1,School A2,School A3')
+eq('state: a head only the school', as_('headA2', NAMES, M2), 'School A2')
+eq('state: a manager who skipped the second step gets nothing', as_('ownerB', "select (s->>'member') || (s->>'need_2fa') || (s->'orgs')::text from (select public.org_state() s) x"), 'falsefalse[]')
+account('cpaB'); i = invite('headB1', B1, 'cpaB', 'external', P)[0]
+eq('state: invited, still waiting for approval', as_('cpaB', FLAGS), 'false false 1 0')
+as_('cpaB', f"select public.org_accept_invite('{i}')")
+eq('state: external without two-factor is told so', as_('cpaB', FLAGS), 'true true 0 0')
+eq('state: external with it manages nothing', as_('cpaB', FLAGS, M2), 'true false 0 0')
+eq('state: staff', as_('finA', FLAGS), 'true false 0 0')
+eq('state: stranger', as_('stranger', FLAGS), 'false false 0 0')
+eq('state: seats counted over the whole owner', as_('headA2', ST % "s->'orgs'->0->>'used'", M2),
+   db(f"select (select count(*) from public.org_members m join public.orgs o on o.id=m.org_id where '{A}' in (o.id,o.parent)) + (select count(*) from public.org_invites i join public.orgs o on o.id=i.org_id where '{A}' in (o.id,o.parent) and accepted_at is null and cancelled_at is null and expires_at>now())"))
+no('state: closed to visitors', psql('set role anon; select public.org_state()'), 'permission denied')
 
 # --- internal helpers, audit, account deletion -----------------------------------------------------------------------
 for f in (f"org_send_invite('{i}')", f"org_check_quota('{A}', 1)", f"org_drop_invites_of('{U['ownerB']}', '{B}')", 'org_my_email()',
