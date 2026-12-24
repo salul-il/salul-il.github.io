@@ -5,8 +5,9 @@
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=new Intl.NumberFormat('he-IL',{maximumFractionDigits:2});
+const nf2=new Intl.NumberFormat('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2}); // money: always two decimals, so that a column lines up
 const nf0=new Intl.NumberFormat('he-IL',{maximumFractionDigits:0});
-const ils=v=>'₪'+nf.format(Math.round(v*100)/100);
+const ils=v=>'₪'+nf2.format(Math.round(v*100)/100);
 const ils0=v=>'₪'+nf0.format(Math.round(v));
 const num=v=>{const x=parseFloat(String(v).replace(/[,₪\s]/g,''));return isFinite(x)?x:0};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1800)};
@@ -77,48 +78,45 @@ function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)ret
 /* ---------- built-in topics ---------- */
 /* Categories: each has its own screen (#cat-<id>) listing its topics; each topic has its own screen. */
 const CATS=[
-  {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי, תשלומים ממיתר, הפעלה בחופשות ותל״ן.'},
- {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
- {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, תשלומי הורים, ומצב הבנקים.'},
- {id:'ops',name:'אחזקה ולוגיסטיקה',c:'#8a5a2b',desc:'קריאות לאב הבית, בקשות הזמנה ומעקב.'},
- {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
- {id:'lic',name:'רישוי ומסמכים',c:'#0369a1',desc:'מסמכי הרישוי של כל מוסד, תאריכי תוקף ומוכנות.'},
- {id:'year',name:'תלמידים',c:'#b7791f',desc:'מצבת תלמידים מול התקצוב, ושנתונים לפי שכבה.'},
- {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
- {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
+ {id:'inst',name:'מוסדות ובעלויות',desc:'תקציב, רישוי ומסמכים, תלמידים, ספקים ותשלומים, אישורים ואחזקה.'},
+ {id:'staff',name:'כוח אדם ושכר',desc:'היקפי משרה וחריגות לפי רפורמה, מערכת שעות, פרטי עובדים, ושכר ברוטו, נטו ועלות מעביד.'},
+ {id:'fin',name:'כספים ואיתנות',desc:'מודל האיתנות והכנה לביקורת, מצב הבנקים ותחזית, והלוואות.'},
+ {id:'auth',name:'דיווחים לרשויות',desc:'הכנת החומר שמגישים למשרד החינוך ולרשויות אחרות.'},
+ {id:'misc',name:'מחשבונים שונים',desc:'אחוזים ומע״מ, תאריכים וימי עבודה, ובדיקת מספרי זהות.'},
+ {id:'mine',name:'נושאים אישיים',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
 const T=[
- {id:'loan',cat:'misc',name:'הלוואה',c:'#2b6cb0',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
- {id:'vat',cat:'misc',name:'אחוזים ומע״מ',c:'#e0457b',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
- {id:'budget',cat:'moe',name:'תקציב חודשי ומיתר',c:'#00a86b',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
- {id:'mitar',cat:'moe',inside:'budget',name:'ניתוח תשלומי מיתר',c:'#0d9488',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג, והתאמה לאישור 857, למאזן ולבנק.'},
- {id:'vacation',cat:'moe',name:'חופשות וימי פעילות',c:'#0369a1',desc:'חינוך מיוחד: תכנון ההפעלה בחופשות ודוח ביצוע. חינוך טכנולוגי: ימי הזנה והסעה ועלותם.'},
- {id:'tln',cat:'moe',name:'תל״ן',c:'#7c3aed',desc:'שעות מעבר לתקן לפי שעות הסיום, צורך בוועדת חריגים, וסכום מרבי לגבייה מההורים.'},
- {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
- /* needs: the module of the license that opens the screen, when it is not a module of its own */
- {id:'audit',cat:'fin',needs:'strength',name:'הכנה לביקורת איתנות',c:'#155e75',desc:'מעלים את המסמכים לבדיקת האיתנות של משרד החינוך, ורואים מה נמצא, מה חסר, מה תקין ומה לא. כולל חישובי משרות, עלות שכר והפקדות.'},
- {id:'payments',cat:'pay',name:'תשלומים וקובץ מס״ב',c:'#2f6f4f',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
+ {id:'loan',cat:'fin',name:'הלוואה',desc:'החזר חודשי בשיטת שפיצר, סך ריבית ועלות כוללת.'},
+ {id:'vat',cat:'misc',name:'אחוזים ומע״מ',desc:'הוספה וחילוץ מע״מ, אחוז מסכום ושינוי באחוזים.'},
+ {id:'budget',cat:'inst',name:'תקציב חודשי ומיתר',desc:'תקציב כולל לחודש תחולה ממקבצי MUCARIM ו-SACAL, תשלומי מיתר, ושמירה של הדוחות לפי חודש.'},
+ {id:'mitar',cat:'inst',inside:'budget',name:'ניתוח תשלומי מיתר',desc:'סיכום התשלומים ממיתר לפי שנה ולפי סיווג, והתאמה לאישור 857, למאזן ולבנק.'},
+ {id:'vacation',cat:'inst',name:'חופשות וימי פעילות',desc:'חינוך מיוחד: תכנון ההפעלה בחופשות ודוח ביצוע. חינוך טכנולוגי: ימי הזנה והסעה ועלותם.'},
+ {id:'tln',cat:'inst',name:'תל״ן',desc:'שעות מעבר לתקן לפי שעות הסיום, צורך בוועדת חריגים, וסכום מרבי לגבייה מההורים.'},
+ {id:'strength',cat:'fin',name:'מודל איתנות',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
+ /* needs: the module of the license that opens the screen, when it is not a module of its own. also: a second field that lists it */
+ {id:'audit',cat:'fin',also:'auth',needs:'strength',name:'הכנה לביקורת איתנות',desc:'מעלים את המסמכים לבדיקת האיתנות של משרד החינוך, ורואים מה נמצא, מה חסר, מה תקין ומה לא. כולל חישובי משרות, עלות שכר והפקדות.'},
+ {id:'payments',cat:'inst',name:'תשלומים וקובץ מס״ב',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
  /* org: opened by the user's role in an organization (requests.js), not by the personal license */
- {id:'expenses',cat:'pay',org:true,name:'אישורים והוצאות',c:'#1f7a5c',desc:'אישור פעילות לפני ביצוע, רישום הוצאות, אישור לתשלום, אישור פנימי לחוזים ולדיווחים, ומעקב העברות לפי מוסדות.'},
- {id:'upkeep',cat:'ops',org:true,name:'קריאות והזמנות',c:'#8a5a2b',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
- {id:'orgbudget',cat:'pay',name:'תקציב שנתי ופעילויות',c:'#5a7d2a',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
- {id:'cash',cat:'pay',name:'מצב הבנקים ותחזית',c:'#0f766e',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה.'},
- {id:'parents',cat:'pay',name:'תשלומי הורים',c:'#b7791f',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
- {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
- {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',c:'#0369a1',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
- {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',c:'#7c3aed',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
- {id:'people',cat:'staff',name:'פרטי עובדים והודעה לעובד',c:'#0f766e',desc:'פרטים אישיים, דירוג, פנסיה וקרן השתלמות, הפרשות לפי סוג המשרה, והודעה לעובד על תנאי העבודה להורדה. מוצפן ונשמר בדפדפן בלבד.'},
- {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
- {id:'docs',cat:'lic',name:'מסמכים, רישוי ומוכנות',c:'#0369a1',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות.'},
- {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
- {id:'students',cat:'year',name:'מצבת תלמידים ותקצוב',c:'#c2410c',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, רשימת העדכונים לדיווח, ומעקב אחרי הצהרות בריאות ומסמכים שחסרים. פרטי התלמידים נשארים בדף בלבד.'},
- {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
- {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
+ {id:'expenses',cat:'inst',org:true,name:'אישורים והוצאות',desc:'אישור פעילות לפני ביצוע, רישום הוצאות, אישור לתשלום, אישור פנימי לחוזים ולדיווחים, ומעקב העברות לפי מוסדות.'},
+ {id:'upkeep',cat:'inst',org:true,name:'קריאות והזמנות',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
+ {id:'orgbudget',cat:'inst',name:'תקציב שנתי ופעילויות',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
+ {id:'cash',cat:'fin',name:'מצב הבנקים ותחזית',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה.'},
+ {id:'parents',cat:'inst',name:'תשלומי הורים',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
+ {id:'staff',cat:'staff',name:'היקף משרה וחריגות',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
+ {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
+ {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
+ {id:'people',cat:'staff',name:'פרטי עובדים והודעה לעובד',desc:'פרטים אישיים, דירוג, פנסיה וקרן השתלמות, הפרשות לפי סוג המשרה, והודעה לעובד על תנאי העבודה להורדה. מוצפן ונשמר בדפדפן בלבד.'},
+ {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
+ {id:'docs',cat:'inst',name:'מסמכים, רישוי ומוכנות',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות.'},
+ {id:'cohort',cat:'inst',name:'שנתונים לפי שכבה',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
+ {id:'students',cat:'inst',name:'מצבת תלמידים ותקצוב',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, רשימת העדכונים לדיווח, ומעקב אחרי הצהרות בריאות ומסמכים שחסרים. פרטי התלמידים נשארים בדף בלבד.'},
+ {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
+ {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
 ];
-const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,c:'#6b46c1',desc:t.desc||'נושא מותאם אישית',custom:t})));
+const allTopics=()=>T.concat(topicsCustom().map(t=>({id:'t-'+t.key,cat:'mine',name:t.name,desc:t.desc||'נושא מותאם אישית',custom:t})));
 const VERSION=((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
 async function activity(m){
-  m.innerHTML=`<h1>יומן פעילות</h1><p class="lead">כל מה שהמערכת עשתה בחשבון שלך, עם תאריך ושעה: פעולות שנעשו באתר, ובהמשך גם בדיקות אוטומטיות (מייל, בנק, מערכות משרד החינוך).</p><div id="alog"><p class="note">טוען…</p></div>`;
+  m.innerHTML=`<h1>היסטוריה</h1><p class="lead">כל מה שהמערכת עשתה בחשבון שלך, עם תאריך ושעה: פעולות שנעשו באתר, ובהמשך גם בדיקות אוטומטיות (מייל, בנק, מערכות משרד החינוך).</p><div id="alog"><p class="note">טוען…</p></div>`;
   let rows=[];try{rows=await Backend.logList(300)}catch(e){$('#alog').innerHTML='<div class="empty">לא ניתן לטעון את היומן.</div>';return}
   const el=document.getElementById('alog');if(!el)return;
   el.innerHTML=rows.length?`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${r.source==='system'?'המערכת':'משתמש'}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד אין פעולות ביומן.</div>'}
@@ -129,16 +127,28 @@ function versions(m){const V=window.MOSDIT_VERSIONS||[];
 /* Topics outside the user's license are not listed. A screen with tabs opens if the license has any of them. */
 const Lic=window.MosditLicense;
 const allowed=t=>t.org?MosditRequests.has(t.id):Lic.has(t.needs||t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
-const catTopics=id=>allTopics().filter(t=>t.cat===id&&!t.inside&&allowed(t));
+const catTopics=id=>allTopics().filter(t=>(t.cat===id||t.also===id)&&!t.inside&&allowed(t));
 const cats=()=>CATS.filter(k=>k.id==='mine'?Lic.has('custom'):catTopics(k.id).length);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
+/* The side menu: the fields of work, and the topics of the open field only. On a phone it opens from a button. */
+const ICONS={dashboard:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',inst:'M4 21V8l8-5 8 5v13M9 21v-6h6v6',staff:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M17 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.5-4.5-6.5',fin:'M4 20V10M10 20V4M16 20v-7M21 20H3',auth:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',misc:'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',mine:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',account:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4'};
 function renderNav(){
-  const cur=location.hash.slice(1)||'dashboard';
-  const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
+  const cur=location.hash.slice(1)||'dashboard',at=topicById(cur),inside=at&&at.inside?topicById(at.inside):at;
+  const now=id=>cur===id||inside&&inside.id===id?'aria-current="page"':'';
+  const open=inside?inside.cat:cur.startsWith('cat-')?cur.slice(4):/^(new-topic$|edit-)/.test(cur)?'mine':'';
+  const main=(icon,id,name)=>`<a class="field${open&&open===icon?' open':''}" href="#${id}" ${now(id)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>${name}</a>`;
+  const a=(id,name)=>`<a class="sub" href="#${esc(id)}" ${now(id)}>${esc(name)}</a>`;
+  const field=k=>main(k.id,'cat-'+k.id,esc(k.name))+(open===k.id?catTopics(k.id).map(t=>a(t.id,t.name)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש'):''):'');
+  const list=cats(),own=k=>k.id==='misc'||k.id==='mine';
   Scope.draw();
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים','#718096')+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+'<hr>'+
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+main('account','account','חשבון ואבטחה')+`<a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
 }
+const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
+$('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
+$('#nav').addEventListener('click',e=>{if(e.target.closest('a'))menu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
 function taskWin(){const T=tasks();
@@ -153,8 +163,8 @@ function taskWin(){const T=tasks();
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(allowed);
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}
-  ${taskWin()}<div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1>${Lic.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}
+  <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
   /* added when the answer comes, so the dashboard does not wait for it */
@@ -162,7 +172,7 @@ function dashboard(m){
   if(allowed(topicById('cash')))MosditBankCard.show(m.querySelector('.wins'),{esc,ils});
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
-    return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${t.org?'':`<small>${mine.length} חישובים שמורים</small>`}</a>`}).join('')}
+    return `<a class="drawer" href="#${esc(t.id)}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${t.org?'':`<small>${mine.length} חישובים שמורים</small>`}</a>`}).join('')}
 function catPage(m,k){const cs=calcs().filter(Scope.fits);
   m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
   <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(calcs().filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}),true,12)}</div>`}
@@ -267,7 +277,7 @@ const parseFields=txt=>txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
 function compile(fields,formula){const ast=Expr.parse(formula,fields.map(f=>f.k));return (...vals)=>{const env={};fields.forEach((f,i)=>env[f.k]=vals[i]);return Expr.run(ast,env)}}
 function newTopic(m,edit){
   const e=edit||{name:'',desc:'',fields:'hours|שעות עבודה|160\nrate|תעריף לשעה|85\nbonus|תוספת %|10',formula:'hours*rate*(1+bonus/100)',unit:'₪',resLabel:'שכר ברוטו'};
-  m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלכם עם מגירה בדשבורד.</p>
+  m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלכם עם מגירה במסך הראשי.</p>
   <div class="calc"><form class="panel" id="nf"><div class="fl"><label class="f">שם הנושא<input id="nn" required value="${esc(e.name)}" placeholder="למשל: שכר שעתי"></label><label class="f">תיאור קצר<input id="nd" value="${esc(e.desc)}"></label></div>
    <label class="f" style="margin-top:14px">שדות: שורה לכל שדה, בפורמט <span dir="ltr">משתנה|תווית|ברירת מחדל</span><textarea id="nfl" rows="5" dir="ltr">${esc(e.fields)}</textarea></label>
    <label class="f" style="margin-top:14px">נוסחה (באנגלית, לפי שמות המשתנים)<input id="nfo" dir="ltr" value="${esc(e.formula)}"></label>
@@ -451,13 +461,11 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
 const FOLLOW=['docs','orgbudget','timetable','search'];
 function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
-/* After every change of screen: the tab title, the keyboard focus, and the current item in the phone menu. */
+/* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
-function arrived(m){
+function arrived(m){menu(false);
   const h=m.querySelector('h1');document.title=h?h.textContent+' · מוסדית':'מוסדית';
   if(!first&&document.activeElement!==$('#q'))m.focus({preventScroll:true});first=false; // typing in the search box goes on
-  const nav=$('#nav'),c=nav.querySelector('[aria-current]');
-  if(c&&nav.scrollWidth>nav.clientWidth){const a=c.getBoundingClientRect(),b=nav.getBoundingClientRect();nav.scrollLeft+=a.left+a.width/2-b.left-b.width/2}
 }
 /* A table wider than the screen can be scrolled with the keyboard too. */
 function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
@@ -491,7 +499,7 @@ window.MosditApp={
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','יומן פעילות'],['account','חשבון ואבטחה'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
+      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
     MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditBankCard.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
