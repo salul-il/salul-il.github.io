@@ -123,5 +123,5 @@ function people(m,t,H){
 }
 addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
 Object.assign(window.MosditCalcs,{people});
-window.MosditPeople={reset,clean,blank,contrib};
+window.MosditPeople={reset,flush,clean,blank,contrib};
 })();

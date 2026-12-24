@@ -41,7 +41,7 @@ async function account(acc,isAdmin){
   let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
   if(!acc.isConnected)return;
   const x=document.createElement('section');x.className='panel';
-  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>הנתונים שלך בשרת: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל, יומן הפעילות ויומן הפעולות. ${isAdmin?'כמנהל, הקובץ כולל גם את יומן הכניסות שלך.':'יומן הכניסות לא נכלל בקובץ. לקבלת הכניסות שלך אפשר <a href="#support">לפנות למנהל המערכת</a>.'} הקובץ לאקסל נוח לקריאה, והקובץ המלא מפורט יותר. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
+  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>הנתונים שלך בשרת: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל, יומן הפעילות ויומן הפעולות. ${isAdmin?'כמנהל, הקובץ כולל גם את יומן הכניסות שלך.':'יומן הכניסות לא נכלל בקובץ. לקבלת הכניסות שלך אפשר <a href="#support">לפנות למנהל המערכת</a>.'} הקובץ לאקסל נוח לקריאה, והקובץ המלא מפורט יותר. מה ששמור רק בדפדפן לא נכלל, ויש לו <a href="#backup">גיבוי נפרד</a>.</p><div class="row">${XBTN}</div>`;
   x.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,null));acc.appendChild(x);
   if(asked&&!isAdmin)acc.querySelector('[data-deletion] p').textContent=`ביקשת למחוק את החשבון ב-${dt(asked)}. אפשר לבטל את הבקשה במסך המחיקה.`}
 
@@ -67,7 +67,7 @@ function confirmDelete({title,gone,stays,yes,run},back){
     if(go.hasAttribute('aria-disabled'))return hold();
     busy=true;err.hidden=true;no.disabled=go.disabled=true;
     try{await run();busy=false;if(d.isConnected)d.close()}
-    catch(e){busy=false;no.disabled=go.disabled=false;err.textContent=heb(e);err.hidden=false;no.focus();hold()}};
+    catch(e){busy=false;no.disabled=go.disabled=false;err.textContent=e.user||heb(e);err.hidden=false;no.focus();hold()}};
   main.appendChild(d);d.showModal();no.focus();hold()}
 
 async function deletionPage(m){
@@ -77,7 +77,7 @@ async function deletionPage(m){
   /* the database deletes personal data only for a valid license of one's own */
   const own=isAdmin||!!me&&MosditLicense.valid(me);
   m.innerHTML=`<h1>מחיקת נתונים</h1><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
-  <div class="acc">${own?`<section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section>`:''}</div>`;
+  <div class="acc">${own?`<section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”, ו<a href="#backup">גיבוי של מה ששמור בדפדפן</a>.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section>`:''}</div>`;
   const w=m.querySelector('#wipe');
   if(w)w.onclick=()=>confirmDelete({title:'למחוק את כל הנתונים שלך?',yes:'מחיקה',run:()=>MosditAuth.wipe(),
     gone:['כל החישובים, הנושאים, המסמכים שסימנת והמשימות','הפניות למנהל המערכת ויומן הפעילות','כתובות המייל לקליטת מסמכים וההצעות שמחכות','הקבצים והנתונים ששמורים בדפדפן הזה'],
@@ -131,5 +131,5 @@ async function adminBadge(){
   if(!b){b=document.createElement('span');b.id='delBadge';b.className='badge';a.appendChild(b)}
   b.hidden=!n;b.textContent=n;b.title='בקשות למחיקת חשבון'}
 
-window.MosditAccountData=Object.freeze({account,deletionPage,adminRows,adminBadge});
+window.MosditAccountData=Object.freeze({account,deletionPage,confirmStep:confirmDelete,adminRows,adminBadge});
 })();
