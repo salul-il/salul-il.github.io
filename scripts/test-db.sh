@@ -4,7 +4,7 @@
 # The files and their order are in supabase/install-order.txt.
 #   --keep             only build the database, for the browser tests in tests/site
 #   --then FILE...     build, run these files too (for example an update that is not in the repository yet), and show
-#                      which tables, permissions, policies, functions and jobs each one adds, changes or removes
+#                      which tables, permissions, policies, functions and jobs each one adds, changes or removes, and who gains or loses access
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; FROM="$PWD"; cd "$ROOT"
 export PGHOST="${PGHOST:-localhost}" PGUSER="${PGUSER:-postgres}" PGOPTIONS="-c client_min_messages=warning"
@@ -51,6 +51,7 @@ if [ "${1:-}" = --then ]; then
     [ -s "$T/diff" ] && cat "$T/diff" || echo "  no change"
     mv "$T/after" "$T/before"
   done
+  echo "== who may do what"; scripts/test-access.sh --built || true
   complete "after these files"; echo "check-install: all true"; exit 0
 fi
 
@@ -60,6 +61,7 @@ build   # every file must be safe to run again, and change nothing
 for f in $(awk '$1 == "upgrade" && /no change/ { print $2 }' $LIST); do
   apply "supabase/$f.sql"; [ "$once" = "$(state)" ] || fail "$f is listed as 'no change', but it changes a new database"
 done
+scripts/test-access.sh --built
 for t in isolation secrets errors together exports setup-request content docs signins keepalive mail packages weekly jobs; do run -f "supabase/tests/$t.sql"; done
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."

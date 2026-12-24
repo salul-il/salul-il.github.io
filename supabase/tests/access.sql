@@ -1,0 +1,276 @@
+-- Who may do what: every table and every function, against every kind of user. Run through scripts/test-access.sh.
+-- It prints one line for each table and action, and for each function, with the users grouped by what happened to them.
+-- The script compares the lines with access-expected.txt. Everything is really tried, on made-up rows, and rolled back.
+--   x     refused by the database            -     allowed to ask, and nothing came back or changed
+--   own   only the user's own rows           all   every row there is
+--   A1, B...  the rows of these institutions; otherwise the names of the users whose rows were reached
+\set ON_ERROR_STOP on
+\pset tuples_only on
+\pset format unaligned
+begin;
+create schema t;
+create table t.users (n serial, name text primary key, id uuid default gen_random_uuid(), aal text, about text);
+insert into t.users (name, aal, about) values
+  ('visitor',  null,   'did not sign in'),
+  ('pending',  'aal1', 'signed up, not approved yet'),
+  ('blocked',  'aal1', 'blocked by the admin, license still valid'),
+  ('expired',  'aal1', 'approved, personal license ended'),
+  ('user',     'aal1', 'approved, personal license'),
+  ('half',     'aal1', 'the same with two-factor turned on, before the code'),
+  ('staff',    'aal1', 'staff of institution A1: reads budget, writes expenses and upkeep. No personal license'),
+  ('external', 'aal2', 'external of A1: reads budget. With two-factor'),
+  ('manager',  'aal2', 'manager of institution A1'),
+  ('owner',    'aal2', 'manager of owner A, which A1 belongs to'),
+  ('owner1',   'aal1', 'the same, without two-factor'),
+  ('other',    'aal2', 'manager of owner B'),
+  ('ended',    'aal2', 'manager of institution E, whose license ended'),
+  ('left',     'aal1', 'staff of A1 until yesterday'),
+  ('removed',  'aal1', 'was removed from A1'),
+  ('admin1',   'aal1', 'system admin, without two-factor'),
+  ('admin',    'aal2', 'system admin');
+create function t.id(who text) returns uuid language sql stable security definer as $$ select id from t.users where name = who $$;
+create function t.who(u uuid) returns text language sql stable security definer as $$ select coalesce((select name from t.users where id = u), '?') $$;
+
+-------------------------------------------------------------------------------
+-- 1. Made-up rows: one of every kind for every user, and three organizations
+-------------------------------------------------------------------------------
+insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data)
+  select id, name || '@test.invalid', now(), '{"org_name":"Org"}' from t.users where name <> 'visitor' order by n;
+insert into auth.mfa_factors (user_id, status) select id, 'verified' from t.users where aal = 'aal2' or name = 'half';
+update public.profiles p set status = case u.name when 'pending' then 'pending' when 'blocked' then 'blocked' else 'approved' end,
+    role = case when u.name like 'admin%' then 'admin' else 'user' end,
+    license_until = case when u.name in ('user','half','blocked') then current_date + 100 when u.name = 'expired' then current_date - 2 end,
+    modules = case when u.name in ('user','half','blocked','expired') then '{vat,docs,budget}'::text[] else '{}' end, max_institutions = 2
+  from t.users u where u.id = p.id;
+
+update public.profiles set org_name = '' where id = t.id('pending');   -- came in with Google, and did not write the details yet
+
+create table t.orgs (name text primary key, id uuid default gen_random_uuid());
+insert into t.orgs (name) values ('A'), ('A1'), ('A2'), ('B'), ('E');
+create function t.org(o uuid) returns text language sql stable security definer as $$ select coalesce((select name from t.orgs where id = o), '?') $$;
+create function t.oid(o text) returns uuid language sql stable security definer as $$ select id from t.orgs where name = o $$;
+insert into public.orgs (id, kind, parent, name, code, modules, license_until, max_institutions, max_members)
+  select id, case when name in ('A','B') then 'owner' else 'institution' end, case when name in ('A1','A2') then t.oid('A') end, 'Org ' || name,
+    case when name in ('A','B') then '' else (10 + ascii(right(name, 1)))::text end, '{budget,staff,expenses,upkeep}',
+    case when name = 'E' then current_date - 2 when name in ('A','B') then current_date + 100 end, 5, 30 from t.orgs order by name;
+insert into public.org_members (org_id, user_id, role, perms, valid_until) values
+  (t.oid('A1'), t.id('staff'), 'staff', '{"budget":"read","expenses":"write","upkeep":"write"}', null),
+  (t.oid('A1'), t.id('external'), 'external', '{"budget":"read"}', null), (t.oid('A1'), t.id('manager'), 'manager', '{}', null),
+  (t.oid('A'), t.id('owner'), 'manager', '{}', null), (t.oid('A'), t.id('owner1'), 'manager', '{}', null),
+  (t.oid('B'), t.id('other'), 'manager', '{}', null), (t.oid('E'), t.id('ended'), 'manager', '{}', null),
+  (t.oid('A1'), t.id('left'), 'staff', '{"budget":"write","expenses":"write"}', current_date - 1),
+  (t.oid('A1'), t.id('removed'), 'staff', '{"budget":"write","expenses":"write"}', null);
+delete from public.org_members where user_id = t.id('removed');
+insert into public.org_invites (id, org_id, email, role, invited_by) values
+  ('11111111-0000-0000-0000-000000000001', t.oid('A1'), 'pending@test.invalid', 'staff', t.id('owner')),
+  ('11111111-0000-0000-0000-000000000002', t.oid('B'), 'nobody@test.invalid', 'staff', t.id('other'));
+insert into public.org_items (org_id, key, module) select id, 'k-' || m, m from t.orgs, unnest(array['budget','staff']) m;
+insert into public.org_requests (id, org_id, kind, status, amount, data, created_by, changed_by) values
+  ('22222222-0000-0000-0000-000000000001', t.oid('A1'), 'contract', 'submitted', 10, '{"title":"A1 by staff"}', t.id('staff'), t.id('staff')),
+  ('22222222-0000-0000-0000-000000000002', t.oid('B'),  'contract', 'submitted', 10, '{"title":"B by other"}', t.id('other'), t.id('other')),
+  ('22222222-0000-0000-0000-000000000003', t.oid('A1'), 'repair', 'open', 0, '{"title":"A1 by manager"}', t.id('manager'), t.id('manager')),
+  ('22222222-0000-0000-0000-000000000004', t.oid('A1'), 'contract', 'submitted', 10, '{"title":"A1 by manager"}', t.id('manager'), t.id('manager'));
+insert into public.org_request_steps (request_id, by_user, action) select id, created_by, 'send' from public.org_requests;
+
+create table t.signed as select * from t.users where name <> 'visitor';
+insert into public.items (user_id, key, kind, ts) select id, 'k', 'task', 1 from t.signed;
+insert into public.activity_log (user_id, action) select id, 'a' from t.signed;
+insert into public.support_messages (user_id, topic, body) select id, 'idea', 'made up' from t.signed;
+insert into public.deletion_requests (user_id) select id from t.signed where name <> 'expired';
+insert into public.setup_requests (user_id, institutions) select id, '[]' from t.signed;
+insert into public.mail_boxes (user_id, inst, code) select id, '', left(replace(gen_random_uuid()::text, '-', ''), 20) from t.signed;
+insert into public.mail_drafts (user_id, kind, mark, data) select id, 'doc', md5(name) || md5(name), '{}' from t.signed;
+insert into public.task_reminders (user_id, key, due) select id, 'k', current_date from t.signed;
+insert into public.signin_log (user_id, kind) select id, 'signin' from t.signed;
+insert into public.site_content (key, kind, data, visible) values ('screen:shown', 'screen', '{}', true), ('screen:hidden', 'screen', '{}', false);
+insert into public.client_errors (id, version, screen, place, message) values ('e', '1', 's', 'p', 'm');
+insert into public.license_packages (id, name, months, max_institutions) values ('33333333-0000-0000-0000-000000000001', 'Made up', 12, 1);
+-- the admin's own browser, already approved
+insert into public.admin_devices (id, key_hash, name, approved_at) values ('44444444-0000-0000-0000-000000000001', public.admin_device_hash(repeat('d', 64)), 'made up', now());
+
+-------------------------------------------------------------------------------
+-- 2. What is tried. A new table needs a line here; so does a new function that the site may call.
+--    {me} the user who tries, {else} another user, {A1}, {B} the organizations
+-------------------------------------------------------------------------------
+create table t.tables (tab text primary key, label text not null, col text not null, ins jsonb not null default '{}');
+insert into t.tables values
+  ('profiles', 't.who(id)', 'full_name', '{}'),
+  ('items', 't.who(user_id)', 'ts', '{"own":"(user_id,key,kind,ts) values ({me},''n'',''task'',1)","for another":"(user_id,key,kind,ts) values ({else},''n'',''task'',1)"}'),
+  ('activity_log', 't.who(user_id)', 'detail', '{"own":"(user_id,action) values ({me},''a'')","for another":"(user_id,action) values ({else},''a'')"}'),
+  ('audit_log', 'coalesce(t.who(target),''?'')', 'action', '{}'),
+  ('support_messages', 't.who(user_id)', 'body', '{"own":"(topic,body) values (''idea'',''made up'')","for another":"(topic,body,user_id) values (''idea'',''made up'',{else})"}'),
+  ('deletion_requests', 't.who(user_id)', 'requested_at', '{}'),
+  ('setup_requests', 't.who(user_id)', 'saves', '{}'),
+  ('mail_boxes', 't.who(user_id)', 'code', '{}'),
+  ('mail_drafts', 't.who(user_id)', 'data', '{}'),
+  ('task_reminders', 't.who(user_id)', 'due', '{}'),
+  ('signin_log', 't.who(user_id)', 'agent', '{}'),
+  ('admin_devices', '''a device''', 'name', '{}'),
+  ('client_errors', '''an error''', 'hits', '{}'),
+  ('site_content', 'substr(key,8)', 'sort', '{}'),
+  ('license_packages', '''a package''', 'name', '{}'),
+  ('orgs', 't.org(id)', 'name', '{}'),
+  ('org_members', 't.org(org_id)', 'title', '{}'),
+  ('org_invites', 't.org(org_id)', 'title', '{}'),
+  ('org_items', 't.org(org_id)||'':''||module', 'data', '{"A1":"(org_id,key,module) values ({A1},''n'',''budget'')","B":"(org_id,key,module) values ({B},''n'',''budget'')"}'),
+  ('org_requests', 't.org(org_id)', 'data', '{}'),
+  ('org_request_steps', 't.who(by_user)', 'note', '{}');
+
+create table t.calls (n serial, fn text, about text not null default '', q text not null);
+insert into t.calls (fn, about, q) values
+  -- about yourself
+  ('is_admin', '', 'public.is_admin()'), ('is_approved', '', 'public.is_approved()'), ('mfa_ok', '', 'public.mfa_ok()'),
+  ('today_il', '', 'left(public.today_il()::text, 0)'), ('html_escape', '', 'left(public.html_escape(''a''), 0)'), ('keepalive', '', 'left(public.keepalive(), 0)'),
+  ('complete_join_request', '', 'public.complete_join_request(''Full Name'',''Org'',''role'',''0500000000'','''')'),
+  ('submit_setup_request', '', 'public.submit_setup_request(''[{"code":"12","name":"School"}]'')'),
+  ('user_add_institution', '', 'left(public.user_add_institution('''','''',''77'',''x'')::text, 0)'),
+  ('request_account_deletion', '', 'public.request_account_deletion()'), ('cancel_account_deletion', '', 'public.cancel_account_deletion()'),
+  ('delete_my_data', '', 'public.delete_my_data()'),
+  ('export_account', 'own', '(select ''items ''||jsonb_array_length(x->''items'') from public.export_account() x)'),
+  ('export_account', 'of another', '(select ''items ''||jsonb_array_length(x->''items'') from public.export_account({else}) x)'),
+  ('export_start', '', 'left(public.export_start(''x'',1,''download'')::text, 0)'),
+  ('log_client_error', '', 'public.log_client_error(''1.0'',''s'',''p'',''m'')'),
+  ('weekly_mail_active', '', 'public.weekly_mail_active()'),
+  ('mail_in_list', '', 'left(public.mail_in_list()::text, 0)'), ('mail_box_set', '', 'public.mail_box_set('''',''senders'',''{x@test.invalid}'')'),
+  ('mail_draft_done', 'own', 't.done({me}, public.mail_draft_done((select id from t.drafts where user_id = {me}))::text)'),
+  ('mail_draft_done', 'of another', 't.done({else}, public.mail_draft_done((select id from t.drafts where user_id = {else}))::text)'),
+  ('mail_receive', 'wrong secret', 'left(public.mail_receive(''wrong'',''x@test.invalid'',''{}'')::text, 0)'),
+  -- organizations
+  ('org_known_modules', '', 'left(array_to_string(public.org_known_modules(),'',''), 0)'),
+  ('org_reach', '', '(select string_agg(distinct t.org(org_id), '','' order by t.org(org_id)) from public.org_reach())'),
+  ('org_access', '', '(select string_agg(distinct t.org(org_id), '','' order by t.org(org_id)) from public.org_access())'),
+  ('org_managed', '', '(select string_agg(distinct t.org(org_id), '','' order by t.org(org_id)) from public.org_managed())'),
+  ('org_state', 'organizations it manages', '(select string_agg(t.org((o->>''id'')::uuid), '','' order by t.org((o->>''id'')::uuid)) from jsonb_array_elements(public.org_state()->''orgs'') o)'),
+  ('org_my_invites', '', '(select count(*)||'' invitation'' from public.org_my_invites() having count(*) > 0)'),
+  ('org_accept_invite', 'sent to pending', 'left(public.org_accept_invite(''11111111-0000-0000-0000-000000000001'')::text, 0)'),
+  ('org_list_members', 'A1', '(select ''sees ''||count(*) from public.org_list_members({A1}))'), ('org_list_members', 'B', '(select ''sees ''||count(*) from public.org_list_members({B}))'),
+  ('org_open', 'budget of A1', '(select ''sees ''||count(*) from public.org_open({A1},''budget''))'), ('org_open', 'staff of A1', '(select ''sees ''||count(*) from public.org_open({A1},''staff''))'),
+  ('org_open', 'budget of B', '(select ''sees ''||count(*) from public.org_open({B},''budget''))'),
+  ('org_invite', 'staff to A1', 'left(public.org_invite({A1},''new@test.invalid'',''staff'','''',''{"budget":"read"}'',null)::text, 0)'),
+  ('org_invite', 'a manager to A1', 'left(public.org_invite({A1},''new@test.invalid'',''manager'','''',''{}'',null)::text, 0)'),
+  ('org_invite', 'staff to B', 'left(public.org_invite({B},''new@test.invalid'',''staff'','''',''{"budget":"read"}'',null)::text, 0)'),
+  ('org_cancel_invite', 'of A1', 'public.org_cancel_invite(''11111111-0000-0000-0000-000000000001'')'), ('org_cancel_invite', 'of B', 'public.org_cancel_invite(''11111111-0000-0000-0000-000000000002'')'),
+  ('org_set_member', 'staff of A1', 'public.org_set_member({A1},{staff},''staff'','''',''{"budget":"write"}'',null)'),
+  ('org_set_member', 'makes itself manager of A1', 'public.org_set_member({A1},{me},''manager'','''',''{}'',null)'),
+  ('org_set_member', 'manager of B', 'public.org_set_member({B},{other},''staff'','''',''{"budget":"read"}'',null)'),
+  ('org_remove_member', 'staff of A1', 'public.org_remove_member({A1},{staff})'), ('org_remove_member', 'manager of A1', 'public.org_remove_member({A1},{manager})'),
+  ('org_remove_member', 'manager of B', 'public.org_remove_member({B},{other})'),
+  ('org_add_institution', 'under A', 'left(public.org_add_institution({A},''New one'',''55'',''{budget}'')::text, 0)'), ('org_add_institution', 'under B', 'left(public.org_add_institution({B},''New one'',''55'',''{budget}'')::text, 0)'),
+  ('org_set_modules', 'of A1', 'public.org_set_modules({A1},''{budget}'')'), ('org_set_modules', 'of B', 'public.org_set_modules({B},''{budget}'')'),
+  ('req_modules', '', '(select string_agg(m, '','') from jsonb_array_elements_text(public.req_modules()->''modules'') m)'),
+  ('req_list', 'expenses', '(select string_agg(r->''data''->>''title'', '','' order by r->''data''->>''title'') from jsonb_array_elements(public.req_list(''expenses'',null)->''rows'') r)'),
+  ('req_list', 'upkeep', '(select string_agg(r->''data''->>''title'', '','' order by r->''data''->>''title'') from jsonb_array_elements(public.req_list(''upkeep'',null)->''rows'') r)'),
+  ('req_save', 'a call in A1', 'left(public.req_save(null,null,{A1},''repair'',''{"title":"x"}'',true)::text, 0)'), ('req_save', 'a call in B', 'left(public.req_save(null,null,{B},''repair'',''{"title":"x"}'',true)::text, 0)'),
+  ('req_act', 'approves a contract in A1', 'public.req_act(''22222222-0000-0000-0000-000000000001'',1,''approve'','''',''{}'')'),
+  ('req_act', 'approves a contract in B', 'public.req_act(''22222222-0000-0000-0000-000000000002'',1,''approve'','''',''{}'')'),
+  -- the system admin only
+  ('admin_list_users', '', '(select left(count(*)::text, 0) from public.admin_list_users())'), ('admin_set_status', '', 'public.admin_set_status({pending},''approved'')'),
+  ('admin_set_license', '', 'public.admin_set_license({pending},current_date+9,''{vat}'',''[]'',1)'), ('admin_set_export_rules', '', 'public.admin_set_export_rules({pending},''{print}'')'),
+  ('admin_delete_account', '', 'public.admin_delete_account({blocked},''blocked@test.invalid'')'),
+  ('admin_list_support', '', '(select left(count(*)::text, 0) from public.admin_list_support())'), ('admin_answer_support', '', 'public.admin_answer_support((select min(id) from t.msgs),''ok'',true)'),
+  ('admin_clear_errors', '', 'public.admin_clear_errors()'),
+  ('admin_list_content', '', '(select left(count(*)::text, 0) from public.admin_list_content())'), ('admin_save_content', '', 'public.admin_save_content(''screen:x'',''screen'',''{}'',''unverified'','''')'),
+  ('admin_expose_content', '', 'public.admin_expose_content(''screen:hidden'',true)'), ('admin_delete_content', '', 'public.admin_delete_content(''screen:hidden'')'),
+  ('admin_list_packages', '', '(select left(count(*)::text, 0) from public.admin_list_packages())'), ('admin_save_package', '', 'public.admin_save_package(null,''New'',12,''{vat}'',1,true)'),
+  ('admin_delete_package', '', 'public.admin_delete_package(''33333333-0000-0000-0000-000000000001'')'),
+  ('admin_list_signins', '', '(select left(count(*)::text, 0) from public.admin_list_signins(null,false))'), ('admin_device_checkin', '', 'public.admin_device_checkin(repeat(''c'',64))'),
+  ('admin_list_devices', '', '(select left(count(*)::text, 0) from public.admin_list_devices(repeat(''d'',64)))'),
+  ('admin_set_device', '', 'public.admin_set_device(repeat(''d'',64),''44444444-0000-0000-0000-000000000001'',true,''another name'')'),
+  ('admin_save_org', '', 'left(public.admin_save_org(null,''owner'',null,''Owner N'','''','''',''{budget}'',current_date+9,1,5,true)::text, 0)');
+create view t.drafts as select id, user_id from public.mail_drafts;
+-- "closing" the suggestion of somebody else passes in silence, so look at what happened to it
+create function t.done(u uuid, done text) returns text language sql volatile security definer as $$ select case when open then '-' else 'closed it' end from public.mail_drafts where user_id = u $$;
+create view t.msgs as select id from public.support_messages;
+grant usage on schema t to anon, authenticated;
+grant select on t.drafts, t.msgs to anon, authenticated;
+
+do $$ declare x text; begin
+  select string_agg(c.relname, ', ') into x from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r','p','v','m') and not exists (select 1 from t.tables where tab = c.relname);
+  if x is not null then raise exception 'Tables without a line in supabase/tests/access.sql: %', x; end if;
+  select string_agg(distinct p.proname, ', ') into x from pg_proc p where pronamespace = 'public'::regnamespace and prorettype <> 'trigger'::regtype
+     and (has_function_privilege('anon', oid, 'execute') or has_function_privilege('authenticated', oid, 'execute')) and not exists (select 1 from t.calls where fn = p.proname);
+  if x is not null then raise exception 'Functions open to the site without a line in supabase/tests/access.sql: %', x; end if;
+  -- a function that refuses by itself still looks refused below, so the permission of visitors is checked here
+  select string_agg(p.proname, ', ') into x from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')
+     and proname not in ('today_il','html_escape','keepalive','mail_receive');
+  if x is not null then raise exception 'Functions open to visitors who did not sign in: %', x; end if;
+end $$;
+
+-------------------------------------------------------------------------------
+-- 3. Try everything. Every try runs with the role and the token the site has, and is always undone.
+-------------------------------------------------------------------------------
+create function t.try(who text, q text) returns text language plpgsql as $$
+declare u t.users%rowtype; r text; o record;
+begin
+  select * into u from t.users where name = who;
+  q := replace(replace(q, '{me}', quote_nullable(case when who <> 'visitor' then u.id end) || '::uuid'), '{else}', quote_literal(t.id(case when who = 'user' then 'removed' else 'user' end)) || '::uuid');
+  for o in select name, id from t.users union all select name, id from t.orgs loop q := replace(q, '{' || o.name || '}', quote_literal(o.id) || '::uuid'); end loop;
+  begin
+    perform set_config('request.jwt.claims', case when who = 'visitor' then '' else jsonb_build_object('sub', u.id, 'aal', u.aal, 'role', 'authenticated')::text end, true);
+    execute 'set local role ' || case when who = 'visitor' then 'anon' else 'authenticated' end;
+    execute q into r;
+    raise exception using errcode = 'ZZ999', message = 'ok' || coalesce(r, '-');
+  exception when sqlstate 'ZZ999' then return substr(sqlerrm, 3);
+            when insufficient_privilege then return 'x';
+            when others then return 'error: ' || split_part(sqlerrm, E'\n', 1);
+  end;
+end $$;
+
+create table t.res (n serial, kind text, name text, act text, who text, got text);
+insert into t.res (kind, name, act, who, got)
+  select 'table', x.tab, a.act, u.name, t.try(u.name, case a.act
+      when 'read'   then format('select string_agg(distinct l, '','' order by l) from (select %s l from public.%I) q', x.label, x.tab)
+      when 'change' then format('with q as (update public.%2$I set %3$I = %3$I returning %1$s l) select string_agg(distinct l, '','' order by l) from q', x.label, x.tab, x.col)
+      else               format('with q as (delete from public.%2$I returning %1$s l) select string_agg(distinct l, '','' order by l) from q', x.label, x.tab) end)
+    from t.tables x cross join (values (1, 'read'), (3, 'change'), (4, 'delete')) a(o, act) cross join t.users u order by x.tab, a.o, u.n;
+insert into t.res (kind, name, act, who, got)
+  select 'table', tab, 'add', who, coalesce(string_agg(k, ',' order by k) filter (where got = 'yes'), max(got)) from (
+    select x.tab, u.n, u.name who, i.key k, case when i.key = '' then t.try(u.name, format('insert into public.%I default values', x.tab)) else
+        replace(t.try(u.name, format('with q as (insert into public.%I %s) select ''yes''', x.tab, i.value)), '-', 'yes') end got
+      from t.tables x cross join t.users u cross join lateral (select * from jsonb_each_text(x.ins) union all select '', '' where x.ins = '{}') i) q group by tab, n, who;
+insert into t.res (kind, name, act, who, got)
+  select 'function', c.fn, c.about, u.name, case when r = '' then 'yes' else r end
+    from t.calls c cross join t.users u cross join lateral (select t.try(u.name, 'select (' || c.q || ')::text') r) z order by c.fn, c.n, u.n;
+
+-- Shorter words: "own" and "all" instead of lists of names
+update t.res r set got = 'own' where kind = 'table' and got = who;
+create table t.everything as select tab, (xpath('/row/l/text()', query_to_xml(format('select string_agg(distinct l, '','' order by l) l from (select %s l from public.%I) q', label, tab), false, true, '')))[1]::text l from t.tables;
+update t.res r set got = 'all' from t.everything e where kind = 'table' and act <> 'add' and tab = name and got = l;
+
+-------------------------------------------------------------------------------
+-- 4. Rules that hold whatever access-expected.txt says, so that updating that file cannot hide a hole
+-------------------------------------------------------------------------------
+do $$ declare x text; begin
+  select string_agg(format('%s %s %s: %s got %s', kind, name, act, who, got), E'\n' order by n) into x from t.res r
+   where got not in ('x', '-') and got not like 'error:%' and (
+        (who = 'visitor' and not (kind = 'function' and name in ('today_il','html_escape','keepalive','mfa_ok')))
+     -- whoever is not a user right now reaches at most what is their own
+     or (kind = 'table' and who in ('pending','blocked','expired','half','ended','left','removed','owner1','admin1') and got <> 'own'
+         and not (name in ('orgs','org_members') and got = case who when 'left' then 'A1' when 'ended' then 'E' when 'owner1' then 'A' end))
+     -- the admin's functions
+     or (kind = 'function' and name like 'admin\_%' and who <> 'admin')
+     -- nobody but the admin sees another user's row, or another owner's organization
+     or (kind = 'table' and who <> 'admin' and exists (select 1 from t.users u where u.name = any (string_to_array(got, ',')) and u.name <> who))
+     or (kind = 'table' and who <> 'admin' and got = 'all')
+     or (kind = 'table' and act = 'add' and got like '%another%')
+     or (kind = 'table' and who in ('staff','external','manager','owner') and got ~ '(^|,)[BE](:|,|$)')
+     or (kind = 'table' and who = 'other' and got ~ '(^|,)[AE]')
+     or (kind = 'table' and who in ('staff','external','manager') and got ~ '(^|,)A2')
+     or (kind = 'function' and who <> 'admin' and got not in ('true','false','yes') and (who <> 'other' and got ~ '\mB\M' or who not in ('staff','external','manager','owner') and got ~ '\mA[12]?\M'))
+     or (kind = 'function' and act like '%another%' and who <> 'admin')
+     or (kind = 'function' and act ~ '\mB\M' and who not in ('other','admin')) or (kind = 'function' and act ~ '\mA1?\M' and who = 'other'));
+  if x is not null then raise exception E'These must never be allowed:\n%', x; end if;
+end $$;
+
+\echo '# Written by scripts/test-access.sh --write. Do not edit by hand. What the words mean: the top of access.sql.'
+\echo '#'
+select '#   ' || rpad(name, 9) || about from t.users order by n;
+\echo
+select kind || ' ' || name || case when act <> '' then ', ' || act else '' end || E'\n' || string_agg('    ' || got || ': ' || whos, E'\n' order by o)
+  from (select kind, r.name, act, got, min(r.n) f, min(u.n) o, string_agg(who, ' ' order by u.n) whos from t.res r join t.users u on u.name = who group by 1, 2, 3, 4) q
+ group by kind, name, act order by kind desc, name, case act when 'read' then 1 when 'add' then 2 when 'change' then 3 when 'delete' then 4 else min(f) end;
+\echo
+\echo '# Functions that nobody can call from the site'
+select 'closed ' || oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace
+   and not has_function_privilege('anon', oid, 'execute') and not has_function_privilege('authenticated', oid, 'execute') order by oid::regprocedure::text collate "C";
+rollback;
