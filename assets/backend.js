@@ -116,6 +116,11 @@ window.Backend=Object.freeze({
   async contentExpose(key,expose){const {error}=await sb.rpc('admin_expose_content',{item_key:key,expose});chk(error)},
   async contentDelete(key){const {error}=await sb.rpc('admin_delete_content',{item_key:key});chk(error)},
 
+  /* ---- license packages (supabase/license-packages.sql), admin only ---- */
+  async packageList(){const {data,error}=await sb.rpc('admin_list_packages');chk(error);return data||[]},
+  async packageSave(p){const {error}=await sb.rpc('admin_save_package',{pkg:p.id,pkg_name:p.name,pkg_months:p.months,mods:p.modules,pkg_max:p.max,pkg_ready:p.ready});chk(error)},
+  async packageDelete(id){const {error}=await sb.rpc('admin_delete_package',{pkg:id});chk(error)},
+
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){
     let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);
