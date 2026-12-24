@@ -57,7 +57,7 @@ function decode(text){
     for(let j=d.indexOf(START);j>=0&&j<R;j=d.indexOf(START,j+1))add(fromBits(d.slice(j+8,j+R)),1)}
   return Object.keys(hits).sort((x,y)=>hits[y]-hits[x])}
 async function decodeFile(file){
-  const buf=await file.arrayBuffer(),R=window.MosditReaders;
+  const R=window.MosditReaders,buf=await R.bytes(file);
   if(R.kind(buf)==='xlsx')return decode((await R.xlsx(buf)).flatMap(s=>s.rows.flat()).filter(c=>/[\u200c\u200d]/.test(c)).join('\n'));
   let t=new TextDecoder('utf-8').decode(buf);const j=/"file_mark"\s*:\s*\{[^}]*"number"\s*:\s*"([0-9A-Z]{8})"/.exec(t);
   return j?[j[1]]:decode(t)}
@@ -147,7 +147,7 @@ function finder(box){
     CODE.test(c)?find([c]):say('המספר צריך להיות 8 אותיות וספרות.')};
   q('form').onsubmit=e=>{e.preventDefault();byCode()};q('#xf-go').onclick=byCode;
   q('#xf-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;say('בודק…');
-    let c;try{c=await decodeFile(f)}catch(er){return say('לא ניתן לקרוא את הקובץ.')}
+    let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'לא ניתן לקרוא את הקובץ.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
 window.MosditExport=Object.freeze({file,own,print,copy,may,load,clear,adminForm,finder,bare,strip,csv,decode});

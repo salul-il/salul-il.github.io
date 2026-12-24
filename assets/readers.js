@@ -8,6 +8,9 @@ const MAX=20*1024*1024;
 const MAXTEXT=40*1024*1024,MAXCELLS=3e6,MAXCOL=16384;
 const tooBig=()=>fail('big','הקובץ גדול מדי. שמרו קובץ רק עם הגיליון הדרוש ונסו שוב.');
 
+/* the bytes of a chosen file. The size is checked first, so a huge file never fills the memory */
+async function bytes(file){if(file.size>MAX)throw fail('big','הקובץ גדול מ-20 MB. שמרו קובץ רק עם הנתונים הדרושים ונסו שוב.');return file.arrayBuffer()}
+
 /* ---- xlsx: a zip of XML files ---- */
 async function unzip(buf){
   const d=new DataView(buf),u=new Uint8Array(buf),out={};let e=buf.byteLength-22,total=0;
@@ -93,5 +96,5 @@ const MAXSCAN=30,SCALE=200/72; // 200 dots per inch
 function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCode(...b);
   return s.startsWith('PK')?'xlsx':s.includes('%PDF-')?'pdf':b[0]===0xD0&&b[1]===0xCF?'xls':'text'}
 
-window.MosditReaders={kind,xlsx,pdfLines,fail,MAX};
+window.MosditReaders={kind,xlsx,pdfLines,fail,bytes,MAX};
 })();
