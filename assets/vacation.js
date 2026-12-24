@@ -128,7 +128,7 @@ function vacation(m,t,H){
   function report(b){
     const q=s=>b.querySelector(s);let o={};
     b.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">חופשה מתוך התכנון<select id="rv">${S.vacs.map((v,i)=>`<option value="${i}" ${i===S.rv?'selected':''}>${esc(vname(v,i))}</option>`).join('')}</select></label>${rateField}
-      <label class="f">טעינת עובדים מקובץ (אקסל או CSV)<input id="rf" type="file" accept=".csv,.xlsx"></label></div>
+      <label class="f">טעינת עובדים מקובץ (אקסל או CSV)<input id="rf" type="file" accept=".csv,.xlsx,.xls"></label></div>
       <p class="note">בקובץ צריך עמודות: שם המורה, מספר זהות, התפקיד, מספר שעות עבודה. השמות ומספרי הזהות נשארים במסך הזה בלבד, ונמחקים כשיוצאים ממנו.</p>
       <p class="note">לא משבצים סייעות, רופא, אחות או פסיכולוג שמקבלים שכר ל-12 חודשים ושתנאי העסקתם אינם של עובדי הוראה (לפי ההערה בטופס של המשרד).</p></div>
       <div class="res"><div class="lab">סה״כ ברוטו לתשלום, כולל הוצאות מעביד</div><div class="big" id="rtot"></div><dl id="rdl"></dl><div class="row"><button class="btn l" type="button" id="rcsv">הורדת הטבלה לדוח</button><button class="btn l" type="button" id="rsave">שמור בתיק</button></div><div class="note" id="rwarn" role="status"></div></div></div>
