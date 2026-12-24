@@ -4,7 +4,13 @@
 (function(){
 "use strict";
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
+/* a minus is written as -5, 5-, (5), a long dash, or with hidden direction marks; PDF text may hold the brackets reversed */
+const MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,dash=s=>s.replace(MARKS,'').replace(/[−–]/g,'-');
 const amt=v=>{const n=Number(MosditExport.signed(v));return isFinite(n)?n:NaN};
+/* joins the pieces of one number in a PDF, such as "(" "1,200" ")": without the bracket the minus is lost */
+const PIECE=/^[()\d,.\-−–₪]+$/,LONE=/^(?=.*[()₪])[()₪\-−–]+$/,isDash=s=>/^[-−–]$/.test(s),full=s=>/\d,\d{3}|\.\d\d/.test(s);
+const tokens=items=>{const o=[];items.forEach(i=>{const l=o[o.length-1],a=l&&l.s.replace(MARKS,''),b=i.s.replace(MARKS,'');
+  if(l&&l.x0-i.x1<i.h*.25&&PIECE.test(a)&&PIECE.test(b)&&(LONE.test(a)||LONE.test(b)||isDash(a)&&full(b)||isDash(b)&&full(a))){l.s=b+a;l.x0=i.x0;if(i.conf<l.conf)l.conf=i.conf}else o.push({...i})});return o};
 const r2=n=>Math.round(n*100)/100;
 
 /* ---- table layout ---- */
@@ -16,7 +22,7 @@ const COLS={sort:['מיון','קוד מיון','קבוצת מיון','סעיף',
   bal:['יתרת סגירה','יתרה סופית','יתרה נוכחית','יתרה מצטברת','יתרה לתאריך','יתרה','הפרש','יתרה בשח','סכום'],open:['יתרת פתיחה','יתרה פתיחה','פתיחה','יתרה קודמת']};
 const cell=s=>flat(s).replace(/#/g,'').replace(/\s*-\s*/g,'-').trim();
 const isHead=o=>o.code>=0&&o.name>=0&&(o.debit>=0&&o.credit>=0||o.bal>=0);
-const NUM=/^\(?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?\)?$/;
+const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2'));
 const headOf=(row,findCol)=>{const h=row.map(cell),o={};Object.keys(COLS).forEach(k=>o[k]=findCol(h,COLS[k]));return o};
 
 /* PDF lines to rows, always in the order of ORDER: amounts go to the column whose heading is nearest */
@@ -32,13 +38,13 @@ function pdfRows(lines,findCol){
     return isHead(o)?Object.keys(o).filter(k=>o[k]>=0).map(k=>({k,x0:g[o[k]].x0,x1:g[o[k]].x1})):null};
   let head=null;
   if(lines.some(l=>l.items.some(i=>i.conf!=null)))for(const l of lines)if(head=headAt(l.items)){rows.push(title(head));break}
-  lines.forEach(({items})=>{
+  lines.forEach(line=>{const items=tokens(line.items);
     const h=headAt(items);if(h){head=h;rows.push(title(h));return}
     const text=join(items);
     if(!head||/^[\d\s:]*(קבוצה|מיון):?(\s|\d|$)/.test(flat(text))){rows.push([text]);return}
     const near=(i,ks)=>head.filter(h=>ks.includes(h.k)).map(h=>[Math.max(h.x0,i.x0)-Math.min(h.x1,i.x1),h.k]).sort((a,b)=>a[0]-b[0])[0];
     const c={},rest=[];let low=false;
-    items.forEach(i=>{if(NUM.test(i.s)){c[near(i,['debit','credit','bal','open'])[1]]=i.s;if(i.conf<70)low=true}
+    items.forEach(i=>{if(isAmt(i.s)){c[near(i,['debit','credit','bal','open'])[1]]=i.s;if(i.conf<70)low=true}
       else rest.push(i)});
     const total=/^\**\s*סהכ/.test(flat(join(rest)));
     const nm=total?rest:rest.filter(i=>{const n=/^[\d-]+$/.test(i.s)&&near(i,['sort','code','name']);if(n&&n[1]!=='name'&&n[0]<=0&&!(n[1] in c)){c[n[1]]=i.s;return false}return true});
@@ -201,5 +207,5 @@ async function read(file,{readBook,findCol,progress}){
 /* asset and expense fields grow with debit, all others with credit */
 const DEBIT=/^(cash|deposits|grants|receivables|fixed|longdep|ex_|ga_|finance)/;
 const amount=(k,net)=>!k||k==='skip'?0:DEBIT.test(k)?net:-net;
-window.TrialBalance={read,parse,classify,amount,flipAll,review};
+window.TrialBalance={read,parse,tokens,classify,amount,flipAll,review};
 })();
