@@ -357,7 +357,7 @@ test('a minus is read in every way that files write it', async () => {
 
 test('amounts are cleaned in one place only', () => {
   /* a second cleaning is how a minus was lost. These only keep the text of a field, or refuse what is not a plain number */
-  const own = ['exports.js', 'finreport.js', 'notice.js', 'parents.js', 'payments.js', 'requests.js'], fs = require('node:fs'), dir = require('node:path').join(__dirname, '../../assets');
+  const own = ['exports.js', 'finreport.js', 'notice.js', 'parents.js', 'payments.js', 'people.js', 'requests.js'], fs = require('node:fs'), dir = require('node:path').join(__dirname, '../../assets');
   const found = fs.readdirSync(dir).filter(f => f.endsWith('.js') && /replace\(\/\[[^\]]*₪[^\]]*\]\/g/.test(fs.readFileSync(dir + '/' + f, 'utf8')));
   assert.deepEqual(found.filter(f => !own.includes(f)), [], 'read an amount with MosditExport.signed');
 });

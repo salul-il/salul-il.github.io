@@ -72,7 +72,7 @@ function totals(rows){const P=MosditPayments,d=P.detect(rows.map(r=>Array.from(r
     const k=norm(name),o=by.get(k)||{name,ag:0};o.ag+=a;by.set(k,o)});
   return {list:[...by.values()],bad}}
 /* '' -> null, '0' -> 0, not a number -> NaN */
-function amount(v){const s=String(v??'').replace(/[₪,\s]/g,'');return !s?null:/^0+(\.0+)?$/.test(s)?0:MosditPayments.agorot(s)}
+function amount(v){const s=MosditExport.signed(v);return !s?null:/^0+(\.0+)?$/.test(s)?0:MosditPayments.agorot(s)}
 
 /* what is kept in the browser is input like any other: only known fields come in */
 function load(o){const d=fresh();if(!o||!Array.isArray(o.funds))return d;const ag=v=>Number.isSafeInteger(v)&&v>=0?v:undefined,C=MosditContrib;

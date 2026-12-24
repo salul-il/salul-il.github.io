@@ -52,7 +52,7 @@ const VIEW={
       h+=`<h3>אישורים והוצאות</h3><div class="scroll"><table><thead><tr><th>מצב</th><th class="n">בקשות</th><th class="n">סכום</th></tr></thead><tbody>${[['מחכות לאישור',x=>x.status==='submitted'],['הוצאות שאושרו ועוד לא שולמו',x=>x.kind==='expense'&&x.status==='approved'],['הוצאות ששולמו החודש',x=>x.kind==='expense'&&x.status==='paid'&&x.paid_on.slice(0,7)===d.m]].map(([t,f])=>{const [c,s]=q(f);return `<tr><td>${t}</td><td class="n">${c}</td><td class="n">${s}</td></tr>`}).join('')}</tbody></table></div>`}
     return h}
 };
-const num=v=>parseFloat(String(v??'').replace(/[₪,\s]/g,''))||0;
+const num=v=>parseFloat(MosditExport.signed(v))||0;
 /* a part that gather could not read: which tab it is missing from */
 const BAD={lic:[],bud:['budget','bank'],hours:[],par:['parents'],sup:['req']};
 
