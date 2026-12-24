@@ -85,13 +85,14 @@ const PEOPLE = async p => { for (const x of ['#g1', '#g2']) if (await p.locator(
 const SKIP = /הורד|הדפס|יציאה|מחיק|הסר|נעיל|יומן|חסימ|דחי|כיבוי|ניתוק|Google/;
 /* a manager of an institution sees its people only after a sign-in in two steps */
 const twoSteps = async p => { await S.show(p, 'account'); await p.click('#mfa-on'); await p.fill('#mfa-box input', '123456'); await p.click('#mfa-box [type=submit]'); await p.waitForSelector('#mfa-off'); };
-/* every button of a screen that opens something, each on a fresh screen */
+/* every button of a screen that opens something, each on a fresh screen. The list of users can change in between,
+   because the other files run at the same time: only a button with the same words is pressed, or another user would be blocked */
 async function press(p, id, bad, tab) {
   const open = async () => { await S.show(p, 'loan'); await S.show(p, id); if (tab) { await p.click(tab); await settle(p); } };
   const names = await p.evaluate(skip => [...document.querySelectorAll('#main button')].map((b, i) => [i, b.dataset.ask || !b.getClientRects().length || new RegExp(skip).test(b.textContent) ? '' : b.textContent.trim()]).filter(x => x[1]), SKIP.source), done = {};
   for (const [i, name] of names) {
     done[name] = (done[name] || 0) + 1; if (done[name] > 2) continue;
-    await open(); if (await p.evaluate(i => { const b = document.querySelectorAll('#main button')[i]; if (b) b.click(); return !!b; }, i)) { await settle(p); await found(p, bad); }
+    await open(); if (await p.evaluate(([i, name]) => { const b = document.querySelectorAll('#main button')[i]; if (!b || b.textContent.trim() !== name) return false; b.click(); return true; }, [i, name])) { await settle(p); await found(p, bad); }
   }
 }
 
