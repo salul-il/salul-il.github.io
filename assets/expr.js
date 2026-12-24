@@ -6,6 +6,7 @@
 "use strict";
 const FN={abs:Math.abs,round:Math.round,floor:Math.floor,ceil:Math.ceil,min:Math.min,max:Math.max,pow:Math.pow,sqrt:Math.sqrt,log:Math.log,exp:Math.exp};
 const CONST={PI:Math.PI};
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k); // own names only, never constructor, toString...
 function tokenize(src){
   const t=[];let i=0;
   while(i<src.length){
@@ -34,8 +35,8 @@ function parse(src,vars){
     const k=peek();if(!k)throw new Error('הנוסחה נקטעה');
     if(k.k==='n'){p++;return {t:'n',v:k.v}}
     if(k.k==='id'){p++;
-      if(isOp('(')){if(!FN[k.v])throw new Error('פונקציה לא מוכרת: '+k.v);p++;const args=[];if(!isOp(')')){args.push(ternary());while(isOp(',')){p++;args.push(ternary())}}eat(')');return {t:'f',f:k.v,args}}
-      if(CONST[k.v]!==undefined)return {t:'n',v:CONST[k.v]};
+      if(isOp('(')){if(!has(FN,k.v))throw new Error('פונקציה לא מוכרת: '+k.v);p++;const args=[];if(!isOp(')')){args.push(ternary());while(isOp(',')){p++;args.push(ternary())}}eat(')');return {t:'f',f:k.v,args}}
+      if(has(CONST,k.v))return {t:'n',v:CONST[k.v]};
       if(!allowed.has(k.v))throw new Error('משתנה לא מוגדר: '+k.v);
       return {t:'v',v:k.v}}
     if(isOp('(')){p++;const e=ternary();eat(')');return e}

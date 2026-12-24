@@ -45,8 +45,11 @@ window.Backend=Object.freeze({
   async aal(){const {data,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();chk(error);return data},
   async factors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return (data.totp||[])},
   async enrollTotp(){
-    for(const f of await this.allFactors())if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
-    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Mosdit'});chk(error);
+    const all=await this.allFactors(),on=all.filter(f=>f.status==='verified');
+    for(const f of all)if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
+    // Supabase refuses two devices with the same name
+    let friendlyName='Mosdit';for(let i=2;on.some(f=>f.friendly_name===friendlyName);i++)friendlyName='Mosdit '+i;
+    const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName});chk(error);
     return {id:data.id,qr:data.totp.qr_code,secret:data.totp.secret}},
   async allFactors(){const {data,error}=await sb.auth.mfa.listFactors();chk(error);return data.all||[]},
   async verifyTotp(factorId,code){
@@ -58,7 +61,7 @@ window.Backend=Object.freeze({
   async myProfile(){
     const id=await myId();
     const {data,error}=await sb.from('profiles').select('status,role,full_name').eq('id',id).maybeSingle();chk(error);
-    return data||{status:'pending',role:'user',full_name:''}},
+    return data}, // null: every account has a profile, so this session may not read it (needs a fresh sign-in)
 
   /* ---- admin only (the database refuses these for everyone else) ---- */
   async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
@@ -69,6 +72,12 @@ window.Backend=Object.freeze({
 
   /* ---- financial strength: computed on the server; the database decides what each user may see ---- */
   async strengthCalc(input){const {data,error}=await sb.rpc('strength_calc',{input});chk(error);return data},
+
+  /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
+  async auditList(beforeId,limit){
+    let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);
+    if(beforeId)q=q.lt('id',beforeId);
+    const {data,error}=await q;chk(error);return data||[]},
 
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
@@ -83,6 +92,9 @@ window.Backend=Object.freeze({
   async logList(limit){const id=await myId();
     const {data,error}=await sb.from('activity_log').select('at,source,action,detail').eq('user_id',id).order('at',{ascending:false}).limit(limit||300);chk(error);return data||[]},
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
-  async deleteAllData(){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id);chk(error)}
+  /* call before handing over any file with a list of students or employees; on an error, do not export */
+  async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
+  /* saved items and the activity log together, in the database (supabase/privacy.sql) */
+  async deleteAllData(){const {error}=await sb.rpc('delete_my_data');chk(error)}
 });
 })();

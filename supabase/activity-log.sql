@@ -1,5 +1,6 @@
 -- Activity log: what the system did, and when (added in version 1.2, 19.12.2026).
--- Users see their own rows; admins see everyone's. Rows can be added but never changed or deleted.
+-- Users see their own rows; admins see everyone's. Rows can be added but never changed; the only
+-- deletion is "delete all my data" (delete_my_data in privacy.sql), which removes the user's own rows.
 -- The site writes rows with source 'user' (actions in the browser). Rows with source 'system'
 -- (future automatic checks: mail, bank, Ministry of Education) are written only by the server (service role).
 create table if not exists public.activity_log (

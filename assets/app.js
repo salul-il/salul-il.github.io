@@ -31,7 +31,8 @@ async function del(key){
   S.items=S.items.filter(x=>x.key!==key);refresh();
 }
 async function saveCalc(topic,label,value,detail){
-  logA('שמירת חישוב',label);
+  /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
+  logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
   if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',ts:Date.now()}))toast('נשמר בתיק');
 }
 
@@ -354,7 +355,9 @@ window.MosditApp={
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
-  stop(){S.items=[];$('#main').innerHTML='';$('#nav').innerHTML=''},
+  stop(){S.items=[];Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+    $('#main').innerHTML='';$('#nav').innerHTML=''},
+  topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
 

@@ -63,7 +63,7 @@ function needCap(){if(Backend.captchaSiteKey&&!capToken){msg('השלימו את 
 function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.turnstile.reset(capWidget)}
 
 /* ---------- views ---------- */
-const VIEWS=['login','code','signup','forgot','newpass','mfa','pending'];
+const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','pending'];
 function show(v){
   for(const x of VIEWS)$('#v-'+x).hidden=x!==v;
   const tab=['login','code','signup'].includes(v);
@@ -85,8 +85,7 @@ let started=false,recovery=false,isAdmin=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
-  if(!started){started=true;await MosditApp.start()}
-  touch();
+  if(!started){started=true;seenNow();await MosditApp.start()}
 }
 
 /* one evaluation at a time */
@@ -95,16 +94,26 @@ const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return
 async function doEvaluate(){
   const s=await Backend.session();
   if(!s){if(started||$('#auth').hidden)lock('login');return}
+  // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
+  if(started&&idle(IDLE_MIN))return expire();
   const a=await Backend.aal();
   // Password reset: with two-factor on, Supabase changes the password only after the app code (aal2).
   if(recovery)return lock(a.nextLevel==='aal2'&&a.currentLevel!=='aal2'?'mfa':'newpass');
   if(a.nextLevel==='aal2'&&a.currentLevel!=='aal2')return lock('mfa');
   const pr=await Backend.myProfile();
+  // Two-factor was turned on from another device: this session is still one-step, so sign in again.
+  if(!pr){await Backend.signOut();lock('login');return msg('צריך להיכנס שוב.')}
   if(pr.status!=='approved'){
     lock('pending');
     const bl=pr.status==='blocked';
     $('#pe-title').textContent=bl?'הגישה לחשבון חסומה':'הבקשה ממתינה לאישור';
     $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.';
+    return;
+  }
+  // Two-factor is mandatory for admins (the database enforces it too): no data until it is on.
+  if(pr.role==='admin'&&a.currentLevel!=='aal2'){
+    // This also runs on every return to the tab: keep the QR code the user is scanning right now.
+    if($('#auth').hidden||$('#v-enroll').hidden){$('#en-box').innerHTML='';$('#en-start').hidden=false;lock('enroll')}
     return;
   }
   isAdmin=pr.role==='admin';
@@ -122,7 +131,7 @@ wire('v-login',async()=>{
   if(!emailOk(em)||!pw)return msg('מלאו אימייל וסיסמה.');
   if(needCap())return;
   try{await Backend.signIn(em,pw,capToken)}finally{resetCap()}
-  $('#li-pass').value='';evaluate();
+  seenNow();$('#li-pass').value='';evaluate();
 });
 
 let codeEmail='';
@@ -139,7 +148,7 @@ wire('v-code',async()=>{
     msg('אם יש חשבון עם הכתובת '+em+', נשלח אליה קוד. הוא בתוקף לזמן קצר.',true);$('#co-code').focus();
   }else{
     const code=$('#co-code').value.replace(/\D/g,'');if(code.length<6)return msg('הקלידו את הקוד מהמייל.');
-    await Backend.verifyCode(codeEmail,code);resetCodeForm();evaluate();
+    await Backend.verifyCode(codeEmail,code);seenNow();resetCodeForm();evaluate();
   }
 });
 function resetCodeForm(){$('#co-step2').hidden=true;$('#co-again').hidden=true;$('#co-email').disabled=false;$('#co-code').value='';$('#co-btn').textContent='שליחת קוד'}
@@ -160,7 +169,7 @@ wire('v-signup',async()=>{
   if(needCap())return;
   let r;try{r=await Backend.signUp(em,p1,capToken,nm,$('#su-note').value.trim(),{org_name:org,org_role:role,phone:ph,first_name:fn,last_name:ln})}finally{resetCap()}
   $('#su-pass').value='';$('#su-pass2').value='';
-  if(r&&r.session)return evaluate();
+  if(r&&r.session){seenNow();return evaluate()}
   msg('הבקשה נשלחה. שלחנו מייל ל-'+em+': לחצו על הקישור שבו כדי לאמת את הכתובת. אחרי שמנהל המערכת יאשר, תוכלו להיכנס.',true);
 });
 
@@ -181,8 +190,29 @@ wire('v-newpass',async()=>{
 wire('v-mfa',async()=>{
   const code=$('#mf-code').value.replace(/\D/g,'');if(code.length!==6)return msg('הקלידו 6 ספרות.');
   const fs=(await Backend.factors()).filter(f=>f.status==='verified');if(!fs.length)return evaluate();
-  await Backend.verifyTotp(fs[0].id,code);$('#mf-code').value='';evaluate();
+  // The code may come from any of the user's devices (for example the backup one).
+  for(let i=0;;i++)try{await Backend.verifyTotp(fs[i].id,code);break}
+    catch(e){if(e.code!=='mfa_verification_failed'||i===fs.length-1)throw e}
+  $('#mf-code').value='';evaluate();
 });
+
+/* ---------- connecting an authenticator app (mandatory screen for admins, and the account page) ---------- */
+async function enrollInto(box,fail,done){
+  const e=await Backend.enrollTotp();
+  box.innerHTML=`<div class="enroll"><img alt="קוד QR לסריקה באפליקציית האימות" width="180" height="180"><div class="view"><p>1. סרקו את הקוד באפליקציית האימות.<br>אין אפשרות לסרוק? הקלידו את המפתח:</p><code data-sec></code>
+    <p class="note">כדאי לשמור את המפתח במקום בטוח, לא במחשב הזה. אם הטלפון יאבד, מקלידים אותו באפליקציה בטלפון חדש.</p>
+    <form class="view" novalidate><label class="f">2. הקוד שמופיע באפליקציה<input inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" class="code"></label><button class="btn" type="submit">אישור והפעלה</button></form></div></div>`;
+  const img=box.querySelector('img');if(/^data:image\//.test(e.qr))img.src=e.qr;box.querySelector('[data-sec]').textContent=e.secret;
+  const form=box.querySelector('form'),inp=form.querySelector('input');inp.focus();
+  form.onsubmit=async ev=>{ev.preventDefault();const code=inp.value.replace(/\D/g,'');if(code.length!==6)return fail('הקלידו 6 ספרות.');
+    busy(form,true);try{await Backend.verifyTotp(e.id,code);box.innerHTML='';await done()}catch(er){fail(heb(er))}finally{busy(form,false)}};
+}
+$('#en-start').addEventListener('click',async()=>{
+  const b=$('#en-start');b.disabled=true;msg('');
+  try{await enrollInto($('#en-box'),msg,async()=>{toast('אימות דו-שלבי הופעל');await evaluate()});b.hidden=true}
+  catch(e){msg(heb(e))}finally{b.disabled=false}
+});
+$('#en-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#pe-check').addEventListener('click',()=>evaluate());
 $('#pe-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#mf-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
@@ -193,10 +223,32 @@ $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch
 $('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 
 /* ---------- idle logout ---------- */
-let last=Date.now();
-const touch=()=>{last=Date.now()};
+/* The time of the last activity is kept in localStorage, so all tabs share it and it survives closing the browser. */
+const SEEN='mosdit-seen';
+let last=Date.now(),wrote=0;
+const lastSeen=()=>{let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}return Math.min(Date.now(),Math.max(v,last))};
+const idle=min=>Date.now()-lastSeen()>min*60000;
+function seenNow(){last=Date.now();wrote=last;try{localStorage.setItem(SEEN,String(last))}catch(e){}}
+let expiring=false;
+async function expire(){
+  if(expiring)return;expiring=true;
+  const min=IDLE_MIN;
+  try{await Backend.signOut()}catch(e){}finally{expiring=false}
+  lock('login');msg('נותקת אחרי '+min+' דקות ללא פעילות.',true);
+}
+// The first click after a long break locks the system; it does not extend the session.
+const touch=()=>{if(started&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
+/* On page load: a session left in a closed browser ends once the user's idle time has passed.
+   A return from Google or from a mail link (?code=) is a new sign-in, not an old session. */
+async function endStaleSession(){
+  let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}
+  if(/[?&]code=/.test(bootSearch)){seenNow();return}
+  const s=await Backend.session();if(!s||!v)return;
+  IDLE_MIN=idleOf(s.user);last=v;
+  if(idle(IDLE_MIN))await expire();
+}
 for(const ev of ['pointerdown','keydown','wheel','touchstart'])addEventListener(ev,touch,{passive:true});
-setInterval(async()=>{if(started&&Date.now()-last>IDLE_MIN*60000){await Backend.signOut();lock('login');msg('נותקת אחרי '+IDLE_MIN+' דקות ללא פעילות.',true)}},30000);
+setInterval(()=>{if(started&&idle(IDLE_MIN))expire()},30000);
 
 /* ---------- account & security page (route #account) ---------- */
 window.MosditAccount=async function(m){
@@ -206,7 +258,10 @@ window.MosditAccount=async function(m){
   m.innerHTML=`<h1>חשבון ואבטחה</h1><p class="lead">${esc(u.email)} · שיטות כניסה: ${esc(prov||'אימייל')}</p>
   <div class="acc">
    <section class="panel"><h2>אימות דו-שלבי</h2>
-    ${fs.length?`<p><span class="pill on">פעיל</span> בכל כניסה תתבקשו גם לקוד מאפליקציית האימות.</p><button class="btn g" id="mfa-off" type="button">כיבוי אימות דו-שלבי</button>`
+    ${fs.length?`<p><span class="pill on">פעיל</span> בכל כניסה תתבקשו גם לקוד מאפליקציית האימות.${isAdmin?' זו חובה למנהלים, ולכן אי אפשר לכבות.':''}</p>
+    ${fs.length>1?fs.map((f,i)=>`<p>מכשיר ${i+1}, חובר ב-${esc(new Date(f.created_at).toLocaleDateString('he-IL'))} <button class="link" type="button" data-rm="${esc(f.id)}">הסרה</button></p>`).join('')
+    :'<p class="note">כדאי לחבר גם מכשיר גיבוי, למשל טאבלט או טלפון נוסף, למקרה שהטלפון יאבד.</p>'}
+    <button class="btn g" id="mfa-on" type="button">חיבור מכשיר נוסף</button>${isAdmin?'':'<button class="btn g" id="mfa-off" type="button">כיבוי אימות דו-שלבי</button>'}`
     :`<p>מומלץ. בנוסף לסיסמה, תתבקשו לקוד מאפליקציה כמו Google Authenticator או Microsoft Authenticator.</p><button class="btn" id="mfa-on" type="button">הפעלה</button>`}
     <div id="mfa-box"></div></section>
    <section class="panel"><h2>שינוי סיסמה</h2><form id="cp" novalidate>
@@ -217,16 +272,14 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב.</p>
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
-   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים והנושאים שלך. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
+   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
   const on=$('#mfa-on'),off=$('#mfa-off');
-  if(on)on.onclick=async()=>{try{const e=await Backend.enrollTotp();
-    $('#mfa-box').innerHTML=`<div class="enroll"><img alt="קוד QR לסריקה באפליקציית האימות" width="180" height="180"><div><p>1. סרקו את הקוד באפליקציית האימות.<br>אין אפשרות לסרוק? הקלידו את המפתח:</p><code id="sec"></code>
-      <form id="mfa-v" novalidate><label class="f">2. הקוד שמופיע באפליקציה<input id="mfa-c" inputmode="numeric" maxlength="6" dir="ltr" class="code"></label><button class="btn" type="submit">אישור והפעלה</button></form></div></div>`;
-    const img=$('#mfa-box img');if(/^data:image\//.test(e.qr))img.src=e.qr;$('#sec').textContent=e.secret;
-    $('#mfa-v').onsubmit=async ev=>{ev.preventDefault();try{await Backend.verifyTotp(e.id,$('#mfa-c').value.replace(/\D/g,''));toast('אימות דו-שלבי הופעל');MosditAccount(m)}catch(er){toast(heb(er))}};
-  }catch(er){toast(heb(er))}};
+  if(on)on.onclick=async()=>{on.disabled=true;
+    try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};
+  for(const b of m.querySelectorAll('[data-rm]')){let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב לאישור ההסרה';return}
+    try{await Backend.unenroll(b.dataset.rm);toast('המכשיר הוסר');MosditAccount(m)}catch(er){toast(heb(er))}}}
   if(off){let armed=false;off.onclick=async()=>{if(!armed){armed=true;off.textContent='ללחוץ שוב לאישור הכיבוי';return}
     try{for(const f of fs)await Backend.unenroll(f.id);toast('אימות דו-שלבי כובה');MosditAccount(m)}catch(er){toast(heb(er))}}}
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
@@ -236,16 +289,20 @@ window.MosditAccount=async function(m){
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
   let w=false;$('#wipe').onclick=async()=>{if(!w){w=true;$('#wipe').textContent='ללחוץ שוב למחיקה סופית';return}
-    try{await Backend.deleteAllData();toast('כל הנתונים נמחקו');location.hash='dashboard';MosditApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
+    try{const uid=await Backend.uid();await Backend.deleteAllData();
+      let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+      toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');location.hash='dashboard';MosditApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
 };
 
 /* ---------- boot ---------- */
+const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
 window.MosditAuth={isAdmin:()=>isAdmin,lock,heb,toast};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
 initCaptcha();eyes();show(recovery?'newpass':'login');
+queue=endStaleSession().catch(()=>{});
 Backend.onAuth(ev=>{
   if(ev==='PASSWORD_RECOVERY')recovery=true;
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');
