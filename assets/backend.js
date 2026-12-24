@@ -147,6 +147,8 @@ window.Backend=Object.freeze({
   async errorList(){const {data,error}=await sb.from('client_errors').select('last_at,hits,version,screen,place,message').order('last_at',{ascending:false}).limit(500);chk(error);return data||[]},
   async errorClear(){const {error}=await sb.rpc('admin_clear_errors');chk(error)},
   /* ---- messages to the system admin (supabase/support.sql) ---- */
+  /* false for a person who works only through an institution, until supabase/member-access.sql is installed */
+  async hasAccess(){const {data,error}=await sb.rpc('has_access');if(error&&error.code==='PGRST202')return false;chk(error);return data===true},
   async supportList(){const id=await myId();
     const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
   async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},

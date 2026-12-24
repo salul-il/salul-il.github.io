@@ -58,6 +58,11 @@ const inside = async p => { await p.waitForSelector('#app:not([hidden])'); await
 /* a new visit. The token of the earlier one is kept, as in a real browser */
 const again = async p => { await p.goto(S.HOME + '#dashboard'); await p.reload(); };
 const row = u => A.locator('.urow', { hasText: u.email });
+/* what the secretary keeps without a personal license closes with the membership, also for someone who goes around the screens */
+const closed = async () => {
+  for (const f of ['list', 'supportList', 'contentList', 'logList']) assert.deepEqual((await direct(C, f)).value, [], f + ' must be empty');
+  assert.ok((await direct(C, 'put', { kind: 'task', key: 'late', ts: 1 })).refused); assert.ok((await direct(C, 'supportSend', 'bug', 'after the end')).refused);
+};
 const screens = p => H.topics(p);
 /* the admin's list, on everyone and not only those who wait */
 const users = async () => { await S.show(A, 'admin'); await A.click('#af [data-f=all]'); };
@@ -180,9 +185,24 @@ step('the secretary joins from a phone: no wait for the admin, and only the fiel
   const list = await screens(C); assert.ok(list.includes('upkeep')); for (const x of ['expenses', 'vat', 'budget', 'strength']) assert.ok(!list.includes(x), x + ' is not for the secretary');
   await S.show(C, 'upkeep'); await C.click('[data-t=repair]'); await C.fill('#ft', 'ברז דולף'); await C.fill('#fl', 'חדר מורים'); await C.click('#rf button[type=submit]');
   await shows(C, '.ulist', /ברז דולף/);
-  /* without a personal license the database takes no tasks and no messages, so the screens must say what to do */
-  await S.show(C, 'dashboard'); await C.locator('.tadd input').first().fill('משימה'); await C.locator('.tadd input').first().press('Enter'); await shows(C, '#toast', /בלי רישיון אישי/);
-  await S.show(C, 'support'); await shows(C, '#main', /אפשר לפנות למנהל המערכת במייל/);
+  /* on a database where member-access.sql was not installed yet, the screen gives the mail address instead of a form that fails */
+  await root.query('alter function public.has_access() rename to has_access_off');
+  try { await S.show(C, 'support'); await shows(C, '#main', /אפשר לפנות למנהל המערכת במייל/); } finally { await root.query('alter function public.has_access_off() rename to has_access'); }
+});
+
+step('the secretary keeps tasks, writes to the admin and reads the explanations, all without a personal license', async () => {
+  await root.query(`insert into public.site_content(key,kind,data,visible) values ('screen:upkeep','screen','{"text":"הסבר לדוגמה"}',true),('screen:support','screen','{"text":"הסבר פנימי"}',false)
+    on conflict(key) do update set data=excluded.data, visible=excluded.visible`);
+  await S.show(C, 'dashboard'); await C.locator('.tadd input').first().fill('להזמין טכנאי'); await C.locator('.tadd input').first().press('Enter'); await shows(C, '#main', /להזמין טכנאי/);
+  await again(C); await inside(C); await shows(C, '#main', /להזמין טכנאי/);                    // kept in the database, and not only on the screen
+  await S.show(C, 'upkeep'); await shows(C, '#main', /הסבר לדוגמה/);
+  await S.show(C, 'support'); assert.doesNotMatch(await text(C, '#main'), /הסבר פנימי/); await looked(C, 'support, phone');
+  await C.fill('#sfb', 'איך סוגרים קריאה?'); await C.click('#sf button'); await shows(C, '.ulist', /איך סוגרים קריאה.*פתוחה/);
+  await S.show(A, 'support'); const m = A.locator('.urow', { hasText: 'איך סוגרים קריאה?' }); assert.match(await m.innerText(), new RegExp(secretary.email));
+  await m.locator('textarea').fill('לוחצים על הקריאה'); await m.locator('[data-done]').click(); await shows(A, '.urow:has-text("איך סוגרים קריאה?")', /טופלה/);
+  await S.show(C, 'support'); await shows(C, '.ulist', /לוחצים על הקריאה/);
+  /* the screens of the license stay closed */
+  for (const x of [calc('vat'), { kind: 'topic', key: 't-x', ts: 1 }, { kind: 'docs', key: 'd-x', ts: 1 }]) assert.ok((await direct(C, 'put', x)).refused, x.kind + ' must be refused');
 });
 
 step('what one works on, the other sees only as permitted', async () => {
@@ -192,7 +212,8 @@ step('what one works on, the other sees only as permitted', async () => {
   for (const [fn, ...a] of [['reqList', 'expenses'], ['put', calc('vat')], ['adminListUsers'], ['orgMembers', (await one('select id from public.orgs where name=$1', SCHOOL)).id]]) assert.ok((await direct(C, fn, ...a)).refused, fn + ' must be refused');
   /* another customer, with every module, reaches nothing here */
   const c = await S.context({ realClock: true }), p = await S.signIn(c, await S.server.addUser({ modules: ['vat', 'docs'] }));
-  assert.deepEqual((await direct(p, 'adminUserItems', id)).value, []); assert.deepEqual((await direct(p, 'orgState')).value.orgs, []); assert.ok((await direct(p, 'reqList', 'upkeep')).refused); await c.close();
+  assert.deepEqual((await direct(p, 'adminUserItems', id)).value, []); assert.deepEqual((await direct(p, 'orgState')).value.orgs, []); assert.ok((await direct(p, 'reqList', 'upkeep')).refused);
+  assert.deepEqual((await direct(p, 'adminUserItems', (await one('select id from public.profiles where email=$1', secretary.email)).id)).value, [], 'the tasks of the secretary'); assert.deepEqual((await direct(p, 'supportList')).value, []); await c.close();
 });
 
 step('before the end: a notice on the screen, and one mail in the last month and one in the last week', async () => {
@@ -217,7 +238,8 @@ step('the last day is still open, and the day after it is closed, with the data 
 });
 
 step('the license of the owner ends too: everyone is out, and is told why', async () => {
-  await orgEnds(await today(-1));
+  await S.show(C, 'dashboard'); await orgEnds(await today(-1));                                // ends while the screen is open
+  await C.locator('.tadd input').first().fill('אחרי הסיום'); await C.locator('.tadd input').first().press('Enter'); await shows(C, '#toast', /בלי רישיון בתוקף/); await closed();
   await again(C); await shows(C, '#pe-title', /אין כרגע גישה דרך המוסד/); assert.ok(await C.locator('#app').isHidden()); assert.ok((await direct(C, 'reqList', 'upkeep')).refused);
   await again(B); await shows(B, '#pe-text', /לא נמחקו.*מי שמנהל את המוסד או את הבעלות פונה למנהל המערכת/); await looked(B, 'license ended'); await looked(C, 'license ended, phone'); assert.ok(await B.locator('#app').isHidden()); assert.ok((await direct(B, 'reqList', 'upkeep')).refused);
   await users(); await shows(A, `.urow:has-text("${customer.email}")`, new RegExp('הסתיים ב- ?' + shown(await today(-1))));
@@ -230,11 +252,12 @@ step('the admin renews both, and everything is where it was', async () => {
   await A.click('[data-edit]'); await A.fill('[data-box] [data-k=until]', await today(365)); await A.click('[data-box] button[type=submit]'); await shows(A, '#ms', new RegExp('רישיון עד ' + shown(await today(365))));
   await B.click('#pe-check'); await inside(B); await S.show(B, 'vat'); await shows(B, '#hist', /₪100\.00/);
   await C.click('#pe-check'); await inside(C); await S.show(C, 'upkeep'); await shows(C, '.ulist', /ברז דולף/);
+  await S.show(C, 'dashboard'); await shows(C, '#main', /להזמין טכנאי/); assert.doesNotMatch(await text(C, '#main'), /אחרי הסיום/);
 });
 
 step('the secretary is removed, and the access ends at once', async () => {
   await S.show(B, 'members'); await B.click(`[aria-label="ניהול ${SCHOOL}"]`); await B.click('[data-people] [data-rm]'); await B.click('.ask .danger');
-  await shows(B, '[data-people]', /עוד אין כאן משתמשים/); assert.ok((await direct(C, 'reqList', 'upkeep')).refused);
+  await shows(B, '[data-people]', /עוד אין כאן משתמשים/); assert.ok((await direct(C, 'reqList', 'upkeep')).refused); await closed();
   await again(C); await C.waitForSelector('#v-pending:not([hidden])'); assert.ok(await C.locator('#app').isHidden());
   await S.show(B, 'upkeep'); await shows(B, '.ulist', /ברז דולף/);                                // the work stays in the institution
 });

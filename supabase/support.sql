@@ -23,10 +23,10 @@ grant insert (topic, body) on public.support_messages to authenticated;   -- not
 
 drop policy if exists "support: read own or admin" on public.support_messages;
 create policy "support: read own or admin" on public.support_messages for select to authenticated
-  using (((select auth.uid()) = user_id and (select public.is_approved())) or (select public.is_admin()));
+  using (((select auth.uid()) = user_id and (select public.has_access())) or (select public.is_admin()));
 drop policy if exists "support: insert own" on public.support_messages;
 create policy "support: insert own" on public.support_messages for insert to authenticated
-  with check ((select auth.uid()) = user_id and (select public.is_approved()));
+  with check ((select auth.uid()) = user_id and (select public.has_access()));
 drop policy if exists "support: require 2FA when enabled" on public.support_messages;
 create policy "support: require 2FA when enabled" on public.support_messages as restrictive to authenticated
   using ((select public.mfa_ok())) with check ((select public.mfa_ok()));

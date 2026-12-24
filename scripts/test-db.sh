@@ -62,6 +62,6 @@ for f in $(awk '$1 == "upgrade" && /no change/ { print $2 }' $LIST); do
   apply "supabase/$f.sql"; [ "$once" = "$(state)" ] || fail "$f is listed as 'no change', but it changes a new database"
 done
 scripts/test-access.sh --built
-for t in isolation secrets limits errors together exports setup-request content docs signins my-devices keepalive mail packages weekly jobs; do run -f "supabase/tests/$t.sql"; done
+for t in isolation secrets limits errors together exports setup-request content docs signins my-devices keepalive mail packages weekly jobs member-access; do run -f "supabase/tests/$t.sql"; done
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."
