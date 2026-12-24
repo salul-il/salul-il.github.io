@@ -10,7 +10,7 @@ const LIMIT=30;
 /* screens left as they are until the audit of 31.12.2026 is handed in. Their actions are recorded all the same */
 const HOLD=['strength','audit'];
 /* what a screen keeps in this browser (LocalFiles notes), and the topic it belongs to. Other notes are not an action of the user */
-const NOTES={timetable:'timetable',absence:'absence','strength-audit':'audit',cash:'cash',monthly:'monthly',orgbudget:'orgbudget',parents:'parents',people:'people',scenarios:'scenarios','vacation-plan':'vacation'};
+const NOTES={timetable:'timetable',absence:'absence','strength-audit':'audit',cash:'cash',fundtrack:'funds',monthly:'monthly',orgbudget:'orgbudget',parents:'parents',people:'people',scenarios:'scenarios','vacation-plan':'vacation'};
 let cur='',eye=null,touched=new Set(),told=new Set();
 
 const table=rows=>`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>פרטים</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${r.source==='system'?'המערכת':'משתמש'}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')}</tbody></table></div>`;
