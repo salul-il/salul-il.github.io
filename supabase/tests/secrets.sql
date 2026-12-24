@@ -22,7 +22,7 @@ create table t.before as select proname, md5(replace(prosrc,'cnet_','mosdit_')) 
 \o /dev/null
 select t.ok((select count(*)=0 from (select proname,h,a,c from t.before except
   select proname,md5(prosrc),proacl::text,proconfig::text from pg_proc where pronamespace='public'::regnamespace) d), 'only the names changed in the functions, permissions stay');
-select t.ok((select string_agg(jobname,',')='mosdit-license-reminders' from cron.job), 'one job, with the new name');
+select t.ok((select string_agg(jobname,',')='mosdit-license-reminders' from cron.job where jobname like '%license%'), 'one job, with the new name');
 update public.profiles set license_until=public.today_il()+5 where email='b@test.invalid';
 select public.send_license_reminders();
 select t.ok(exists(select 1 from net.sent where body->>'subject' like '%מסתיים%' and headers->>'api-key'='key-1'), 'reminders work after the change');

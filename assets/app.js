@@ -22,13 +22,13 @@ const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמי�
 const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
-  try{await Backend.put(obj)}catch(e){toast(/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':'השמירה נכשלה. נסו שוב.');return false}
+  try{await Backend.put(obj)}catch(e){toast(/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':'השמירה נכשלה. נסו שוב.');return false}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   refresh();return true;
 }
 async function del(key){
-  try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return}
-  S.items=S.items.filter(x=>x.key!==key);refresh();
+  try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return false}
+  S.items=S.items.filter(x=>x.key!==key);refresh();return true;
 }
 async function saveCalc(topic,label,value,detail,inputs){
   /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
@@ -61,6 +61,7 @@ const CATS=[
   {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי מקבצי המוכרים ושכר הלימוד, וניתוח תשלומים ממיתר.'},
  {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
+ {id:'lic',name:'רישוי ומסמכים',c:'#0369a1',desc:'מסמכי הרישוי של כל מוסד, תאריכי תוקף ומוכנות.'},
  {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
  {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
  {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
@@ -73,6 +74,7 @@ const T=[
  {id:'strength',cat:'fin',name:'מודל איתנות',c:'#0f766e',desc:'ציון, רמה וסיכומים לפי נתוני המאזן ודוח הפעילות, לשנה האחרונה ולשנה שלפניה. אפשר לקלוט מאזן בוחן והשדות מתמלאים לבד. התוצאה היא אומדן.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
+ {id:'docs',cat:'lic',name:'מסמכים, רישוי ומוכנות',c:'#0369a1',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
  {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
@@ -114,7 +116,7 @@ function taskWin(){const T=tasks();
 function dashboard(m){
   const cs=calcs(),tp=allTopics().filter(allowed);
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}
+  m.innerHTML=`<h1>הדשבורד שלך</h1><p class="lead">כל החישובים במקום אחד, לפי קטגוריות. בכל מגירה מופיע החישוב האחרון ששמרת בה. כל מחשבון נפתח ריק, למילוי בנתונים של המוסד שבודקים.</p>${Lic.notice()}${window.MosditDocs.notice(S.items)}
   ${taskWin()}<div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>
   ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(cs.slice(0,12),true)}</div>`;
@@ -349,7 +351,7 @@ async function budgetFiles(m){
     if(!fs.length){q('#lfl').innerHTML='<div class="empty">עדיין לא נשמרו קבצים במכשיר הזה.</div>';return}
     const months=[...new Set(fs.map(f=>f.month))].sort().reverse();
     q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`).join('');
-    m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=async()=>{const f=await L.get(uid,b.dataset.lfo);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)});
+    m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=()=>L.download(uid,b.dataset.lfo));
     m.querySelectorAll('[data-lfd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}
       await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()}})};
   q('#lfs').onclick=async()=>{const f=q('#lff').files[0],mo=q('#lfm').value,ty=q('#lft').value;
@@ -368,7 +370,8 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol});
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind)});
+window.MosditDocs.init(H());
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
@@ -418,10 +421,11 @@ window.MosditApp={
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
       {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
+      {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
   stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    window.MosditDocs.clear();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
