@@ -29,10 +29,10 @@ function clashes(list){const by={},out={};const add=(k,s)=>{(by[k]=by[k]||[]).pu
 const ITER=600000,b64=u=>{let s='';u=new Uint8Array(u);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function keyOf(pass,salt,iter){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function seal(obj,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+async function seal(obj,pass,app='mosdit-payments'){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyOf(pass,salt,ITER),new TextEncoder().encode(JSON.stringify(obj)));
-  return JSON.stringify({app:'mosdit-payments',v:1,iter:ITER,salt:b64(salt),iv:b64(iv),data:b64(data)})}
-async function unseal(text,pass){const o=JSON.parse(text);if(o.app!=='mosdit-payments'||o.v!==1||!(o.iter>=1e5&&o.iter<=5e6))throw new Error('format');
+  return JSON.stringify({app,v:1,iter:ITER,salt:b64(salt),iv:b64(iv),data:b64(data)})}
+async function unseal(text,pass,app='mosdit-payments'){const o=JSON.parse(text);if(o.app!==app||o.v!==1||!(o.iter>=1e5&&o.iter<=5e6))throw new Error('format');
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},await keyOf(pass,un64(o.salt),o.iter),un64(o.data))))}
 const str=(v,n)=>String(v??'').slice(0,n||200);
 /* a file is input like any other: only known fields come in, as text */

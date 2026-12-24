@@ -111,9 +111,10 @@ function salary(m,t,H){
   const ER=[['ni','ביטוח לאומי'],['pen','קרן פנסיה'],['sev','פיצויים'],['edu','קרן השתלמות'],['oth','אחר']];
   const inp=(p,k,l)=>`<label class="f">${esc(l)} %<input type="number" step="0.01" inputmode="decimal" id="${p}-${k}"></label>`;
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">סוג עבודה<input id="wk"></label><label class="f">היקף משרה<input id="sc" type="number" step="0.01" inputmode="decimal"></label><label class="f">שכר ברוטו (₪)<input id="gr" type="number" inputmode="decimal"></label></div>
+   <div id="cjob"></div>
    <h2 class="sec">ניכויים מהעובד (אחוז מהברוטו)</h2><div class="fl">${EMP.map(x=>inp('e',...x)).join('')}</div>
    <h2 class="sec">הפרשות מעביד (אחוז מהברוטו)</h2><div class="fl">${ER.map(x=>inp('r',...x)).join('')}</div>
-   <p class="note">את האחוזים ממלאים לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
+   <p class="note">את האחוזים ממלאים לפי סוג המשרה, לפי תלוש או לפי הטבלאות העדכניות. מס הכנסה וביטוח לאומי מדורגים לפי גובה השכר, ולכן מזינים אחוז ממוצע לעובד.</p></div>
    <div class="res"><div class="lab">נטו לבנק</div><div class="big" id="nb">—</div><dl id="ndl"></dl><div class="row"><button class="btn l" id="nsv">שמור בתיק</button></div></div></div>`+topicHist(t);
   let out={};
   const calc=()=>{const g=num($('#gr').value);const p=k=>num($('#'+k).value)/100;
@@ -121,6 +122,7 @@ function salary(m,t,H){
     const net=g-ded,cost=g+er;out={g,net,cost};
     $('#nb').textContent=g?ils(net):'—';
     $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt>סך ניכויים</dt><dd>${ils(ded)}</dd><dt>הפרשות מעביד</dt><dd>${ils(er)}</dd><dt>עלות שכר למעביד</dt><dd>${ils(cost)}</dd>`:''};
+  window.MosditContrib.attach(m,H,()=>calc());
   m.querySelectorAll('input').forEach(i=>i.oninput=calc);
   $('#nsv').onclick=()=>{if(!out.g){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'שכר ברוטו '+ils(out.g)+($('#wk').value?' · '+$('#wk').value:''),ils(out.net)+' נטו','עלות '+ils(out.cost),formState(m))};
   calc();reopen(m,t);
