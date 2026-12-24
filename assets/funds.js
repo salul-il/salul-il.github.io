@@ -199,6 +199,9 @@ async function funds(m,t,H){
 /* for a line outside this screen: how many deposits, in any month until now, are late or came back and were not corrected */
 async function attention(uid){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
   return g!==gen?0:older(d,d.funds,shift(today.slice(0,7),1),today,String).length}
-window.MosditFunds={attention,reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
+/* how the funds of the chosen body stand in one month: {all, late, fix, wait}. For the closing of the month (monthclose.js) */
+async function month(uid,m){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
+  shown(d).filter(f=>active(f,m)).forEach(f=>{const s=check(row(d,f,m),m,payOf(d,f,m),today,String).state;o.all++;if(s in o&&s!=='all')o[s]++});return o}
+window.MosditFunds={attention,month,reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.funds=funds;
 })();

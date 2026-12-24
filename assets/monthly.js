@@ -5,6 +5,7 @@
 (function(){
 "use strict";
 const NEAR=90,OLD=7,MAX={dec:9,budget:6,bank:4,ready:6};   // MAX: lines of each part, so that the report stays on one page
+const VIEWS=[['report','דוח לבעלות'],['close','סגירת חודש']];
 const PARTS={budget:'תקציב מול ביצוע',bank:'מצב הבנקים',ready:'מוכנות מסמכים',req:'אישורים ותשלומים'};
 const LEVEL={red:['אדום','st-blocked'],yellow:['צהוב','st-pending'],green:['ירוק','on'],none:['עוד לא מולא','']};
 const fresh=()=>({to:'הבעלות',hide:{},text:{}});
@@ -12,8 +13,9 @@ const fresh=()=>({to:'הבעלות',hide:{},text:{}});
 function clean(d){const o=x=>x&&typeof x==='object'?x:{},p=fresh(),tx=v=>String(v??'').slice(0,600);d=o(d);if(d.to!=null)p.to=tx(d.to).slice(0,80);
   Object.keys(PARTS).forEach(k=>{if(o(d.hide)[k])p.hide[k]=1});
   for(const [k,x] of Object.entries(o(d.text)))if(o(x).add||o(x).note)p.text[k]={add:tx(x.add),note:tx(x.note)};
+  if(d.close)p.close=MosditClose.clean(d.close);   // the closing of the month (monthclose.js)
   return p}
-let D=null,gen=0,mo='';
+let D=null,gen=0,mo='',tab='report';
 const r2=v=>Math.round(v*100)/100;
 const same=(a,b)=>String(a||'').trim()===String(b||'').trim();
 const shift=(m,n)=>{const [y,x]=m.split('-').map(Number),d=new Date(Date.UTC(y,x-1+n,1));return d.toISOString().slice(0,7)};
@@ -126,7 +128,11 @@ async function monthly(m,t,H){
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
   const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;
-  box.innerHTML=`<div class="panel noprint"><div class="fl"><label class="f">חודש<select id="mm">${Array.from({length:13},(_,i)=>shift(now,-i)).map(x=>`<option value="${x}" ${x===mo?'selected':''}>${esc(monthName(x))}</option>`).join('')}</select></label><label class="f">אל<input id="mt" maxlength="80" value="${esc(P.to)}"></label></div>
+  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
+  const views=()=>box.querySelectorAll('[data-mv]').forEach(x=>x.onclick=()=>{tab=x.dataset.mv;monthly(m,t,H).then(()=>{const y=m.querySelector(`[data-mv="${tab}"]`);if(y)y.focus()})});
+  if(tab==='close'){box.innerHTML=seg()+'<div id="mc"></div>';views();
+    return MosditClose.mount($('#mc'),{H,b,mo,month:x=>{mo=x},months:Array.from({length:13},(_,i)=>shift(now,-i)),monthName,P,store,kept:!!id,alive:()=>g===gen&&m.isConnected,gather})}
+  box.innerHTML=seg()+`<div class="panel noprint"><div class="fl"><label class="f">חודש<select id="mm">${Array.from({length:13},(_,i)=>shift(now,-i)).map(x=>`<option value="${x}" ${x===mo?'selected':''}>${esc(monthName(x))}</option>`).join('')}</select></label><label class="f">אל<input id="mt" maxlength="80" value="${esc(P.to)}"></label></div>
     <div class="fl sec" role="group" aria-label="מה לכלול בדוח">${Object.entries(has).map(([k,n])=>`<label class="check"><input type="checkbox" data-mp="${k}" ${P.hide[k]?'':'checked'}><span>${n}</span></label>`).join('')}</div>
     <label class="f sec">נושאים נוספים להחלטה, אחד בכל שורה (לא חובה)<textarea id="ma" rows="2" maxlength="600"></textarea></label><label class="f sec">הערות (לא חובה)<textarea id="mn" rows="2" maxlength="600"></textarea></label>
     <p class="note">הדוח על ${esc(b.title)}. אפשר לבחור מוסד או עמותה בראש המסך. ${id?'מה שמקלידים כאן נשמר רק בדפדפן הזה.':'הדפדפן לא מאפשר שמירה, ומה שמקלידים כאן יימחק בסגירת הדף.'} הדוח לא נשלח לאף אחד: מדפיסים או שומרים, ומעבירים בעצמכם.</p>
@@ -145,7 +151,7 @@ async function monthly(m,t,H){
   box.querySelectorAll('[data-mp]').forEach(c=>c.onchange=()=>{if(c.checked)delete P.hide[c.dataset.mp];else P.hide[c.dataset.mp]=1;store();draw()});
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
   $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.xlsx`,table:rows(data,P,txt(),H)});
-  fill();load()}
-window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},gather,decisions,budgets,share,percent};
+  views();fill();load()}
+window.MosditMonthly={clean,reset(){gen++;D=null;mo='';tab='report'},openAt(k){tab=k},gather,decisions,budgets,share,percent};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;
 })();

@@ -645,6 +645,12 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   .mrep section{break-inside:avoid}
 }
 
+/* the closing of the month (monthclose.js): the line, its state, and the way to its screen */
+.mclose li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:4px 14px;padding:10px 0}
+.mclose .mst{min-width:0;overflow-wrap:anywhere}.mclose .mst small{font-size:14px;color:var(--ink2)}
+@media screen and (max-width:700px){.mclose li{grid-template-columns:minmax(0,1fr)}.mclose li>span{padding-inline-start:28px}}
+@media print{.mclose li{padding:3pt 0;break-inside:avoid}}
+
 /* letters to parents: one on each page, and nothing else is printed */
 .mlet .lh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.mlet article{max-width:46em}.mlet .scroll{margin:12px 0}
 @media print{

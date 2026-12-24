@@ -239,5 +239,10 @@ function absence(m,t,H){
     m.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{tab=b.dataset.ab;edit=null;draw()});draw()})();
 }
 window.MosditCalcs.absence=absence;
-window.MosditAbsence={payroll,payTable,book,clean,overlap,trim,fresh};
+/* hours of one month whose stand-in was not decided, in the timetables of the chosen body. Null without a timetable. Only a number leaves here */
+async function undecided(uid,mo){const L=window.LocalFiles,t=await L.getNote(uid,TT),a=await L.getNote(uid,NOTE),T=t&&MosditTimetable.clean(t),D=a&&clean(a)||fresh();if(!T)return null;
+  const by=new Map();T.versions.filter(v=>MosditScope.mine(v)&&!v.draft&&v.staff.length).forEach(v=>{const k=MosditScope.bodyOf(v);by.set(k,(by.get(k)||[]).concat(v))});
+  if(!by.size)return null;
+  return [...by.values()].reduce((n,versions)=>{const ids=new Set(versions.flatMap(v=>v.staff.map(p=>p.id)));return n+book({...T,versions},{...D,rows:D.rows.filter(r=>ids.has(r.who))}).month(mo).open},0)}
+window.MosditAbsence={payroll,undecided,payTable,book,clean,overlap,trim,fresh};
 })();

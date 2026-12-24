@@ -29,6 +29,7 @@ const CHECKS={
     const R=await MosditCash.renewals(items.filter(x=>x.kind==='docs'));   // the commitments register
     return R&&R.n?[...out,{level:'wait',why:n(R.n,'התחייבות אחת לטיפול','התחייבויות לטיפול'),due:R.next||'',tab:'com'}]:out},
   async funds(u){const k=u?await MosditFunds.attention(u):0;return k?[{level:'late',why:n(k,'הפקדה אחת באיחור או לתיקון','הפקדות באיחור או לתיקון')}]:[]},
+  async monthly(u){return u?MosditClose.attention(u,today()):[]},
   async parents(u){return u&&MosditParents.expected(await MosditParents.data(u),today()).late>0?[{level:'late',why:'יש תשלומים שהמועד שלהם עבר'}]:[]}
 };
 /* the lines of one screen. An error in one screen never hides the others */
@@ -60,7 +61,7 @@ async function show(box,o){
     if(open&&box.querySelector('details'))box.querySelector('details').open=true;
     if(had&&box.firstElementChild)box.firstElementChild.focus({preventScroll:true});
     box.querySelectorAll('[data-attn]').forEach(b=>b.onclick=()=>{const t=document.querySelector(`#main [data-tk="${CSS.escape(b.dataset.attn)}"]`);if(t){t.focus();t.scrollIntoView({block:'center'})}});
-    box.querySelectorAll('[data-tab]').forEach(a=>a.onclick=()=>MosditCash.openAt(a.dataset.tab));
+    box.querySelectorAll('[data-tab]').forEach(a=>a.onclick=()=>({cash:MosditCash,monthly:MosditMonthly})[a.hash.slice(1)].openAt(a.dataset.tab));
     const l=box.querySelector('[data-later]');if(l)l.onclick=()=>{late();last=last.filter(x=>!x.later);draw([...base,...last])}};
   if(last.length||base.length)draw([...base,...last]);
   let uid=null;try{uid=LocalFiles.available()?await Backend.uid():null}catch(e){}

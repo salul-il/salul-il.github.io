@@ -98,12 +98,12 @@ async function summary(mo,scoped){
   const g=gen,L=window.LocalFiles,id=await Backend.uid();
   const kept=D||Object.assign(fresh(),(L&&L.available()?await L.getNote(id,'cash'):null)||{});if(g!==gen)return null;
   const all=!scoped||!MosditScope.split()||!kept.accounts.some(MosditScope.bodyOf),data=all?kept:view(kept);
-  const P=position(data.accounts),now=iso(new Date());if(!P)return{accounts:data.accounts.length,P:null,all};
+  const list=data.accounts.map(a=>{const b=balance(a);return{name:a.name,bal:b&&b.bal,date:b&&b.date,typed:!!(b&&b.typed),mv:mo?moved([a],mo):null}});
+  const P=position(data.accounts),now=iso(new Date());if(!P)return{accounts:data.accounts.length,P:null,all,list};
   const par=data.parents?MosditParents.expected((await MosditParents.data(id)).filter(s=>all||MosditScope.mine(s)),now):null;if(g!==gen)return null;
   const pay=payOf(all),me=eom(now.slice(0,7)),M=run(P.bal,P.date,expected(data,P,me,par,pay).evs,me);
   return{accounts:data.accounts.length,all,P,mv:mo?moved(data.accounts,mo):null,age:ageOf(P.date,now),end:me,close:M.close,low:M.low,planned:data.plan.length>0||!!data.parents||!!data.supp,
-    outs:data.plan.some(l=>l.dir==='out')||data.supp&&Object.keys(pay).length>0,noSupp:!!data.supp&&!Object.keys(pay).length,
-    list:data.accounts.map(a=>{const b=balance(a);return{name:a.name,bal:b&&b.bal,date:b&&b.date,typed:!!(b&&b.typed)}})}}
+    outs:data.plan.some(l=>l.dir==='out')||data.supp&&Object.keys(pay).length>0,noSupp:!!data.supp&&!Object.keys(pay).length,list}}
 
 /* ---------- screen ---------- */
 const TABS=[['fc','תחזית'],['bank','חשבונות ודפי בנק'],['plan','צפוי להיכנס ולצאת'],['com','התחייבויות']];
