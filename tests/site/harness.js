@@ -1,0 +1,79 @@
+/* Opens the site's own files in a browser, with the local stand-in for Supabase. Every other address is refused and
+   reported as a failure, so the tests can never reach the real project or any other site. */
+'use strict';
+const fs = require('fs'), path = require('path'), assert = require('assert/strict');
+const { chromium } = require('playwright'), stub = require('./supabase-stub.js');
+const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
+const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
+const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
+const SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, 'config.js'), 'utf8'))[1];
+/* in place of Cloudflare's check that a person is signing in: always agrees */
+const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
+
+async function open() {
+  const server = await stub.start(), browser = await chromium.launch();
+  const problems = [];                                   // everything that went wrong in any page
+
+  async function context(options = {}) {
+    const c = await browser.newContext({ locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options });
+    await c.clock.setFixedTime(NOW);
+    await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
+    await c.route(HOME + '**', r => {
+      const file = path.join(SITE, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
+      if (!file.startsWith(SITE + path.sep) || !fs.existsSync(file)) { problems.push('missing file: ' + file.slice(SITE.length)); return r.fulfill({ status: 404, body: '' }); }
+      return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
+    });
+    await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
+    await c.route(SUPABASE + '/**', async r => {
+      const q = r.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
+      if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+      const [status, body] = await server.answer(q.method(), q.url(), q.postData() ? q.postDataJSON() : null, q.headers().authorization);
+      return r.fulfill({ status, headers: { ...headers, 'content-type': 'application/json' }, body: body === null ? '' : JSON.stringify(body) }).catch(() => {}); // the page may be closed by now
+    });
+    c.setDefaultTimeout(15000);
+    c.on('page', p => {
+      const where = () => new URL(p.url()).hash || 'sign-in';
+      p.on('pageerror', e => problems.push(`${where()}: ${e.message}`));
+      /* a refused answer of the server is shown by the screen itself; whether the screen handles it is checked there */
+      p.on('console', m => { if (m.type() === 'error' && !/the server responded with a status of 4\d\d/.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
+    });
+    return c;
+  }
+  /* signs in on the real form. Returns the page */
+  async function signIn(c, user) {
+    const p = await c.newPage(); await p.goto(HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o);
+    await p.fill('#li-email', user.email); await p.fill('#li-pass', stub.PASSWORD); await p.click('#v-login button[type=submit]');
+    if (user.admin) {
+      await p.click('#en-start'); await p.fill('#en-box input', stub.CODE); await p.click('#en-box button');
+    }
+    await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); return p;
+  }
+  /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
+  async function show(p, id) {
+    await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);
+    await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
+    await settle(p);
+  }
+  /* until nothing on the screen changed for a moment: answers of the server arrived, and tables were measured */
+  const settle = p => p.evaluate(() => new Promise(done => {
+    const end = performance.now() + 5000; let last = '', same = 0;
+    const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
+    look();
+  }));
+  const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
+  return { server, context, signIn, show, settle, clean, problems, HOME, stop: async () => { await browser.close(); await server.stop(); } };
+}
+
+/* what every user of the tests may open: all the topics a license can include */
+const modules = async server => (await server.root.query('select public.org_known_modules() m')).rows[0].m;
+/* the topics of the site's own menu, so that a new screen is tested without adding it to a list */
+const topics = p => p.evaluate(() => window.MosditApp.searchIndex().find(g => g.name === 'מחשבונים ונושאים').entries.map(e => e.href));
+
+/* an owner with one institution, where the user works: opens the screens that belong only to an institution */
+async function organisation(server, user, mods) {
+  const add = async (kind, parent, name, until) => (await server.root.query(
+    'insert into public.orgs(kind,parent,name,modules,license_until) values($1,$2,$3,$4,$5) returning id', [kind, parent, name, mods, until])).rows[0].id;
+  const owner = await add('owner', null, 'בעלות לדוגמה', '2099-01-01'), school = await add('institution', owner, 'מוסד לדוגמה', null);
+  await server.root.query("insert into public.org_members(org_id,user_id,role,perms) values($1,$2,'staff',$3)", [school, user.id, JSON.stringify(Object.fromEntries(mods.map(m => [m, 'write'])))]);
+}
+module.exports = { open, modules, topics, organisation };

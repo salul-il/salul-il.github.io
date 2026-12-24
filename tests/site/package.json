@@ -1,0 +1,8 @@
+{
+  "name": "mosdit-site-tests",
+  "private": true,
+  "description": "Browser tests of the site. Not part of the site: scripts/build-site.sh does not copy this folder.",
+  "scripts": { "test": "node --test --test-concurrency=2" },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "axe-core": "4.14.1", "pg": "8.23.1", "playwright": "1.63.0" }
+}
