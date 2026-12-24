@@ -105,7 +105,7 @@ const topicById=id=>allTopics().find(t=>t.id===id);
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard';
   const a=(id,name,c)=>`<a href="#${esc(id)}" ${cur===id?'aria-current="page"':''} style="--c:${c}"><i></i>${esc(name)}</a>`;
-  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=a('dashboard','דשבורד','#0b0b0b')+cats().map(k=>`<a class="sep" href="#cat-${esc(k.id)}" ${cur==='cat-'+k.id?'aria-current="page"':''}>${esc(k.name)}</a>`+catTopics(k.id).map(t=>a(t.id,t.name,t.c)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש','#9aa'):'')).join('')+`<div class="sep">המערכת</div>`+MosditInfo.nav(a)+a('activity','יומן פעילות','#718096')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי','#718096'))+a('account','חשבון ואבטחה','#718096')+`<a class="ver" href="#versions" ${cur==='versions'?'aria-current="page"':''}>גרסה ${esc(VERSION)}</a>`;
 }
 
 /* ---------- dashboard ---------- */
@@ -385,11 +385,12 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   else if(id==='versions')versions(m);
   else if(id==='search')window.MosditSearch.page(m);
   else if(id==='support')window.MosditSupport.page(m);
+  else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='activity')activity(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
-  arrived(m);
+  arrived(m);MosditInfo.watch(m);
   window.scrollTo(0,0)}
 /* After every change of screen: the tab title, the keyboard focus, and the current item in the phone menu. */
 let first=true;
@@ -420,16 +421,18 @@ window.MosditApp={
   async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
-    route()},
+    MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});route()},
   /* what search.js looks in: only this user's rows, and only topics their license includes */
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
       {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
+      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();MosditInfo.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
+  /* used by the calendar (info.js) */
+  tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),
   route:()=>route()
 };
 

@@ -1,0 +1,213 @@
+/* info.js: the explanation at the top of each screen, the information center (#info), the yearly calendar (#calendar)
+   and the help page (#help). M-125, M-173, M-128, M-009, M-115.
+   No text of an item is written here: this file is public. Everything comes from the database (supabase/site-content.sql),
+   which sends a client only what the admin exposed. Until that file is installed, nothing of this appears. */
+(function(){
+"use strict";
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CATS=['כוח אדם ושכר','תלמידים ושילוב','כספים ותשלומים','רישוי ובקרה','ניהול תקין'];
+const TYPES={gan:'גני ילדים',yesodi:'יסודי',high:'על יסודי',special:'חינוך מיוחד',amuta:'עמותה או חל״צ'};
+const ROLES={owner:'בעלות',manager:'מנהל',office:'מזכירות',finance:'כספים ושכר',maint:'מנהל משק',counselor:'יועצת',teacher:'עובד הוראה'};
+const STATUS={verified:'אומת',partial:'אומת חלקית',unverified:'לא אומת'};
+const GROUPS={deadline:'מועד הגשה או דיווח',vacation:'חופשה'},REPEAT={none:'חד-פעמי',year:'חוזר כל שנה',month:'חוזר כל חודש'};
+const SOON=30,WEEK=7;
+let C=[],ready=Promise.resolve(),onLoad=()=>{},pref={types:[],roles:[]},run=0;
+const admin=()=>MosditAuth.isAdmin(),of=k=>C.filter(x=>x.kind===k),toast=t=>MosditAuth.toast(t);
+const fail=e=>toast(MosditAuth.heb(e));
+const list=v=>Array.isArray(v)?v:[];
+
+/* ---------- dates: all in 'YYYY-MM-DD', counted in UTC so that daylight saving never moves a day ---------- */
+const p2=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const parts=s=>s.split('-').map(Number),utc=s=>{const [y,m,d]=parts(s);return Date.UTC(y,m-1,d)};
+const isDay=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&new Date(utc(s)).toISOString().slice(0,10)===s;
+const days=(a,b)=>Math.round((utc(b)-utc(a))/864e5);
+const on=(y,m,d)=>{const t=new Date(Date.UTC(y,m-1,1)),last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();
+  return t.getUTCFullYear()+'-'+p2(t.getUTCMonth()+1)+'-'+p2(Math.min(d,last))}; // the 31st becomes the last day of a short month
+const show=s=>{const [y,m,d]=parts(s);return new Date(y,m-1,d).toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'numeric',year:'numeric'})};
+/* the next time an item falls on or after a day, or null when it is over */
+function next(x,day){
+  if(!isDay(x.from))return null;
+  const [y,m,d]=parts(x.from),len=isDay(x.to)?Math.max(0,days(x.from,x.to)):0;
+  const end=f=>new Date(utc(f)+len*864e5).toISOString().slice(0,10),hit=f=>end(f)>=day?{from:f,to:end(f)}:null;
+  if(x.repeat==='year'){for(let i=Math.max(0,parts(day)[0]-y-1);;i++){const h=hit(on(y+i,m,d));if(h)return h}}
+  if(x.repeat==='month'){const [ty,tm]=parts(day);for(let i=Math.max(0,(ty-y)*12+tm-m-1);;i++){const h=hit(on(y,m+i,d));if(h)return h}}
+  return hit(x.from)}
+const left=(n,day)=>{const a=days(day,n.from);return a<0||(a===0&&n.to>n.from)?'עכשיו, עד '+show(n.to):a===0?'היום':a===1?'מחר':'בעוד '+a+' ימים'};
+
+/* ---------- shared pieces ---------- */
+const state=x=>`<span class="pill ${x.status==='verified'?'on':'st-pending'}">${esc(STATUS[x.status]||STATUS.unverified)}</span>`;
+const exposed=x=>admin()?` <span class="pill ${x.visible?'on':''}">${x.visible?'נחשף ללקוחות':'פנימי'}</span>`:'';
+const noteOf=x=>admin()&&x.note?`<span class="unote"><b>למנהל בלבד:</b> ${esc(x.note)}</span>`:'';
+const links=d=>{const s=list(d.src).filter(l=>l&&l.t);return s.length?`<small>מקור: ${s.map(l=>/^https:\/\//.test(l.u||'')?`<a href="${esc(l.u)}" target="_blank" rel="noopener noreferrer">${esc(l.t)}</a>`:esc(l.t)).join(', ')}</small>`:''};
+const tools=x=>admin()?`<button class="btn g" type="button" data-ix="${esc(x.key)}">${x.visible?'הסתרה מלקוחות':'חשיפה ללקוחות'}</button><button class="btn g" type="button" data-ie="${esc(x.key)}">עריכה</button>`:'';
+const find=k=>C.find(x=>x.key===k);
+const lead=t=>`<p class="lead">${t}${admin()?' פריט חדש הוא פנימי, ולקוחות רואים רק מה שחשפת.':''}</p>`;
+async function load(){const me=++run;let r=[];try{r=await Backend.contentList(admin())}catch(e){r=null}
+  if(me!==run)return;C=(r||[]).filter(x=>x&&x.data&&typeof x.data==='object');api.installed=!!r}
+/* what every management button does: change, read again, draw again */
+function wire(m,draw){
+  m.querySelectorAll('[data-ie]').forEach(b=>b.onclick=()=>edit(m,find(b.dataset.ie),draw));
+  m.querySelectorAll('[data-in]').forEach(b=>b.onclick=()=>edit(m,{kind:b.dataset.in,data:{},status:'unverified',note:''},draw));
+  m.querySelectorAll('[data-ix]').forEach(b=>{let armed=false;b.onclick=async()=>{const x=find(b.dataset.ix);
+    if(!x.visible&&!armed){armed=true;b.textContent=(x.status==='verified'?'':STATUS[x.status]+'. ')+'ללחוץ שוב לחשיפה';return}
+    b.disabled=true;try{await Backend.contentExpose(x.key,!x.visible);toast(x.visible?'הפריט הוסתר מלקוחות':'הפריט נחשף ללקוחות');await load();draw()}catch(e){b.disabled=false;fail(e)}}})}
+
+/* ---------- edit form (admin) ---------- */
+const lines=v=>String(v||'').split('\n').map(s=>s.trim()).filter(Boolean);
+const SRC=['src','מקורות, אחד בכל שורה: שם | כתובת','src'];
+const FORM={
+  screen:[['text','שורת הסבר','area'],['prep','מה צריך להכין, פריט בכל שורה','lines']],
+  info:[['title','כותרת','text',1],['cat','קטגוריה','pick',CATS],['text','תקציר','area'],['who','למי זה נוגע','text'],['steps','פירוט וצעדים, אחד בכל שורה','lines'],SRC,['checked','המקור נבדק לאחרונה','date']],
+  date:[['title','מה המועד','text',1],['group','סוג','pick',GROUPS],['from','מתאריך','date',1],['to','עד תאריך (אם זו תקופה)','date'],['repeat','חזרה','pick',REPEAT],['when','איך לכתוב את המועד, אם אין יום מדויק','text'],
+    ['who','למי זה נוגע','text'],['types','סוגי מוסד (ריק: כולם)','many',TYPES],['roles','תפקידים (ריק: כולם)','many',ROLES],['caution','הערה שמופיעה ליד המועד','text'],SRC],
+  faq:[['q','שאלה','text',1],['cat','קטגוריה','text'],['a','תשובה','area',1]]};
+const opts=o=>Array.isArray(o)?o.map(v=>[v,v]):Object.entries(o);
+function edit(m,x,back){
+  const F=FORM[x.kind],d=x.data,val=([k,,t])=>t==='lines'?list(d[k]).join('\n'):t==='src'?list(d[k]).map(l=>l.t+(l.u?' | '+l.u:'')).join('\n'):d[k]||'';
+  const field=f=>{const [k,n,t,o]=f,id='ie-'+k;
+    if(t==='many')return `<div role="group" aria-label="${esc(n)}"><span class="note">${esc(n)}</span><div class="row">${opts(o).map(([v,l])=>`<label class="check"><input type="checkbox" data-many="${k}" value="${esc(v)}" ${list(d[k]).includes(v)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`;
+    const c=t==='pick'?`<select id="${id}">${opts(o).map(([v,l])=>`<option value="${esc(v)}" ${val(f)===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`
+      :['area','lines','src'].includes(t)?`<textarea id="${id}" rows="${t==='area'?3:5}" maxlength="6000">${esc(val(f))}</textarea>`:`<input id="${id}" type="${t}" maxlength="300" value="${esc(val(f))}">`;
+    return `<label class="f">${esc(n)}${c}</label>`};
+  m.innerHTML=`<h1>${x.key?'עריכת פריט':'פריט חדש'}</h1><p class="lead">${x.visible?'הפריט גלוי ללקוחות, וכל שינוי יופיע אצלם מיד.':'הפריט פנימי. לקוחות לא רואים אותו עד שחושפים אותו ברשימה.'}</p>
+  <form class="panel info-form" id="ief" novalidate>${F.map(field).join('')}
+   <label class="f">מצב אימות<select id="ie-status">${opts(STATUS).map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="f">הערה למנהל בלבד<textarea id="ie-note" rows="2" maxlength="2000">${esc(x.note)}</textarea></label>
+   <div class="row"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="iec">ביטול</button>${x.key&&x.kind!=='screen'?'<button class="btn g" type="button" id="ied">מחיקה</button>':''}</div><p class="msg" id="iem" role="alert"></p></form>`;
+  const q=s=>m.querySelector(s),bad=(t,k)=>{q('#iem').textContent=t;const e=q('#ie-'+k);if(e)e.focus()};
+  window.scrollTo(0,0);q('#iec').onclick=back;
+  const del=q('#ied');let armed=false;if(del)del.onclick=async()=>{if(!armed){armed=true;del.textContent='ללחוץ שוב למחיקה';return}
+    del.disabled=true;try{await Backend.contentDelete(x.key);await load();toast('הפריט נמחק');back()}catch(e){del.disabled=false;fail(e)}};
+  q('#ief').onsubmit=async e=>{e.preventDefault();const out={};
+    for(const [k,n,t,must] of F){
+      if(t==='many'){out[k]=[...m.querySelectorAll(`[data-many="${k}"]:checked`)].map(c=>c.value);continue}
+      const v=q('#ie-'+k).value.trim();
+      if(must===1&&!v)return bad('חסר: '+n,k);
+      if(t==='date'&&v&&!isDay(v))return bad('תאריך לא תקין: '+n,k);
+      if(t==='src'){out[k]=lines(v).map(l=>{const i=l.lastIndexOf('|');return i<0?{t:l}:{t:l.slice(0,i).trim(),u:l.slice(i+1).trim()}});
+        if(out[k].some(l=>!l.t||(l.u&&!/^https:\/\/\S+$/.test(l.u))))return bad('כתובת של מקור צריכה להתחיל ב-https://',k)}
+      else out[k]=t==='lines'?lines(v):v}
+    if(x.kind==='date'&&out.to&&out.to<out.from)return bad('תאריך הסיום לפני תאריך ההתחלה','to');
+    const b=q('#ief [type=submit]');b.disabled=true;
+    try{await Backend.contentSave({key:x.key||x.kind+':'+Date.now().toString(36),kind:x.kind,data:out,status:q('#ie-status').value,note:q('#ie-note').value.trim()});await load();toast('נשמר');back()}
+    catch(er){b.disabled=false;fail(er)}}}
+
+/* ---------- information center ---------- */
+const SCREENS={dashboard:'דשבורד',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'יומן פעילות',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת'};
+const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
+const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
+  ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
+  <div>${state(x)}${exposed(x)}</div>${admin()?`<div class="uact">${tools(x)}</div>`:''}</li>`};
+let infoTab='info',word='';
+function infoPage(m){
+  const draw=()=>{if(!m.isConnected)return;
+    const tabs=admin()?`<div class="seg btabs" role="group" aria-label="חלקי המסך">${[['info','מידע ונהלים'],['screen','הסברים למסכים']].map(([k,n])=>`<button type="button" data-it="${k}" aria-pressed="${infoTab===k}">${n} (${of(k).length})</button>`).join('')}</div>`:'';
+    m.innerHTML=`<h1>מרכז מידע</h1>${lead('נהלים, כללים ומקורות רשמיים, לפי נושא. ליד כל פריט כתוב אם הוא אומת מול המקור.')}${tabs}<div id="ibody"></div>`;
+    const body=m.querySelector('#ibody');
+    if(admin()&&infoTab==='screen')body.innerHTML=`<ul class="ulist">${of('screen').map(x=>`<li class="urow"><div class="uinfo"><h3>${esc(screenName(x))}</h3><div>${esc(x.data.text)}</div>${list(x.data.prep).length?`<small>מה צריך להכין: ${x.data.prep.map(esc).join(' · ')}</small>`:''}${noteOf(x)}</div><div>${exposed(x)}</div><div class="uact">${tools(x)}</div></li>`).join('')||'<li class="empty">עוד אין הסברים.</li>'}</ul>`;
+    else{
+      body.innerHTML=`<div class="fl"><label class="f">חיפוש במרכז המידע<input id="iq" type="search" value="${esc(word)}"></label></div>${admin()?'<div class="row"><button class="btn g" type="button" data-in="info">+ פריט חדש</button></div>':''}<div id="ilist"></div>`;
+      const fill=()=>{const w=word.toLowerCase().split(/\s+/).filter(Boolean),hit=of('info').filter(x=>{const d=x.data,s=[d.title,d.text,d.who,d.cat,...list(d.steps)].join(' ').toLowerCase();return w.every(k=>s.includes(k))});
+        const cats=[...new Set(CATS.concat(hit.map(x=>x.data.cat||'')))];
+        body.querySelector('#ilist').innerHTML=cats.map(c=>{const r=hit.filter(x=>(x.data.cat||'')===c);return r.length?`<div class="sec"><h2>${esc(c||'כללי')}</h2><ul class="ulist">${r.map(card).join('')}</ul></div>`:''}).join('')||'<div class="sec empty">לא נמצאו פריטים.</div>';
+        wire(m,draw)};
+      body.querySelector('#iq').oninput=e=>{word=e.target.value;fill()};fill()}
+    m.querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>{infoTab=b.dataset.it;draw()});wire(m,draw)};
+  draw()}
+
+/* ---------- help ---------- */
+function helpPage(m){
+  const draw=()=>{if(!m.isConnected)return;const F=of('faq'),cats=[...new Set(F.map(x=>x.data.cat||'כללי'))];
+    m.innerHTML=`<h1>עזרה</h1>${lead('צעדים ראשונים ושאלות נפוצות. לא מצאתם תשובה? <a href="#support">פנייה למנהל המערכת</a>.')}${admin()?'<div class="row"><button class="btn g" type="button" data-in="faq">+ שאלה חדשה</button></div>':''}`+
+    (cats.map(c=>`<div class="sec panel"><h2>${esc(c)}</h2>${F.filter(x=>(x.data.cat||'כללי')===c).map(x=>`<details class="faq"><summary>${esc(x.data.q)}${exposed(x)}</summary><p>${esc(x.data.a).replace(/\n/g,'<br>')}</p>${noteOf(x)}${admin()?`<div class="row">${tools(x)}</div>`:''}</details>`).join('')}</div>`).join('')||'<div class="sec empty">עוד אין כאן תוכן.</div>');
+    wire(m,draw)};
+  draw()}
+
+/* ---------- calendar ---------- */
+const fits=x=>[['types',TYPES],['roles',ROLES]].every(([k,all])=>{const v=list(x.data[k]).filter(c=>all[c]);return !pref[k].length||!v.length||v.some(c=>pref[k].includes(c))});
+const mine=()=>MosditApp.tasks().filter(t=>isDay(t.due));
+const taskKey=(x,n)=>('d-'+x.key.replace(/^date:/,'').slice(0,50)+'-'+n.from);
+function upcoming(day,span){const r=[];
+  for(const x of of('date'))if(fits(x)){const n=next(x.data,day);if(n&&(span==null||days(day,n.from)<=span))r.push({x,n,at:n.from<day?day:n.from})}
+  return r.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0)}
+const taskRow=(t,day)=>{const n=days(day,t.due);return `<li class="urow"><div class="uinfo"><label class="check"><input type="checkbox" data-tk="${esc(t.key)}" data-tn="${esc(t.name)}" data-src="${esc(t.src||'self')}" ${t.done?'checked':''}><span><b>${esc(t.name)}</b></span></label>
+  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}</small></div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span><div class="uact"><button class="btn g" type="button" data-cd="${esc(t.key)}">מחיקה</button></div></li>`};
+const dateRow=({x,n},day)=>{const d=x.data,a=n?days(day,n.from):0,has=n&&MosditApp.tasks().some(t=>t.key===taskKey(x,n));
+  return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3><div>${esc(d.when||(n||d).from&&show((n||d).from)+((n?n.to>n.from:d.to)?' עד '+show((n||d).to):''))}${n?' · <b>'+esc(d.when&&a>WEEK?'בקירוב '+left(n,day):left(n,day))+'</b>':''}</div>
+  ${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}${d.caution?`<span class="unote">${esc(d.caution)}</span>`:''}${links(d)}${noteOf(x)}</div>
+  <div>${n&&a<=WEEK?'<span class="pill st-blocked">קרוב</span> ':''}${d.repeat&&d.repeat!=='none'?`<span class="pill">${esc(REPEAT[d.repeat]||'')}</span> `:''}${state(x)}${exposed(x)}</div>
+  <div class="uact">${n&&d.group!=='vacation'?has?'<span class="note">במשימות שלי</span>':`<button class="btn g" type="button" data-ca="${esc(x.key)}">הוספה למשימות שלי</button>`:''}${tools(x)}</div></li>`};
+function calendarPage(m){
+  let group='deadline';
+  const draw=()=>{if(!m.isConnected)return;const day=today(),near=upcoming(day),D=of('date');
+    const rows=group==='tasks'?[]:near.filter(r=>(r.x.data.group||'deadline')===group),T=group==='vacation'?[]:mine().filter(t=>group==='tasks'||(!t.done&&!/^d-/.test(t.key)));
+    const all=rows.map(r=>({at:r.at,h:dateRow(r,day)})).concat(T.map(t=>({at:t.due,h:taskRow(t,day)}))).sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
+    const month=s=>{const [y,mo]=parts(s);return new Date(y,mo-1,1).toLocaleDateString('he-IL',{month:'long',year:'numeric'})},months=[...new Set(all.map(r=>r.at.slice(0,7)))];
+    const past=D.filter(x=>!next(x.data,day)&&fits(x)&&(x.data.group||'deadline')===group).sort((a,b)=>a.data.from<b.data.from?1:-1);
+    const picks=(k,o,n)=>`<div role="group" aria-label="${n}"><span class="note">${n}</span><div class="row">${opts(o).map(([v,l])=>`<label class="check"><input type="checkbox" data-cp="${k}" value="${v}" ${pref[k].includes(v)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`;
+    m.innerHTML=`<h1>מועדים ומשימות</h1>${lead('המועדים של משרד החינוך ושל הרשויות, יחד עם המשימות שלך. מועד שלא אומת מסומן, וכדאי לבדוק אותו במקור.')}
+    <details class="panel"${pref.types.length||pref.roles.length?'':' open'}><summary>מה מוצג לי</summary>${picks('types',TYPES,'סוג המוסד')}${picks('roles',ROLES,'התפקיד שלי')}<p class="note">בלי סימון מוצגים כל המועדים. הבחירה נשמרת בחשבון שלך.</p></details>
+    <form class="panel sec fl" id="cf" novalidate><label class="f">משימה או אירוע שלי<input id="cn" maxlength="200"></label><label class="f">תאריך<input id="cdt" type="date"></label><div class="row"><button class="btn" type="submit">הוספה</button>${admin()?'<button class="btn g" type="button" data-in="date">+ מועד רשמי</button>':''}</div></form>
+    <div class="seg btabs sec" role="group" aria-label="מה להציג">${[['deadline','מועדים ומשימות'],['vacation','חופשות'],['tasks','רק המשימות שלי']].map(([k,n])=>`<button type="button" data-cg="${k}" aria-pressed="${group===k}">${n}</button>`).join('')}</div>
+    ${months.map(k=>`<div class="sec"><h2>${esc(month(k))}</h2><ul class="ulist">${all.filter(r=>r.at.startsWith(k)).map(r=>r.h).join('')}</ul></div>`).join('')||'<div class="empty">אין מועדים להצגה.</div>'}
+    ${past.length?`<details class="sec"><summary>מועדים שעברו (${past.length})</summary><ul class="ulist">${past.map(x=>dateRow({x,n:null},day)).join('')}</ul></details>`:''}`;
+    m.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>{group=b.dataset.cg;draw()});
+    m.querySelectorAll('[data-cp]').forEach(c=>c.onchange=async()=>{for(const k of ['types','roles'])pref[k]=[...m.querySelectorAll(`[data-cp="${k}"]:checked`)].map(i=>i.value);
+      const cp=c.dataset.cp,v=c.value;draw();const d=m.querySelector('details');d.open=true;const again=m.querySelector(`[data-cp="${cp}"][value="${v}"]`);if(again)again.focus();
+      try{await Backend.setPrefs({cal_types:pref.types,cal_roles:pref.roles})}catch(e){fail(e)}});
+    m.querySelectorAll('[data-ca]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=find(b.dataset.ca),n=next(x.data,day);
+      if(await MosditApp.putTask({kind:'task',key:taskKey(x,n),name:x.data.title.slice(0,200),src:'ext',done:false,due:x.data.when?n.to:n.from>=day?n.from:n.to,ts:Date.now()}))toast('נוסף למשימות שלך');draw()});
+    m.querySelectorAll('[data-cd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}await MosditApp.delTask(b.dataset.cd);draw()}});
+    m.querySelector('#cf').onsubmit=async e=>{e.preventDefault();const name=m.querySelector('#cn').value.trim(),due=m.querySelector('#cdt').value;
+      if(!name||!isDay(due))return toast(name?'בחרו תאריך':'כתבו מה צריך לעשות');
+      if(await MosditApp.putTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,ts:Date.now()})){toast('נוסף');draw()}};
+    wire(m,draw)};
+  draw()}
+
+/* ---------- the top of every screen, and the reminders on the dashboard ---------- */
+const own=id=>id.startsWith('edit-')?'new-topic':id;
+function head(m){
+  const id=location.hash.slice(1)||'dashboard',tab=m.querySelector('[data-bt][aria-pressed=true]'),h=m.querySelector('h1');if(!h)return;
+  const key=tab&&tab.dataset.bt!=='calc'?tab.dataset.bt:own(id)==='mitar'?'budget':own(id);
+  let box=m.querySelector('[data-info]');
+  if(!box||box.dataset.info!==key){const x=find('screen:'+key);
+    let l=m.querySelector('.lead');if(box)box.remove();
+    if(l&&l.dataset.was!==undefined){l.textContent=l.dataset.was;delete l.dataset.was}
+    if(x){const prep=list(x.data.prep);
+      if(!l){l=document.createElement('p');l.className='lead';h.after(l)}
+      /* on the screens of the system the line under the title holds live details, so it stays and the text is added below */
+      const live=['admin','account','activity','support','license'].includes(key);
+      if(x.data.text&&!live){l.dataset.was=l.textContent;l.textContent=x.data.text}
+      box=document.createElement('div');box.dataset.info=key;box.className='info-head';
+      box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
+      const b=box.querySelector('button');if(b)b.onclick=()=>{const p=box.querySelector('.panel');p.hidden=!p.hidden;b.setAttribute('aria-expanded',!p.hidden)};
+      l.after(box)}}
+  if(id==='dashboard'&&!m.querySelector('[data-soon]')&&of('date').length){const day=today();
+    const up=upcoming(day,SOON).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
+    const T=mine().filter(t=>!t.done&&!/^d-/.test(t.key)&&days(day,t.due)<=WEEK).sort((a,b)=>a.due<b.due?-1:1);
+    const s=document.createElement('section');s.className='panel info-soon';s.dataset.soon='1';
+    const li=(name,at,hot,note)=>`<li><span class="t">${esc(name)}${note?` <span class="pill st-pending">${esc(note)}</span>`:''}</span><span class="${hot?'pill st-blocked':'note'}">${esc(at)}</span></li>`;
+    const R=T.map(t=>{const n=days(day,t.due);return li(t.name,n<0?'באיחור':left({from:t.due,to:t.due},day),true)}).concat(up.map(({x,n})=>li(x.data.title,left(n,day),days(day,n.from)<=WEEK,x.status==='unverified'?STATUS.unverified:'')));
+    s.innerHTML=`<h2>מועדים קרובים</h2>${R.length?`<ul class="tlist">${R.slice(0,8).join('')}</ul>`:'<p class="note">אין מועדים ב-30 הימים הקרובים.</p>'}<a href="#calendar">${R.length>8?`לכל המועדים (עוד ${R.length-8} בקרוב)`:'לכל המועדים'}</a>`;
+    const w=m.querySelector('.wins');if(w)w.before(s)}}
+let eye=null;
+/* a screen may draw itself again (tabs, a saved item, data that arrived), so the top is put back when that happens */
+function watch(m){if(eye)eye.disconnect();eye=new MutationObserver(()=>head(m));eye.observe(m,{childList:true});head(m)}
+
+const PAGES={info:['info','מרכז מידע',infoPage],calendar:['date','מועדים ומשימות',calendarPage],help:['faq','עזרה',helpPage]};
+const open=()=>Object.entries(PAGES).filter(([,[k]])=>api.installed&&(admin()||of(k).length));
+const api=window.MosditInfo={
+  installed:false,next,
+  /* not awaited: the site opens at once, and the texts join when they arrive */
+  start(redraw){C=[];api.installed=false;onLoad=redraw;const me=run+1;
+    ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
+  stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';if(eye)eye.disconnect()},
+  watch,head,has:id=>!!PAGES[id],
+  nav:a=>open().map(([id,[,n]])=>a(id,n,'#718096')).join(''),
+  async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
+    if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},
+  search(){return open().length?[{name:'מידע, מועדים ועזרה',entries:of('info').map(x=>({href:'info',title:x.data.title,note:x.data.cat,more:[x.data.text,x.data.who,...list(x.data.steps)].join(' ')}))
+    .concat(of('date').map(x=>{const n=next(x.data,today());return {href:'calendar',title:x.data.title,note:x.data.when||(n?show(n.from):'עבר'),more:x.data.who||''}}),of('faq').map(x=>({href:'help',title:x.data.q,note:x.data.cat,more:x.data.a||''})))}]:[]}
+};
+})();
