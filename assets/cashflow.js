@@ -102,7 +102,8 @@ async function cash(m,t,H){
   if(g!==gen||!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'cash',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
   const go=k=>{tab=k;m.querySelectorAll('[data-ct]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ct===k));const o=m.querySelector('#cb'),b=o.cloneNode(false);o.replaceWith(b);({fc,bank,plan})[k](b)};
-  const twice=(b,fn)=>{let armed=false;b.onclick=()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}fn();store();go(tab)}};
+  /* the question before a deletion is asked by app.js (data-ask) */
+  const drop=(b,fn)=>{b.onclick=()=>{fn();store();go(tab)}};
   const today=()=>iso(new Date()),where=id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.';
 
   /* ---- estimate ---- */
@@ -151,7 +152,7 @@ async function cash(m,t,H){
         <p data-m role="status">${esc(a.msg||'')}</p>
         ${R.length?`<p class="note">${R.length} תנועות, ${dmy(ds[0])} עד ${dmy(ds[ds.length-1])}.</p>${f.breaks?`<ul class="vlist">${f.gaps.slice(0,8).map(d=>`<li>היתרה ב-${dmy(d)} לא ממשיכה את השורה שלפניה. כנראה חסרות תנועות לפני התאריך הזה.</li>`).join('')}${f.breaks>8?`<li>ועוד ${f.breaks-8}.</li>`:''}</ul>`:f.seen?'':'<p class="note">אין בקובץ יתרות, ולכן צריך להקליד יתרה, ואי אפשר לבדוק שלא חסרות תנועות.</p>'}
         <details><summary>התנועות האחרונות</summary><div class="scroll"><table><thead><tr><th>תאריך</th><th>תיאור</th><th class="n">סכום</th><th class="n">יתרה</th></tr></thead><tbody>${R.slice(-60).reverse().map(r=>`<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${ils(r.net)}</td><td class="n">${r.bal==null?'':ils(r.bal)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
-        <div class="row">${R.length?'<button class="btn g" type="button" data-w="rows">מחיקת התנועות</button>':''}<button class="btn g" type="button" data-w="all">מחיקת החשבון</button></div></div>`}).join('')||'<div class="empty sec">עוד אין חשבונות.</div>'}
+        <div class="row">${R.length?'<button class="btn g" type="button" data-w="rows" data-ask="התנועות של ${esc(a.name)}">מחיקת התנועות</button>':''}<button class="btn g" type="button" data-w="all" data-ask="החשבון ${esc(a.name)}">מחיקת החשבון</button></div></div>`}).join('')||'<div class="empty sec">עוד אין חשבונות.</div>'}
      <div class="sec panel"><h2>אישורי משרד החינוך ותשלומי מיתר</h2><p>בדיקה שהכסף ממשרד החינוך הגיע לבנק, מול קובצי מיתר ואישור 857: <a href="#mitar">ניתוח תשלומי מיתר</a>. שמירת קבצים לפי חודש, כולל דפי בנק ואישורי תשלום: <a href="#budget">תקציב חודשי ומיתר</a>, בלשונית „דוחות לפי חודש”.</p></div>`;
     $('#ca').onsubmit=e=>{e.preventDefault();const name=$('#can').value.trim();if(!name)return toast('צריך שם לחשבון');if(data.accounts.some(a=>a.name===name))return toast('כבר יש חשבון בשם הזה');data.accounts.push({id:uid(),name,rows:[],manual:null,line:0});store();go('bank')};
     b.querySelectorAll('[data-a]').forEach(el=>{const a=data.accounts[+el.dataset.a],q=k=>el.querySelector(`[data-f=${k}]`),say=x=>{el.querySelector('[data-m]').textContent=x};
@@ -168,7 +169,7 @@ async function cash(m,t,H){
             a.rows=old.length?BankBook.merge(old,rows):rows;out.push(`${f.name}: ${a.rows.length-n} תנועות חדשות מתוך ${rows.length}.`)}
           catch(er){out.push(`${f.name}: ${er&&er.user||'לא הצלחתי לקרוא את הקובץ.'}`)}}
         a.msg=out.join(' ');sug=null;store();if(m.isConnected&&tab==='bank')go('bank')};
-      el.querySelectorAll('[data-w]').forEach(x=>twice(x,()=>{sug=null;a.msg='';if(x.dataset.w==='all')data.accounts.splice(data.accounts.indexOf(a),1);else a.rows=[]}))})}
+      el.querySelectorAll('[data-w]').forEach(x=>drop(x,()=>{sug=null;a.msg='';if(x.dataset.w==='all')data.accounts.splice(data.accounts.indexOf(a),1);else a.rows=[]}))})}
 
   /* ---- expected ---- */
   function plan(b){const $=s=>b.querySelector(s),e=edit||{kind:'moe',freq:'m'},now=today();
@@ -180,7 +181,7 @@ async function cash(m,t,H){
        <label class="f">מתי<select id="cf"><option value="m">כל חודש</option><option value="o" ${e.freq==='o'?'selected':''}>פעם אחת</option></select></label>
        <label class="f" data-w="m">יום בחודש<input id="cd" inputmode="numeric" dir="ltr" maxlength="2" value="${esc(e.day??'')}"></label><label class="f" data-w="m">מחודש (לא חובה)<input id="cfr" type="month" value="${esc(e.from||'')}"></label><label class="f" data-w="m">עד חודש (לא חובה)<input id="cto" type="month" value="${esc(e.to||'')}"></label><label class="f" data-w="o">תאריך<input id="cdt" type="date" value="${esc(e.date||'')}"></label></div>
        <p id="cpm" role="status"></p><div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה'}</button>${edit?'<button class="btn g" type="button" id="cx">ביטול</button>':''}</div><p class="note">${where}</p></form>
-     <div class="sec"><h2>מה צפוי</h2>${data.plan.length?`<div class="scroll"><table><thead><tr><th>סוג</th><th>תיאור</th><th>מתי</th><th class="n">נכנס</th><th class="n">יוצא</th><th></th></tr></thead><tbody>${data.plan.map(l=>`<tr><td>${KINDS[l.kind][1]}</td><td>${esc(l.name)}</td><td>${esc(when(l))}</td><td class="n">${l.dir==='in'?ils(l.amount):''}</td><td class="n">${l.dir==='out'?ils(l.amount):''}</td><td><button class="btn g" type="button" data-e="${esc(l.id)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(l.id)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא הוזן מה צפוי להיכנס ולצאת.</div>'}</div>
+     <div class="sec"><h2>מה צפוי</h2>${data.plan.length?`<div class="scroll"><table><thead><tr><th>סוג</th><th>תיאור</th><th>מתי</th><th class="n">נכנס</th><th class="n">יוצא</th><th></th></tr></thead><tbody>${data.plan.map(l=>`<tr><td>${KINDS[l.kind][1]}</td><td>${esc(l.name)}</td><td>${esc(when(l))}</td><td class="n">${l.dir==='in'?ils(l.amount):''}</td><td class="n">${l.dir==='out'?ils(l.amount):''}</td><td><button class="btn g" type="button" data-e="${esc(l.id)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(l.id)}" data-ask="${esc(l.name||KINDS[l.kind][1])}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא הוזן מה צפוי להיכנס ולצאת.</div>'}</div>
      <div class="sec"><h2>הצעות לפי העבר</h2><p class="note">${sug.bank.months.length<3?'כדי להציע סכומים חוזרים צריך דפי בנק של שלושה חודשים מלאים לפחות.':`תנועות שחזרו בכל אחד מהחודשים ${sug.bank.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. הסכום הוא הממוצע החודשי. שום הצעה לא נכנסת לתחזית לפני שמוסיפים אותה.`}</p>
       <label class="f">תקציב משרד החינוך לפי קובצי מיתר (שלושה חודשים רצופים לפחות)<input id="cmi" type="file" accept=".csv,.xlsx,.xls" multiple></label><p id="cmm" role="status"></p>
       ${S.length?`<div class="scroll"><table><thead><tr><th>תיאור</th><th>סוג</th><th>יום</th><th class="n">ממוצע לחודש</th><th class="n">הנמוך והגבוה</th><th></th></tr></thead><tbody>${S.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.dir==='in'?'נכנס':'יוצא'}: ${KINDS[s.kind][1]}</td><td>${s.day}</td><td class="n">${ils(s.amount)}</td><td class="n">${ils(s.min)} – ${ils(s.max)}</td><td><button class="btn g" type="button" data-s="${esc(s.key)}">הוספה לתחזית</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
@@ -193,7 +194,7 @@ async function cash(m,t,H){
       const i=edit?data.plan.findIndex(x=>x.id===edit.id):-1;if(i>=0)data.plan[i]=l;else data.plan.push(l);edit=null;store();go('plan')};
     if($('#cx'))$('#cx').onclick=()=>{edit=null;go('plan')};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=data.plan.find(l=>l.id===x.dataset.e);go('plan');m.querySelector('#cam').focus()});
-    b.querySelectorAll('[data-x]').forEach(x=>twice(x,()=>{data.plan=data.plan.filter(l=>l.id!==x.dataset.x);edit=null}));
+    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{data.plan=data.plan.filter(l=>l.id!==x.dataset.x);edit=null}));
     b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.find(o=>o.key===x.dataset.s);data.plan.push({id:uid(),dir:s.dir,kind:s.kind,name:s.name,amount:s.amount,freq:'m',day:s.day,from:'',to:'',src:s.key});store();go('plan')});
     $('#cmi').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const say=x=>{const p=m.querySelector('#cmm');if(p)p.textContent=x};say('קורא את הקבצים…');
       const d=await MitarData.load(fs,H);if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;

@@ -172,26 +172,27 @@ function dashboard(m){
   if(allowed(topicById('cash')))MosditBankCard.show(m.querySelector('.wins'),{esc,ils});
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
-    return `<a class="drawer" href="#${esc(t.id)}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${t.org?'':`<small>${mine.length} חישובים שמורים</small>`}</a>`}).join('')}
+    return `<a class="drawer" href="#${esc(t.id)}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${mine.length?`<small>${mine.length===1?'חישוב שמור אחד':mine.length+' חישובים שמורים'}</small>`:''}</a>`}).join('')}
 function catPage(m,k){const cs=calcs().filter(Scope.fits);
   m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
   <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(calcs().filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}),true,12)}</div>`}
 /* Only what belongs to the body and year chosen in the top bar, and a line that says how many others there are. */
-function histList(all,showTopic,limit){
+function histList(all,showTopic,limit,none){
   const fit=all.filter(Scope.fits),list=limit?fit.slice(0,limit):fit,n=all.length-fit.length;
   const rest=n?`<p class="note">${n===1?'חישוב אחד לא מוצג':n+' חישובים לא מוצגים'}, לפי הבחירה של הגוף והשנה בראש המסך. <button class="link" type="button" data-scope-all>הצגת הכול</button></p>`:'';
-  if(!list.length)return (n?'<div class="empty">אין חישובים שמורים לבחירה הזו.</div>':'<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>')+rest;
+  if(!list.length)return (n?'<div class="empty">אין חישובים שמורים לבחירה הזו.</div>':`<div class="empty">${none||'עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.'}</div>`)+rest;
   return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small><small>${esc(Scope.label(c)||'ללא שיוך')} <button class="link" type="button" data-assign="${esc(c.key)}" aria-label="שינוי השיוך: ${esc(c.label)}">שינוי</button></small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}" aria-label="מחיקת ${esc(c.label)}">×</button></li>`}).join('')+'</ul>'+rest;
 }
 function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
-function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
+const topicList=id=>histList(calcs().filter(c=>c.topic===id),false,0,'עוד לא נשמרו חישובים בנושא הזה.');
+function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${topicList(t.id)}</div></div>`}
 /* A screen that is drawn again keeps the keyboard focus: on the same control, or on the screen itself if it is gone. */
 function refresh(){const a=document.activeElement,inMain=!!(a&&a.closest&&a.closest('#main')),d=a&&a.dataset||{},f=a&&a.closest&&a.closest('.tadd');
   redraw();
   if(!inMain||a.isConnected)return;
   const same=d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
   ((same&&$('#main '+same))||$('#main')).focus({preventScroll:true})}
-function redraw(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
+function redraw(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=topicList(h.dataset.t)}
 
 /* ---------- VAT & percent ---------- */
 function vat(m,t){
@@ -206,10 +207,11 @@ function vat(m,t){
   const up=()=>{const a=num($('#va').value),r=num($('#vr').value)/100;
     const net=st.mode==='add'?a:a/(1+r),v=net*r,g=net+v;
     $('#vl').textContent=st.mode==='add'?'סכום כולל מע״מ':'סכום לפני מע״מ';
-    $('#vb').textContent=ils(st.mode==='add'?g:net);
+    const on=(...ids)=>ids.every(i=>$(i).value.trim()!=='');
+    $('#vb').textContent=on('#va')?ils(st.mode==='add'?g:net):'—';
     const pp=num($('#pp').value),pb=num($('#pb').value),po=num($('#po').value),pn=num($('#pn').value);
     const ch=po?((pn-po)/po*100):0;
-    $('#vd').innerHTML=`<dt>לפני מע״מ</dt><dd>${ils(net)}</dd><dt>מע״מ</dt><dd>${ils(v)}</dd><dt>כולל מע״מ</dt><dd>${ils(g)}</dd><dt>${esc(nf.format(pp))}% מתוך ${esc(nf.format(pb))}</dt><dd>${nf.format(pp*pb/100)}</dd><dt>שינוי מ-${esc(nf.format(po))} ל-${esc(nf.format(pn))}</dt><dd>${ch>=0?'+':''}${nf.format(ch)}%</dd>`;
+    $('#vd').innerHTML=(on('#va')?`<dt>לפני מע״מ</dt><dd>${ils(net)}</dd><dt>מע״מ</dt><dd>${ils(v)}</dd><dt>כולל מע״מ</dt><dd>${ils(g)}</dd>`:'')+(on('#pp','#pb')?`<dt>${esc(nf.format(pp))}% מתוך ${esc(nf.format(pb))}</dt><dd>${nf.format(pp*pb/100)}</dd>`:'')+(on('#po','#pn')?`<dt>שינוי מ-${esc(nf.format(po))} ל-${esc(nf.format(pn))}</dt><dd>${po?(ch>=0?'+':'')+nf.format(ch)+'%':'—'}</dd>`:'');
     st.out={net,v,g};};
   m.querySelectorAll('#vm button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;m.querySelectorAll('#vm button').forEach(x=>x.setAttribute('aria-pressed',x===b));up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
@@ -225,14 +227,14 @@ function loan(m,t){
    <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01"></label>
    <label class="f">תקופה (חודשים)<input id="ln" type="number" min="1" max="${MAXMONTHS}"></label></div>
    <p class="note" id="lw" role="status"></p>
-   <div class="seg" style="margin-top:14px" id="lq" role="group" aria-label="תקופה מהירה">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
+   <div class="seg" style="margin-top:14px" id="lq" role="group" aria-label="תקופה מהירה">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n===12?'שנה':n/12+' שנים'}</button>`).join('')}</div>
    <div class="scroll sec"><table><thead><tr><th>שנה</th><th class="n">קרן</th><th class="n">ריבית</th><th class="n">יתרה בסוף</th></tr></thead><tbody id="lt"></tbody></table></div></div>
    <div class="res"><div class="lab">החזר חודשי (שפיצר)</div><div class="big" id="lb"></div><dl id="ld"></dl><div class="bar" id="lbar"><span></span></div><div class="note">לבן: קרן · שקוף: ריבית</div><div class="row"><button class="btn l" id="ls">שמור בתיק</button></div></div></div>`+topicHist(t);
   let o={};
-  const up=()=>{const P=num($('#lp').value),r=num($('#lr').value)/1200,n=Math.max(1,Math.round(num($('#ln').value))),over=n>MAXMONTHS;
+  const up=()=>{const P=num($('#lp').value),r=num($('#lr').value)/1200,n=Math.max(1,Math.round(num($('#ln').value))),over=n>MAXMONTHS,none=!P||!num($('#ln').value);
     m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));
     $('#lw').textContent=over?`אפשר לחשב עד ${MAXMONTHS} חודשים (${MAXMONTHS/12} שנים).`:'';
-    if(over){o={};$('#lb').textContent='—';$('#ld').innerHTML=$('#lt').innerHTML='';$('#lbar span').style.width='0';return}
+    if(over||none){o={};$('#lb').textContent='—';$('#ld').innerHTML=$('#lt').innerHTML='';$('#lbar span').style.width='0';return}
     const pm=r?P*r/(1-(1+r)**-n):P/n,tot=pm*n,int=tot-P;o={P,pm,n,int,tot};
     $('#lb').textContent=ils(pm);
     $('#ld').innerHTML=`<dt>סך ריבית</dt><dd>${ils0(int)}</dd><dt>סך תשלומים</dt><dd>${ils0(tot)}</dd><dt>ריבית מתוך הכול</dt><dd>${nf.format(tot?int/tot*100:0)}%</dd>`;
@@ -247,6 +249,7 @@ function loan(m,t){
 
 /* ---------- dates ---------- */
 const MAXDAYS=36500; // about 100 years
+const dmy=s=>s.split('-').reverse().join('/');
 function dates(m,t){
   const d0=today(),d1=new Date();d1.setMonth(d1.getMonth()+3);
   const s1=d1.getFullYear()+'-'+String(d1.getMonth()+1).padStart(2,'0')+'-'+String(d1.getDate()).padStart(2,'0');
@@ -268,7 +271,7 @@ function dates(m,t){
     $('#dbg').textContent=nf0.format(o.days)+' ימים';
     $('#dd').innerHTML=`<dt>ימי עבודה (א׳–ה׳)</dt><dd>${nf0.format(o.wd)}</dd><dt>שבועות</dt><dd>${nf.format(sign(days/7))}</dd><dt>חודשים (בערך)</dt><dd>${nf.format(sign(days/30.4375))}</dd><dt>תאריך אחרי הוספה</dt><dd>${far?`אפשר להוסיף עד ${nf0.format(MAXDAYS)} ימים`:esc(fd(r))}</dd>`;};
   m.querySelectorAll('input,select').forEach(i=>i.oninput=up);up();
-  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,nf0.format(o.days)+' ימים',nf0.format(o.wd)+' ימי עבודה',formState(m));
+  $('#ds').onclick=()=>saveCalc(t.id,`${dmy($('#da').value)} עד ${dmy($('#db').value)}`,nf0.format(o.days)+' ימים',nf0.format(o.wd)+' ימי עבודה',formState(m));
   reopen(m,t);
 }
 
@@ -350,11 +353,11 @@ const sacalRows=rows=>rows.slice(1).map(r=>({m:mk(r[10]),cls:(r[11]||'').trim(),
 const mucRows=rows=>rows.slice(1).map(r=>({m:mk(r[1]),code:Math.round(num(r[6])),subj:(r[8]||'').trim(),units:num(r[11]),cost:num(r[13]),sum:num(r[14]),ud:(r[17]||'').trim()}));
 function budget(m,t){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
-   <label class="f">קובץ SACAL (שכ״ל)<input id="bs" type="file" accept=".csv,text/csv"></label>
-   <label class="f">קובץ MUCARIM (מוכרים)<input id="bm" type="file" accept=".csv,text/csv"></label>
+   <label class="f">קובץ SACAL (שכ״ל)<input id="bs" type="file" accept=".csv,.xlsx,.xls,text/csv"></label>
+   <label class="f">קובץ MUCARIM (מוכרים)<input id="bm" type="file" accept=".csv,.xlsx,.xls,text/csv"></label>
    <label class="f">חודש תחולה<select id="bmon"></select></label></div>
    <p class="note" id="bsrc"></p><p class="note" id="bopen" role="status"></p></div>
-    <div class="res"><div class="lab">תקציב כולל לחודש <span id="bml"></span>, אחרי השינויים</div><div class="big" id="btot"></div><dl id="bdl"></dl><div class="note" id="bctl"></div><div class="row"><button class="btn l" id="bsv">שמור בתיק</button><button class="btn l" id="bcp">העתקת סיכום</button></div></div></div>
+    <div class="res"><div class="lab">תקציב כולל<span id="bml"></span>, אחרי השינויים</div><div class="big" id="btot"></div><dl id="bdl"></dl><div class="note" id="bctl"></div><div class="row"><button class="btn l" id="bsv">שמור בתיק</button><button class="btn l" id="bcp">העתקת סיכום</button></div></div></div>
    <div class="sec"><h2>שכ״ל לפי כיתה ומסלול</h2><p class="note">שנו „שעות חדש״ לכל כיתה ומסלול שמשתנים. שורות עם שינוי מסומנות בצהוב.</p>
      <div class="scroll"><table><thead><tr><th>כיתה</th><th>מסלול</th><th class="n">תלמידים</th><th class="n">שעות</th><th class="n">שעות חדש</th><th class="n">עלות שעה</th><th class="n">לפני</th><th class="n">אחרי</th></tr></thead><tbody id="bst"></tbody><tfoot id="bsf"></tfoot></table></div></div>
    <div class="sec"><h2>מוכרים לחודש התחולה</h2><p class="note">סמנו אילו רכיבים מושפעים מהשינוי בשעות. ברירת מחדל: קודים ${AFF.join(', ')}. כדאי לאשר את הבחירה.</p>
@@ -362,7 +365,7 @@ function budget(m,t){
   const fill=()=>{const ms=[...new Set(B.sacal.map(r=>r.m).concat(B.muc.map(r=>r.m)))].filter(Boolean);
     if(!ms.includes(B.month))B.month=ms[ms.length-1]||'';
     $('#bmon').innerHTML=ms.map(x=>`<option ${x===B.month?'selected':''}>${esc(x)}</option>`).join('');
-    $('#bsrc').textContent=!B.sacal.length&&!B.muc.length?'העלו את שני קובצי ה-CSV של משרד החינוך (SACAL ו-MUCARIM) של המוסד. הקבצים נקראים בדפדפן בלבד ולא נשמרים.':`נטענו ${B.sacal.length} שורות שכ״ל ו-${B.muc.length} שורות מוכרים. מוצגת תחולת ${B.month} בלבד, ללא רטרו.`;calc()};
+    $('#bsrc').textContent=!B.sacal.length&&!B.muc.length?'העלו את שני הקבצים של משרד החינוך, SACAL ו-MUCARIM, של המוסד (CSV או אקסל). הקבצים נקראים בדפדפן בלבד ולא נשמרים.':`נטענו ${B.sacal.length} שורות שכ״ל ו-${B.muc.length} שורות מוכרים. מוצגת תחולת ${B.month} בלבד, ללא רטרו.`;calc()};
   /* A saved budget keeps the changes the user made, never the rows of the files: the files are chosen again. */
   let want=null;
   let out={};
@@ -376,14 +379,17 @@ function budget(m,t){
       return `<tr class="${d?'ch':''}"><td><input type="checkbox" data-a="${esc(k)}" ${a?'checked':''} aria-label="מושפע ${esc(r.subj)}"></td><td class="n">${r.code}</td><td>${esc(r.subj)}</td><td>${esc(r.ud)}</td><td class="n">${nf.format(r.units)}</td><td class="n">${ils(r.cost)}</td><td class="n">${ils(r.sum)}</td><td class="n">${d?ils(d):'-'}</td><td class="n">${ils(r.sum+d)}</td></tr>`}).join('')||'<tr><td colspan="9" class="note">אין שורות מוכרים לתחולה זו</td></tr>';
     $('#bmf').innerHTML=`<tr><td colspan="6">סה״כ מוכרים</td><td class="n">${ils(m0)}</td><td class="n">${ils(md)}</td><td class="n">${ils(m0+md)}</td></tr>`;
     const before=m0+s0,after=m0+md+s1;out={before,after,m0,md,s0,s1,f};
-    $('#bml').textContent=B.month;$('#btot').textContent=B.sacal.length||B.muc.length?ils0(after):'—';
-    $('#bdl').innerHTML=`<dt>מוכרים</dt><dd>${ils0(m0+md)}</dd><dt>שכ״ל</dt><dd>${ils0(s1)}</dd><dt>לפני השינוי</dt><dd>${ils0(before)}</dd><dt>הפרש</dt><dd>${after-before>=0?'+':''}${ils0(after-before)}</dd><dt>מקדם שינוי שעות</dt><dd>${f.toFixed(4)}</dd>`;
+    $('#bml').textContent=B.month?' לחודש '+B.month:'';$('#btot').textContent=B.sacal.length||B.muc.length?ils0(after):'—';
+    $('#bdl').innerHTML=!B.sacal.length&&!B.muc.length?'':`<dt>מוכרים</dt><dd>${ils0(m0+md)}</dd><dt>שכ״ל</dt><dd>${ils0(s1)}</dd><dt>לפני השינוי</dt><dd>${ils0(before)}</dd><dt>הפרש</dt><dd>${after-before>=0?'+':''}${ils0(after-before)}</dd><dt>מקדם שינוי שעות</dt><dd>${f.toFixed(4)}</dd>`;
     const ctl=Math.abs(B.sacal.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-s0)+Math.abs(B.muc.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-m0);
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
-  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f);
-      if(kind==='s')B.sacal=sacalRows(rows);else B.muc=mucRows(rows);B.hours={};B.aff={};
+  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f),got=kind==='s'?sacalRows(rows):mucRows(rows);
+      /* another file, or the two files swapped, has no month in its month column. Nothing is replaced then. */
+      if(!got.some(r=>/^\d\d\/\d{4}$/.test(r.m))){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
+      $('#bopen').textContent='';
+      if(kind==='s')B.sacal=got;else B.muc=got;B.hours={};B.aff={};
       const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];
       if(want){const has=B.sacal.concat(B.muc).some(r=>r.m===want._month);if(has){B.month=want._month;B.hours={...want._hours};B.aff={...want._aff}}
         fill();$('#bopen').textContent=!has?`בקובץ אין שורות לחודש ${want._month} של החישוב השמור.`:!B.sacal.length||!B.muc.length?'השינויים השמורים הוחזרו. בחרו גם את הקובץ השני, אם היה.':Math.abs(out.before-want._before)<1?'השינויים השמורים הוחזרו, והסכום לפני השינוי זהה לזה שנשמר.':'שימו לב: הסכום לפני השינוי שונה מזה שנשמר. ודאו שאלה אותם קבצים.'}

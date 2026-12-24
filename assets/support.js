@@ -46,7 +46,7 @@ async function all(m){
     try{await Backend.adminSupportAnswer(+b.dataset.a,m.querySelector(`[data-r="${b.dataset.a}"]`).value,!!b.dataset.done);MosditAuth.toast('נשמר');await all(m)}
     catch(e){b.disabled=false;MosditAuth.toast(MosditAuth.heb(e))}});
 }
-window.MosditSupport=Object.freeze({
+window.MosditSupport=Object.freeze({mail:MAIL,
   topicName:k=>TOPICS[k]||k||'',
   page:m=>MosditAuth.isAdmin()?all(m):mine(m),
   /* number of open messages for the admin screen, or null when it is not known */
