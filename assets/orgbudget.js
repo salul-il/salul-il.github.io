@@ -46,7 +46,9 @@ function nextYear(all,y){yearOf(all,y).can.forEach(b=>all.push({id:uid(),name:b.
 function activate(all,y,day){yearOf(all,y).drafts.forEach(d=>{delete d.draft;all.filter(b=>b.name===d.name&&yearNum(b.year)===y-1).forEach(b=>{b.lock=day})})}
 function dropDraft(all,y){for(let i=all.length-1;i>=0;i--)if(all[i].draft&&yearNum(all[i].year)===y)all.splice(i,1)}
 /* what is kept in this browser. Signed out while reading: it is dropped, and the caller gets an error */
-const read=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D)D=Array.isArray(d)?d:[]}return D};
+/* what is kept in the browser, or came from a backup file, is input like any other: a payroll line of another shape is left out */
+const isMon=v=>/^20\d\d-(0[1-9]|1[0-2])$/.test(v),clean=d=>{const L=Array.isArray(d)?d:[];for(const b of L)if(b&&b.pay!==undefined)b.pay=(Array.isArray(b.pay)?b.pay:[]).filter(x=>x&&typeof x.part==='string'&&isMon(x.from)&&isMon(x.to)&&x.from<=x.to&&Number.isInteger(x.n)&&Number.isFinite(x.cost)&&Number.isFinite(x.gross));return L};
+const read=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D)D=clean(d)}return D};
 const save=async id=>{if(D)await LocalFiles.setNote(id,'orgbudget',D)};
 
 async function orgbudget(m,t,H){

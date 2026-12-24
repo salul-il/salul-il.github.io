@@ -76,9 +76,9 @@ function amount(v){const s=MosditExport.signed(v);return !s?null:/^0+(\.0+)?$/.t
 
 /* what is kept in the browser is input like any other: only known fields come in */
 function load(o){const d=fresh();if(!o||!Array.isArray(o.funds))return d;const ag=v=>Number.isSafeInteger(v)&&v>=0?v:undefined,C=MosditContrib;
-  o.funds.forEach(f=>{if(!f)return;const id=str(f.id,40);if(!id||!str(f.name)||!isMonth(f.from))return;d.funds.push({id,name:str(f.name),kind:KINDS[f.kind]?f.kind:'pension',rate:C.PENSION[f.rate]?f.rate:'',rate2:C.STUDY[f.rate2]?f.rate2:'',from:f.from,to:isMonth(f.to)?f.to:'',...(f.inst?{inst:str(f.inst,20)}:{}),...(f.amuta?{amuta:str(f.amuta,20)}:{})})});
+  o.funds.forEach(f=>{if(!f)return;const id=str(f.id,40);if(!id||!str(f.name)||!isMonth(f.from))return;d.funds.push({id,name:str(f.name),kind:Object.hasOwn(KINDS,f.kind)?f.kind:'pension',rate:Object.hasOwn(C.PENSION,f.rate)?f.rate:'',rate2:Object.hasOwn(C.STUDY,f.rate2)?f.rate2:'',from:f.from,to:isMonth(f.to)?f.to:'',...(f.inst?{inst:str(f.inst,20)}:{}),...(f.amuta?{amuta:str(f.amuta,20)}:{})})});
   const ids=new Set(d.funds.map(f=>f.id));
-  Object.entries(o.rows||{}).forEach(([k,r])=>{const [id,m]=k.split('|');if(!ids.has(id)||!isMonth(m)||!r)return;const x={};['rep','dep','acc','ret','base'].forEach(q=>{if(ag(r[q])!=null)x[q]=r[q]});['repD','depD','accD','fixD','dl'].forEach(q=>{if(isDate(r[q]))x[q]=r[q]});if(Number.isSafeInteger(r.cnt)&&r.cnt>0)x.cnt=r.cnt;if(WHY[r.why])x.why=r.why;if(r.skip)x.skip=true;d.rows[k]=x});
+  Object.entries(o.rows||{}).forEach(([k,r])=>{const [id,m]=k.split('|');if(!ids.has(id)||!isMonth(m)||!r)return;const x={};['rep','dep','acc','ret','base'].forEach(q=>{if(ag(r[q])!=null)x[q]=r[q]});['repD','depD','accD','fixD','dl'].forEach(q=>{if(isDate(r[q]))x[q]=r[q]});if(Number.isSafeInteger(r.cnt)&&r.cnt>0)x.cnt=r.cnt;if(Object.hasOwn(WHY,r.why))x.why=r.why;if(r.skip)x.skip=true;d.rows[k]=x});
   Object.entries(o.pay||{}).forEach(([k,v])=>{if(isMonth(k.split('|')[1])&&isDate(v))d.pay[k]=v});return d}
 
 /* ---------- screen ---------- */

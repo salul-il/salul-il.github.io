@@ -81,8 +81,8 @@ function book(T,A){
         if(firstOf===r)o[all?'full':'part']++}
       /* a member of staff without hours in the timetable: only the school days are counted */
       else if(!x.why&&x.v.staff.some(p=>p.id===r.who)&&!x.own.has(r.who)){o.noslots++;ty.days++}}
-    /* a stand-in for an hour that is no longer in the timetable, or that fell on a day off */
-    const lost=Object.keys(A.covers).filter(k=>{const [a,date,h]=k.split('|');return first<=date&&date<=last&&!hoursOf(A.rows.find(r=>r.id===a),day(date)).some(l=>l.h===+h)});
+    /* a stand-in for an hour that is no longer in the timetable, or that fell on a day off. An absence of a body that is not shown is not in A.rows */
+    const lost=Object.keys(A.covers).filter(k=>{const [a,date,h]=k.split('|'),r=A.rows.find(y=>y.id===a);return r&&first<=date&&date<=last&&!hoursOf(r,day(date)).some(l=>l.h===+h)});
     return {staff:S,ext:E,open,lost}}
   return {day,out,status,hoursOf,away,lessons,free,fill,month}}
 /* ---------- the monthly data for the payroll software (M-168): facts from the timetable and the absences, with no pay rule ---------- */
@@ -190,7 +190,7 @@ function absence(m,t,H){
       ...ids.map(i=>{const r=R.staff[i];return [name(i),...C.map(c=>v(r,c[0])),lost(r),ty(r).join('; '),...S.map(c=>r[c[0]]),did(r)]}),...ex.map(i=>[ext(i)+' (מבחוץ)',0,0,0,0,0,0,0,'','','','',R.ext[i]])]});
     if($('#x2'))$('#x2').onclick=()=>window.MosditExport.file({what:'רשימת היעדרויות',name:`רשימת היעדרויות ${mo}.xlsx`,table:[['עובד','סוג','מתאריך','עד תאריך','משעה','עד שעה'],...rows.map(r=>[name(r.who),TYN[r.type],show(r.from),show(r.to),r.h1||'',r.h2||''])]})},
 
-  pay(){const num=H.num,X=payroll(T,D,mo,num),ex=Object.keys(X.ext),lost=r=>r?r.front+r.ind+r.stay+r.role:0,did=r=>r?r.free+r.onstay+r.onother:0,full=r=>r?r.full+r.noslots:0,pc=x=>x==null?'':x;
+  pay(){const num=H.num,X=payroll(T,shown(),mo,num),ex=Object.keys(X.ext),lost=r=>r?r.front+r.ind+r.stay+r.role:0,did=r=>r?r.free+r.onstay+r.onother:0,full=r=>r?r.full+r.noslots:0,pc=x=>x==null?'':x;
     const who1=[...new Map(X.rows.map(r=>[r.id,r.name])).entries()],noNo=()=>who1.filter(([id])=>!D.nos[id]).length,noScope=who1.filter(([id])=>X.rows.some(r=>r.id===id&&r.job&&r.job.scope==null)).length,warn=who1.filter(([id])=>X.rows.some(r=>r.id===id&&r.job&&r.job.warn.length)).length,twice=()=>{const n=who1.map(([id])=>D.nos[id]).filter(Boolean);return n.length!==new Set(n).size};
     const seen=new Set(),todo=()=>[X.open&&`${cap(X.open,'שעה אחת עוד בלי מחליף','שעות עוד בלי מחליף')}.`,X.lost&&`${cap(X.lost,'מילוי מקום אחד לא נספר','מילויי מקום לא נספרו')}, כי השעה כבר לא במערכת השעות. הפירוט בלשונית „סיכום חודשי”.`,
       ...X.gaps.map(g=>`אין מערכת שעות בתוקף מ-${show(g[0])} עד ${show(g[1])}, ולכן אין לימים האלה נתונים.`),noScope&&`${cap(noScope,'לעובד אחד','עובדים')} ${noScope===1?'חסרות':'שחסרות להם'} שעות למשרה מלאה, ולכן היקף המשרה ריק.`,warn&&`${cap(warn,'עובד אחד','עובדים')} עם הערה לבדיקה ב<a href="#timetable">תכנון המשרה</a>.`,noNo()&&`${cap(noNo(),'עובד אחד','עובדים')} בלי מספר עובד.`,twice()&&'אותו מספר עובד רשום לשני עובדים.'].filter(Boolean);
@@ -224,7 +224,7 @@ function absence(m,t,H){
       let d=null,big='';try{d=clean(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value,APP))}catch(er){big=er.user}if(!m.isConnected||!$('#sm'))return;if(!d){e.target.value='';return say(big||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של היעדרויות. דבר לא השתנה.')}
       D=d;edit=null;save();draw();toast('הגיבוי נטען')};
     $('#ob').onclick=()=>{const d=$('#od').value;if(parse(d)==null)return toast('בחרו תאריך');const n=D.rows.length;D.rows=D.rows.filter(r=>r.to>=d||hidden.has(r.who));trim(D);edit=null;save();draw();toast(n===D.rows.length?'אין מה למחוק':cap(n-D.rows.length,'נמחקה היעדרות אחת','היעדרויות נמחקו'))};
-    $('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size&&D.rows.some(r=>hidden.has(r.who))){D.rows=D.rows.filter(r=>hidden.has(r.who));trim(D);save();return draw()}D=fresh();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה. נסו שוב'));draw()}}
+    $('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size){D.rows=D.rows.filter(r=>hidden.has(r.who));for(const k in D.nos)if(!hidden.has(k))delete D.nos[k];trim(D);save();return draw()}D=fresh();q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה. נסו שוב'));draw()}}
   };
   const draw=()=>{m.querySelectorAll('[data-ab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ab===tab));const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};
   m.innerHTML=topicHead(t)+'<div id="ab1"></div>';
