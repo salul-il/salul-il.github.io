@@ -1,6 +1,6 @@
 # Security headers for Cloudflare Pages (GitHub Pages ignores this file). scripts/build-site.sh copies it to dist/.
 # The page policies come from the <meta> line of each page, plus frame-ancestors, which works only as a header.
-# The two policies are filled in from the pages themselves by the build, so there is one place to change them.
+# The policies are filled in from the pages themselves by the build, so there is one place to change them.
 /*
   Strict-Transport-Security: max-age=31536000
   X-Frame-Options: DENY
@@ -14,6 +14,11 @@
 
 /privacy
   Content-Security-Policy: @PRIVACY_CSP@; frame-ancestors 'none'
+
+# Closed to search engines until its text is approved (also in the page itself)
+/welcome
+  Content-Security-Policy: @WELCOME_CSP@; frame-ancestors 'none'
+  X-Robots-Tag: noindex
 
 # Test addresses stay out of search engines
 https://:project.pages.dev/*

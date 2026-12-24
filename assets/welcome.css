@@ -1,0 +1,89 @@
+/* welcome.css: the public home page (welcome.html) only. Deep navy, the colors chosen on 24.12.2026 (M-123).
+   Assistant is used once fonts.css serves it; until then the page falls back to the font of the site. */
+:root{--navy:#0F2540;--navy2:#24374f;--mist:#d3deea;--paper:#F4F6F9;--ink:#0F172A;--ink2:#475569;--line:#dbe2ea;--edge:#8fa6c2}
+*{box-sizing:border-box}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 "Assistant","IBM Plex Sans Hebrew",Arial,sans-serif}
+.in{max-width:1080px;margin-inline:auto;padding-inline:24px}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
+h1,h2,h3{color:var(--navy);font-weight:700;line-height:1.25;text-wrap:balance}
+h2{font-size:30px}
+a{color:var(--navy);text-underline-offset:3px}
+:focus-visible{outline:3px solid #2f6fb5;outline-offset:3px;border-radius:4px}
+.skip{position:absolute;inset-inline-start:16px;top:-60px;background:#fff;padding:10px 16px;border-radius:0 0 8px 8px;z-index:2}
+.skip:focus{top:0}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 24px;border-radius:10px;font-weight:700;text-decoration:none;border:1px solid transparent}
+.btn.light{background:#fff;color:var(--navy)}.btn.light:hover{background:var(--mist)}
+.btn.line{color:#fff;border-color:var(--edge)}.btn.line:hover{background:var(--navy2)}
+
+/* the navy top: the bar, the opening and the example that sits half over its edge */
+.hero{background:var(--navy);color:#fff}
+.hero :focus-visible{outline-color:#fff}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:16px}
+.logo{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700}
+.logo b{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid var(--edge)}
+.bar .btn{min-height:44px;padding:6px 18px}
+.open{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:56px;align-items:start;padding-top:64px}
+.open h1{color:#fff;font-size:clamp(33px,4.6vw,50px);font-weight:800;line-height:1.16}
+.open .lead{color:var(--mist);font-size:20px;margin-top:18px;max-width:32em}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:30px 0 64px}
+.sample{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px rgba(15,37,64,.16);padding:24px 26px;margin-bottom:-72px;position:relative}
+.sample figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-weight:700;color:var(--navy)}
+.sample figcaption small{font-size:15px;font-weight:400;color:var(--ink2)}
+.sample .big{font-size:40px;font-weight:800;color:var(--navy);line-height:1.2;margin-top:10px}
+.sample .lab{color:var(--ink2);font-size:16px}
+.sample dl{margin-top:16px;border-top:1px solid var(--line)}
+.sample dl div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.sample dl div:last-child{border-bottom:0;padding-bottom:0;font-weight:700;color:var(--navy)}
+.sample dd,.sample .big{font-variant-numeric:tabular-nums}
+
+main section{padding-block:76px 0}
+main section:first-child{padding-top:108px}
+main section:last-child{padding-bottom:84px}
+.sub{color:var(--ink2);max-width:42em;margin-top:8px}
+
+/* what the system does: one row for each area, like the menu inside */
+.areas{margin-top:26px;border-top:2px solid var(--navy)}
+.areas>div{display:grid;grid-template-columns:240px minmax(0,1fr);gap:8px 40px;padding:24px 0;border-bottom:1px solid var(--line)}
+.areas h3{font-size:20px}
+.areas ul{list-style:none;padding:0;display:grid;gap:12px;max-width:44em}
+
+/* where the information is */
+.where{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:26px;background:#fff;border:1px solid var(--line);border-radius:16px}
+.where>div{padding:26px 26px 28px}
+.where>div+div{border-inline-start:1px solid var(--line)}
+.where h3{font-size:20px}
+.where p{margin-top:10px}
+.rules{margin-top:26px;padding-inline-start:22px;max-width:48em}
+.rules li{margin-bottom:8px}
+.more{margin-top:14px}
+
+.steps{list-style:none;counter-reset:s;padding:0;margin-top:26px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+.steps li{counter-increment:s;border-top:2px solid var(--navy);padding-top:14px}
+.steps li::before{content:counter(s);display:block;font-size:28px;font-weight:800;color:var(--navy);line-height:1.2}
+
+.faq{margin-top:20px;max-width:48em}
+.faq details{border-bottom:1px solid var(--line)}
+.faq summary{cursor:pointer;padding:16px 0;font-weight:700;color:var(--navy);font-size:18px}
+.faq details p{padding-bottom:18px}
+
+.end{background:var(--navy);color:var(--mist)}
+.end .in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 40px;padding-block:44px 28px}
+.end h2{color:#fff;font-size:26px}
+.end a:not(.btn){color:#fff}
+.end :focus-visible{outline-color:#fff}
+.end .foot{width:calc(100% - 48px);max-width:1032px;padding-inline:0;border-top:1px solid #40536b;padding-block:18px 26px;font-size:15.5px}
+
+@media(max-width:860px){
+ .open{grid-template-columns:minmax(0,1fr);gap:0;padding-top:36px}
+ .cta{margin:26px 0 36px}
+ .areas>div,.where,.steps{grid-template-columns:minmax(0,1fr)}
+ .where>div+div{border-inline-start:0;border-top:1px solid var(--line)}
+ .where>div{padding:20px}
+ .steps{gap:22px}
+ main section{padding-top:56px}main section:first-child{padding-top:124px}main section:last-child{padding-bottom:60px}
+ h2{font-size:26px}
+}
+@media(max-width:480px){.in{padding-inline:18px}.cta .btn{width:100%}.sample{padding:20px}}
+@media print{.hero,.end{background:none;color:#000}.open h1,.open .lead,.end h2,.end a:not(.btn){color:#000}.cta,.bar .btn{display:none}}
