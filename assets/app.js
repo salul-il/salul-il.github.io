@@ -130,10 +130,15 @@ function versions(m){const V=window.MOSDIT_VERSIONS||[];
   m.innerHTML=`<h1>גרסאות המערכת</h1><p class="lead">הגרסה הנוכחית: ${esc(VERSION)}. ${V.length} גרסאות, ${V.reduce((s,x)=>s+x.items.length,0)} שינויים. מספר גרסה: ראשי.תוספת.תיקון.</p>`+
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
 /* Topics outside the user's license are not listed. A screen with tabs opens if the license has any of them. */
-const Lic=window.MosditLicense;
+const Lic=window.MosditLicense,View=window.MosditMenu;
 const allowed=t=>t.org?MosditRequests.has(t.id):Lic.has(t.needs||t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
 const catTopics=id=>allTopics().filter(t=>(t.cat===id||t.also===id)&&!t.inside&&allowed(t));
 const cats=()=>CATS.filter(k=>k.id==='mine'?Lic.has('custom'):catTopics(k.id).length);
+/* What the user chose to see, out of what is allowed (menuview.js). own: the two fields under the line in the menu.
+   The open field and the open topic are always listed, so the menu shows where one is. */
+const ownField=k=>k.id==='misc'||k.id==='mine';
+const seenCats=open=>{const l=cats().filter(k=>!View.fieldOff(k.id)||k.id===open);return [...View.arrange(l.filter(k=>!ownField(k)),'#main'),...View.arrange(l.filter(ownField),'#own')]};
+const seenTopics=(id,open)=>View.arrange(catTopics(id).filter(t=>!View.off(t.id)||t.id===open),id);
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 /* The side menu: the fields of work, and the topics of the open field only. On a phone it opens from a button. */
@@ -144,11 +149,11 @@ function renderNav(){
   const open=inside?inside.cat:cur.startsWith('cat-')?cur.slice(4):/^(new-topic$|edit-)/.test(cur)?'mine':'';
   const main=(icon,id,name)=>`<a class="field${open&&open===icon?' open':''}" href="#${id}" ${now(id)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>${name}</a>`;
   const a=(id,name)=>`<a class="sub" href="#${esc(id)}" ${now(id)}>${esc(name)}</a>`;
-  const field=k=>main(k.id,'cat-'+k.id,esc(k.name))+(open===k.id?catTopics(k.id).map(t=>a(t.id,t.name)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש'):''):'');
-  const list=cats(),own=k=>k.id==='misc'||k.id==='mine';
+  const field=k=>main(k.id,'cat-'+k.id,esc(k.name))+(open===k.id?seenTopics(k.id,inside&&inside.id).map(t=>a(t.id,t.name)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש'):''):'');
+  const list=seenCats(open),own=ownField;
   Scope.draw();
-  $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+'<hr>'+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
+  $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+(list.some(own)?'<hr>':'')+View.nav(a)+
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(VERSION)}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
@@ -184,21 +189,21 @@ function taskWin(){const T=tasks();
     win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
     win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
 function dashboard(m){
-  const cs=calcs().filter(Scope.fits),tp=allTopics().filter(allowed);
+  const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1>${Lic.notice()}${MosditMembers.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1>${Lic.notice()}${MosditMembers.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}${View.alerts()}
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
-  ${cats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}
+  ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
   /* added when the answer comes, so the dashboard does not wait for it */
   MosditMailIn.waiting().then(n=>{const a=m.querySelector('[data-mailin]');if(n&&a&&!a.nextElementSibling)a.insertAdjacentHTML('afterend',` <a class="pill st-pending" href="#mailin">${n===1?'הצעה אחת מחכה':n+' הצעות מחכות'} לאישור</a>`)});
   MosditBackup.remind(m.querySelector('.dtop'));
-  if(allowed(topicById('cash')))MosditBankCard.show(m.querySelector('.wins'),H());
+  if(allowed(topicById('cash'))&&(!View.topicOff('cash')||View.hot('cash')))MosditBankCard.show(m.querySelector('.wins'),H());
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
     return `<a class="drawer" href="#${esc(t.id)}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${mine.length?`<small>${mine.length===1?'חישוב שמור אחד':mine.length+' חישובים שמורים'}</small>`:''}</a>`}).join('')}
 function catPage(m,k){const cs=calcs().filter(Scope.fits);
-  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
+  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>${View.foot(k.id)}
   <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(calcs().filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}),true,12)}</div>`}
 /* Only what belongs to the body and year chosen in the top bar, and a line that says how many others there are. */
 function histList(all,showTopic,limit,none){
@@ -488,10 +493,12 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='new-year')window.MosditNewYear.page(m);
   else if(id==='activity')activity(m);
+  else if(id==='menu')View.page(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
   arrived(m);MosditInfo.watch(m);Scope.watch(m,id);
+  View.check().then(x=>{if(!x)return;if(location.hash.slice(1)==='dashboard'||!location.hash.slice(1))refresh();else renderNav()});
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
@@ -528,6 +535,7 @@ window.MosditApp={
     const org=Promise.all([MosditRequests.load(),MosditMembers.load()]);
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     await Scope.start({items:()=>S.items,changed:scopeChanged});
+    await View.start({fields:()=>cats().map(k=>({id:k.id,name:k.name,own:ownField(k),topics:catTopics(k.id).map(t=>({id:t.id,name:t.name}))})),items:()=>S.items,changed:renderNav,toast});
     MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await org;route()},
   /* what search.js looks in: only this user's rows, and only topics their license includes */
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
@@ -535,9 +543,9 @@ window.MosditApp={
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(S.items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
+      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},
