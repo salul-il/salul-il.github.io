@@ -1,7 +1,7 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
- {v:'1.28',date:'24.12.2026',items:[
+ {v:'1.29',date:'24.12.2026',items:[
   'מצבת תלמידים: לשונית חדשה, כרטיסים ומסמכים. לכל תלמיד מסומן אם הצהרת הבריאות ומסמכי הרישום התקבלו ומתי, ומי עוד חסר',
   'סימון מהיר לכיתה שלמה, והורדת רשימת החסרים',
   'המסמכים עצמם לא נקלטים, ואין שדה למידע רפואי או לאבחון. הסימונים נשמרים רק בקובץ המוצפן']},
