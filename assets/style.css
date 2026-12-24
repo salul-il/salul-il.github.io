@@ -332,6 +332,13 @@ nav a.ver{margin-top:22px;font-size:12px;color:var(--mut);min-height:0;padding:6
 .btabs{margin:4px 0 14px}
 .panel h2{font-size:16px;margin:0 0 6px}
 input.bad{border-color:#c53030!important;box-shadow:0 0 0 2px rgba(197,48,48,.15)}
+.vmsg{font-size:12.5px;line-height:1.35;color:var(--mut)}
+.vmsg:empty{display:none}
+td .vmsg:not(:empty){display:block;margin-top:4px;max-width:200px}
+.fl:has(.vmsg:not(:empty)) label.f{align-content:start}
+.vtag{font-size:12px;color:var(--mut);white-space:nowrap}
+.vmsg.yes,.vtag.yes{color:light-dark(#0f6b3f,#5fd39a)}
+.vmsg.no,.vtag.no{color:light-dark(#b42318,#ff9a8f);font-weight:600}
 
 /* trial balance import */
 .tbi{margin-bottom:20px}

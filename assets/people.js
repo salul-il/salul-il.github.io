@@ -90,7 +90,8 @@ function people(m,t,H){
      <div class="sec ttprint notice" id="nv"></div>`;
     let out=null;const calc=()=>{out=N.build(D.emp,p);$('#nv').innerHTML=N.html(out.blocks,esc);const d=N.due(p.start,p.status==='young');
       $('#nd').textContent=d?`יש למסור את ההודעה עד ${N.show(d)}${p.status==='young'?', שבעה ימים מתחילת העבודה, כי העובד מתחת לגיל 18':', 30 יום מתחילת העבודה'}.${C.todayIL()>d&&!p.given?' המועד הזה כבר עבר, ועדיין צריך למסור.':''}`:'המועד האחרון למסירה יחושב אחרי מילוי תאריך תחילת העבודה.';
-      $('#nm').innerHTML=out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הסעיפים מלאים.</p>'};
+      const wrong=[['id',p.idn,'מספר הזהות של העובד'],['corp',D.emp.num,'מספר המעסיק']].filter(x=>!MosditValidate.check(x[0],x[1]).ok).map(x=>x[2]);
+      $('#nm').innerHTML=(wrong.length?`<p class="note"><b>✗ שגוי, לתקן לפני שמוסרים:</b> ${wrong.join(', ')}. ספרת הביקורת לא מתאימה.</p>`:'')+(out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הסעיפים מלאים.</p>')};
     bind(p,d=>{if(d.k==='fixed')$('#ne').hidden=!p.fixed;calc()});calc();
     $('#np').onclick=()=>{p.pays.push({name:p.pays.length?'':'שכר יסוד',var:false,amount:'',when:'עד 9 לחודש'});touch();draw()};m.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{p.pays.splice(+b.dataset.px,1);touch();draw()});
     $('#nw').onclick=()=>MosditExport.file({what:'הודעה לעובד',count:1,name:'הודעה לעובד '+p.name.replace(/[\\/:*?"<>|]/g,'')+'.docx',body:l=>N.docx([...out.blocks,{c:l}])});$('#nr').onclick=()=>MosditExport.print('הודעה לעובד',1)},
