@@ -107,7 +107,7 @@ async function cash(m,t,H){
   const {esc,ils,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,edit=null;
   m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-ct="${k}">${esc(n)}</button>`).join('')}</div><div id="cb"><p class="note">טוען…</p></div>`;
   let parents=null;const g=gen; // signed out meanwhile: what was read is dropped
-  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{});D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind))}parents=await MosditParents.data(id)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{});D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}parents=await MosditParents.data(id)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'cash',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
   const go=k=>{tab=k;m.querySelectorAll('[data-ct]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ct===k));const o=m.querySelector('#cb'),b=o.cloneNode(false);o.replaceWith(b);({fc,bank,plan,com})[k](b)};

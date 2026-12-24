@@ -155,6 +155,9 @@ const EXAMPLES = {
       const offers = window.MosditCommit.offers(data, []);
       return [offers.length, data.plan.length, window.MosditCash.dates(offers[0].l, '2026-12-24', '2028-12-31'), window.MosditCommit.state(c, '2027-07-02', []).st, window.MosditCommit.state(c, '2027-06-01', []).st];
     }), [1, 0, ['2027-01-31', '2027-04-30', '2027-07-31'], 'now', 'ok']);
+    /* rows of another shape, as from a damaged backup, are left out */
+    assert.equal(await p.evaluate(() => { const c = { id: 'r', type: 'lease', name: 'דוגמה', end: '2027-08-01', after: 'no', before: 30, freq: '3' };
+      return window.MosditCommit.load([c, null, 5, { ...c, type: 'x' }, { ...c, end: 'x' }, { ...c, before: 'x' }]).length + window.MosditFunds.load({ funds: [null, {}, { id: 'f', name: 'דוגמה', from: 'x' }] }).funds.length; }), 1);
   },
   async funds(p) {
     /* the salary of November 2026 was paid on Tuesday 1 December. Seven business days, Sunday to Thursday, end on Thursday 10 December,

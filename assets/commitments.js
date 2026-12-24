@@ -27,7 +27,7 @@ function state(c,today,docs){
   return{end,act,st:end<today?'over':act<=today?'now':act<=day(today,SOON)?'soon':'ok'}}
 const VIEW={none:['בלי תאריך סיום',''],over:['התאריך עבר','st-blocked'],now:['הגיע הזמן לטפל','st-blocked'],soon:['מועד קרוב','st-pending'],ok:['בתוקף','on']};
 /* what needs care today, for the dashboard: how many, and the nearest end that has not passed */
-function due(commits,today,docs){const L=(commits||[]).map(c=>state(c,today,docs)).filter(s=>s.st==='now'||s.st==='over');
+function due(commits,today,docs){const L=load(commits).map(c=>state(c,today,docs)).filter(s=>s.st==='now'||s.st==='over');
   return{n:L.length,next:L.map(s=>s.end).filter(e=>e>=today).sort()[0]||''}}
 
 /* ---------- the line that is offered to the estimate ---------- */
@@ -102,5 +102,9 @@ function tab(b,{data,store,go,H,today,where,money,dmy,uid}){
     if(!b.isConnected)return;if(done){toast('נוסף למשימות שלך');again('#kh')}else x.disabled=false});
   if($('#kd'))$('#kd').onclick=()=>MosditExport.file({what:'מרשם התחייבויות',name:'mosdit-commitments.csv',table:[['סוג','עם מי ועל מה','סיום או חידוש','מה קורה בסיום','תאריך התזכורת','סכום לתשלום','כל כמה זמן','התשלום הקרוב'],...rows.map(({c,s})=>[TYPES[c.type][0],c.name,dmy(s.end),AFTER[c.after],dmy(s.act),c.amount||'',c.amount?FREQ[c.freq]:'',dmy(c.pay)])]});
 }
-window.MosditCommit={tab,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
+/* what is kept in the browser, or restored from a backup, is input like any other: a row of another shape is left out */
+const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v));
+const load=l=>(Array.isArray(l)?l:[]).filter(c=>c&&typeof c==='object'&&c.id&&typeof c.name==='string'&&Object.hasOwn(TYPES,c.type)&&Object.hasOwn(FREQ,c.freq)&&Object.hasOwn(AFTER,c.after)
+  &&Number.isInteger(c.before)&&c.before>=0&&c.before<=3650&&(!c.end||isDay(c.end))&&(!c.pay||isDay(c.pay)));
+window.MosditCommit={tab,load,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
 })();
