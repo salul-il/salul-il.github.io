@@ -262,4 +262,35 @@ step('the secretary is removed, and the access ends at once', async () => {
   await S.show(B, 'upkeep'); await shows(B, '.ulist', /ברז דולף/);                                // the work stays in the institution
 });
 
+/* reads a file that the page hands over */
+const taken = async (p, press) => { const [d] = await Promise.all([p.waitForEvent('download'), press()]); return require('fs').readFileSync(await d.path(), 'utf8'); };
+
+step('leaving: the manager takes a copy of everything, and asks to close by typing the name', async () => {
+  await S.show(B, 'members'); const o = await one('select id from public.orgs where name=$1', OWNER); await B.selectOption('#mo', o.id); await shows(B, '[data-leave]', /העתק של כל הנתונים.*בקשה לסגירה/);
+  const csv = await taken(B, () => B.click('[data-leave] [data-x=csv]')); for (const x of [SCHOOL, 'ברז דולף', 'נועם לדוגמה', 'קריאה', customer.email]) assert.ok(csv.includes(x), x + ' is in the copy');
+  assert.doesNotMatch(csv, /undefined|\[object|מנהל לדוגמה|להזמין טכנאי/, 'no name of the admin, and no private task');
+  const all = JSON.parse(await taken(B, () => B.click('[data-leave] [data-x=json]'))); assert.equal(all.counts.organizations, 2); assert.equal(all.requests[0].data.place, 'חדר מורים'); assert.ok(all.file_mark.number);
+  await B.click('[data-open-ask]'); await B.fill('[data-ask-form] input', 'משהו אחר'); await B.click('[data-ask-form] button'); await shows(B, '[data-ask-form] [role=alert]', /לא זהה/); await looked(B, 'leaving, before');
+  await B.fill('[data-ask-form] input', OWNER); await B.click('[data-ask-form] button'); await looked(B, 'leaving, the window'); await B.waitForTimeout(900); await B.click('dialog.sure .danger');
+  await shows(B, '[data-leave]', /מחכה לאישור של אדם נוסף/); assert.equal(await B.locator('[data-confirm]').count(), 0, 'nobody confirms their own request');
+  assert.match((await direct(B, 'leaveConfirm', o.id)).refused, /another person/); assert.ok((await direct(C, 'leaveCopy', o.id)).refused); assert.ok((await direct(B, 'leaveClose', o.id, OWNER)).refused);
+});
+
+step('leaving: the admin confirms, and for 30 days everything works and may be cancelled', async () => {
+  await again(A); await inside(A); await shows(A, '#main', /מחכה לאישור שלך/);
+  const o = await one('select id from public.orgs where name=$1', OWNER); await S.show(A, 'members'); await A.selectOption('#mo', o.id);
+  await A.click('[data-confirm]'); await A.waitForTimeout(900); await A.click('dialog.sure .danger'); await shows(A, '[data-leave]', new RegExp('נסגר ב-' + shown(await today(30)))); assert.equal(await A.locator('[data-close-form]').count(), 0);
+  await again(B); await inside(B); await shows(B, '#main', new RegExp('בתהליך סגירה.*' + shown(await today(30)))); await S.show(B, 'upkeep'); await shows(B, '.ulist', /ברז דולף/);
+  await S.show(B, 'members'); await B.selectOption('#mo', o.id); await B.click('[data-cancel]'); await shows(B, '[data-leave]', /בקשה לסגירה/);
+});
+
+step('leaving: after the waiting time the admin closes. The access ends, the data stays, and it opens again', async () => {
+  const o = await one('select id from public.orgs where name=$1', OWNER), work = async () => (await one(`select count(*) n from public.org_requests where org_id in (select id from public.orgs where parent=$1)`, o.id)).n, had = await work();
+  await direct(B, 'leaveAsk', o.id, OWNER); await direct(A, 'leaveConfirm', o.id); await root.query(`update public.org_closures set closes_on=public.today_il() where org_id=$1 and status='waiting'`, [o.id]);
+  await again(A); await inside(A); await S.show(A, 'members'); await A.selectOption('#mo', o.id); await shows(A, '[data-leave]', /תקופת ההמתנה הסתיימה/); await looked(A, 'closing');
+  await A.fill('[data-close-form] input', OWNER); await A.click('[data-close-form] button'); await A.waitForTimeout(900); await A.click('dialog.sure .danger'); await shows(A, '[data-leave]', /הנתונים נשמרים\. שום דבר לא נמחק.*פתיחה מחדש/);
+  assert.ok((await direct(B, 'reqList', 'upkeep')).refused); assert.equal(await work(), had); assert.ok((await direct(B, 'leaveCopy', o.id)).refused);
+  await A.click('[data-cancel]'); await shows(A, '[data-leave]', /בקשה לסגירה/); await again(B); await inside(B); await S.show(B, 'upkeep'); await shows(B, '.ulist', /ברז דולף/);
+});
+
 test('no errors, and no request to another site', () => S.clean());

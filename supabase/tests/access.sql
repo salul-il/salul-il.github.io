@@ -86,6 +86,8 @@ insert into public.signin_log (user_id, kind) select id, 'signin' from t.signed;
 insert into public.site_content (key, kind, data, visible) values ('screen:shown', 'screen', '{}', true), ('screen:hidden', 'screen', '{}', false);
 insert into public.client_errors (id, version, screen, place, message) values ('e', '1', 's', 'p', 'm');
 insert into public.license_packages (id, name, months, max_institutions) values ('33333333-0000-0000-0000-000000000001', 'Made up', 12, 1);
+insert into public.job_log (job, outcome, at, last_at) values ('made-up', 'ok', now(), now());
+insert into public.org_closures (org_id, org_name, status, asked_by, ended_at) values (t.oid('A'), 'Org A', 'cancelled', t.id('owner'), now());
 -- the admin's own browser, already approved
 insert into public.admin_devices (id, key_hash, name, approved_at) values ('44444444-0000-0000-0000-000000000001', public.admin_device_hash(repeat('d', 64)), 'made up', now());
 
@@ -107,7 +109,6 @@ insert into t.tables values
   ('task_reminders', 't.who(user_id)', 'due', '{}'),
   ('signin_log', 't.who(user_id)', 'agent', '{}'),
   ('admin_devices', '''a device''', 'name', '{}'),
-  ('job_log', '''a run''', 'job', '{}'),
   ('client_errors', '''an error''', 'hits', '{}'),
   ('site_content', 'substr(key,8)', 'sort', '{}'),
   ('license_packages', '''a package''', 'name', '{}'),
@@ -116,12 +117,15 @@ insert into t.tables values
   ('org_invites', 't.org(org_id)', 'title', '{}'),
   ('org_items', 't.org(org_id)||'':''||module', 'data', '{"A1":"(org_id,key,module) values ({A1},''n'',''budget'')","B":"(org_id,key,module) values ({B},''n'',''budget'')"}'),
   ('org_requests', 't.org(org_id)', 'data', '{}'),
-  ('org_request_steps', 't.who(by_user)', 'note', '{}');
+  ('org_request_steps', 't.who(by_user)', 'note', '{}'),
+  ('job_log', '''a run''', 'runs', '{}'),
+  ('org_closures', 't.org(org_id)', 'org_name', '{}'),
+  ('leave_rules', '''the rule''', 'keep_days', '{}');
 
 create table t.calls (n serial, fn text, about text not null default '', q text not null);
 insert into t.calls (fn, about, q) values
   -- about yourself
-  ('is_admin', '', 'public.is_admin()'), ('is_approved', '', 'public.is_approved()'), ('mfa_ok', '', 'public.mfa_ok()'),
+  ('is_admin', '', 'public.is_admin()'), ('has_access', '', 'public.has_access()'), ('is_approved', '', 'public.is_approved()'), ('mfa_ok', '', 'public.mfa_ok()'),
   ('today_il', '', 'left(public.today_il()::text, 0)'), ('html_escape', '', 'left(public.html_escape(''a''), 0)'), ('keepalive', '', 'left(public.keepalive(), 0)'),
   ('complete_join_request', '', 'public.complete_join_request(''Full Name'',''Org'',''role'',''0500000000'','''')'),
   ('submit_setup_request', '', 'public.submit_setup_request(''[{"code":"12","name":"School"}]'')'),
@@ -167,18 +171,30 @@ insert into t.calls (fn, about, q) values
   ('req_save', 'a call in A1', 'left(public.req_save(null,null,{A1},''repair'',''{"title":"x"}'',true)::text, 0)'), ('req_save', 'a call in B', 'left(public.req_save(null,null,{B},''repair'',''{"title":"x"}'',true)::text, 0)'),
   ('req_act', 'approves a contract in A1', 'public.req_act(''22222222-0000-0000-0000-000000000001'',1,''approve'','''',''{}'')'),
   ('req_act', 'approves a contract in B', 'public.req_act(''22222222-0000-0000-0000-000000000002'',1,''approve'','''',''{}'')'),
+  -- a customer who leaves (org-leave.sql). t.closing() first puts a closing in the state that the line is about
+  ('leave_state', '', '(select string_agg(t.org((o->>''org'')::uuid), '','' order by t.org((o->>''org'')::uuid)) from jsonb_array_elements(public.leave_state()) o)'),
+  ('leave_copy', 'A', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({A}) x)'), ('leave_copy', 'only A1', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({A1}) x)'),
+  ('leave_copy', 'B', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({B}) x)'), ('leave_copy', 'E, license ended', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({E}) x)'),
+  ('leave_ask', 'to close A', 'public.leave_ask({A},''Org A'')'), ('leave_ask', 'to close only A1', 'public.leave_ask({A1},''Org A1'')'), ('leave_ask', 'to close B', 'public.leave_ask({B},''Org B'')'),
+  ('leave_confirm', 'of A, asked by a second manager', '(select left(public.leave_confirm({A})::text, 0) from t.closing({A},''asked'',{owner1}))'),
+  ('leave_confirm', 'of A, its own request', '(select left(public.leave_confirm({A})::text, 0) from t.closing({A},''asked'',{me}))'),
+  ('leave_confirm', 'of B', '(select left(public.leave_confirm({B})::text, 0) from t.closing({B},''asked'',{admin1}))'),
+  ('leave_cancel', 'of A, before it was closed', '(select public.leave_cancel({A})::text from t.closing({A},''waiting'',{owner1}))'),
+  ('leave_cancel', 'of A, already closed', '(select public.leave_cancel({A})::text from t.closing({A},''closed'',{owner1}))'),
+  ('leave_cancel', 'of B', '(select public.leave_cancel({B})::text from t.closing({B},''waiting'',{admin1}))'),
+  ('leave_close', 'A', '(select public.leave_close({A},''Org A'')::text from t.closing({A},''waiting'',{owner1}))'),
   -- the system admin only
   ('admin_list_users', '', '(select left(count(*)::text, 0) from public.admin_list_users())'), ('admin_set_status', '', 'public.admin_set_status({pending},''approved'')'),
   ('admin_set_license', '', 'public.admin_set_license({pending},current_date+9,''{vat}'',''[]'',1)'), ('admin_set_export_rules', '', 'public.admin_set_export_rules({pending},''{print}'')'),
   ('admin_delete_account', '', 'public.admin_delete_account({blocked},''blocked@test.invalid'')'),
   ('admin_list_support', '', '(select left(count(*)::text, 0) from public.admin_list_support())'), ('admin_answer_support', '', 'public.admin_answer_support((select min(id) from t.msgs),''ok'',true)'),
+  ('admin_jobs', '', 'left(public.admin_jobs()::text, 0)'),
   ('admin_clear_errors', '', 'public.admin_clear_errors()'),
   ('admin_list_content', '', '(select left(count(*)::text, 0) from public.admin_list_content())'), ('admin_save_content', '', 'public.admin_save_content(''screen:x'',''screen'',''{}'',''unverified'','''')'),
   ('admin_expose_content', '', 'public.admin_expose_content(''screen:hidden'',true)'), ('admin_delete_content', '', 'public.admin_delete_content(''screen:hidden'')'),
   ('admin_list_packages', '', '(select left(count(*)::text, 0) from public.admin_list_packages())'), ('admin_save_package', '', 'public.admin_save_package(null,''New'',12,''{vat}'',1,true)'),
   ('admin_delete_package', '', 'public.admin_delete_package(''33333333-0000-0000-0000-000000000001'')'),
   ('admin_list_signins', '', '(select left(count(*)::text, 0) from public.admin_list_signins(null,false))'), ('admin_device_checkin', '', 'public.admin_device_checkin(repeat(''c'',64))'),
-  ('admin_jobs', '', 'left(public.admin_jobs()::text, 0)'),
   ('admin_list_devices', '', '(select left(count(*)::text, 0) from public.admin_list_devices(repeat(''d'',64)))'),
   ('admin_set_device', '', 'public.admin_set_device(repeat(''d'',64),''44444444-0000-0000-0000-000000000001'',true,''another name'')'),
   ('admin_save_org', '', 'left(public.admin_save_org(null,''owner'',null,''Owner N'','''','''',''{budget}'',current_date+9,1,5,true)::text, 0)');
@@ -187,6 +203,13 @@ create function t.asks(who uuid) returns uuid language sql stable security defin
 create view t.drafts as select id, user_id from public.mail_drafts;
 -- "closing" the suggestion of somebody else passes in silence, so look at what happened to it
 create function t.done(u uuid, done text) returns text language sql volatile security definer as $$ select case when open then '-' else 'closed it' end from public.mail_drafts where user_id = u $$;
+create function t.closing(org uuid, st text, asker uuid) returns integer language plpgsql volatile security definer as $$ begin
+  insert into public.org_closures (org_id, org_name, status, asked_by, confirmed_by, confirmed_at, closes_on, ended_at)
+    select org, name, st, coalesce(asker, t.id('left')), c, case when c is not null then now() end, case when c is not null then public.today_il() end, case when st = 'closed' then now() end
+      from public.orgs, (select case when st <> 'asked' then t.id('admin') end c) q where id = org;
+  if st = 'closed' then update public.orgs set active = false where id = org; end if;
+  return 1;
+end $$;
 create view t.msgs as select id from public.support_messages;
 grant usage on schema t to anon, authenticated;
 grant select on t.drafts, t.msgs, t.sessions to anon, authenticated;
@@ -256,6 +279,9 @@ do $$ declare x text; begin
          and not (name in ('orgs','org_members') and got = case who when 'left' then 'A1' when 'ended' then 'E' when 'owner1' then 'A' end))
      -- the admin's functions
      or (kind = 'function' and name like 'admin\_%' and who <> 'admin')
+     -- closing an organization takes two people, and only the admin closes, or opens what was closed
+     or (name = 'leave_confirm' and act like '%own request%') or (kind = 'function' and who <> 'admin' and (name = 'leave_close' or name = 'leave_cancel' and act like '%already closed%'))
+     or (name = 'leave_copy' and who in ('staff','external','manager','ended'))
      -- nobody but the admin sees another user's row, or another owner's organization
      or (kind = 'table' and who <> 'admin' and exists (select 1 from t.users u where u.name = any (string_to_array(got, ',')) and u.name <> who))
      or (kind = 'table' and who <> 'admin' and got = 'all')

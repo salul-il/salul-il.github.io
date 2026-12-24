@@ -20,12 +20,12 @@
 
 table activity_log, read
     x: visitor
-    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user
+    -: pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other
     all: admin
 table activity_log, add
-    x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user admin
+    x: visitor pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other admin
 table activity_log, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table activity_log, delete
@@ -71,20 +71,20 @@ table deletion_requests, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table items, read
     x: visitor
-    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user
+    -: pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other
     all: admin
 table items, add
-    x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user admin
+    x: visitor pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other admin
 table items, change
     x: visitor
-    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user admin
+    -: pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other admin
 table items, delete
     x: visitor
-    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user admin
+    -: pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other admin
 table job_log, read
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table job_log, add
@@ -92,6 +92,14 @@ table job_log, add
 table job_log, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table job_log, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table leave_rules, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table leave_rules, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table leave_rules, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table leave_rules, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table license_packages, read
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
@@ -116,6 +124,14 @@ table mail_drafts, add
 table mail_drafts, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table mail_drafts, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table org_closures, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table org_closures, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table org_closures, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table org_closures, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table org_invites, read
     x: visitor
@@ -230,8 +246,8 @@ table signin_log, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table site_content, read
     x: visitor
-    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    shown: user admin
+    -: pending blocked expired half owner1 ended left removed admin1
+    shown: user staff external manager owner other admin
 table site_content, add
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table site_content, change
@@ -240,12 +256,12 @@ table site_content, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table support_messages, read
     x: visitor
-    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user
+    -: pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other
     all: admin
 table support_messages, add
-    x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1
-    own: user admin
+    x: visitor pending blocked expired half owner1 ended left removed admin1
+    own: user staff external manager owner other admin
 table support_messages, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table support_messages, delete
@@ -345,6 +361,10 @@ function export_account, of another
 function export_start
     x: visitor pending blocked expired half owner1 ended left removed admin1
     yes: user staff external manager owner other admin
+function has_access
+    x: visitor
+    false: pending blocked expired owner1 ended left removed admin1
+    true: user half staff external manager owner other admin
 function html_escape
     yes: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function is_admin
@@ -357,6 +377,54 @@ function is_approved
     true: user half admin
 function keepalive
     yes: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function leave_ask, to close A
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    yes: owner admin
+function leave_ask, to close only A1
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    yes: owner admin
+function leave_ask, to close B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function leave_cancel, of A, before it was closed
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    yes: owner admin
+function leave_cancel, of A, already closed
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function leave_cancel, of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function leave_close, A
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function leave_confirm, of A, asked by a second manager
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    yes: owner admin
+function leave_confirm, of A, its own request
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function leave_confirm, of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function leave_copy, A
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    sees 3: owner admin
+function leave_copy, only A1
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    sees 1: owner admin
+function leave_copy, B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    sees 1: other admin
+function leave_copy, E, license ended
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    sees 1: admin
+function leave_state
+    x: visitor
+    -: pending blocked expired user half staff external owner1 ended left removed admin1
+    A1: manager
+    A,A1,A2: owner
+    B: other
+    A,A1,A2,B,E: admin
 function log_client_error
     x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1
     yes: user admin
@@ -541,8 +609,14 @@ closed job_due(text,timestamp with time zone)
 closed job_every(text)
 closed job_known()
 closed job_link()
+closed job_mails()
 closed job_run(text)
 closed job_watch(text)
+closed leave_days()
+closed leave_erase(uuid,text)
+closed leave_reopened()
+closed leave_top(uuid)
+closed leave_tree(uuid)
 closed log_export(text,integer)
 closed mail_in_clean()
 closed mail_in_setting(text)

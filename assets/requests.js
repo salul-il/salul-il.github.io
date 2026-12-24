@@ -313,5 +313,5 @@ async function screen(mod,m,t,H){
   await refresh()}
 
 Object.assign(window.MosditCalcs,{expenses:(m,t,H)=>screen('expenses',m,t,H),upkeep:(m,t,H)=>screen('upkeep',m,t,H)});
-window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,waiting:id=>mods.includes(id)?+wait[id]||0:0,readDoc,kindName:k=>KIND[k]||k,statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
+window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,waiting:id=>mods.includes(id)?+wait[id]||0:0,readDoc,kindName:k=>KIND[k]||k,stepName:(a,k)=>stepName({kind:k},a),statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
 })();

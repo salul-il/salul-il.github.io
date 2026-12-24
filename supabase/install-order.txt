@@ -16,7 +16,9 @@ install export-control
 install setup-request
 install site-content       # the structure only; the texts are private
 install docs-vault
+install member-access      # needs orgs, support and site-content; the same rules are in those files too
 install requests           # needs orgs
+install org-leave          # needs requests
 install limits             # needs requests
 install signins
 install my-devices         # needs signins

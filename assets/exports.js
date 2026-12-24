@@ -88,10 +88,12 @@ async function start(what,rows,how){
 function save(name,body,type){
   const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=MosditDemo.prefix+name;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+const marked=(d,k)=>JSON.stringify({...d,file_mark:{text:line(k),...(k.code?{number:k.code}:{})}},null,2);
 /* o: {what: kind of file for the log (no names), name: file name, and one of
      table: rows for a marked Excel file (csv:true: a marked CSV), or body + type: a file that another system reads, recorded but not changed
        (body may be a function that gets the visible line, for a document that can carry it);
      text: columns of the table that stay text for whatever is typed later; form:true: an empty form, without the visible line;
+     or json: an object, saved as a full file with the mark inside it;
      count: how many people or lines it holds (default: the rows of the table)}
    Resolves to true when the file was handed over. */
 async function file(o){
@@ -99,7 +101,7 @@ async function file(o){
   const k=await start(o.what,o.count??(o.table?Math.max(0,o.table.length-1):0),'download');if(!k)return false;
   if(o.table&&o.csv)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');
   else if(o.table)save(o.name.replace(/\.csv$/,'.xlsx'),book(o.table,k,{...o,name:o.what}));
-  else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
+  else if(o.json)save(o.name,marked(o.json,k),'application/json');else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
   return true}
 /* The user's own data (account-data.js): a right by law, so a limit on downloads does not stop it. The server has already
    recorded it; the number is an extra, and without it the file still goes out. */
@@ -107,7 +109,7 @@ async function own(name,kind,make){
   let k={at:new Date()};if(free('download'))try{k=await Backend.exportStart('קובץ נתוני החשבון',0,'download')}catch(e){}
   const d=make();
   if(kind==='xlsx')save(name,book(d,k,{name:'נתוני החשבון'}));
-  else save(name,JSON.stringify({...d,file_mark:{text:line(k),...(k.code?{number:k.code}:{})}},null,2),'application/json')}
+  else save(name,marked(d,k),'application/json')}
 async function copy(text,done){if(!may('copy'))return false;
   try{await navigator.clipboard.writeText(text);toast(done||'הועתק');return true}catch(e){toast('ההעתקה נחסמה בדפדפן. אשרו לאתר להעתיק ונסו שוב');return false}}
 

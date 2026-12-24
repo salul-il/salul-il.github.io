@@ -123,6 +123,13 @@ window.Backend=Object.freeze({
 
   /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
   async orgState(){const {data,error}=await sb.rpc('org_state');chk(error);return data},
+  /* a copy and an orderly closing of an institution or an owner (supabase/org-leave.sql) */
+  async leaveState(){const {data,error}=await sb.rpc('leave_state');chk(error);return data},
+  async leaveCopy(org){const {data,error}=await sb.rpc('leave_copy',{target:org});chk(error);return data},
+  async leaveAsk(org,name){const {error}=await sb.rpc('leave_ask',{target:org,confirm_name:name});chk(error)},
+  async leaveConfirm(org){const {data,error}=await sb.rpc('leave_confirm',{target:org});chk(error);return data},
+  async leaveCancel(org){const {error}=await sb.rpc('leave_cancel',{target:org});chk(error)},
+  async leaveClose(org,name){const {error}=await sb.rpc('leave_close',{target:org,confirm_name:name});chk(error)},
   async orgMembers(org){const {data,error}=await sb.rpc('org_list_members',{target:org});chk(error);return data||[]},
   async orgInvites(org){const {data,error}=await sb.from('org_invites').select('id,email,role,title,perms,valid_until,expires_at').eq('org_id',org).is('accepted_at',null).is('cancelled_at',null).gt('expires_at',new Date().toISOString()).order('created_at');chk(error);return data||[]},
   async orgInvite(org,email,v){const {data,error}=await sb.rpc('org_invite',{target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error);return data},
