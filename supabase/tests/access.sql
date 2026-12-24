@@ -125,7 +125,7 @@ insert into t.tables values
 create table t.calls (n serial, fn text, about text not null default '', q text not null);
 insert into t.calls (fn, about, q) values
   -- about yourself
-  ('is_admin', '', 'public.is_admin()'), ('has_access', '', 'public.has_access()'), ('is_approved', '', 'public.is_approved()'), ('mfa_ok', '', 'public.mfa_ok()'),
+  ('is_admin', '', 'public.is_admin()'), ('is_approved', '', 'public.is_approved()'), ('mfa_ok', '', 'public.mfa_ok()'),
   ('today_il', '', 'left(public.today_il()::text, 0)'), ('html_escape', '', 'left(public.html_escape(''a''), 0)'), ('keepalive', '', 'left(public.keepalive(), 0)'),
   ('complete_join_request', '', 'public.complete_join_request(''Full Name'',''Org'',''role'',''0500000000'','''')'),
   ('submit_setup_request', '', 'public.submit_setup_request(''[{"code":"12","name":"School"}]'')'),
@@ -183,6 +183,8 @@ insert into t.calls (fn, about, q) values
   ('leave_cancel', 'of A, already closed', '(select public.leave_cancel({A})::text from t.closing({A},''closed'',{owner1}))'),
   ('leave_cancel', 'of B', '(select public.leave_cancel({B})::text from t.closing({B},''waiting'',{admin1}))'),
   ('leave_close', 'A', '(select public.leave_close({A},''Org A'')::text from t.closing({A},''waiting'',{owner1}))'),
+  -- who may keep their own tasks and write to the admin: a personal license, or work in an institution with one (member-access.sql)
+  ('has_access', '', 'public.has_access()'),
   -- the system admin only
   ('admin_list_users', '', '(select left(count(*)::text, 0) from public.admin_list_users())'), ('admin_set_status', '', 'public.admin_set_status({pending},''approved'')'),
   ('admin_set_license', '', 'public.admin_set_license({pending},current_date+9,''{vat}'',''[]'',1)'), ('admin_set_export_rules', '', 'public.admin_set_export_rules({pending},''{print}'')'),
@@ -282,6 +284,7 @@ do $$ declare x text; begin
      -- closing an organization takes two people, and only the admin closes, or opens what was closed
      or (name = 'leave_confirm' and act like '%own request%') or (kind = 'function' and who <> 'admin' and (name = 'leave_close' or name = 'leave_cancel' and act like '%already closed%'))
      or (name = 'leave_copy' and who in ('staff','external','manager','ended'))
+     -- encrypted records: never without two-factor, and the system admin does not read or write them
      -- nobody but the admin sees another user's row, or another owner's organization
      or (kind = 'table' and who <> 'admin' and exists (select 1 from t.users u where u.name = any (string_to_array(got, ',')) and u.name <> who))
      or (kind = 'table' and who <> 'admin' and got = 'all')

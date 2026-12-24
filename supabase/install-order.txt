@@ -16,17 +16,17 @@ install export-control
 install setup-request
 install site-content       # the structure only; the texts are private
 install docs-vault
-install member-access      # needs orgs, support and site-content; the same rules are in those files too
 install requests           # needs orgs
-install org-leave          # needs requests
 install limits             # needs requests
 install signins
 install my-devices         # needs signins
 install mail-in
 install license-packages
 install weekly-mail        # installed switched off
+install member-access      # needs schema, support, site-content, activity-log and orgs
+install org-leave          # needs requests; erasing stays off
+install speed              # faster rules and indexes; run again after any file that writes those rules
 install job-log            # changes the commands of the scheduled checks so each run is recorded; after everything that schedules one
-install speed              # last: indexes and limits for the tables above
 
 # check    reads only. On a complete database every column is true.
 check check-install

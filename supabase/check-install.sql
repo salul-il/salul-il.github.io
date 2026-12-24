@@ -5,7 +5,7 @@ select
   -- every table is there
   (select count(*) from unnest(array['profiles','items','activity_log','audit_log','deletion_requests','support_messages','client_errors',
      'orgs','org_members','org_invites','org_items','setup_requests','site_content','task_reminders','org_requests','org_request_steps',
-     'signin_log','admin_devices','mail_boxes','mail_drafts','license_packages']) t where to_regclass('public.' || t) is null) = 0 as all_tables,
+     'signin_log','admin_devices','mail_boxes','mail_drafts','license_packages','job_log','org_closures','leave_rules']) t where to_regclass('public.' || t) is null) = 0 as all_tables,
   -- row level security on every table, for everybody
   (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class
     where relnamespace = 'public'::regnamespace and relkind in ('r','p')) as tables_protected,
