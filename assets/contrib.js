@@ -55,14 +55,19 @@ const r2=v=>Math.round((v+Number.EPSILON)*100)/100;
 function insurance(gross,status){const s=NI[status]||NI.reg,a=Math.min(gross,LOW),b=Math.max(0,Math.min(gross,TOP)-LOW),f=x=>r2(a*x[0]/100+b*x[1]/100);
   return {ni:f(s.ni),health:f(s.health),er:f(s.er)}}
 
-/* o: {gross, base (pensionable wage, empty = gross), rates {pen,edu,rpen,sev,redu,cap}, status}. Income tax is not included. */
+/* o: {gross, base (pensionable wage, empty = gross), rates {pen,edu,rpen,sev,redu,cap}, status, later}. Income tax is not included.
+   later: the wage is of a month after UNTIL. National insurance, and a pension above the old ceiling, are then null: not known, not zero. */
 function calc(o){
   const g=Math.max(0,+o.gross||0),full=o.base===''||o.base==null?g:Math.max(0,+o.base||0),R=o.rates||{},pb=R.cap?Math.min(full,R.cap):full;
   const i=insurance(g,o.status),m=(b,p)=>r2(b*(+p||0)/100),x={gross:g,base:full,pbase:pb,capped:pb<full,pen:m(pb,R.pen),edu:m(full,R.edu),rpen:m(pb,R.rpen),sev:m(pb,R.sev),redu:m(full,R.redu),ni:i.ni,health:i.health,rni:i.er};
+  if(o.later){x.ni=x.health=x.rni=x.ded=x.er=x.cost=null;if(x.capped)x.pen=x.rpen=x.sev=null;return x}
   x.ded=r2(x.pen+x.edu+x.ni+x.health);x.er=r2(x.rpen+x.sev+x.redu+x.rni);x.cost=r2(g+x.er);return x}
 /* the national insurance table has an end date: the rates after it were not published when it was checked */
-const stale=today=>today>UNTIL;
-const staleNote=today=>stale(today)?'<p class="note"><b>שיעורי הביטוח הלאומי כאן הם של 2026, ותוקפם הסתיים ב-31.12.2026. צריך לעדכן אותם לפני שמסתמכים על החישוב.</b></p>':'<p class="note">שיעורי הביטוח הלאומי נכונים עד 31.12.2026. הארכת השיעורים ל-2027 עוד לא אושרה כשהטבלה נבדקה.</p>';
+const stale=today=>today>UNTIL,YEAR=+UNTIL.slice(0,4);
+const staleNote=today=>stale(today)?`<p class="note">מחושב לפי שיעורי הביטוח הלאומי של ${YEAR}, לשכר עד דצמבר ${YEAR}.</p>`:'<p class="note">שיעורי הביטוח הלאומי נכונים עד 31.12.2026. הארכת השיעורים ל-2027 עוד לא אושרה כשהטבלה נבדקה.</p>';
+/* After UNTIL the user says which month the wage is for: a wage of 2026 is still calculated with the rates of 2026 */
+const monthOptions=late=>options([['1',`ינואר ${YEAR+1} ואילך`],['',`עד דצמבר ${YEAR}`]],late?'1':'');
+const LATER='<p class="note"><b>שיעורי הביטוח הלאומי לתקופה הזו עוד לא עודכנו במערכת, ולכן ביטוח לאומי ומס בריאות לא מחושבים.</b> את האחוזים אפשר להקליד לפי האתר של הביטוח הלאומי. עד אז הנטו והעלות מוצגים בלעדיהם.</p>';
 const todayIL=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
 const options=(L,v)=>L.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('');
 const jobOptions=v=>options([['','לבחירה'],...JOBS.map(j=>[j.id,j.name])],v),statusOptions=v=>options(Object.entries(NI).map(([k,x])=>[k,x.name]),v||'reg');
@@ -73,13 +78,14 @@ const about=(job,teach)=>{const r=rates(job);if(!r)return '';
 /* Fills the calculator's own percentage fields. Its calculation does not change. */
 function attach(m,H,done){
   const {num}=H,box=m.querySelector('#cjob');if(!box)return;const $=s=>box.querySelector(s);
-  box.innerHTML=`<h2 class="sec">מילוי האחוזים לפי סוג המשרה</h2><div class="fl"><label class="f">סוג המשרה<select id="cj">${jobOptions('')}</select></label><label class="f">מצב בביטוח לאומי<select id="cs">${statusOptions('reg')}</select></label><label class="f">שכר קובע לפנסיה (₪), אם שונה מהברוטו<input id="cb" type="number" inputmode="decimal"></label></div>
+  box.innerHTML=`<h2 class="sec">מילוי האחוזים לפי סוג המשרה</h2><div class="fl"><label class="f">סוג המשרה<select id="cj">${jobOptions('')}</select></label><label class="f">מצב בביטוח לאומי<select id="cs">${statusOptions('reg')}</select></label><label class="f">שכר קובע לפנסיה (₪), אם שונה מהברוטו<input id="cb" type="number" inputmode="decimal"></label>${stale(todayIL())?`<label class="f">השכר הוא של<select id="cy">${monthOptions(true)}</select></label>`:''}</div>
    <div class="row"><button class="btn g" type="button" id="cf">מילוי האחוזים</button></div><div id="ca"></div>`;
   $('#cj').onchange=()=>{$('#ca').innerHTML=about($('#cj').value)};
-  $('#cf').onclick=()=>{const g=num(m.querySelector('#gr').value),r=rates($('#cj').value);if(!g||!r){H.toast(!r?'בחרו סוג משרה':'קודם ממלאים שכר ברוטו');return}
-    const x=calc({gross:g,base:$('#cb').value,rates:r,status:$('#cs').value}),put=(id,v)=>{m.querySelector('#'+id).value=+(v/g*100).toFixed(4)};
+  if($('#cy'))$('#cy').onchange=()=>done();
+  $('#cf').onclick=()=>{const g=num(m.querySelector('#gr').value),r=rates($('#cj').value),later=!!($('#cy')&&$('#cy').value);if(!g||!r){H.toast(!r?'בחרו סוג משרה':'קודם ממלאים שכר ברוטו');return}
+    const x=calc({gross:g,base:$('#cb').value,rates:r,status:$('#cs').value,later}),put=(id,v)=>{m.querySelector('#'+id).value=v==null?'':+(v/g*100).toFixed(4)};
     put('e-ni',x.ni);put('e-health',x.health);put('e-pen',x.pen);put('e-edu',x.edu);put('r-ni',x.rni);put('r-pen',x.rpen);put('r-sev',x.sev);put('r-edu',x.redu);
-    $('#ca').innerHTML=about($('#cj').value)+staleNote(todayIL())+`<p class="note">האחוזים מולאו לשכר של ${H.ils(g)}. אם השכר משתנה, לוחצים שוב. מס הכנסה ממלאים ידנית. מקור: ${cite('btl')}.</p>`;done()};
+    $('#ca').innerHTML=about($('#cj').value)+(later?LATER+(x.capped?'<p class="note">השכר הקובע גבוה מהתקרה של השנה הקודמת, והתקרה החדשה לא עודכנה. לכן גם הפנסיה לא מולאה.</p>':''):staleNote(todayIL()))+`<p class="note">האחוזים מולאו לשכר של ${H.ils(g)}. אם השכר משתנה, לוחצים שוב. מס הכנסה ממלאים ידנית. מקור: ${cite('btl')}.</p>`;done()};
 }
-window.MosditContrib={SRC,cite,PENSION,STUDY,JOBS,FIELDS,NI,LOW,TOP,UNTIL,AVG,rates,insurance,calc,stale,staleNote,todayIL,jobOptions,statusOptions,about,attach};
+window.MosditContrib={SRC,cite,PENSION,STUDY,JOBS,FIELDS,NI,LOW,TOP,UNTIL,AVG,rates,insurance,calc,stale,staleNote,todayIL,monthOptions,LATER,jobOptions,statusOptions,about,attach};
 })();

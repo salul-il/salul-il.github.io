@@ -140,4 +140,5 @@ const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel=
 /* the official table that a table of reforms.js was compared with, row by row, by its place in the list. '' = not compared */
 const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
 window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,bagrut,groupShare,tables,composition,job,cite,tableSource};
+window.MosditStaff.SRC=SRC; // read by validity.js
 })();
