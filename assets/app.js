@@ -62,7 +62,7 @@ const CATS=[
  {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
  {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, ותשלומים.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
- {id:'year',name:'תלמידים',c:'#b7791f',desc:'שנתונים לפי שכבה.'},
+ {id:'year',name:'תלמידים',c:'#b7791f',desc:'מצבת תלמידים מול התקצוב, ושנתונים לפי שכבה.'},
  {id:'misc',name:'מחשבונים שונים',c:'#4a5568',desc:'הלוואה, אחוזים ומע״מ, תאריכים וימי עבודה.'},
  {id:'mine',name:'נושאים אישיים',c:'#6b46c1',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
 ];
@@ -81,6 +81,7 @@ const T=[
  {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',c:'#7c3aed',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
+ {id:'students',cat:'year',name:'מצבת תלמידים ותקצוב',c:'#c2410c',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, ורשימת העדכונים לדיווח. פרטי התלמידים נשארים בדף בלבד.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
  {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
 ];
@@ -375,7 +376,7 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol});
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,sacalRows});
 function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
@@ -428,7 +429,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
   stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditPayments.reset();OrgBudget.reset();MosditStudents.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };

@@ -7,6 +7,7 @@
 const r2=n=>Math.round(n*100)/100,flat=s=>String(s??'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
 const amt=v=>{const s=String(v??'').replace(/[₪,\s]/g,'');if(!s)return null;const n=Number(s.replace(/^(.*)-$/,'-$1'));return isFinite(n)?n:NaN};
 const iso=(y,m,d)=>{const x=new Date(y,m-1,d);return x.getMonth()===m-1&&x.getDate()===d?`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`:''};
+/* a date in any usual form (Excel serial, 2026-09-01, 1.9.26) as yyyy-mm-dd, or '' */
 function day(v,xlDate){const s=String(v??'').trim(),x=xlDate(s);if(x)return iso(x.getFullYear(),x.getMonth()+1,x.getDate());
   let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);if(m)return iso(+m[1],+m[2],+m[3]);
   m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)/.exec(s);return m?iso(+m[3]<100?2000+ +m[3]:+m[3],+m[2],+m[1]):''}
@@ -93,5 +94,5 @@ function match(due,credits,tol){
   /* not matched: the deposits that arrived when this month is usually paid, for the user to look at */
   out.forEach(d=>{if(d.ok||d.total<=0)return;const a=mi(d.y,d.m),near=free().filter(c=>{const x=rm(c),q=+c.date.slice(8);return x===a&&q>=20||x===a+1&&q<20});d.hits=near;near.forEach(c=>used.add(c))});
   return{months:out,rest:free()}}
-window.BankBook={read,parse,toTrial,match};
+window.BankBook={read,parse,toTrial,match,day};
 })();

@@ -28,6 +28,7 @@
 | `tln` | תל״ן | `assets/tln.js`: `one()`, `std()`, `weekly()`, `rent()` | שעות מעבר לתקן, ועדת חריגים וסכום מרבי לגבייה. הסכומים לפי הוראת קבע 0450, והתקן לפי הגיליון וניתן לשינוי | „חישוב תל״ן תשפ״ב” |
 | `timetable` | מערכת שעות ותכנון משרה | `assets/timetable.js`: `timetable()`, `MosditTimetable`; `assets/staffrules.js`: `MosditStaff` | שיבוץ שעות, ארבע תצוגות, גרסאות לפי תאריך, תפקידים וגמולים, תכנון משרה לכל עובד ונוסח הודעה על שינוי. **שמות העובדים נשמרים בדפדפן בלבד** (`LocalFiles.setNote`), ובתיק נשמר סיכום בלי שמות | — (גמולי בגרות: לפי הטבלה של בעל המערכת) |
 | `ofek` | אופק חדש: פרופיל ודרגות | `assets/ofek.js`: `profile()`, `promo()`, `conv()`, `MosditOfek`; `assets/staffrules.js` | משקל ממוצע ומתוכנן לפי דרגה, השכלה וותק, תנאי קידום בדרגה, והכנת קובץ ההמרה (54 עמודות). הנתונים בדף בלבד | „תכנון פרופיל”, „קובץ הכנת ממשק” |
+| `students` | מצבת תלמידים ותקצוב | `assets/students.js`: `students()`, `MosditStudents` (`klass`, `ident`, `check`, `gaps`, `diff`) | קליטת מצבת, השוואה לקובץ SACAL לפי חודש וכיתה (פער כפול הסכום לתלמיד בקובץ, בלי כלל תקצוב בקוד), והבדלים מול הרשימה של משרד החינוך. **פרטי תלמידים בזיכרון הדף בלבד**: לא לשרת, לא לתיק ולא לאחסון הדפדפן. שמירה רק לקובץ מוצפן בסיסמה. לא מוסיפים שדה שאינו נחוץ לחישוב, ובלי מידע רפואי, עד ההכרעה ב-M-147 וב-M-077 | — |
 | `ids` | בדיקת מספרי זהות, חברה ועמותה | `calcs.js`: `ids()`; `assets/validate.js`: `MosditValidate` | ספרת ביקורת לת״ז, ח״פ וע״ר. כל שדה עם `data-check` נבדק אוטומטית | — |
 | `payments` | תשלומים וקובץ מס״ב | `assets/payments.js`: `payments()`; `assets/banks.js`: `MosditBanks`; `assets/masav.js`: `Masav` | כרטיסי ספקים ומוטבים, קליטה מאקסל, תשלומים לפי חודש, וקובץ זיכויים למס״ב לניסיון בלבד. פרטי בנק וזהות בזיכרון הדף בלבד: לא לשרת ולא לאחסון הדפדפן. שמירה רק לקובץ מוצפן בסיסמה | — (מפרט הזיכויים של מס״ב) |
 | `orgbudget` | תקציב שנתי ופעילויות | `assets/orgbudget.js`: `orgbudget()`, `OrgBudget` | תקציב שנתי למוסד לפי חלקים, עלות פעילות לפי פריטים וספקים, והשוואה בין שנים. נשמר בדפדפן בלבד | — |
@@ -40,7 +41,7 @@
 
 ## פונקציות עזר משותפות (מגיעות לכל מחשבון ב-`H`)
 
-`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, formState, reopen, readFile, readBook, csv, xlDate, findCol`.
+`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, formState, reopen, readFile, readBook, csv, xlDate, findCol, sacalRows`.
 
 | פונקציה | מה היא עושה |
 |---|---|
@@ -53,13 +54,14 @@
 | `csv(text)` | מפרק טקסט CSV לשורות |
 | `xlDate(s)` | מספר תאריך של אקסל (למשל 45658) ל-`Date`, או `null` |
 | `findCol(hdr, names)` | מוצא עמודה לפי כותרת (אחת מכמה אפשרויות), או ‎-1 |
+| `sacalRows(rows)` | שורות קובץ SACAL: `{m, cls, trk, st, h, cost, sum}`. `m` בצורה MM/YYYY |
 | `saveCalc(topic, label, value, detail, inputs)` | שמירת תוצאה בתיק המשתמש (דרך `Backend`). `inputs` הם הערכים שהוקלדו, ובלעדיהם אין כפתור „פתיחה” ליד החישוב |
 | `formState(root)` | הערכים שהוקלדו בשדות שבתוך `root`, בשביל `inputs`. קבצים לא נכללים. מצב שאינו שדה מוסיפים במפתח שמתחיל ב-`_` |
 | `reopen(root, t, after)` | נקרא בסוף כל מחשבון ששומר: אם המשתמש פתח חישוב שמור, ממלא את השדות, ואז קורא ל-`after(inputs)` |
 | `topicHead(t)`, `topicHist(t)` | כותרת המסך ורשימת השמורים בנושא |
 | `toast(msg)` | הודעה קצרה למשתמש |
 
-מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.MosditSearch` (חיפוש; מסך או סוג נתונים חדש מתווסף ב-`MosditApp.searchIndex`), `window.MosditAccountData` (הורדת נתוני חשבון ומחיקתו; טבלה חדשה עם מידע של משתמש מתווספת ל-`export_account` ב-`supabase/account-data.sql`), `window.MosditBanks` (בדיקת בנק, סניף, חשבון ו-IBAN), `window.Masav` (בנייה וקריאה של קובץ מס״ב), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditXls` (קריאת xls ישן; `readBook` מפעיל אותו לבד), `window.BankBook` (תנועות בנק: קריאה, מאזן על בסיס מזומן, התאמת הפקדות), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (`load`: כמה קובצי מיתר יחד בלי כפילות חודשים, `rows`, וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.MosditSupport` (פניות למנהל המערכת), `window.MosditStaff` (כללי כוח אדם: משקלים, קידום, היקף מרבי, גמולים; לכל טבלה מקור ותאריך, `cite()` מציג אותם), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
+מודולים נוספים: `window.MosditCohort` (שכבות, שנות לימוד, `birthYear`, `schoolYear`), `window.MosditPayments` (גם לשאר המסכים: `detect(rows, alias, must)` לזיהוי עמודות, `seal`/`unseal(…, app)` לקובץ מוצפן בסיסמה, `save`), `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.MosditSearch` (חיפוש; מסך או סוג נתונים חדש מתווסף ב-`MosditApp.searchIndex`), `window.MosditAccountData` (הורדת נתוני חשבון ומחיקתו; טבלה חדשה עם מידע של משתמש מתווספת ל-`export_account` ב-`supabase/account-data.sql`), `window.MosditBanks` (בדיקת בנק, סניף, חשבון ו-IBAN), `window.Masav` (בנייה וקריאה של קובץ מס״ב), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditXls` (קריאת xls ישן; `readBook` מפעיל אותו לבד), `window.BankBook` (תנועות בנק: קריאה, מאזן על בסיס מזומן, התאמת הפקדות; `day(v, xlDate)`: תאריך בכל צורה ל-yyyy-mm-dd), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (`load`: כמה קובצי מיתר יחד בלי כפילות חודשים, `rows`, וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.MosditSupport` (פניות למנהל המערכת), `window.MosditStaff` (כללי כוח אדם: משקלים, קידום, היקף מרבי, גמולים; לכל טבלה מקור ותאריך, `cite()` מציג אותם), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
 
 כשמוסיפים פונקציית עזר שעוד מחשבון יכול להשתמש בה: מגדירים אותה פעם אחת ב-`app.js`, מוסיפים אותה ל-`H()` ולטבלה הזו.
 
