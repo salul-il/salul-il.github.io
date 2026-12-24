@@ -161,7 +161,7 @@ function vacation(m,t,H){
     b.addEventListener('input',e=>{const x=e.target,D=x.dataset;if(x.id==='vrate')S.rate=x.value;else if(x.id==='rv')S.rv=+x.value;else if(D.w!=null)S.workers[D.w][D.k]=x.value;else return;calc()});
     b.addEventListener('click',e=>{const i=e.target.dataset.wrm;if(i!=null){S.workers.splice(+i,1);if(!S.workers.length)S.workers.push(newWorker());draw()}});
     q('#radd').onclick=()=>{S.workers.push(newWorker());draw();const n=b.querySelectorAll('[data-k="name"]');n[n.length-1].focus()};
-    q('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let rows;try{rows=await H.readFile(f)}catch(er){return toast(er.user||'לא ניתן לקרוא את הקובץ')}
+    q('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let rows;try{rows=await H.readFile(f,1000)}catch(er){return toast(er.user||'לא ניתן לקרוא את הקובץ')}
       const N={name:['שם המורה','שם','שם עובד','שם העובד'],id:['מספר זהות','ת.ז','ת"ז','תעודת זהות','מספר תעודת זהות'],role:['התפקיד','תפקיד'],hours:['מספר שעות עבודה','שעות עבודה','שעות','מספר שעות']};
       const hi=rows.findIndex(r=>H.findCol(r,N.hours)>=0&&H.findCol(r,N.name)>=0);if(hi<0)return toast('לא נמצאו העמודות: שם המורה ומספר שעות עבודה');
       const c={};for(const k in N)c[k]=H.findCol(rows[hi],N[k]);const g=(r,k)=>c[k]<0?'':String(r[c[k]]??'').trim();

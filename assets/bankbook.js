@@ -43,7 +43,7 @@ function parse(rows,{findCol,xlDate}){
       if(!date){if(/יתרת? פתיחה/.test(text)&&b!=null&&!isNaN(b)&&!out.length)open=b;else if(text&&(d||k)&&!/^סה/.test(flat(text)))bad++;return}
       if(Number.isNaN(d)||Number.isNaN(k)||Number.isNaN(b)||!d&&!k){if(d||k||Number.isNaN(b))bad++;return}
       out.push({date,net:r2((k||0)-(d||0)),text,ref:String(get(r,'ref')??'').trim(),cat:String(get(r,'cat')??'').trim(),bal:b})});
-    if(!out.length)return null;
+    if(!out.length)return null;if(out.length>5e4)throw window.MosditReaders.fail('big','בקובץ יותר מ-50,000 תנועות. שמרו קובץ לתקופה קצרה יותר ונסו שוב.');
     if(bad)warn.push(`${bad} שורות עם סכום לא נקלטו, כי התאריך או הסכום לא ברור.`);
     return finish(out,open,'bank',warn)}
   /* debit account, credit account, description, reference, date, amount, balance. Accepted only when the balance proves it */

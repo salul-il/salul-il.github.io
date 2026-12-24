@@ -55,7 +55,7 @@ function profile(m,t,H){
   $('#ot').addEventListener('input',e=>{if(e.target.tagName==='INPUT')set(e)});$('#ot').addEventListener('change',e=>{if(e.target.tagName==='SELECT')set(e)});
   $('#ot').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){rows.splice(+d,1);if(!rows.length)rows=[blank()];draw()}});
   $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];fromFile=false;want=null;$('#of').value='';draw()};
-  $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f),H);
+  $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f,2000),H);
       if(!r||!r.length){$('#om').textContent='לא מצאתי בקובץ את העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
       rows=r;fromFile=true;let back='';
       if(want){const ok=want.n===r.length;if(ok)want.plan.forEach(([i,g])=>{if(r[i]&&gradesOf(r[i].role).includes(g))r[i].plan=g});back=ok?' הדרגות המתוכננות של החישוב השמור הוחזרו. כדאי לוודא שזה אותו דוח.':' מספר השורות שונה מהחישוב השמור, ולכן הדרגות המתוכננות לא הוחזרו.';want=null}
@@ -118,7 +118,7 @@ function conv(m,t,H){
    <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי הגיליון „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
   $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+CONV.map(c=>`"${c}"`).join(',')+'\r\n'});
   $('#cf').onchange=async e=>{const f=e.target.files[0];good=[];$('#cd').disabled=true;$('#cr').innerHTML='';if(!f)return;
-    try{const d=convRows(await readFile(f),H);
+    try{const d=convRows(await readFile(f,1e4),H);
       if(!d){$('#cm').textContent='לא מצאתי בקובץ את העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}
       if(d.missing.length){$('#cm').textContent='חסרות בקובץ עמודות: '+d.missing.join(', ')+'.';return}
       const ch=d.rows.map((r,i)=>[r,convCheck(r,num),i]),bad=ch.filter(x=>x[1].length);good=ch.filter(x=>!x[1].length).map(x=>x[0]);

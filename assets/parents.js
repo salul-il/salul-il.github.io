@@ -131,7 +131,7 @@ async function parents(m,t,H){
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=s.kids.find(k=>k.id===x.dataset.e);draw();m.querySelector('#kn').focus()});
     b.querySelectorAll('[data-x]').forEach(x=>twice(x,()=>{const k=x.dataset.x;s.kids=s.kids.filter(y=>y.id!==k);s.pays=s.pays.filter(p=>p.kid!==k);Object.keys(s.over).forEach(o=>{if(o.startsWith(k+'|'))delete s.over[o]});edit=null}));
     twice($('#kall'),()=>{all.splice(all.indexOf(s),1);cur='';open=''});
-    $('#ki').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;let r;try{r=table(await readFile(f),KCOL,[],H)}catch(er){$('#km').textContent=er.user||'לא ניתן לקרוא את הקובץ.';return}
+    $('#ki').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;let r;try{r=table(await readFile(f,1e4),KCOL,[],H)}catch(er){$('#km').textContent=er.user||'לא ניתן לקרוא את הקובץ.';return}
       if(!m.isConnected||S()!==s)return;if(!r){$('#km').textContent='לא זיהיתי בקובץ עמודה של שם התלמיד (או שם משפחה ושם פרטי).';return}
       let n=0;r.forEach(x=>{const k={id:uid(),name:str(x.name),cls:str(x.cls,20),parent:str(x.parent)};if(!s.kids.some(y=>same(y,k))){s.kids.push(k);n++}});
       store();if(tab!=='kids')return;draw();m.querySelector('#km').textContent=`נוספו ${n} תלמידים. ${r.length-n} כבר היו ברשימה.`}}
@@ -157,7 +157,7 @@ async function parents(m,t,H){
     $('#yf').onsubmit=ev=>{ev.preventDefault();const p={id:uid(),kid:$('#yk').value,date:$('#yd').value,ag:ag($('#ya').value),how:$('#yh').value,c:$('#yc').value},say=x=>{$('#ym').textContent=x};if(!p.kid)return say('קודם מוסיפים תלמידים.');if(!p.ag)return say('הסכום צריך להיות גדול מאפס.');if(!isDate(p.date))return say('צריך תאריך.');
       s.pays.push(p);open=p.kid;store();draw();toast('התשלום נרשם')};
     b.querySelectorAll('[data-x]').forEach(x=>twice(x,()=>{s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
-    $('#yi').onchange=async ev=>{const f=ev.target.files[0],o=$('#yr');if(!f)return;let r;try{r=table(await readFile(f),PCOL,['amount','date'],H)}catch(er){o.textContent=er.user||'לא ניתן לקרוא את הקובץ.';return}
+    $('#yi').onchange=async ev=>{const f=ev.target.files[0],o=$('#yr');if(!f)return;let r;try{r=table(await readFile(f,2e4),PCOL,['amount','date'],H)}catch(er){o.textContent=er.user||'לא ניתן לקרוא את הקובץ.';return}
       if(!m.isConnected||S()!==s||tab!=='pay')return;if(!r){o.textContent='לא זיהיתי בקובץ עמודות של שם התלמיד, סכום ותאריך.';return}
       const R=readPays(s,r,H);o.innerHTML=`<p>${R.add.length} תשלומים חדשים, סה״כ ${money(R.add.reduce((x,p)=>x+p.ag,0))}. ${R.dup} כבר רשומים. ${R.bad.length} לא ייקלטו.</p>${R.bad.length?`<ul class="vlist">${R.bad.slice(0,30).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="row"><button class="btn" type="button" id="yy" ${R.add.length?'':'disabled'}>קליטת ${R.add.length} תשלומים</button></div>`;
       o.querySelector('#yy').onclick=()=>{s.pays.push(...R.add);store();draw();toast('התשלומים נקלטו')}}}
@@ -170,7 +170,7 @@ async function parents(m,t,H){
       try{const x=await MosditPayments.seal({kind:'parents',sets:all},p);say(await MosditExport.file({what:'תשלומי הורים, קובץ מוצפן',count:all.reduce((n,s)=>n+s.kids.length,0),name:'mosdit-parents-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}};
     let sure=false;$('#ff').onchange=()=>{sure=false};
     $('#fo').onclick=async()=>{const f=$('#ff').files[0];if(!f)return say('בחרו קובץ לפתיחה.');if(all.length&&!sure){sure=true;return say('הפתיחה תחליף את כל הרשימות שכאן. ללחוץ שוב כדי להמשיך.')}say('פותח…');
-      let n;try{n=load(await MosditPayments.unseal(await f.text(),$('#fp').value))}catch(e){return say('הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
+      let n;try{n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value))}catch(e){return say(e.user||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
       if(!m.isConnected||D!==all)return;D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
 window.MosditParents={reset(){gen++;D=null;cur='';tab='st';open=''},data,dues,account,expected,table,match,readPays,load,later,KCOL,PCOL};
