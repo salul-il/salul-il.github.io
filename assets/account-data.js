@@ -19,7 +19,7 @@ function toRows(d){
   const rows=[['סוג','תאריך','נושא','כותרת','תוצאה','פירוט']];
   for(const [k,n] of Object.entries(ACCOUNT))rows.push(['פרטי החשבון','','',n,DATES.includes(k)?dt(d.account[k]):text(d.account[k]),'']);
   for(const i of d.items){const x=i.data;rows.push(
-    i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,x.detail]:
+    i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
     i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
     i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst?`${x.name} (${x.inst})`:'סיכום במייל',x.inst?'':x.mail,x.inst?docsText(x):'']:
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}

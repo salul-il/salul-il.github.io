@@ -13,22 +13,40 @@ function summary(b){const used=p=>b.acts.filter(a=>a.part===p).flatMap(a=>a.item
   const parts=b.parts.map(p=>{const it=used(p.name),budget=val(p,'amount'),exp=it.reduce((s,i)=>s+spent(i),0);return {name:p.name,budget,plan:sum(it,'plan'),actual:sum(it,'actual'),left:budget-exp}});
   const split=sum(b.parts,'amount'),frame=val(b,'frame');return {parts,frame,split,free:frame-split,left:parts.reduce((s,p)=>s+p.left,0)}}
 /* cost of each item in the same kind of activity, by year */
-function compare(all,name,cat){const bs=all.filter(b=>b.name===name).sort((a,b)=>a.year<b.year?-1:1),items={};
+function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).sort((a,b)=>a.year<b.year?-1:1),items={};
   bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{const v=val(i,'actual')||val(i,'plan');if(!i.name.trim()||!v)return;const r=items[i.name.trim()]=items[i.name.trim()]||{};r[b.year]=(r[b.year]||0)+v})));
   return {years:[...new Set(bs.map(b=>b.year))],items}}
+
+/* ---------- a new school year (newyear.js) ---------- */
+/* The year is typed freely. Returns the ending year of a Hebrew school year, however its marks are typed, or 0 (for example 2026, a tax year) */
+const bare=s=>String(s||'').replace(/["'׳״„”“’‘`\s]/g,'');
+const yearNum=s=>+(Object.entries(MosditCohort.HEB).find(([,h])=>bare(h)===bare(s))||[0])[0];
+const isClosed=b=>!!b.lock&&MosditLicense.todayIL()>=b.lock;
+function yearOf(all,y){const now=all.filter(b=>yearNum(b.year)===y),can=all.filter(b=>yearNum(b.year)===y-1&&!b.draft&&!now.some(x=>x.name===b.name));
+  return {can,drafts:now.filter(b=>b.draft),on:now.filter(b=>!b.draft),names:[...new Set(now.concat(can).map(b=>b.name))]}}
+/* a draft for every budget of the previous year that has none: the same parts, activities and planned amounts, nothing spent yet */
+function nextYear(all,y){yearOf(all,y).can.forEach(b=>all.push({id:uid(),name:b.name,year:MosditCohort.HEB[y],draft:true,frame:b.frame,parts:b.parts.map(p=>({name:p.name,amount:p.amount})),
+  acts:b.acts.map(a=>({id:uid(),cat:a.cat,name:a.name,part:a.part,items:a.items.map(i=>({name:i.name,supplier:i.supplier,plan:i.plan,actual:''}))}))}))}
+function activate(all,y,day){yearOf(all,y).drafts.forEach(d=>{delete d.draft;all.filter(b=>b.name===d.name&&yearNum(b.year)===y-1).forEach(b=>{b.lock=day})})}
+function dropDraft(all,y){for(let i=all.length-1;i>=0;i--)if(all[i].draft&&yearNum(all[i].year)===y)all.splice(i,1)}
+const read=async id=>{if(!D){const L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(!D)D=Array.isArray(d)?d:[]}return D};
 
 async function orgbudget(m,t,H){
   const {esc,ils,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="ob"><p class="note">טוען…</p></div>';
   const box=m.querySelector('#ob');
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'orgbudget'):null;D=Array.isArray(d)?d:[]}}catch(e){D=D||[];id=null}
+  try{id=await Backend.uid();await read(id);if(!L||!L.available())id=null}catch(e){D=D||[];id=null}
   if(!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה'))},300)};
+  /* the body and year chosen in the top bar */
+  const wn=MosditScope.instName(),wy=MosditScope.schoolYear(),wt=MosditScope.taxYear(),yn=wy?MosditCohort.HEB[wy]:wt?String(wt):'';
+  const want=(wn||yn)&&data.filter(b=>(!wn||b.name===wn)&&(!yn||bare(b.year)===bare(yn))).pop();if(want)cur=want.id;
   const B=()=>data.find(b=>b.id===cur),act=k=>B().acts.find(a=>a.id===k);
   const cell=(path,v,label,n)=>`<input ${path.startsWith('parts')?'style="width:6em"':''} data-o="${path}" value="${esc(v??'')}" aria-label="${esc(label)}" ${n?'inputmode="decimal" dir="ltr"':'maxlength="100"'} ${path.endsWith('supplier')?'list="osup"':''}>`;
   function draw(){const b=B()||data[0];cur=b?b.id:'';const names=window.MosditPayments?MosditPayments.names():[];
-    box.innerHTML=`<form class="panel" id="on" novalidate><div class="fl">${data.length?`<label class="f">תקציב<select id="oc">${data.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="oi" maxlength="100"></label><label class="f">שנה<input id="oy" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">תקציב חדש</button></div><p class="note">${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}</p></form>
+    box.innerHTML=`<form class="panel" id="on" novalidate><div class="fl">${data.length?`<label class="f">תקציב<select id="oc">${data.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}${x.draft?' · טיוטה':''}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="oi" maxlength="100" value="${esc(wn)}"></label><label class="f">שנה<input id="oy" maxlength="20" placeholder="תשפ״ז" value="${esc(yn)}"></label><button class="btn" type="submit" style="align-self:end">תקציב חדש</button></div><p class="note">${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}</p></form>
      <datalist id="osup">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`+(b?`
+     ${b.draft?'<p class="sec"><span class="pill st-pending">טיוטה</span> הסכומים המתוכננים הועתקו מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>':isClosed(b)?'<p class="sec">השנה הזו נסגרה לעריכה. <button class="link" type="button" id="obo">פתיחה לעריכה</button></p>':''}
      <div class="calc sec"><div class="panel"><h2>חלוקת התקציב השנתי</h2><label class="f">מסגרת שנתית (₪)${cell('frame',b.frame,'מסגרת שנתית',1)}</label>
       <div class="scroll sec"><table class="rt"><thead><tr><th>חלק</th><th>תקציב</th><th class="n">מתוכנן</th><th class="n">בפועל</th><th class="n">נשאר</th></tr></thead><tbody>${b.parts.map((p,i)=>`<tr><td>${esc(p.name)}</td><td>${cell('parts.'+i+'.amount',p.amount,'תקציב '+p.name,1)}</td><td class="n" data-p="${i}.plan"></td><td class="n" data-p="${i}.actual"></td><td class="n" data-p="${i}.left"></td></tr>`).join('')}</tbody></table></div>
       <div class="row"><input id="opn" maxlength="60" aria-label="שם חלק נוסף" placeholder="חלק נוסף" style="width:12em"><button class="btn g" type="button" id="opa">הוספת חלק</button></div></div>
@@ -56,8 +74,9 @@ async function orgbudget(m,t,H){
     const twice=(x,fn)=>{let armed=false;x.onclick=()=>{if(!armed){armed=true;x.textContent='ללחוץ שוב למחיקה';return}fn();store();draw()}};
     box.querySelectorAll('[data-ad]').forEach(x=>twice(x,()=>{b.acts=b.acts.filter(a=>a.id!==x.dataset.ad)}));
     twice($('#obd'),()=>{data.splice(data.indexOf(b),1);cur=''});
+    if(isClosed(b)){box.querySelectorAll('[data-o],#opn,#opa,#oa :is(input,select,button),[data-ia],[data-ad],[data-ix],#obd').forEach(x=>{x.disabled=true});$('#obo').onclick=()=>{delete b.lock;store();draw()}}
     totals()}
   draw()}
-window.OrgBudget={PARTS,CATS,reset(){D=null;cur=''},summary,compare};
+window.OrgBudget={PARTS,CATS,reset(){D=null;cur=''},summary,compare,data:read,save:id=>LocalFiles.setNote(id,'orgbudget',D),yearNum,yearOf,nextYear,activate,dropDraft};
 Object.assign(window.MosditCalcs,{orgbudget});
 })();

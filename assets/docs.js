@@ -73,6 +73,7 @@ let tab='docs';
 
 async function page(m,t,h){
   H=h;const esc=H.esc;m.innerHTML=H.topicHead(t)+'<p class="note">טוען…</p>';await loadFiles();if(!m.isConnected)return;
+  if(insts().some(i=>i.inst===MosditScope.inst()))cur=MosditScope.inst();
   const draw=focus=>{const L0=insts();if(!L0.some(i=>i.inst===cur))cur=L0[0]?L0[0].inst:'';
     m.innerHTML=H.topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-dt="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>
      ${L0.length&&tab!=='all'?`<div class="panel"><div class="fl"><label class="f">מוסד<select id="di">${L0.map(i=>`<option value="${esc(i.inst)}" ${i.inst===cur?'selected':''}>${esc(i.name)} (${esc(i.inst)})</option>`).join('')}</select></label>

@@ -51,10 +51,23 @@ function clean(d){
       classes:v.classes.filter(c=>id(c.id)).map(c=>({id:c.id,name:tx(c.name)})),
       staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
         roles:(p.roles||[]).map(r=>({id:tx(r.id,12),name:tx(r.name),pct:tx(r.pct,8),hours:tx(r.hours,8)})),bagrut:(p.bagrut||[]).map(b=>({subj:tx(b.subj),total:tx(b.total,8),taught:tx(b.taught,8),pupils:tx(b.pupils,8),share:tx(b.share,8),hours:tx(b.hours,8)}))})),
-      slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
+      ...(v.draft===true?{draft:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
     for(const [k,s] of Object.entries(v.slots||{}))if(/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)&&s&&TN[s.t])o.slots[k]={t:s.t,c:id(s.c)||'',b:tx(s.b)};
     return o});
   if(vs.some(x=>!x))return null;return {v:1,cur:vs.some(x=>x.id===d.cur)?d.cur:vs[0].id,versions:vs}}
+
+/* ---------- a new school year (newyear.js) ---------- */
+/* the school year, by its ending year, that a version belongs to. A version from August is of the coming year */
+const yearNum=v=>{const [y,m]=v.from.split('-').map(Number);return m>=8?y+1:y};
+const empty=v=>!v.staff.length&&!v.classes.length;
+const isClosed=v=>!!v.lock&&iso(new Date())>=v.lock;
+function yearOf(D,y){const of=k=>D.versions.filter(v=>yearNum(v)===k&&!empty(v)),now=of(y),d=now.find(v=>v.draft),src=of(y-1).filter(v=>!v.draft).pop();
+  return d?{state:'draft',v:d}:now.length?{state:'on',v:now[now.length-1]}:src?{state:'can',v:src}:{state:'none'}}
+/* a draft version from 1 September, copied from the last version of the previous year, which stays as it is */
+function nextYear(D,y){const x=yearOf(D,y);if(x.state!=='can')return;const c=JSON.parse(JSON.stringify(x.v));delete c.lock;
+  Object.assign(c,{id:uid(),from:(y-1)+'-09-01',to:y+'-06-30',acts:[],draft:true});D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1)}
+function activate(D,y,date){const d=D.versions.filter(v=>v.draft&&yearNum(v)===y);if(!d.length)return;d.forEach(v=>{delete v.draft});D.versions.filter(v=>yearNum(v)===y-1).forEach(v=>{v.lock=date})}
+function dropDraft(D,y){const l=D.versions.filter(v=>!(v.draft&&yearNum(v)===y));if(l.length){D.versions=l;if(!l.some(v=>v.id===D.cur))D.cur=l[l.length-1].id}}
 
 /* ---------- screen ---------- */
 function timetable(m,t,H){
@@ -86,7 +99,7 @@ function timetable(m,t,H){
     const over=()=>{const L1=D.versions.filter(x=>x!==v&&x.from<=v.to&&v.from<=x.to);$('#vw').textContent=v.to<v.from?'תאריך הסיום מוקדם מתאריך ההתחלה.':L1.length?'התאריכים חופפים לגרסה אחרת.':''};over();
     $('#vf').onchange=e=>{if(e.target.value){v.from=e.target.value;save();head();over()}};$('#vt').onchange=e=>{if(e.target.value){v.to=e.target.value;save();head();over()}};
     $('#va').onclick=()=>{const d=$('#vn').value;if(!d||d<=v.from){toast('בחרו תאריך אחרי תחילת הגרסה הזו');return}
-      const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;if(c.to<d)c.to=d;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
+      const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;delete c.lock;if(c.to<d)c.to=d;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
     if($('#vd'))$('#vd').onclick=e=>{if(!sure(e.target))return;D.versions=D.versions.filter(x=>x!==v);D.cur=D.versions[D.versions.length-1].id;save();draw()};
     B().querySelectorAll('[data-hr]').forEach(i=>i.onchange=()=>{v.hours[+i.dataset.hr]=Math.min(14,Math.max(0,Math.round(num(i.value))));i.value=v.hours[+i.dataset.hr];save()});
     $('#ca').onclick=()=>{const a=$('#cn').value.split(/[,\n]/).map(x=>x.trim().slice(0,80)).filter(x=>x&&!v.classes.some(c=>c.name===x));[...new Set(a)].forEach(x=>v.classes.push({id:uid(),name:x}));if(a.length){save();draw()}};
@@ -156,7 +169,7 @@ function timetable(m,t,H){
      <div class="row"><button class="btn" id="ls" type="button">שמירת הסיכום בתיק</button><span class="note">נשמרים סיכומים בלבד, בלי שמות.</span></div>`;
     $('#ls').onclick=()=>saveCalc(t.id,'תכנון משרה · '+show(v.from),n2(sum('total'))+' ש״ש',`${v.staff.length} עובדים · ${v.classes.length} כיתות · ${n2(sum('front'))} פרונטליות · ${R.filter(x=>x[1].over).length} חריגות`)},
 
-  msg(){const v=V(),O=D.versions.filter(x=>x!==v&&x.from<v.from);if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
+  msg(){const v=V(),O=D.versions.filter(x=>x!==v&&!x.draft&&x.from<v.from);if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
     if(prev!=='-'&&!O.some(x=>x.id===prev))prev=O.length?O[O.length-1].id:'-';const a=O.find(x=>x.id===prev),M=v.staff.map(p=>[p,message(a,v,p)]).filter(x=>x[1]);
     B().innerHTML=`<div class="panel"><p>נוסח מוכן לכל עובד שהמערכת שלו השתנתה לעומת גרסה קודמת. המערכת לא שולחת את ההודעה: מעתיקים ושולחים.</p><label class="f">השוואה לגרסה<select id="mp">${opt([...O.map(x=>[x.id,'מ-'+show(x.from)]),['-','בלי השוואה, המערכת המלאה']],prev)}</select></label></div>
      ${M.map(([p,x],i)=>`<div class="sec panel"><h2>${esc(p.name)}</h2><pre class="msgt">${esc(x)}</pre><div class="row"><button class="btn g" type="button" data-cp="${i}">העתקה</button></div></div>`).join('')||'<div class="sec empty">אין שינויים לעומת הגרסה שנבחרה.</div>'}`;
@@ -172,16 +185,20 @@ function timetable(m,t,H){
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');
   const stage=p=>+p.table<0?'none':(S.tables()[+p.table]||{}).stage||'none';
   const note=(p,r)=>{const x=S.ROLES.find(y=>y.id===r.id),s=stage(p);if(!x||s==='none')return '';return [x.note,x.old.includes(s)?'האחוז ממקור ישן או לא רשמי, לא אומת':''].filter(Boolean).map(y=>`<br><small class="note">${y}</small>`).join('')};
-  const head=()=>{const s=$('#tv');s.innerHTML=opt(D.versions.map(x=>[x.id,`מ-${show(x.from)} עד ${show(x.to)}`]),V().id)};
-  const draw=()=>{m.querySelectorAll('[data-tt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tt===tab));head();const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]()};
-  m.innerHTML=topicHead(t)+`<p class="note noprint" id="tl" role="status">שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.</p><div class="fl noprint"><label class="f">גרסה<select id="tv"></select></label></div>
+  const head=()=>{const s=$('#tv');s.innerHTML=opt(D.versions.map(x=>[x.id,`מ-${show(x.from)} עד ${show(x.to)}${x.draft?' · טיוטה':''}`]),V().id);
+    const v=V(),y=MosditCohort.HEB[yearNum(v)]||'';$('#tdl').innerHTML=v.draft?`<p><span class="pill st-pending">טיוטה ל${y}</span> כאן מעדכנים מה שהשתנה מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>`:isClosed(v)?'<p>השנה הזו נסגרה לעריכה. <button class="link" type="button" id="tdo">פתיחה לעריכה</button></p>':'';
+    if($('#tdo'))$('#tdo').onclick=()=>{delete v.lock;save();draw()}};
+  /* a closed year is for viewing: choosing whom to see still works */
+  const freeze=()=>{if(isClosed(V())&&['setup','staff','place'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
+  const draw=()=>{m.querySelectorAll('[data-tt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tt===tab));head();const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]();freeze()};
+  m.innerHTML=topicHead(t)+`<p class="note noprint" id="tl" role="status">שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.</p><div class="fl noprint"><label class="f">גרסה<select id="tv"></select></label></div><div class="noprint" id="tdl"></div>
    <div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-tt="${k}">${n}</button>`).join('')}</div><div id="tb0"></div><div class="noprint">${topicHist(t)}</div>`;
   (async()=>{try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
     if(!m.isConnected||!$('#tb0'))return;
     if(!user)$('#tl').textContent='הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.';
-    D=D||newData();const now=iso(new Date()),c=D.versions.find(v=>v.from<=now&&now<=v.to);if(c)D.cur=c.id;
+    D=D||newData();const now=iso(new Date()),wy=MosditScope.schoolYear(),L1=wy?D.versions.filter(v=>yearNum(v)===wy):[],c=(L1.length?L1:D.versions).find(v=>v.from<=now&&now<=v.to&&!v.draft)||L1[L1.length-1];if(c)D.cur=c.id;
     $('#tv').onchange=e=>{D.cur=e.target.value;save();draw()};m.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{tab=b.dataset.tt;draw()});draw()})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={slotsOf,clashes,planOf,changes,message,clean,newData};
+window.MosditTimetable={slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
 })();
