@@ -42,6 +42,8 @@
 | `assets/student-card.js` | כרטיס תלמיד: אילו מסמכים התקבלו ומה חסר. בלי המסמכים עצמם |
 | `assets/reforms.js` | טבלאות הרכב משרה לפי רפורמה (עוז לתמורה, אופק חדש) |
 | `supabase/schema.sql` | טבלאות, כללי האבטחה, פונקציות הניהול, והרישיונות (תוקף, מודולים, מוסדות ותזכורות במייל) |
+| `supabase/install-order.txt`, `supabase/INSTALL.md`, `scripts/install-sql.sh` | הסדר היחיד להקמת מסד חדש, ההוראות, והפקודה שיוצרת קובץ אחד להדבקה |
+| `supabase/check-install.sql` | בדיקה בקריאה בלבד שהמסד שלם וסגור: בכל העמודות צריך להיות true |
 | `supabase/make-admin.sql` | הופך אותך למנהל (מריצים פעם אחת) |
 | `supabase/notify-setup.sql` | מפעיל התראה במייל על בקשת הצטרפות חדשה |
 | `supabase/notify-selected-admins.sql` | **לא מריצים כרגע.** צמצום ההתראה למנהלים עם `notify_requests` בלבד, שמור להמשך (M-088) |

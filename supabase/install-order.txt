@@ -1,0 +1,42 @@
+# Every SQL file in this folder, and what it is for. scripts/test-db.sh and scripts/install-sql.sh read this list,
+# and the test fails if a file is missing from it. Full explanation: INSTALL.md.
+#
+# install  builds a new database. Run in this order, top to bottom. Every one of these is safe to run again.
+install schema
+install activity-log
+install audit-log          # opens log_export; export-control closes it, so run export-control again after this one
+install privacy
+install account-data
+install support
+install client-errors
+install add-modules
+install join-details
+install orgs
+install export-control
+install setup-request
+install site-content       # the structure only; the texts are private
+install docs-vault
+install requests           # needs orgs
+install signins
+install mail-in
+install license-packages
+install weekly-mail        # installed switched off
+
+# check    reads only. On a complete database every column is true.
+check check-install
+
+# setup    by hand on a new database, after everything above: they need an address or a key.
+setup notify-setup         # the email key and the sender, into the vault
+setup make-admin           # after the first admin signed up and confirmed the address
+
+# upgrade  only for a database from before version 1.6. The install files already include them.
+# "no change" was checked: running it on a new database leaves it as it was. The others would bring back older functions.
+upgrade harden-permissions     no change
+upgrade require-admin-2fa      no change
+upgrade rename-secrets         # refuses to run on a new database
+upgrade add-org-fields         # NEVER on a new database: brings back an old function
+upgrade fix-license-modules    # NEVER on a new database: brings back a shorter list of modules
+
+# later    a decision of the owner, not part of an installation.
+later close-keepalive          # only on a paid Supabase plan
+later notify-selected-admins   # not in use
