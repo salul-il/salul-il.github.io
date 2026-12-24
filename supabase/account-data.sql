@@ -33,6 +33,9 @@ begin
   if exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') then
     raise exception 'an admin account cannot be deleted from the site';
   end if;
+  if (select count(*) from public.audit_log where action = 'delete_request' and target = auth.uid() and at > now() - interval '1 day') >= 5 then
+    raise exception 'request limit reached';
+  end if;
   insert into public.deletion_requests (user_id) values (auth.uid()) on conflict (user_id) do nothing;
   if found then perform public.audit_write('delete_request', auth.uid(), null, null); end if;
 end $$;
@@ -128,6 +131,7 @@ begin
   delete from public.activity_log where user_id = target;
   if to_regclass('public.support_messages') is not null then delete from public.support_messages where user_id = target; end if;
   if to_regclass('public.org_members') is not null then delete from public.org_members where user_id = target; end if;
+  if to_regclass('public.org_invites') is not null then delete from public.org_invites where email in (lower(btrim(p.email)), (select lower(u.email) from auth.users u where u.id = target)); end if;
   delete from auth.users          where id = target;   -- the profile, sign-in methods and sessions go with it
 end $$;
 

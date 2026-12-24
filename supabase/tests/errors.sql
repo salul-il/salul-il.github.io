@@ -13,6 +13,10 @@ select t.be('ffffffff-0000-0000-0000-000000000006','aal2');
 select t.ok((select count(*)=1 and max(hits)=3 and max(message)='Bad "" for @ id # ~' from public.client_errors), 'one row with a counter, without personal details');
 select public.admin_clear_errors();
 select t.ok(t.n('public.client_errors')=0, 'the admin clears the list');
+select t.be('aaaaaaaa-0000-0000-0000-000000000001');
+select public.log_client_error('1','x','p'||g,'boom') from generate_series(1,510) g;
+reset role; select t.ok((select count(*)=500 and bool_or(place='p510') from public.client_errors), 'a full list still takes the newest error');
+delete from public.client_errors where true;
 \o
 reset role;
 select 'errors: ' || count(*) || ' checks passed' from t.log;

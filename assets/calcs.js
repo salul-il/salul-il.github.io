@@ -203,7 +203,7 @@ function strength(m,t,H){
   const show=(r,adminNote)=>{const c=r.cur,p=r.prev,yn=(y,d)=>esc(y.year||d);
     $('#fl1').textContent='ציון איתנות'+(c.year?' · '+c.year:'')+(c.months<12?` · אומדן לפי ${c.months} חודשים`:'');
     $('#fb').textContent=one(c.score);
-    $('#fd').innerHTML=`<dt>רמה</dt><dd style="direction:rtl">${c.level} · ${esc(c.level_name)}</dd>`+(p?`<dt>שנה קודמת</dt><dd style="direction:rtl">${one(p.score)} · רמה ${p.level}</dd><dt>שינוי בציון</dt><dd>${r.change>0?'+':''}${one(r.change)}</dd>`:'');
+    $('#fd').innerHTML=`<dt>רמה</dt><dd style="direction:rtl">${esc(c.level)} · ${esc(c.level_name)}</dd>`+(p?`<dt>שנה קודמת</dt><dd style="direction:rtl">${one(p.score)} · רמה ${esc(p.level)}</dd><dt>שינוי בציון</dt><dd>${r.change>0?'+':''}${one(r.change)}</dd>`:'');
     const same=p&&p.months===c.months,ch=k=>{const a=p.summary[k],b=c.summary[k];return same&&a?pc((b-a)/Math.abs(a)):'—'};
     let h='';const warn=[[c,'שנה אחרונה'],[p,'שנה קודמת']].flatMap(([y,n])=>y?y.warnings.map(w=>n+': '+w):[]);
     if(warn.length)h+=`<div class="sec panel"><h2>לבדוק את הנתונים שהוזנו</h2><ul class="vlist">${warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`;
