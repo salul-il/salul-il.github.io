@@ -194,7 +194,7 @@ const EXAMPLES = {
     await p.setInputFiles('#sx', file('list.csv', [['מספר זהות', 'שם משפחה', 'שם פרטי', 'כיתה', 'תאריך כניסה'],
       ...['123456782', '000000018', '000000026'].map((id, i) => [id, 'דוגמה', 'תלמיד ' + i, 'יא1', '1.9.2026'])]));
     await p.click('#iy'); await p.waitForSelector('#sl table'); await p.click('[data-st=fund]');
-    await p.fill('[data-mn="11|1"]', '2'); await p.press('[data-mn="11|1"]', 'Tab'); await p.fill('[data-mr="11|1"]', '1000'); await p.press('[data-mr="11|1"]', 'Tab');
+    await p.fill('[data-mn="11|1"]', '2'); await p.press('[data-mn="11|1"]', 'Tab'); await S.settle(p); await p.fill('[data-mr="11|1"]', '1000'); await p.locator('[data-mr="11|1"]').blur();
     await shows(p, '#main .res', /₪1,000/);
   },
   async people(p) {

@@ -63,6 +63,18 @@ test('bank accounts: assigned one by one, and each body has its own balance', as
   assert.deepEqual((await kept('cash')).accounts.map(a => a.id), ['acc1', 'acc2']);
 });
 
+test('everything without a body is assigned in one action, after a question', async () => {
+  const d = await note('cash'); await note('cash', { ...d, accounts: [1, 2, 3].map(i => ({ ...OLD.cash.accounts[0], id: 'b' + i, name: 'חשבון ' + i })) });
+  await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'cash'); await choose(A); await p.click('[data-ct=bank]');
+  assert.equal(await free(), '3 חשבונות בלי שיוך לא מוצגים כאן');
+  const inst = async () => (await kept('cash')).accounts.map(a => a.inst);
+  await p.click('[data-take=all]'); await p.locator('.ask button').last().click();
+  assert.deepEqual(await inst(), [undefined, undefined, undefined], 'cancel changes nothing');
+  await p.click('[data-take=all]'); await p.click('.ask button >> nth=0');
+  assert.deepEqual(await inst(), ['111111', '111111', '111111']); assert.equal(await free(), '');
+  await note('cash', d); await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'cash');
+});
+
 test('expected amounts: a new line belongs to the chosen body, and an edit keeps its body', async () => {
   await choose(A); await p.click('[data-ct=plan]'); assert.equal(await free(), 'שורה אחת בלי שיוך לא מוצגת כאן');
   await p.fill('#cam', '70'); await p.fill('#cd', '5'); await p.click('#cp button[type=submit]');
