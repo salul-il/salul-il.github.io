@@ -47,10 +47,13 @@ function draw(){const box=document.querySelector('#ctx');if(!box||!app)return;kn
 function set(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{});
   draw();app.changed();if(live&&live.box.isConnected)live.draw();const el=focus&&document.querySelector('#'+focus);if(el)el.focus({preventScroll:true})}
 
+/* the choices for what one row belongs to. '' when the user has no institutions. A body that is no longer in the license stays */
+function bodyOptions(x){const b=bodyOf(x);if(!insts().length)return '';
+  return bodyOpts(b,opt('','ללא שיוך',b)+(b&&!bodyOpts(b,'').includes(' selected')?opt(b,label({...x,year:''}),b):''))}
 /* ---------- changing what one saved calculation belongs to ---------- */
 function assign(li,x,save){if(li.querySelector('.assign'))return li.querySelector('.assign').remove();
-  const d=document.createElement('div'),b=bodyOf(x),lost=(b&&!bodyOpts(b,'').includes(' selected')?opt(b,label({...x,year:''}),b):'');
-  d.className='assign fl';d.innerHTML=(insts().length?`<label class="f">מוסד או עמותה<select data-k="body">${bodyOpts(b,opt('','ללא שיוך',b)+lost)}</select></label>`:'')+
+  const d=document.createElement('div'),b=bodyOf(x);
+  d.className='assign fl';d.innerHTML=(insts().length?`<label class="f">מוסד או עמותה<select data-k="body">${bodyOptions(x)}</select></label>`:'')+
     `<label class="f">שנה<select data-k="year">${yearOpts(x.year||'',opt('','ללא שיוך',x.year||''))}</select></label><button class="btn g" type="button">שמירת השיוך</button>`;
   li.appendChild(d);d.querySelector('select').focus();
   d.querySelector('button').onclick=()=>{const v=k=>{const e=d.querySelector(`[data-k=${k}]`);return e?e.value:k==='body'?b:''},{inst,amuta,year,...rest}=x;
@@ -92,7 +95,9 @@ window.MosditScope=Object.freeze({
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
   stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
-  draw,watch,assign,target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),all:()=>set({body:'',year:''}),
+  draw,watch,assign,target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),bodyOptions,
+  /* {inst, amuta} of a choice of bodyOptions, or of the choice in the top bar */
+  bodyTag:v=>tagOf({body:v===undefined?S.body:String(v),year:''}),all:()=>set({body:'',year:''}),
   inst:()=>S.body[0]==='i'?S.body.slice(2):'',instName:()=>S.body[0]==='i'?instName(S.body.slice(2)):'',
   schoolYear:()=>S.year[0]==='s'?+S.year.slice(1):0,taxYear:()=>S.year[0]==='t'?+S.year.slice(1):0
 });

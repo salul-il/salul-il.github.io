@@ -11,6 +11,9 @@ create table if not exists public.activity_log (
   action   text not null check (char_length(action) between 1 and 80),
   detail   text not null default '' check (char_length(detail) <= 500)
 );
+-- The screen the action was done in (a topic of the site, never a name), so that each screen can show its own rows (M-123).
+alter table public.activity_log add column if not exists topic text not null default '' check (char_length(topic) <= 60);
+create index if not exists activity_log_user_topic on public.activity_log (user_id, topic, at desc);
 create index if not exists activity_log_user_at on public.activity_log (user_id, at desc);
 alter table public.activity_log enable row level security;
 alter table public.activity_log force row level security;

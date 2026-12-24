@@ -9,6 +9,8 @@ const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey
 }):null;
 const redirect=location.origin+location.pathname;
 const chk=e=>{if(e)throw e};
+let noTopic=false; // activity_log without the column topic
+const noColumn=e=>!!e&&(e.code==='PGRST204'||e.code==='42703');
 const myId=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.id};
 
 window.Backend=Object.freeze({
@@ -165,7 +167,16 @@ window.Backend=Object.freeze({
   /* ---- activity log: append-only; the browser writes 'user' rows, the server writes 'system' rows ---- */
   async logList(limit){const id=await myId();
     const {data,error}=await sb.from('activity_log').select('at,source,action,detail').eq('user_id',id).order('at',{ascending:false}).limit(limit||300);chk(error);return data||[]},
-  async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
+  /* topic: the screen it was done in. The column comes with supabase/activity-log.sql; until then the row is kept without it */
+  async log(action,detail,topic){try{const id=await myId(),row={user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)};
+    if(topic&&!noTopic){const {error}=await sb.from('activity_log').insert({...row,topic:String(topic).slice(0,60)});if(!noColumn(error))return;noTopic=true}
+    await sb.from('activity_log').insert(row)}catch(e){}},
+  /* own rows of some topics, and older rows that carry the topic's name only. Newest first */
+  async logFor(topics,names,limit){const id=await myId(),own=()=>sb.from('activity_log').select('at,source,action,detail').eq('user_id',id);
+    const get=async(l,f)=>(await Promise.all(l.map(async x=>{const {data,error}=await f(own(),x).order('at',{ascending:false}).limit(limit);chk(error);return data||[]}))).flat();
+    let rows=[];if(!noTopic)try{rows=await get(topics,(q,x)=>q.eq('topic',x))}catch(e){if(!noColumn(e))throw e;noTopic=true}
+    const old=await get(names,(q,x)=>noTopic?q.eq('detail',x):q.eq('topic','').eq('detail',x));
+    return rows.concat(old).sort((a,b)=>a.at<b.at?1:a.at>b.at?-1:0).slice(0,limit)},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
   /* a file or a print about to leave the site; returns {at, code}. Called by exports.js, which also marks the file.

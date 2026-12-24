@@ -15,7 +15,8 @@ window.LocalFiles={
     await tx('readwrite',s=>{s.put(o)});return id},
   /* small settings kept the same way (month ''), so they go when the user's files are deleted */
   async getNote(uid,name){const o=await this.get(uid,'note:'+uid+':'+name);return o?JSON.parse(await o.blob.text()):null},
-  async setNote(uid,name,data){await tx('readwrite',s=>{s.put({id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts:Date.now(),blob:new Blob([JSON.stringify(data)])})})},
+  async setNote(uid,name,data){await tx('readwrite',s=>{s.put({id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts:Date.now(),blob:new Blob([JSON.stringify(data)])})});
+    if(window.MosditTrail)MosditTrail.kept(name)},
   async delNote(uid,name){await this.del(uid,'note:'+uid+':'+name)},
   async list(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(({blob,...x})=>x))})},
   async get(uid,id){return tx('readonly',(s,set)=>{const r=s.get(id);r.onsuccess=()=>set(r.result&&r.result.uid===uid?r.result:null)})},

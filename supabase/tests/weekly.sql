@@ -10,13 +10,15 @@ update public.profiles set status='approved', license_until='2027-12-31' where i
 insert into public.items(user_id,key,kind,ts,data) select u, k, 'task', 1, d::jsonb from unnest(array[:U,:V]::uuid[]) u, (values
  ('a','{"name":"סודי","due":"2026-12-01"}'),('b','{"name":"x","due":"2026-12-20"}'),('c','{"name":"x","due":"2026-12-27"}'),('d','{"name":"x","due":"2027-01-02"}'),
  ('e','{"name":"x","due":"2027-01-03"}'),('f','{"name":"x","due":""}'),('g','{"name":"x","due":"2027-02-30"}'),('h','{"name":"x","due":"2026-12-01","done":true}')) q(k,d);
+update public.items set data=data||'{"st":"wait","wait":"edu","by":"שם פרטי"}' where key in ('a','b','h');
+update public.items set data=data||'{"st":"wait","wait":"<b>x"}' where key='c'; update public.items set data=data||'{"st":"work"}' where key='d';
 update t.day set d='2026-12-27';   -- a Sunday
 
 select t.ok(not exists (select 1 from cron.job where jobname='mosdit-weekly-mail'),'installing schedules nothing');
 select t.ok(public.send_weekly_mail()=0 and not exists (select 1 from net.sent),'nobody is ticked in advance');
 select t.be(:U);
 select t.ok(not public.weekly_mail_active(),'off: the site does not show the choice');
-select t.no('select public.weekly_mail_switch(true)','a user cannot turn it on'), t.no('select public.send_weekly_mail()','a user cannot send');
+select t.no('select public.task_holder(''edu'')','a helper of the mail only'), t.no('select public.weekly_mail_switch(true)','a user cannot turn it on'), t.no('select public.send_weekly_mail()','a user cannot send');
 select t.be(null); select t.no('select public.weekly_mail_active()','visitor'); reset role;
 select public.weekly_mail_switch(true); select public.weekly_mail_switch(true);
 select t.ok((select count(*)=1 from cron.job where jobname='mosdit-weekly-mail' and schedule like '% 0'),'on: one job, once a week');
@@ -26,11 +28,13 @@ update auth.users set raw_user_meta_data=raw_user_meta_data||'{"weekly_mail":tru
 update t.day set d='2026-12-28'; select t.ok(public.send_weekly_mail()=0,'only on Sunday');
 update t.day set d='2026-12-27'; select t.ok(public.send_weekly_mail()=1,'only who asked');
 select t.ok((select body->'to'->0->>'email'='week@test.invalid' and body->>'subject' like '%2 באיחור, 2 השבוע%' and h like '%פתוחות: 7<%' and h like '%הישנה ביותר מ-01/12/2026%'
-  and h like '%משבועיים: 1<%' and h like '%27/12, 02/01<%' and h like '%בלי תאריך: 2<%' and body::text not like '%סודי%' from (select body, body->>'htmlContent' h from net.sent) s),'numbers and dates, without names');
+  and h like '%משבועיים: 1<%' and h like '%27/12, 02/01<%' and h like '%בלי תאריך: 2<%' and h like '%מחכות לגורם אחר: 3 (משרד החינוך 2, גורם אחר 1)%' and body::text not like '%סודי%' and body::text not like '%פרטי%' and h not like '%<b>x%' from (select body, body->>'htmlContent' h from net.sent) s),'numbers and dates, without names');
 select t.ok(public.send_weekly_mail()=0,'once a day');
+update public.items set data=data-'st'-'wait'-'by';
 truncate net.sent; update public.profiles set weekly_mail_on=null where id=:U; update auth.users set email='moved@test.invalid' where id=:U;
 insert into public.items(user_id,key,kind,ts,data) select :U,'same'||g,'task',1,'{"name":"x","due":"2026-12-28"}' from generate_series(1,50) g;
 select t.ok(public.send_weekly_mail()=1,'sent after an address change');
+select t.ok((select body->>'htmlContent' not like '%מחכות%' from net.sent),'nobody holds anything up: no such line');
 select t.ok((select body->'to'->0->>'email'='moved@test.invalid' and body->>'subject' like '%52 השבוע%' and h like '%27/12, 28/12, 02/01<%' from (select body, body->>'htmlContent' h from net.sent) s),'to the address of today, and a day is written once');
 truncate net.sent; update public.profiles set weekly_mail_on=null where id=:U; update auth.users set email_confirmed_at=null where id=:U;
 select t.ok(public.send_weekly_mail()=0,'not to an address that was not confirmed');

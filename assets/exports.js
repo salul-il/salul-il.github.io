@@ -77,7 +77,7 @@ const clear=()=>set([]);
 /* Asks the server first. null = do not go on (the user has been told why). */
 async function start(what,rows,how){
   if(!may(how))return null;
-  try{return await Backend.exportStart(what,rows,how)}
+  try{const k=await Backend.exportStart(what,rows,how);MosditTrail.log(how==='print'?'הדפסה':'הורדת קובץ',what);return k}
   catch(e){toast(/export blocked/.test(e.message)?NO[how]:/export limit/.test(e.message)?'הגעת למספר ההורדות וההדפסות המרבי ליום. נסו שוב מחר.':'הפעולה לא נרשמה ביומן, ולכן היא לא בוצעה. נסו שוב.');return null}}
 function save(name,body,type){
   const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=MosditDemo.prefix+name;
@@ -113,7 +113,7 @@ const screenName=()=>{const id=location.hash.slice(1);return /^(t-|edit-)/.test(
 addEventListener('beforeprint',()=>{
   if(document.body.classList.contains('locked')||!free('print'))return;
   mark(ready||{at:new Date()});
-  if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),0,'print').catch(()=>{})});
+  if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),0,'print').then(()=>MosditTrail.log('הדפסה','הדפסת מסך')).catch(()=>{})});
 addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove()});
 /* copying from a screen; what the user types in a field stays theirs */
 for(const ev of ['copy','cut'])document.addEventListener(ev,e=>{

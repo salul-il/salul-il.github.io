@@ -149,7 +149,7 @@ async function screen(mod,m,t,H){
     b.querySelector('#ba').onchange=e=>{picks.forEach(c=>c.checked=e.target.checked&&!warns(row(c.dataset.pick)).length);show();if(e.target.checked&&!on().length)b.querySelector('#bm').textContent='בכל הבקשות יש הערה לבדיקה. אפשר לסמן אותן אחת אחת.'};
     go.onclick=async()=>{const l=on();if(!armed){armed=true;const sum=l.reduce((t,r)=>t+r.amount,0);go.textContent=`ללחוץ שוב לאישור ${l.length===1?'בקשה אחת':l.length+' בקשות'}${sum?', סה״כ '+ils(sum):''}`;return}
       go.disabled=true;picks.forEach(c=>c.disabled=true);b.querySelector('#ba').disabled=true;let done=0;const bad=[];
-      for(const r of l)try{await Backend.reqAct(r.id,r.rev,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++}catch(e){bad.push(title(r)+': '+heb(e))}
+      for(const r of l)try{await Backend.reqAct(r.id,r.rev,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++;MosditTrail.log('בקשה: '+stepName(r,'approve'),'',mod)}catch(e){bad.push(title(r)+': '+heb(e))}
       toast(done===1?'אושרה בקשה אחת':`אושרו ${done} בקשות`);await refresh(true);
       if(bad.length&&box.isConnected){const p=document.createElement('p');p.className='msg';p.setAttribute('role','alert');p.textContent='לא אושרו: '+bad.join(' · ');box.querySelector('#rb').prepend(p)}}}
 
@@ -185,7 +185,7 @@ async function screen(mod,m,t,H){
     b.querySelectorAll('[data-fc]').forEach(i=>i.onchange=async()=>{const r=row(i.closest('[data-r]').dataset.r),say=i.parentNode.querySelector('[data-fm]'),f=i.files[0];delete picked[r.id];
       if(!f){say.textContent='הקובץ נבדק בדפדפן ולא נשלח.';return}say.textContent='בודק…';
       try{const h=await mark(f);if(i.files[0]!==f)return;picked[r.id]=h;say.textContent=h===r.data.file_hash?'✓ זה בדיוק הקובץ שנשלח לאישור.':'✗ זה לא הקובץ שנשלח לאישור. בקשו את הקובץ הנכון, או החזירו לתיקון.'}catch(e){i.value='';say.textContent=e.user||'לא ניתן לקרוא את הקובץ.'}});
-    const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);toast(stepName(r,a));await refresh(true)}
+    const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);MosditTrail.log('בקשה: '+stepName(r,a),'',mod);toast(stepName(r,a));await refresh(true)}
       catch(e){el.disabled=false;toast(heb(e));if(/changed meanwhile/.test(e.message))await refresh(true)}};
     b.querySelectorAll('[data-a]').forEach(el=>{let armed=false;el.onclick=()=>{const li=el.closest('[data-r]'),r=row(li.dataset.r),a=el.dataset.a,n=li.querySelector('[data-n]'),need=(acts(r).find(x=>x[0]===a)||[])[2];
       if(a==='edit'){v.tab=r.kind;edit=r;draw();const f=box.querySelector('#rf');f.scrollIntoView({block:'start'});const i=f.querySelector('input,select');if(i)i.focus({preventScroll:true});return}
@@ -273,7 +273,7 @@ async function screen(mod,m,t,H){
         if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים ״רישום בלבד״.','#fk');
         if(send&&o.pay_to==='none')return bad('הוצאה שכבר שולמה היא לרישום בלבד.','#fy')}
       const bs=[...q('#rf').querySelectorAll('button')];bs.forEach(x=>x.disabled=true);
-      try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
+      try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
       catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=heb(er)}}}
 
   /* an activity planned on the yearly budget screen, which is kept in this browser only */

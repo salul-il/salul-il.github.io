@@ -622,3 +622,11 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   html:has(.mlet),body:has(.mlet),body:has(.mlet) main{background:none!important}.mlet .scroll{box-shadow:none!important;border-radius:0!important}
   .mlet article{break-after:page;border:0;box-shadow:none;background:none;padding:0;margin:0;max-width:none}.mlet article:last-child{break-after:auto}
 }
+
+/* ---------- a task's details, who holds up what, and what was done in a screen ---------- */
+.tlist .tmore{flex:1 1 100%;min-width:0;padding-inline-start:22px}
+.tmore summary{font-weight:400;color:var(--mut);overflow-wrap:anywhere}
+.tmore .fl{padding:8px 0}
+.twho{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-bottom:14px;font-size:14.5px}
+.twho [aria-pressed=true]{font-weight:700;text-decoration:underline}
+@media print{.trail{display:none!important}}
