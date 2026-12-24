@@ -100,7 +100,7 @@ function convRows(rows,H){
   const list=rows.slice(h+1).filter(r=>String(r[ix[1]]??'').trim());
   const on=r=>/^(true|1|כן|v|✓)$/i.test(String(r[ready]??'').trim());
   return {missing:CONV.filter((c,i)=>ix[i]<0),ready:ready>=0,skipped:ready>=0?list.filter(r=>!on(r)).length:0,
-    rows:list.filter(r=>ready<0||on(r)).map(r=>ix.map(i=>i<0?'':String(r[i]??'').trim()))}}
+    rows:list.filter(r=>ready<0||on(r)).map(r=>ix.map((i,k)=>{const v=i<0?'':String(r[i]??'').trim();return k===1?window.MosditValidate.check('id',v).value||v:v}))}} // Excel drops the leading zero of an identity number
 function convCheck(r,num){
   const e=[],id=window.MosditValidate.check('id',r[1]);
   if(!id.ok)e.push('מספר זהות לא תקין');
@@ -116,7 +116,7 @@ function conv(m,t,H){
    <p class="note" id="cm" role="status">בקובץ יש מספרי זהות ונתוני שכר. הוא נקרא בדפדפן בלבד, ולא נשמר ולא נשלח.</p>
    <div class="row"><button class="btn" id="cd" type="button" disabled>הורדת הקובץ לשליחה</button></div>
    <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי הגיליון „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
-  $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+CONV.map(c=>`"${c}"`).join(',')+'\r\n'});
+  $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.xlsx',table:[CONV],text:CONV.map((c,i)=>i).slice(0,TEXTCOLS),form:true});
   $('#cf').onchange=async e=>{const f=e.target.files[0];good=[];$('#cd').disabled=true;$('#cr').innerHTML='';if(!f)return;
     try{const d=convRows(await readFile(f,1e4),H);
       if(!d){$('#cm').textContent='לא מצאתי בקובץ את העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}

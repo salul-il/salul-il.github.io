@@ -85,7 +85,7 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
     b.querySelectorAll('[data-kx]').forEach(x=>x.onchange=()=>{if(x.value&&!/^20\d\d-/.test(x.value))return;cur.docs[x.dataset.kx].x=x.value;touch();again(`[data-kx="${x.dataset.kx}"]`)})}
   $('#kpl').onclick=()=>{const L=find().filter(s=>ask(s).length);if(!L.length)return toast('אין תלמידים שחסר להם מסמך מההורים');letters(L)};
   $('#kx').onclick=()=>{const L=find().filter(s=>lack(s).length);if(!L.length)return toast('אין תלמידים שחסר להם מסמך');
-    MosditExport.file({what:'רשימת מסמכים חסרים לתלמידים',count:L.length,name:'מסמכים חסרים '+today+'.csv',table:[['כיתה','שם',...need.map(d=>d.name)]].concat(L.map(s=>[cn(s),s.name||s.id,...need.map(d=>lack(s).includes(d)?'חסר':'')]))})}}
+    MosditExport.file({what:'רשימת מסמכים חסרים לתלמידים',count:L.length,name:'מסמכים חסרים '+today+'.xlsx',table:[['כיתה','שם',...need.map(d=>d.name)]].concat(L.map(s=>[cn(s),s.name||s.id,...need.map(d=>lack(s).includes(d)?'חסר':'')]))})}}
 
 window.MosditStudentCard=Object.freeze({tab,state,lacking,clean,cleanNeed,lasting,reset(){view={key:'',cls:'',q:'',miss:false,quick:'health'}}});
 })();

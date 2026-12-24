@@ -101,11 +101,12 @@ function sheet(d,P,txt,{esc,ils}){
 
 /* the same report as rows, for a spreadsheet */
 function rows(d,P,txt,{ils}){
-  const show=MosditLicense.show,n=v=>v.toFixed(2),out=[['חלק','נושא','פרט','ערך']],on=k=>!P.hide[k];
+  const show=MosditLicense.show,n=v=>Math.round(v*100)/100,out=[['חלק','נושא','פרט','ערך']],on=k=>!P.hide[k];
   lines(txt.add).forEach(t=>out.push(['החלטה',t,'','']));
   decisions(d,ils,show).filter(x=>on({orgbudget:'budget',cash:'bank',docs:'ready',expenses:'req'}[x.to]||'')).forEach(x=>out.push(['החלטה',x.t,x.now?'דחוף':'לשים לב','']));
-  if(on('budget'))(d.bud||[]).forEach(b=>b.parts.forEach(p=>[['תקציב',p.budget],['בוצע',p.actual],['נשאר',p.left]].forEach(([k,v])=>out.push([PARTS.budget,`${b.name}, ${b.year}: ${p.name}`,k,n(v)]))));
+  if(on('budget'))(d.bud||[]).forEach(b=>b.parts.forEach(p=>[['תקציב',p.budget],['בוצע',p.actual],['מתוכנן שעוד לא בוצע',p.budget-p.left-p.actual],['נשאר',p.left]].forEach(([k,v])=>out.push([PARTS.budget,`${b.name}, ${b.year}: ${p.name}`,k,n(v)]))));
   const k=d.bank;if(on('bank')&&k&&k.P){k.list.forEach(a=>out.push([PARTS.bank,a.name,a.date?'יתרה נכון ל-'+show(a.date):'אין יתרה',a.date?n(a.bal):'']));
+    if(k.list.length>1)out.push([PARTS.bank,'יתרה בכל החשבונות','יתרה נכון ל-'+show(k.P.date),n(k.P.bal)]);
     if(k.mv.n)out.push([PARTS.bank,monthName(d.m),'נכנס',n(k.mv.in)],[PARTS.bank,monthName(d.m),'יצא',n(k.mv.out)]);if(k.planned)out.push([PARTS.bank,'אומדן יתרה',show(k.end),n(k.close)])}
   if(on('ready'))(d.ready||[]).forEach(r=>out.push([PARTS.ready,r.name,LEVEL[r.e?r.e.level:'none'][0],r.e&&r.e.score!=null?r.e.score+'%':'']));
   if(on('req')&&d.req)d.req.rows.filter(r=>['submitted','approved'].includes(r.status)||r.status==='paid'&&r.paid_on.slice(0,7)===d.m).forEach(r=>out.push([PARTS.req,r.title,{submitted:'מחכה לאישור',approved:'אושרה',paid:'שולמה'}[r.status],n(r.amount)]));
@@ -139,7 +140,7 @@ async function monthly(m,t,H){
   $('#ma').oninput=e=>type('add',e.target.value);$('#mn').oninput=e=>type('note',e.target.value);
   box.querySelectorAll('[data-mp]').forEach(c=>c.onchange=()=>{if(c.checked)delete P.hide[c.dataset.mp];else P.hide[c.dataset.mp]=1;store();draw()});
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
-  $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.csv`,table:rows(data,P,txt(),H)});
+  $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.xlsx`,table:rows(data,P,txt(),H)});
   fill();load()}
 window.MosditMonthly={clean,reset(){gen++;D=null;mo=''},decisions,budgets,share};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;

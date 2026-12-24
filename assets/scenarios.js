@@ -116,7 +116,7 @@ async function scenarios(m,t,H){
       catch(er){e.target.value='';toast(er.user||'לא ניתן לקרוא את הקובץ')}};
     if($('#sb'))$('#sb').onchange=e=>{const b=budgets.find(x=>x.id===e.target.value);if(!b)return;const x=OrgBudget.summary(b),v=x.split||x.frame;if(!v)return toast('בתקציב הזה עוד אין סכומים');
       fill({fixed:String(r2(v))},`הוצאות קבועות מהתקציב השנתי של ${b.name}, ${b.year}: ${x.split?'סך החלקים':'המסגרת השנתית'}. אם התקציב כולל שכר, להוריד אותו מהסכום.`)};
-    $('#so').onclick=()=>MosditExport.file({what:'תרחישי תקציב לשלוש שנים',name:'תרחישי-תקציב.csv',table:[['תרחיש','שנה','תלמידים','הכנסות','עלות שכר','שאר ההוצאות','הכנסות פחות הוצאות']].concat([['בלי שינוי',null]].concat(P.list.map(x=>[x.name||'בלי שם',x])).flatMap(([nm,x])=>run(P.base,x).map((y,i)=>[nm,yn(i),y.students,y.income,y.salary,y.other,y.left])))});
+    $('#so').onclick=()=>MosditExport.file({what:'תרחישי תקציב לשלוש שנים',name:'תרחישי-תקציב.xlsx',table:[['תרחיש','שנה','תלמידים','הכנסות','עלות שכר','שאר ההוצאות','הכנסות פחות הוצאות']].concat([['בלי שינוי',null]].concat(P.list.map(x=>[x.name||'בלי שם',x])).flatMap(([nm,x])=>run(P.base,x).map((y,i)=>[nm,yn(i),y.students,y.income,y.salary,y.other,y.left])))});
     $('#sp').onclick=()=>MosditExport.print('תרחישי תקציב לשלוש שנים',P.list.length);
     live();if(focus){const f=box.querySelector(focus);if(f){if(!f.matches('button,input,select'))f.tabIndex=-1;f.focus({preventScroll:true})}}}
   draw()}

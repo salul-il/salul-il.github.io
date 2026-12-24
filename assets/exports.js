@@ -1,6 +1,7 @@
 /* exports.js: every file that leaves the site goes through here (M-033, M-034).
    - The server gives each export a number and records who, when and what in audit_log (supabase/export-control.sql).
-   - A file for people (table) gets a visible last line, and the number again in two ways nobody notices.
+   - A file for people (table) is an Excel file (sheet.js). It gets a visible last line, and the number again, hidden after
+     the headings. A CSV (o.csv) hides it in a second way too.
    - A file for another system (body) is recorded, and never changed.
    - A printed page carries the name and time across it.
    - An admin may switch off download, copy or print for a user.
@@ -38,6 +39,11 @@ function csv(rows,k){
     return w.map(s=>must(s)||i&&ring&&ring[n++%ring.length]==='1'?quote(s):s).join(',')});
   const l=safe(line(k))+(k.code?zw(k.code):'');
   return '\uFEFF'+out.concat('',must(l)?quote(l):l).join('\r\n')+'\r\n'}
+
+/* the same rows as an Excel file. The hidden number follows the first heading, the last one and the visible line. */
+function book(rows,k,o={}){
+  const z=k.code?zw(k.code):'',h=rows[0],top=h.map((c,i)=>i&&i<h.length-1?c:String(c??'')+z);
+  return MosditSheet.xlsx([top,...rows.slice(1)],{name:o.name,text:o.text,note:o.form?'':line(k)+z})}
 
 /* ---------- from a file back to the number ---------- */
 /* every cell of a CSV text, and whether it was written in quotes */
@@ -83,21 +89,24 @@ function save(name,body,type){
   const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=MosditDemo.prefix+name;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 /* o: {what: kind of file for the log (no names), name: file name, and one of
-     table: rows for a marked CSV, or body + type: a file that another system reads, recorded but not changed
+     table: rows for a marked Excel file (csv:true: a marked CSV), or body + type: a file that another system reads, recorded but not changed
        (body may be a function that gets the visible line, for a document that can carry it);
+     text: columns of the table that stay text for whatever is typed later; form:true: an empty form, without the visible line;
      count: how many people or lines it holds (default: the rows of the table)}
    Resolves to true when the file was handed over. */
 async function file(o){
   if(!MosditDemo.canExport(o)){toast('במוסד לדוגמה אפשר להוריד רק טבלאות. קובץ לגיבוי או למערכת אחרת לא יורד ממנו.');return false}
   const k=await start(o.what,o.count??(o.table?Math.max(0,o.table.length-1):0),'download');if(!k)return false;
-  if(o.table)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
+  if(o.table&&o.csv)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');
+  else if(o.table)save(o.name.replace(/\.csv$/,'.xlsx'),book(o.table,k,{...o,name:o.what}));
+  else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
   return true}
 /* The user's own data (account-data.js): a right by law, so a limit on downloads does not stop it. The server has already
    recorded it; the number is an extra, and without it the file still goes out. */
 async function own(name,kind,make){
   let k={at:new Date()};if(free('download'))try{k=await Backend.exportStart('קובץ נתוני החשבון',0,'download')}catch(e){}
   const d=make();
-  if(kind==='csv')save(name,csv(d,k),'text/csv;charset=utf-8');
+  if(kind==='xlsx')save(name,book(d,k,{name:'נתוני החשבון'}));
   else save(name,JSON.stringify({...d,file_mark:{text:line(k),...(k.code?{number:k.code}:{})}},null,2),'application/json')}
 async function copy(text,done){if(!may('copy'))return false;
   try{await navigator.clipboard.writeText(text);toast(done||'הועתק');return true}catch(e){toast('ההעתקה נחסמה בדפדפן');return false}}
@@ -108,13 +117,21 @@ async function copy(text,done){if(!may('copy'))return false;
 let ready=null;
 const mark=k=>{let e=document.querySelector('#pmark');if(!e){e=document.createElement('div');e.id='pmark';e.setAttribute('aria-hidden','true');document.body.appendChild(e)}
   const s=`<span>${esc(line(k).replace('קובץ מספר','הדפסה מספר'))}</span>`;e.innerHTML=s+s+s};
-async function print(what,count){const k=await start(what,count||0,'print');if(!k)return false;ready=k;try{window.print()}finally{ready=null}return true}
+/* the name of the page is the name that the browser offers for a PDF */
+async function print(what,count){const k=await start(what,count||0,'print');if(!k)return false;const t=document.title;ready=k;document.title=what+' '+new Date(k.at||Date.now()).toLocaleDateString('he-IL').replace(/\./g,'-');
+  try{window.print()}finally{ready=null;document.title=t}return true}
+/* A table wider than the page would be cut. It is made smaller to fit, and a very wide one also turns the page on its side. */
+const PAGE=690,SIDE=1030;
+function fit(){const T=[...document.querySelectorAll('#main .scroll>table:not(.ttg)')].filter(t=>t.offsetWidth).map(t=>{const s=t.style,o=[s.width,s.minWidth];s.minWidth='0';s.width='min-content';const w=t.offsetWidth;[s.width,s.minWidth]=o;return[t,w]});
+  const side=T.some(([,w])=>w>PAGE*1.35);document.body.classList.toggle('pwide',side);
+  for(const[t,w]of T){const z=(side?SIDE:PAGE)/w;if(z<1)t.style.setProperty('--pz',Math.max(.4,z).toFixed(3))}}
+const unfit=()=>{document.body.classList.remove('pwide');document.querySelectorAll('#main .scroll>table').forEach(t=>t.style.removeProperty('--pz'))};
 const screenName=()=>{const id=location.hash.slice(1);return /^(t-|edit-)/.test(id)?'נושא אישי':window.MosditApp&&MosditApp.topicName(id)||'מסך במערכת'};
 addEventListener('beforeprint',()=>{
   if(document.body.classList.contains('locked')||!free('print'))return;
-  mark(ready||{at:new Date()});
+  mark(ready||{at:new Date()});fit();
   if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),0,'print').then(()=>MosditTrail.log('הדפסה','הדפסת מסך')).catch(()=>{})});
-addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove()});
+addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove();unfit()});
 /* copying from a screen; what the user types in a field stays theirs */
 for(const ev of ['copy','cut'])document.addEventListener(ev,e=>{
   if(free('copy')||e.target.closest&&e.target.closest('input,textarea')||document.body.classList.contains('locked'))return;
@@ -151,5 +168,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'לא ניתן לקרוא את הקובץ.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,strip,csv,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,strip,csv,book,decode});
 })();

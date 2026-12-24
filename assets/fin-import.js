@@ -72,7 +72,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
       const to=await window.SectionPicker.open({root:m,esc,title:'לאיזה סעיף שייכת השורה?',sub:`${r.name} · ${use().map(([,yr])=>ils(amount(r,yr))).join(' · ')}`,groups,skip,cats:()=>[],cur:{k:r.k},hint:HINT[r.grp]||'',plain:true});
       if(!to||rep!==R||!live())return;r.k=to.k;r.why='';r.ok=to.k!=='skip';dirty=true;show();const b=$('#rr tr.ch [data-rs]')||$(`[data-rs="${t.dataset.rs}"]`);if(b)b.focus({preventScroll:true})}});
   $('#rt').onclick=()=>{const y=num(field('cur','year').value)||new Date().getFullYear()-1;
-    window.MosditExport.file({what:'תבנית לדוח כספי',name:'תבנית-דוח-כספי.csv',count:0,table:[['סעיף',String(y),String(y-1)],...labels.map(l=>[l[1],'',''])]})};
+    window.MosditExport.file({what:'תבנית לדוח כספי',name:'תבנית-דוח-כספי.csv',csv:true,count:0,table:[['סעיף',String(y),String(y-1)],...labels.map(l=>[l[1],'',''])]})};
   return{
     /* a trial balance replaced the amounts of this year */
     replaced(y){sent[y]={};if(rep)show()},

@@ -4,7 +4,7 @@
 (function(){
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'';
+const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'',at=v=>v?new Date(v):''; // at: a real date in the Excel file
 const toast=t=>MosditAuth.toast(t),heb=e=>MosditAuth.heb(e);
 
 /* ---------- files ---------- */
@@ -17,24 +17,24 @@ function toRows(d){
   const own={};for(const i of d.items)if(i.kind==='topic')own['t-'+i.key]=i.data.name;
   const topic=id=>own[id]||MosditApp.topicName(id)||id||'';
   const rows=[['סוג','תאריך','נושא','כותרת','תוצאה','פירוט']];
-  for(const [k,n] of Object.entries(ACCOUNT))rows.push(['פרטי החשבון','','',n,DATES.includes(k)?dt(d.account[k]):text(d.account[k]),'']);
+  for(const [k,n] of Object.entries(ACCOUNT))rows.push(['פרטי החשבון','','',n,DATES.includes(k)?at(d.account[k]):text(d.account[k]),'']);
   for(const i of d.items){const x=i.data;rows.push(
-    i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
-    i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
-    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst||x.amuta?`${x.name} (${x.inst||x.amuta})`:'סיכום במייל',x.inst||x.amuta?'':x.mail,x.inst?docsText(x):x.amuta?MosditAmuta.text(x):'']:
-    [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
-  for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
-  for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',dt(b.created_at),'',b.inst,'',text(b.senders)]);
-  for(const w of (d.mail||{}).waiting||[])rows.push(['מייל שמחכה לאישור',dt(w.created_at),'',w.title,w.due?'עד '+w.due:'',w.from]);
-  for(const o of d.memberships||[])rows.push(['שיוך למוסד',dt(o.created_at),'',o.org,o.role,o.title]);
-  for(const s of d.signins||[])rows.push(['יומן כניסות',dt(s.at),'',MosditSignins.kindName(s.kind),s.agent,s.ip]); // only in an admin's export
-  for(const a of d.activity)rows.push(['יומן פעילות',dt(a.at),'',a.action,'',a.detail]);
+    i.kind==='calc'?[KIND.calc,at(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
+    i.kind==='topic'?[KIND.topic,at(i.ts),x.name,x.desc,x.formula,x.fields]:
+    i.kind==='docs'?[KIND.docs,at(i.ts),topic('docs'),x.inst||x.amuta?`${x.name} (${x.inst||x.amuta})`:'סיכום במייל',x.inst||x.amuta?'':x.mail,x.inst?docsText(x):x.amuta?MosditAmuta.text(x):'']:
+    [KIND[i.kind]||i.kind,at(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
+  for(const s of d.support||[])rows.push(['פנייה למנהל',at(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
+  for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',at(b.created_at),'',b.inst,'',text(b.senders)]);
+  for(const w of (d.mail||{}).waiting||[])rows.push(['מייל שמחכה לאישור',at(w.created_at),'',w.title,w.due?'עד '+w.due:'',w.from]);
+  for(const o of d.memberships||[])rows.push(['שיוך למוסד',at(o.created_at),'',o.org,o.role,o.title]);
+  for(const s of d.signins||[])rows.push(['יומן כניסות',at(s.at),'',MosditSignins.kindName(s.kind),s.agent,s.ip]); // only in an admin's export
+  for(const a of d.activity)rows.push(['יומן פעילות',at(a.at),'',a.action,'',a.detail]);
   return rows}
 async function download(userId,kind){
   const d=await Backend.exportAccount(userId),day=new Date().toLocaleDateString('sv-SE');
-  await MosditExport.own(`mosdit-${day}.${kind}`,kind,()=>kind==='csv'?toRows(d):d)}
+  await MosditExport.own(`mosdit-${day}.${kind}`,kind,()=>kind==='xlsx'?toRows(d):d)}
 const onDownload=(b,userId)=>{b.onclick=async()=>{b.disabled=true;try{await download(userId,b.dataset.xp);toast('הקובץ ירד')}catch(e){toast(heb(e))}finally{b.disabled=false}}};
-const XBTN='<button class="btn g" type="button" data-xp="csv">קובץ לאקסל</button><button class="btn g" type="button" data-xp="json">קובץ מלא (JSON)</button>';
+const XBTN='<button class="btn g" type="button" data-xp="xlsx">קובץ לאקסל</button><button class="btn g" type="button" data-xp="json">קובץ מלא (JSON)</button>';
 
 /* ---------- the user's own account page ---------- */
 async function account(acc,isAdmin){

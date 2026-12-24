@@ -117,7 +117,7 @@ function promote(list,year,top,by={}){const o={rows:[],list:[],n:{up:0,stay:0,do
 /* ---------- files out ---------- */
 /* a value that starts like a formula is kept as text when the file is opened in Excel */
 /* every list that leaves here is numbered and recorded (exports.js) */
-const csvOut=(what,count,name,rows)=>MosditExport.file({what,count,name:name+'.csv',table:rows});
+const csvOut=(what,count,name,rows)=>MosditExport.file({what,count,name:name+'.xlsx',table:rows});
 const TPL=['מספר זהות','שם משפחה','שם פרטי','כיתה','מסלול','תאריך לידה','תאריך כניסה','תאריך עזיבה'];
 /* a saved file is input like any other: only known fields come in, as text */
 function load(o){const s=fresh(),d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
@@ -184,7 +184,7 @@ function students(m,t,H){
       edit=null;touch();toast('נשמר ברשימה');go('list');m.querySelector('#sbody [data-s=id]').focus()};
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה');
-    $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+TPL.join(',')+'\r\n'});
+    $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.xlsx',table:[TPL],text:[0],form:true});
     if($('#ex'))$('#ex').onclick=()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list');MosditScope.watch(m,'students')};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!S.list.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
       em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({...MosditScope.kept(S),year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}if(S)S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר.'}};
@@ -220,7 +220,7 @@ function students(m,t,H){
     $('#gl').onchange=e=>{S.level=e.target.value;S.man={};go('fund')};
     b.querySelectorAll('[data-mn],[data-mr]').forEach(i=>i.onchange=()=>{const k=i.dataset.mn||i.dataset.mr,f=i.dataset.mn?'n':'rate',o=S.man[k]=S.man[k]||{};if(i.value.trim()==='')delete o[f];else o[f]=Math.max(0,num(i.value));
       const a=[...b.querySelectorAll('[data-mn],[data-mr]')],x=a.indexOf(i);setTimeout(()=>{const to=a.indexOf(document.activeElement);go('fund');const n=m.querySelectorAll('#sbody [data-mn],#sbody [data-mr]')[to>=0?to:x];if(n)n.focus()},0)});
-    $('#gx').onclick=()=>{if(!D.rows.length)return toast('אין עדיין נתונים');csvOut('פער מצבת ותקצוב',D.rows.length,'פער מצבת ותקצוב '+S.month.replace('/','-'),[['כיתה','מסלול','במצבת','מתוקצבים','פער','סכום לתלמיד לחודש','שווי הפער לחודש']].concat(D.rows.map(r=>[label(r.g,r.p),r.t,r.have,r.known?r.st:'',r.known?r.d:'',r.rate?r.rate.toFixed(2):'',r.d&&r.rate?r.val.toFixed(2):'']),[['סה"כ חסר','','','',D.missN,'',D.miss.toFixed(2)],['סה"כ עשוי להתקזז','','','',D.overN,'',D.over.toFixed(2)]]))}}
+    $('#gx').onclick=()=>{if(!D.rows.length)return toast('אין עדיין נתונים');csvOut('פער מצבת ותקצוב',D.rows.length,'פער מצבת ותקצוב '+S.month.replace('/','-'),[['כיתה','מסלול','במצבת','מתוקצבים','פער','סכום לתלמיד לחודש','שווי הפער לחודש']].concat(D.rows.map(r=>[label(r.g,r.p),r.t,r.have,r.known?r.st:'',r.known?r.d:'',r.rate||'',r.d&&r.rate?r.val:'']),[['סה"כ חסר','','','',D.missN,'',D.miss],['סה"כ עשוי להתקזז','','','',D.overN,'',D.over]]))}}
 
   function report(b){const $=s=>b.querySelector(s),now=iso(new Date()),C=check(S.list,S.year),cmp=S.theirs.length>0;
     const D=cmp?diff(S.list,S.theirs,now):null,fix=S.list.filter(s=>inOn(s,now)&&C[s.key].errors.length),err=s=>C[s.key]&&C[s.key].errors.length;

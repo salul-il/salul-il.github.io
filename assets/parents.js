@@ -119,7 +119,7 @@ async function parents(m,t,H){
     $('#slt').onclick=()=>{const L=shown().filter(o=>o.a.open>0);if(!L.length){$('#sxm').textContent='אין ברשימה המוצגת תלמידים עם יתרה פתוחה.';return}letters(s,L.map(o=>o.k))};
     $('#sc').onchange=e=>{cls=e.target.value;rows()};$('#so').onchange=e=>{only=e.target.value;rows()};
     $('#sx').onclick=async()=>{const R=shown(),x=$('#sxm');if(!R.length){x.textContent='אין מה להוריד.';return}
-      const f=v=>(v/100).toFixed(2);if(!await MosditExport.file({what:'תשלומי הורים, מצב הגבייה',name:`mosdit-parents-${now}.csv`,table:[['תלמיד','כיתה','הורה','סך החיוב','שולם','עתידי','פתוח','באיחור','שולם מעבר לחיוב'],...R.map(({k,a})=>[k.name,k.cls,k.parent,f(a.total),f(a.paid),f(a.wait),f(a.open),f(a.late),f(a.credit)])]})){x.textContent='הקובץ לא ירד.';return}x.textContent=`הקובץ ירד, ${R.length} תלמידים. הוא לא מוצפן ויש בו שמות, אז שומרים אותו במקום מוגן.`};
+      const f=v=>v/100;if(!await MosditExport.file({what:'תשלומי הורים, מצב הגבייה',name:`תשלומי הורים ${now}.xlsx`,count:R.length,table:[['תלמיד','כיתה','הורה','סך החיוב','שולם','עתידי','פתוח','באיחור','שולם מעבר לחיוב'],...R.map(({k,a})=>[k.name,k.cls,k.parent,f(a.total),f(a.paid),f(a.wait),f(a.open),f(a.late),f(a.credit)]),['סה״כ','','',...['total','paid','wait','open','late','credit'].map(k=>f(R.reduce((x,o)=>x+o.a[k],0)))]]})){x.textContent='הקובץ לא ירד.';return}x.textContent=`הקובץ ירד, ${R.length} תלמידים. הוא לא מוצפן ויש בו שמות, אז שומרים אותו במקום מוגן.`};
     rows();card()}
 
   /* ---- letters: what is open, for one family on each page ---- */

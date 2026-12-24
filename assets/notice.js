@@ -58,17 +58,9 @@ const par=(s,o={})=>`<w:p><w:pPr>${o.keep?'<w:keepNext/>':''}<w:bidi/><w:spacing
 const tbl=(head,rows)=>{const n=head.length,w=Math.floor(9600/n),cell=(s,b)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${b?'<w:shd w:val="clear" w:color="auto" w:fill="EDEFF2"/>':''}</w:tcPr>${par(s,{b,sa:20,sb:20,z:19})}</w:tc>`;
   return `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${w*n}" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="8A8F98"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(n)}</w:tblGrid>${[head,...rows].map((r,i)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map(x=>cell(x,!i)).join('')}</w:tr>`).join('')}</w:tbl>${par('',{sa:40,z:10})}`};
 function docXml(B){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${B.map(b=>b.title?par(b.title,{b:1,z:30,c:1}):b.c?par(b.c,{c:1,z:19,sa:160}):b.h?par(b.h,{b:1,sb:120,sa:40,keep:1}):b.p?par(b.p):b.sign?par(b.sign.join('          '),{sb:360}):tbl(b.head,b.rows)).join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1150" w:bottom="1000" w:left="1150" w:header="500" w:footer="500" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`}
-/* a zip without compression, enough for a small Word file */
-const CRC=(()=>{const T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c}return u=>{let c=~0;for(const b of u)c=T[(c^b)&255]^(c>>>8);return ~c>>>0}})();
-function zip(files){const te=new TextEncoder(),out=[],dir=[];let at=0;
-  const le=(...a)=>{const u=[];for(const [v,n] of a)for(let i=0;i<n;i++)u.push(v>>>(8*i)&255);return new Uint8Array(u)};
-  for(const [name,text] of files){const n=te.encode(name),d=te.encode(text),c=CRC(d),m=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[n.length,2],[0,2]];
-    out.push(le([0x04034b50,4],...m),n,d);dir.push(le([0x02014b50,4],[20,2],...m,[0,2],[0,2],[0,2],[0,4],[at,4]),n);at+=30+n.length+d.length}
-  const size=dir.reduce((s,x)=>s+x.length,0);
-  return new Blob([...out,...dir,le([0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[at,4],[0,2])],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
-const docx=B=>zip([
+const docx=B=>window.MosditSheet.zip([
   ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
-  ['word/document.xml',docXml(B)]]);
+  ['word/document.xml',docXml(B)]],'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 window.MosditNotice={FORM,BASIS,build,html,docx,due,money,show};
 })();

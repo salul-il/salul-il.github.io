@@ -40,7 +40,8 @@
 .abh{font-weight:700}
 .abt td select{max-width:22em}
 .onprint{display:none}
-@media print{.onprint{display:inline}}
+@media print{.onprint{display:inline}div.onprint{display:block}.ttland{page:wide}.ttland .onprint+.onprint{break-before:page}
+  .ttg tbody{break-inside:avoid}.ttg td{height:26px;min-width:0}.ttg td div,.ttg :is(th,small){font-size:8.5pt;padding:1px 3px;line-height:1.2}}
 @media screen and (max-width:640px){
   .abt thead{display:none}.abt,.abt tbody{display:block}
   .abt tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;border-bottom:1px solid var(--line)}

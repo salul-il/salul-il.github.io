@@ -190,13 +190,16 @@ function timetable(m,t,H){
     const L0=view.k==='class'?v.classes:view.k==='person'?v.staff:null;if(L0&&!L0.some(x=>x.id===view.id))view.id=L0[0].id;
     const L1=slotsOf(v),name=id=>esc((v.staff.find(x=>x.id===id)||{}).name),ds=DAYS.map((n,i)=>i).filter(i=>v.hours[i]);let body='',title='';
     /* rows are day and hour; one column for each class or staff member */
-    const wide=(cols,cell)=>`<div class="scroll"><table class="ttg"><thead><tr><th>יום</th><th>שעה</th>${cols.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${ds.map(d=>Array.from({length:v.hours[d]},(_,i)=>`<tr class="${i?'':'day'}">${i?'':`<th rowspan="${v.hours[d]}">${DAYS[d]}</th>`}<th>${i+1}</th>${cols.map(c=>`<td>${cell(c,d,i+1)}</td>`).join('')}</tr>`).join('')).join('')}</tbody></table></div>`;
+    const one=(cols,cell)=>`<div class="scroll"><table class="ttg"><thead><tr><th>יום</th><th>שעה</th>${cols.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead>${ds.map(d=>'<tbody>'+Array.from({length:v.hours[d]},(_,i)=>`<tr class="${i?'':'day'}">${i?'':`<th rowspan="${v.hours[d]}">${DAYS[d]}</th>`}<th>${i+1}</th>${cols.map(c=>`<td>${cell(c,d,i+1)}</td>`).join('')}</tr>`).join('')+'</tbody>').join('')}</table></div>`;
+    /* on paper: up to ten columns on a page, and the next ones on pages of their own */
+    const wide=(cols,cell)=>{if(cols.length<=10)return one(cols,cell);const n=Math.ceil(cols.length/Math.ceil(cols.length/10));
+      return `<div class="noprint">${one(cols,cell)}</div>`+Array.from({length:Math.ceil(cols.length/n)},(_,i)=>`<div class="onprint">${one(cols.slice(i*n,i*n+n),cell)}</div>`).join('')};
     const at=(f,d,h)=>L1.filter(x=>x.d===d&&x.h===h&&f(x)),cls=x=>`<div class="k-front">${esc(x.b)}${x.b?'<br>':''}<small>${name(x.s)}</small></div>`,mine=x=>`<div class="k-${x.t}">${esc(slotText(v,x))}</div>`;
     if(view.k==='all'){title='מערכת כללית';body=wide(v.classes,(c,d,h)=>at(x=>x.t==='front'&&x.c===c.id,d,h).map(cls).join(''))}
     if(view.k==='inst'){title='מערכת מוסדית';body=wide(v.staff,(c,d,h)=>at(x=>x.s===c.id,d,h).map(mine).join(''))}
     if(view.k==='class'){title='מערכת כיתה '+esc(v.classes.find(x=>x.id===view.id).name);body=grid(v,(d,h)=>at(x=>x.t==='front'&&x.c===view.id,d,h).map(cls).join(''))}
     if(view.k==='person'){const A=v.acts.filter(a=>!a.who||a.who===view.id);title='מערכת אישית: '+name(view.id);body=grid(v,(d,h)=>at(x=>x.s===view.id,d,h).map(mine).join(''))+(A.length?`<h2>פעילות מחוץ לשעות הלימודים</h2><ul class="vlist">${A.map(a=>`<li>${show(a.date)}: ${esc(a.name)}${num(a.hours)?', '+n2(num(a.hours))+' שעות':''}</li>`).join('')}</ul>`:'')}
-    B().innerHTML=`<div class="panel noprint"><div class="fl"><label class="f">תצוגה<select id="wk">${opt(K,view.k)}</select></label>${L0?pick('wi',L0,view.id,view.k==='class'?'כיתה':'עובד'):''}</div><div class="row"><button class="btn g" id="wp" type="button">הדפסה</button></div></div><div class="sec ttprint"><h2>${title}</h2><p class="note">בתוקף מ-${show(v.from)} עד ${show(v.to)}</p>${body}</div>`;
+    B().innerHTML=`<div class="panel noprint"><div class="fl"><label class="f">תצוגה<select id="wk">${opt(K,view.k)}</select></label>${L0?pick('wi',L0,view.id,view.k==='class'?'כיתה':'עובד'):''}</div><div class="row"><button class="btn g" id="wp" type="button">הדפסה</button></div></div><div class="sec ttprint ttland"><h2>${title}</h2><p class="note">בתוקף מ-${show(v.from)} עד ${show(v.to)}</p>${body}</div>`;
     $('#wk').onchange=e=>{view={k:e.target.value,id:''};draw()};if($('#wi'))$('#wi').onchange=e=>{view.id=e.target.value;draw()};$('#wp').onclick=()=>window.MosditExport.print('מערכת שעות',V().staff.length)},
 
   plan(){const v=V();if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;

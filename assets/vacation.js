@@ -170,8 +170,8 @@ function vacation(m,t,H){
     /* the file holds names and identity numbers, so the export is recorded first (kind and row count only) and the file is marked */
     q('#rcsv').onclick=async()=>{if(!o.W.length)return toast('אין עדיין עובדים בטבלה');
       const rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;
-      const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)']].concat(o.W.map((w,i)=>[i+1,w.name.trim(),w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate)]),[['סה"כ','','','',o.total,r2(o.pay)]]);
-      await MosditExport.file({what:'דוח ביצוע חופשה',count:o.W.length,name:'דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.csv',table:L})};
+      const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)']].concat(o.W.map((w,i)=>[i+1,w.name.trim(),V.check('id',w.id).value||w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate)]),[['סה"כ','','','',o.total,r2(o.pay)]]);
+      await MosditExport.file({what:'דוח ביצוע חופשה',count:o.W.length,name:'דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.xlsx',table:L})};
     q('#rsave').onclick=()=>{if(!o.total)return toast('אין עדיין נתונים לשמירה');saveCalc(t.id,'דוח ביצוע · '+vname(S.vacs[S.rv],S.rv),o.pay?ils0(o.pay):nf.format(o.total)+' שעות',nf.format(o.total)+' שעות · '+o.W.length+' עובדים',{_tab:'report',...typed(),_rv:S.rv})};
     draw();
   }
