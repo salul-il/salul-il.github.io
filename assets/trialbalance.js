@@ -22,7 +22,7 @@ const COLS={sort:['מיון','קוד מיון','קבוצת מיון','סעיף',
   bal:['יתרת סגירה','יתרה סופית','יתרה נוכחית','יתרה מצטברת','יתרה לתאריך','יתרה','הפרש','יתרה בשח','סכום'],open:['יתרת פתיחה','יתרה פתיחה','פתיחה','יתרה קודמת']};
 const cell=s=>flat(s).replace(/#/g,'').replace(/\s*-\s*/g,'-').trim();
 const isHead=o=>o.code>=0&&o.name>=0&&(o.debit>=0&&o.credit>=0||o.bal>=0);
-const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2'));
+const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>s.length<60&&NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2'));
 const headOf=(row,findCol)=>{const h=row.map(cell),o={};Object.keys(COLS).forEach(k=>o[k]=findCol(h,COLS[k]));return o};
 
 /* PDF lines to rows, always in the order of ORDER: amounts go to the column whose heading is nearest */
