@@ -45,7 +45,7 @@ function load(o){if(o.kind)throw new Error('format');const p=fresh(),keys=new Se
 
 /* ---------- file import ---------- */
 const COLS=[['','לא לקלוט'],['name','שם'],['id','מספר מזהה'],['bank','בנק'],['branch','סניף'],['account','חשבון'],['iban','IBAN'],['address','כתובת'],['amount','סכום'],['ref','אסמכתה']];
-const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת\.?ז|ח\.?פ|ע\.?ר|ע\.?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
+const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת[."]?ז|ח[."]?פ|ע[."]?ר|ע[."]?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
 const hn=h=>String(h??'').replace(/[״”“]/g,'"').replace(/[׳’:*]/g,'').replace(/\s+/g,' ').trim();
 /* finds the header row in the first rows and maps each column by its title. alias: {field: pattern}, must: the field
    without which a row is not a header */
