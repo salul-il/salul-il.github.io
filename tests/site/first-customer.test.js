@@ -158,7 +158,8 @@ step('the admin opens the owner and its institution, and invites the customer to
 step('the customer joins as a manager, and sees the institution only after two-factor sign-in', async () => {
   await again(B); await inside(B); await shows(B, '#main', /הזמנה למוסד/); await S.show(B, 'members');
   await B.click('[data-yes]'); await shows(B, '#main', /רק עם אימות דו-שלבי/); assert.ok(!(await text(B, '#main')).includes('הזמנת משתמש'));
-  await S.show(B, 'account'); await B.click('#mfa-on'); await B.fill('#mfa-box input', CODE); await B.click('#mfa-box button'); await shows(B, '#main', /כיבוי אימות דו-שלבי/);
+  await S.show(B, 'account'); await B.click('#mfa-on'); await B.fill('#mfa-box [data-in] input', PASS); await B.click('#mfa-box [type=submit]');
+  await B.fill('#mfa-box .enroll input', CODE); await B.click('#mfa-box .enroll button'); await shows(B, '#main', /כיבוי אימות דו-שלבי/);
   await S.show(B, 'members'); await shows(B, '#ms h2', new RegExp(OWNER));
   await B.fill('[data-kid] [data-k=name]', SCHOOL); await B.fill('[data-kid] [data-k=code]', '123456'); await B.click('[data-kid] button');
   await B.click(`[aria-label="ניהול ${SCHOOL}"]`); await shows(B, '#ms h2', new RegExp(SCHOOL));
