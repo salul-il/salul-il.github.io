@@ -11,7 +11,8 @@ const parentsOf = (id, name) => ({ id, name, year: 'תשפ״ז', kids: [{ id: 'k
 const OLD = {
   timetable: { v: 1, cur: 'one', versions: [version('one', '2026-09-01', 'עובד ישן')] },
   cash: { accounts: [{ id: 'acc1', name: 'ראשי', rows: [], manual: { bal: 1000, date: '2026-12-20' }, line: 0 }, { id: 'acc2', name: 'משני', rows: [], manual: { bal: 500, date: '2026-12-20' }, line: 0 }],
-    plan: [{ id: 'pl1', dir: 'out', kind: 'salary', name: 'שכר', amount: 100, freq: 'm', day: 28, from: '', to: '', src: '' }], end: 'cal', parents: false, rate: '100', supp: false, suppDay: '10' },
+    plan: [{ id: 'pl1', dir: 'out', kind: 'salary', name: 'שכר', amount: 100, freq: 'm', day: 28, from: '', to: '', src: '' }],
+    commits: [{ id: 'ct1', type: 'ins', name: 'ביטוח ישן', end: '2027-08-31', after: 'ask', before: 30, amount: 0, freq: '1', pay: '' }], end: 'cal', parents: false, rate: '100', supp: false, suppDay: '10' },
   parents: [parentsOf('p1', 'רשימה ישנה')],
   absence: { v: 1, rows: [{ id: 'r1', who: 'sone', from: '2026-12-24', to: '2026-12-24', type: 'sick' }], covers: {}, ext: [], off: [], offer: ['win'], ind: false, admin: false }
 };
@@ -68,6 +69,20 @@ test('expected amounts: a new line belongs to the chosen body, and an edit keeps
   await choose(''); await p.click('[data-ct=plan]');
   const row = p.locator('#main tr', { hasText: 'מוסד ראשון' }); await row.locator('[data-e]').click(); await p.fill('#cam', '80'); await p.click('#cp button[type=submit]');
   assert.deepEqual((await kept('cash')).plan.map(l => [l.amount, l.inst]), [[100, undefined], [80, '111111']]);
+});
+
+test('commitments: each body has its own, an edit and a deletion leave the others, and an accepted payment gets the same body', async () => {
+  await choose(A); await p.click('[data-ct=com]'); assert.equal(await free(), 'התחייבות אחת בלי שיוך לא מוצגת כאן');
+  await p.fill('#kn', 'שכירות'); await p.fill('#km', '900'); await p.fill('#kp', '2027-01-10'); await p.click('#kf button[type=submit]');
+  const list = async () => (await kept('cash')).commits.map(c => [c.name, c.inst]);
+  assert.deepEqual(await list(), [['ביטוח ישן', undefined], ['שכירות', '111111']]);
+  await choose(B); await p.click('[data-ct=com]'); assert.ok(!(await main()).includes('שכירות 10') && await p.locator('[data-kr]').count() === 0, 'nothing of the other bodies');
+  await choose(''); await p.click('[data-ct=com]'); assert.equal(await p.locator('[data-kr]').count(), 2);
+  await p.locator('#main tr', { hasText: 'שכירות' }).locator('[data-ke]').click(); await p.fill('#kn', 'שכירות חדשה'); await p.click('#kf button[type=submit]');
+  await p.click('[data-ct=plan]'); await p.click('[data-sc]'); await kept('cash');
+  let d = await kept('cash'); assert.deepEqual(d.commits.map(c => [c.name, c.inst]), [['ביטוח ישן', undefined], ['שכירות חדשה', '111111']]);
+  assert.deepEqual(d.plan.filter(l => l.src.startsWith('c:')).map(l => [l.amount, l.inst]), [[900, '111111']]);
+  await choose(A); await p.click('[data-ct=com]'); await p.click('[data-kr]'); await p.click('.ask button >> nth=0'); assert.deepEqual(await list(), [['ביטוח ישן', undefined]]);
 });
 
 test('timetable: an institution without one starts empty, and is kept only when something was typed', async () => {

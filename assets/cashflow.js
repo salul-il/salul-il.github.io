@@ -89,7 +89,7 @@ function moved(accounts,mo){
     R.forEach(r=>{if(r.date.slice(0,7)!==mo)return;o.n++;if(r.net>0)o.in=r2(o.in+r.net);else o.out=r2(o.out-r.net)})});
   if(accounts.some(a=>!(a.rows||[]).length))o.part=true;return o}
 /* The accounts and the expected lines of the body chosen in the top bar. The choices of the estimate are the same for all */
-const view=d=>({...d,accounts:d.accounts.filter(MosditScope.mine),plan:d.plan.filter(MosditScope.mine)});
+const view=d=>({...d,accounts:d.accounts.filter(MosditScope.mine),plan:d.plan.filter(MosditScope.mine),commits:MosditCommit.load(d.commits).filter(MosditScope.mine)});
 /* the payments are one list of one body */
 const payOf=all=>{const P=window.MosditPayments;return P&&(all||MosditScope.mine(P.owner().x))?P.byMonth():{}};
 /* scoped: only the chosen body, unless no account was assigned to any body yet (all: true). For the dashboard card and the monthly report (mo: its month): the known balance and the estimate for the end of this month, by the same rules as the screen.
@@ -124,7 +124,7 @@ async function cash(m,t,H){
   const today=()=>iso(new Date()),where=id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.';
 
   /* rent, contracts, insurance and loans, with their renewal dates */
-  const com=b=>MosditCommit.tab(b,{data,store,go,H,today:today(),where,money,dmy,uid});
+  const com=b=>MosditCommit.tab(b,{data,keep,put,cut,again,store,go,H,today:today(),where,money,dmy,uid});
 
   /* ---- estimate ---- */
   function fc(b){const $=s=>b.querySelector(s),P=position(data.accounts),now=today();
@@ -198,7 +198,7 @@ async function cash(m,t,H){
     if(!sug){const R=recurring(data.accounts.flatMap(a=>a.rows||[]));sug={bank:R,mitar:null}}
     const have=new Set(data.plan.map(l=>l.src)),S=[...(sug.mitar?[sug.mitar]:[]),...sug.bank.list].filter(s=>!have.has(s.key));
     const opts=Object.entries(KINDS).map(([k,[d,n]])=>`<option value="${k}" ${k===e.kind?'selected':''}>${d==='in'?'נכנס':'יוצא'}: ${n}</option>`).join('');
-    const EVERY=Object.entries(MosditCommit.FREQ).filter(([k])=>k!=='o'),wait=MosditCommit.offers(data,MosditCommit.fromDocs(H.items('docs')));
+    const EVERY=Object.entries(MosditCommit.FREQ).filter(([k])=>k!=='o'),wait=MosditCommit.offers(data,MosditCommit.fromDocs(H.items('docs')),keep.plan);
     const when=l=>l.freq==='o'?'חד-פעמי, '+dmy(l.date):`${MosditCommit.FREQ[l.step||1]} ב-${l.day}${l.from?', מ-'+l.from.split('-').reverse().join('/'):''}${l.to?', עד '+l.to.split('-').reverse().join('/'):''}`;
     const lineName=l=>`${KINDS[l.kind][1]}${l.name?', '+l.name:''}, ${ils(l.amount)}, ${when(l)}`;
     b.innerHTML=`<form class="panel" id="cp" novalidate><h2>${edit?'עריכת שורה':'שורה חדשה'}</h2><div class="fl"><label class="f">סוג<select id="ck">${opts}</select></label><label class="f">תיאור (לא חובה)<input id="cn" maxlength="80" value="${esc(e.name||'')}"></label><label class="f">סכום (₪)<input id="cam" inputmode="decimal" dir="ltr" maxlength="16" value="${esc(e.amount??'')}"></label>
@@ -222,17 +222,18 @@ async function cash(m,t,H){
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=data.plan.find(l=>l.id===x.dataset.e);go('plan');m.querySelector('#cam').focus()});
     b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{cut('plan',data.plan.find(l=>l.id===x.dataset.x));edit=null}));
     b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.find(o=>o.key===x.dataset.s);put('plan',{id:uid(),dir:s.dir,kind:s.kind,name:s.name,amount:s.amount,freq:'m',day:s.day,from:'',to:'',src:s.key});store();go('plan')});
-    b.querySelectorAll('[data-sc]').forEach(x=>x.onclick=()=>{const o=wait.find(y=>y.c.id===x.dataset.sc),l={from:'',to:'',...o.l,id:o.old?o.old.id:uid()};if(o.old)data.plan[data.plan.indexOf(o.old)]=l;else data.plan.push(l);store();go('plan')});
+    b.querySelectorAll('[data-sc]').forEach(x=>x.onclick=()=>{const o=wait.find(y=>y.c.id===x.dataset.sc),l={from:'',to:'',...o.l,id:o.old?o.old.id:uid()};if(o.old){Object.assign(l,MosditScope.kept(o.old));for(const p of [data.plan,keep.plan]){const i=p.indexOf(o.old);if(i>=0)p[i]=l}}else put('plan',Object.assign(l,MosditScope.kept(o.c)));store();go('plan')});
     $('#cmi').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const say=x=>{const p=m.querySelector('#cmm');if(p)p.textContent=x};say('קורא את הקבצים…');
       const d=await MitarData.load(fs,H);if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;
       if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':'לא נמצאו בקבצים הכותרות של מיתר.');
       sug.mitar=s;data.plan.filter(l=>l.src==='mitar').forEach(l=>l.src='');go('plan');say(`הוצע ממוצע של ${s.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. היום בחודש הוא הנחה. בדקו אותו מול הבנק.`)}}
 
   m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;MosditCommit.leave();go(x.dataset.ct)});go(data.accounts.length||tab==='com'?tab:'bank')}
-/* for the dashboard: commitments whose reminder date has come. docs: the rows of the documents screen */
-async function renewals(docs){
+/* for the dashboard: commitments whose reminder date has come. docs: the rows of the documents screen. scoped: as in summary */
+async function renewals(docs,scoped){
   const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
-  return g!==gen||!d?null:MosditCommit.due(d.commits,iso(new Date()),MosditCommit.fromDocs(docs))}
+  const c=d?MosditCommit.load(d.commits):[],all=!scoped||!MosditScope.split()||!c.some(MosditScope.bodyOf);
+  return g!==gen||!d?null:MosditCommit.due(all?c:c.filter(MosditScope.mine),iso(new Date()),MosditCommit.fromDocs(docs))}
 window.MosditCash={reset(){gen++;D=null;sug=null;tab='fc';MosditCommit.reset()},openAt(k){tab=k},renewals,balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
 Object.assign(window.MosditCalcs,{cash});
 })();

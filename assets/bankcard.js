@@ -7,7 +7,7 @@ let open=false,gen=0;
 /* after: the element that the card follows. The card is added when the data is read, so the dashboard does not wait for it */
 async function show(after,{esc,ils,items}){
   const g=gen;let s=null,R=null;
-  try{s=await MosditCash.summary('',true);R=await MosditCash.renewals(items('docs'))}catch(e){return}
+  try{s=await MosditCash.summary('',true);R=await MosditCash.renewals(items('docs'),true)}catch(e){return}
   if(!s||g!==gen||!after||!after.isConnected||after.parentNode.querySelector('#bankcard'))return;
   const {dmy}=MosditCash,el=document.createElement('section'),P=s.P;el.id='bankcard';el.className='panel';el.style.marginBottom='26px';el.setAttribute('aria-labelledby','bkh');
   const head='<h2 id="bkh">מצב הבנקים</h2>';
