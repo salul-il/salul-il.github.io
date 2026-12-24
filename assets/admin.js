@@ -85,7 +85,7 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד',device_approve:'אישור מכשיר מנהל',device_remove:'הסרת מכשיר מנהל',mail_open:'כתובת מייל לקליטה',mail_close:'ביטול כתובת מייל',mail_senders:'שינוי שולחים מורשים'};
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא (לפי דיווח)',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד',device_approve:'אישור מכשיר מנהל',device_remove:'הסרת מכשיר מנהל',mail_open:'כתובת מייל לקליטה',mail_close:'ביטול כתובת מייל',mail_senders:'שינוי שולחים מורשים'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'},ROLE={admin:'מנהל',user:'משתמש'};
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
@@ -106,7 +106,7 @@ const who=(email,id)=>email?`<span dir="ltr">${esc(email)}</span>`:id?`<span dir
 const arow=r=>`<tr><td>${esc(dt(r.at))}</td><td>${r.actor?who(r.actor_email,r.actor):`המערכת <small dir="ltr">${esc(r.via)}</small>`}</td><td>${esc(ACT[r.action]||r.action)}</td><td>${r.target&&r.target===r.actor?'של עצמו':who(r.target_email,r.target)}</td><td>${esc(what(r))}</td></tr>`;
 async function audit(m){
   const PAGE=200;let last=null;
-  m.innerHTML=`<h1>יומן פעולות</h1><p class="lead">מי שינה מה ומתי. המסד רושם כל שינוי בעצמו, ואי אפשר לשנות או למחוק שורות מהאתר. נרשמים שמות השדות ששונו, לא התוכן שלהם.</p>
+  m.innerHTML=`<h1>יומן פעולות</h1><p class="lead">מי שינה מה ומתי. המסד רושם כל שינוי בעצמו, ואי אפשר לשנות או למחוק שורות מהאתר. נרשמים שמות השדות ששונו, לא התוכן שלהם. שורות ייצוא נכתבות לפי מה שהדפדפן של המשתמש דיווח, ולכן הן תיעוד ולא הוכחה שהקובץ נמסר.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות"><button id="aback" class="btn g">חזרה לניהול משתמשים</button></div><div id="alist"><p class="note">טוען…</p></div>`;
   $('#aback').onclick=()=>page(m);
   const box=$('#alist'),fnd=document.createElement('div');box.after(fnd);MosditExport.finder(fnd);

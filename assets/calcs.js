@@ -23,9 +23,9 @@ function mitarRows(rows,H){
 /* several monthly files together; a month that repeats in another file is counted once.
    Codes are compared without leading zeros, which Excel drops */
 async function mitarLoad(files,H){
-  const o={rows:[],files:0,dup:0,bad:[]},seen=new Set(),key=r=>[r.cy,r.cm,r.sym.replace(/^0+/,'')].join('|');
-  for(const f of files){let rows=null;try{rows=mitarRows(await H.readFile(f),H)}catch(e){}
-    if(!rows||!rows.length||files.length>1&&!rows[0].cy){o.bad.push(f.name);continue}
+  const o={rows:[],files:0,dup:0,bad:[],big:false},seen=new Set(),key=r=>[r.cy,r.cm,r.sym.replace(/^0+/,'')].join('|');
+  for(const f of files){let rows=null,big='';try{rows=mitarRows(await H.readFile(f),H)}catch(e){if(e.code==='big'){big=' (גדול מ-20 MB)';o.big=true}}
+    if(!rows||!rows.length||files.length>1&&!rows[0].cy){o.bad.push(f.name+big);continue}
     const ks=[...new Set(rows.map(key))];if(rows[0].cy&&ks.every(k=>seen.has(k))){o.dup++;continue}
     o.rows.push(...rows.filter(r=>!seen.has(key(r))));ks.forEach(k=>seen.add(k));o.files++}
   return o}
@@ -51,7 +51,7 @@ function mitar(m,t,H){
   const fillYears=()=>{const ys=[...new Set(st.rows.map(r=>r.y))].filter(Boolean).sort();const w=ys.find(y=>String(y)===String(want));if(w)st.year=w;want='';if(!ys.includes(st.year))st.year=ys[ys.length-1]||'';$('#my').innerHTML=ys.map(y=>`<option ${String(y)===String(st.year)?'selected':''}>${y}</option>`).join('');calc()};
   let load=0;
   $('#mf').onchange=async e=>{const fs=[...e.target.files],id=++load;e.target.value='';if(!fs.length)return;
-    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(fs.length>1?'אף קובץ לא נקרא':'לא נמצאו הכותרות הצפויות בקובץ');return}
+    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(fs.length>1?'אף קובץ לא נקרא':d.big?'הקובץ גדול מ-20 MB':'לא נמצאו הכותרות הצפויות בקובץ');return}
     st.rows=d.rows;$('#msrc').textContent=`נטענו ${d.rows.length} שורות מ-${d.files===1?'קובץ אחד':d.files+' קבצים'}. הנתונים בדפדפן בלבד.`+(d.dup?` ${d.dup===1?'קובץ כפול אחד לא נספר':d.dup+' קבצים כפולים לא נספרו'}.`:'')+(d.bad.length?` לא נקראו: ${d.bad.join(', ')}.`:'');fillYears();rec.refresh();toast('הנתונים נטענו')};
   $('#my').onchange=e=>{st.year=e.target.value;calc()};
   m.addEventListener('change',e=>{const k=e.target.dataset.k;if(k!=null){if(e.target.value==='לא מסווג')delete st.cls[k];else st.cls[k]=e.target.value;calc()}});

@@ -8,6 +8,7 @@ select t.be(null); select t.no($$select public.export_start('x',1)$$, 'a visitor
 select t.be('cccccccc-0000-0000-0000-000000000003'); select t.no($$select public.export_start('x',1)$$, 'a pending account cannot start an export');
 select t.be('dddddddd-0000-0000-0000-000000000004'); select t.no($$select public.export_start('x',1)$$, 'an expired license cannot start an export');
 select t.be(:A);
+select t.no($$select public.log_export('x',1)$$, 'the older record without a daily limit is closed');
 select t.ok((public.export_start('רשימה',3)->>'code') ~ '^[0-9A-HJKMNP-TV-Z]{8}$', 'A gets a number of eight characters');
 select t.ok((select count(distinct public.export_start('רשימה',3)->>'code')=50 from generate_series(1,50)), 'every export gets another number');
 select t.no($$select public.export_start('',1)$$, 'the kind of file is required', 'bad export details');
