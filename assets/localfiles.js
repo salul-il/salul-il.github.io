@@ -8,16 +8,22 @@ const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open(DB,1);
   r.onsuccess=()=>res(r.result);r.onerror=()=>{dbp=null;rej(r.error)}}));
 const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction(ST,mode),s=t.objectStore(ST);let out;
   Promise.resolve(fn(s,v=>{out=v})).catch(rej);t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+/* Two tabs of the site: a screen keeps its data in memory, so saving in one tab would write over what the other saved.
+   Every write is announced to the other tabs, and a tab that has read the same note is told (event mosdit-changed). */
+const read=new Set(),bus=window.BroadcastChannel?new BroadcastChannel('mosdit-notes'):null;
+const QUIET=['scope','menu','backup']; // settings of the display, not data
+const told=(uid,name)=>{if(bus&&!QUIET.includes(name))bus.postMessage({uid,name})};
+if(bus)bus.onmessage=e=>{const d=e.data||{};if(d.name==='*'?[...read].some(k=>k.startsWith(d.uid+':')):read.has(d.uid+':'+d.name))dispatchEvent(new CustomEvent('mosdit-changed'))};
 window.LocalFiles={
   available:()=>!!window.indexedDB,
   async add(uid,meta,blob){const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
     const o={id,uid,month:meta.month,type:meta.type,name:meta.name,mime:blob.type||'',size:blob.size,ts:Date.now(),blob};
     await tx('readwrite',s=>{s.put(o)});return id},
   /* small settings kept the same way (month ''), so they go when the user's files are deleted */
-  async getNote(uid,name){const o=await this.get(uid,'note:'+uid+':'+name);return o?JSON.parse(await o.blob.text()):null},
-  async setNote(uid,name,data){await tx('readwrite',s=>{s.put({id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts:Date.now(),blob:new Blob([JSON.stringify(data)])})});
-    if(window.MosditTrail)MosditTrail.kept(name)},
-  async delNote(uid,name){await this.del(uid,'note:'+uid+':'+name)},
+  async getNote(uid,name){read.add(uid+':'+name);const o=await this.get(uid,'note:'+uid+':'+name);return o?JSON.parse(await o.blob.text()):null},
+  async setNote(uid,name,data){read.add(uid+':'+name);await tx('readwrite',s=>{s.put({id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts:Date.now(),blob:new Blob([JSON.stringify(data)])})});
+    if(window.MosditTrail)MosditTrail.kept(name);told(uid,name)},
+  async delNote(uid,name){await this.del(uid,'note:'+uid+':'+name);told(uid,name)},
   async list(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(({blob,...x})=>x))})},
   async get(uid,id){return tx('readonly',(s,set)=>{const r=s.get(id);r.onsuccess=()=>set(r.result&&r.result.uid===uid?r.result:null)})},
   async download(uid,id){const f=await this.get(uid,id);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');
@@ -28,7 +34,7 @@ window.LocalFiles={
   async all(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set(r.result||[])})},
   async putAll(uid,rows,gone){await tx('readwrite',s=>{for(const id of gone||[])s.delete(id);
     for(const x of rows){const o='note' in x?{id:'note:'+uid+':'+x.name,uid,month:'',type:'note',name:x.name,mime:'application/json',size:0,ts:x.ts,blob:new Blob([JSON.stringify(x.note)])}:{...x,uid};
-      const r=s.get(o.id);r.onsuccess=()=>{if(r.result&&r.result.uid!==uid)s.transaction.abort();else s.put(o)}}})},
-  async delAll(uid){const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)})}
+      const r=s.get(o.id);r.onsuccess=()=>{if(r.result&&r.result.uid!==uid)s.transaction.abort();else s.put(o)}}});told(uid,'*')},
+  async delAll(uid){const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)});told(uid,'*')}
 };
 })();

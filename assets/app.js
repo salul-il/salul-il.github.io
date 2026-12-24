@@ -27,13 +27,29 @@ async function put(obj){
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   /* a new calculation is written in the journal by saveCalc */
   if(obj.kind==='docs')Trail.once('עדכון מסמכים','','docs');else if(obj.kind==='topic')Trail.log(i>=0?'עדכון הנושא':'יצירת הנושא','','t-'+obj.key);else if(obj.kind==='calc'&&i>=0)Trail.log('שינוי השיוך של חישוב','',obj.topic);
-  refresh();return true;
+  refresh();changes();return true;
 }
 async function del(key){
   try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return false}
   const o=S.items.find(x=>x.key===key);if(o&&o.kind!=='task')Trail.log(o.kind==='calc'?'מחיקת חישוב':o.kind==='docs'?'מחיקת מסמכים':'מחיקת הנושא','',o.kind==='calc'?o.topic:o.kind==='docs'?'docs':'t-'+o.key);
   S.items=S.items.filter(x=>x.key!==key);refresh();return true;
 }
+/* ---------- changed in another place ---------- */
+/* The same user may have the system open twice. When the page is looked at again, and after a save, one small request asks
+   whether another device changed an item; another tab that saves data of this browser says so itself (localfiles.js).
+   Only a message: nothing is blocked, and nothing on the screen changes before the button is pressed. */
+let asked=0,how='';
+function tellChanged(kind){if(how==='tab')return;how=kind;
+  $('#changed-t').textContent=kind==='tab'?'הנתונים ששמורים בדפדפן שונו בלשונית אחרת. שמירה כאן תחליף את מה שנשמר שם. כדאי לרענן לפני שממשיכים.':'נתונים בתיק שלך שונו במכשיר אחר או בלשונית אחרת. כדאי לטעון אותם לפני שמעדכנים כאן.';
+  $('#changed-go').textContent=kind==='tab'?'רענון הדף':'טעינת השינויים';$('#changed').hidden=false}
+function hideChanged(){how='';$('#changed').hidden=true}
+async function changes(now){if(document.body.classList.contains('locked')||!now&&Date.now()-asked<60000)return;asked=Date.now();
+  try{if(await Backend.changed()&&!document.body.classList.contains('locked'))tellChanged('device')}catch(e){}} // no connection: the next save says so
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)changes()});
+addEventListener('mosdit-changed',()=>{if(!document.body.classList.contains('locked'))tellChanged('tab')});
+$('#changed-x').addEventListener('click',hideChanged);
+$('#changed-go').addEventListener('click',async()=>{if(how==='tab')return location.reload();
+  try{S.items=await Backend.list()}catch(e){return toast('הטעינה נכשלה. נסו שוב.')}hideChanged();refresh();toast('הנתונים עודכנו')});
 /* ---------- deleting asks first ---------- */
 /* A delete button that has data-ask="what is deleted" does nothing on the first press: a question opens in its place,
    with the cancel button where the finger already is. Only the delete button of the question runs the button's own
@@ -548,7 +564,7 @@ window.MosditApp={
   async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     const org=Promise.all([MosditRequests.load(),MosditMembers.load()]);
-    try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
+    asked=Date.now();try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     await Scope.start({items:()=>S.items,changed:scopeChanged});
     await View.start({fields:()=>cats().map(k=>({id:k.id,name:k.name,own:ownField(k),topics:catTopics(k.id).map(t=>({id:t.id,name:t.name}))})),items:()=>S.items,changed:renderNav,toast});
     MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await org;route()},
@@ -559,7 +575,8 @@ window.MosditApp={
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(S.items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
-  stop(){Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+  checkChanges:changes,
+  stop(){hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
     MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */

@@ -13,6 +13,19 @@ let noTopic=false; // activity_log without the column topic
 const noColumn=e=>!!e&&(e.code==='PGRST204'||e.code==='42703');
 const myId=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.id};
 
+/* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
+   A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
+const SHORT=100;
+async function itemsOf(id){
+  let out=[],last='';
+  for(;;){const {data,error}=await sb.from('items').select('key,kind,data,ts,updated_at').eq('user_id',id).gt('key',last).order('key').limit(1000);chk(error);
+    out=out.concat(data);if(data.length<SHORT)break;last=data[data.length-1].key}
+  return out.sort((a,b)=>a.ts-b.ts)}
+const plain=l=>l.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}));
+/* when the server last changed each item, as this page knows it: a later time means another device or tab */
+let known=new Map(),newest='';
+const know=(key,at)=>{if(!at)return;known.set(key,at);if(at>newest)newest=at};
+
 window.Backend=Object.freeze({
   configured,
   captchaSiteKey:C.captchaSiteKey||'',
@@ -79,13 +92,13 @@ window.Backend=Object.freeze({
   async submitSetupRequest(insts){const {error}=await sb.rpc('submit_setup_request',{insts});chk(error)},
 
   /* ---- admin only (the database refuses these for everyone else) ---- */
-  async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
+  async adminListUsers(){let out=[];
+    for(;;){const {data,error}=await sb.rpc('admin_list_users').range(out.length,out.length+999);chk(error);out=out.concat(data||[]);if((data||[]).length<SHORT)break}
+    const seen=new Set();return out.filter(u=>!seen.has(u.id)&&seen.add(u.id))}, // someone who joined meanwhile moves the pages
   async adminSetStatus(userId,status){const {error}=await sb.rpc('admin_set_status',{target:userId,new_status:status});chk(error)},
   async adminSetLicense(userId,until,mods,insts,maxInst){
     const {error}=await sb.rpc('admin_set_license',{target:userId,until,mods,insts,max_inst:maxInst});chk(error)},
-  async adminUserItems(userId){
-    const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
-    return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
+  async adminUserItems(userId){return plain(await itemsOf(userId))},
 
   /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
   async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
@@ -157,12 +170,13 @@ window.Backend=Object.freeze({
 
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
-    const id=await myId();
-    const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',id).order('ts').limit(5000);chk(error);
-    return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
+    const l=await itemsOf(await myId());known=new Map();newest='';l.forEach(r=>know(r.key,r.updated_at));return plain(l)},
+  /* was an item added or changed since, not by this page? One small request. A deletion elsewhere is not seen */
+  async changed(){const id=await myId();let q=sb.from('items').select('key,updated_at').eq('user_id',id);if(newest)q=q.gt('updated_at',newest);
+    const {data,error}=await q.order('updated_at',{ascending:false}).limit(50);chk(error);return data.some(r=>known.get(r.key)!==r.updated_at)},
   async put(o){
     const {key,kind,ts,...rest}=o;
-    const {error}=await sb.from('items').upsert({key,kind,ts,data:rest},{onConflict:'user_id,key'});chk(error)},
+    const {data,error}=await sb.from('items').upsert({key,kind,ts,data:rest},{onConflict:'user_id,key'}).select('key,updated_at');chk(error);if(data&&data[0])know(key,data[0].updated_at)},
   async del(key){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id).eq('key',key);chk(error)},
   /* ---- activity log: append-only; the browser writes 'user' rows, the server writes 'system' rows ---- */
   async logList(limit){const id=await myId();
