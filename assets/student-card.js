@@ -44,7 +44,7 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
   const on=S.list.filter(s=>inOn(s,today)),cn=s=>label(s.g,s.p)||'בלי כיתה',lack=s=>lacking(s,S.need,year);
   const cls=[...new Map(on.slice().sort((x,y)=>x.g-y.g||x.p-y.p).map(s=>[cn(s),0])).keys()];if(!cls.includes(view.cls))view.cls='';
   const cur=on.find(s=>s.key===view.key),dt=d=>d?d.split('-').reverse().join('.'):'—',pill=k=>`<span class="pill ${VIEW[k][1]}">${VIEW[k][0]}</span>`;
-  const again=f=>{redraw();const e=f&&document.querySelector('#sbody '+f);if(e)e.focus({preventScroll:true})};
+  const again=f=>{const o=$('#kq');view.spec=!!o&&o.open;redraw();const e=f&&document.querySelector('#sbody '+f);if(e)e.focus({preventScroll:true})};
   if(!on.length){b.innerHTML='<div class="empty">אין תלמידים שלומדים היום. קודם קולטים את המצבת בלשונית הראשונה, או פותחים שם קובץ מוצפן.</div>';return}
   const miss=on.filter(s=>lack(s).length).length,need=DOCS.filter(d=>S.need.includes(d.id));
   const rows=(L,own)=>L.map(d=>{const m=(own||{})[d.id]||{},st=state(d,m,year,today);return `<tr><td><b>${d.name}</b></td><td><select data-ks="${d.id}" aria-label="סטטוס: ${d.name}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===(m.s||'')?'selected':''}>${n}</option>`).join('')}</select></td>
@@ -71,7 +71,6 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
   $('#kf').onchange=e=>{view.cls=e.target.value;draw()};$('#kw').oninput=e=>{view.q=e.target.value;draw()};$('#km').onchange=e=>{view.miss=e.target.checked;draw()};$('#ku').onchange=e=>{view.quick=e.target.value;again('#ku')};
   b.querySelectorAll('[data-kr]').forEach(x=>x.onchange=()=>{S.need=DOCS.map(d=>d.id).filter(i=>i===x.dataset.kr?x.checked:S.need.includes(i));touch();again(`[data-kr="${x.dataset.kr}"]`)});
   if(cur){const doc=i=>known().find(d=>d.id===i);
-    const kq=$('#kq');if(kq)kq.ontoggle=()=>{view.spec=kq.open};
     $('#kz').onclick=()=>{const k=view.key;view.key='';again(`[data-ko="${k}"]`)};
     b.querySelectorAll('[data-ks]').forEach(x=>x.onchange=()=>{mark(cur,doc(x.dataset.ks),x.value,year,today);touch();again(`[data-ks="${x.dataset.ks}"]`)});
     b.querySelectorAll('[data-kn]').forEach(x=>x.onclick=()=>{mark(cur,doc(x.dataset.kn),'have',year,today);touch();again(`[data-ks="${x.dataset.kn}"]`)});
