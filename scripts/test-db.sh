@@ -16,6 +16,8 @@ build(){
 }
 build
 build   # every file must be safe to run again
+# --keep: only build the database, for the browser tests in tests/site.
+if [ "${1:-}" = --keep ]; then echo "Built $DB"; exit 0; fi
 for t in isolation secrets errors together exports setup-request content docs signins keepalive mail; do run -f "supabase/tests/$t.sql"; done
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."
