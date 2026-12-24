@@ -44,7 +44,7 @@ function page(m){
     <p>${left===0?'הרישיון מסתיים היום.':left===1?'נשאר יום אחד.':`נשארו ${left} ימים.`} אחרי התאריך הזה לא תהיה גישה למערכת עד לחידוש.</p></section>
    <section class="panel"><h2>מודולים</h2>${mods.length?`<p>${mods.map(x=>`<span class="pill on">${esc(name(x))}</span>`).join(' ')}</p>`:'<p>עוד לא נפתחו לך מודולים. פנו למנהל המערכת.</p>'}</section></div>
   <div class="sec"><h2>המוסדות שלי (${list.length} מתוך ${Math.max(max,list.length)})</h2>
-   ${list.length?`<div class="scroll"><table><thead><tr><th>סמל מוסד</th><th>שם המוסד</th><th>מספר עמותה או חברה</th><th>שם העמותה או החברה</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.amuta)}</td><td>${esc(e.amuta_name)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}</div>
+   ${list.length?`<div class="scroll"><table><thead><tr><th>סמל מוסד</th><th>שם המוסד</th><th>מספר עמותה או חברה</th><th>שם העמותה או החברה</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.amuta)}${MosditValidate.badge('amuta',e.amuta)}</td><td>${esc(e.amuta_name)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}</div>
   ${list.length<max?`<form class="panel sec" id="li-add" novalidate><h2>הוספת מוסד</h2>${instFields()}<p class="note">אחרי ההוספה רק מנהל המערכת יכול לתקן או להסיר מוסד, אז כדאי לבדוק את הפרטים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`
    :'<p class="note">הגעת למספר המוסדות שהרישיון כולל. להוספת מוסד פונים למנהל המערכת.</p>'}`;
   const f=m.querySelector('#li-add');if(!f)return;

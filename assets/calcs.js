@@ -148,7 +148,7 @@ function cohort(m,t,H){
 /* בדיקת מספרי זהות, חברה ועמותה (validate.js) */
 function ids(m,t,H){const {esc,topicHead}=H;const V=window.MosditValidate;const $=s=>m.querySelector(s);
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
-   <label class="f">סוג<select id="vk">${Object.entries(V.KINDS).map(([k,o])=>`<option value="${k}">${esc(o.name)}</option>`).join('')}</select></label>
+   <label class="f">סוג<select id="vk">${Object.entries(V.KINDS).filter(([,o])=>!o.own).map(([k,o])=>`<option value="${k}">${esc(o.name)}</option>`).join('')}</select></label>
    <label class="f">מספר<input id="vn" inputmode="numeric" dir="ltr" data-check="id" autocomplete="off"></label></div>
    <p class="note">אפשר להדביק כמה מספרים, אחד בכל שורה, בתיבה שלמטה.</p>
    <label class="f">רשימת מספרים<textarea id="vl" rows="5" dir="ltr"></textarea></label></div>

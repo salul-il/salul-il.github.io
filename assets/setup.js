@@ -24,7 +24,7 @@ const STEPS={
     find:nos=>MosditRegistry.schools(nos)}
 };
 const row=(k,e,i)=>`<li data-i="${i}"><div class="t">${e.found?esc(e.name):`<label class="f">שם<input data-name maxlength="120" value="${esc(e.name)}"></label>`}
-  <small><span dir="ltr">${esc(e[STEPS[k].key])}</span>${e.info?' · '+esc(e.info):''}</small>
+  <small><span dir="ltr">${esc(e[STEPS[k].key])}</span>${k==='owners'?MosditValidate.badge('amuta',e.no):''}${e.info?' · '+esc(e.info):''}</small>
   ${k==='list'&&st.owners.length>1?`<label class="f">שייך ל<select data-owner>${st.owners.map(o=>`<option value="${esc(o.no)}" ${o.no===e.amuta?'selected':''}>${esc(o.name||o.no)}</option>`).join('')}</select></label>`:''}</div>
   <button class="link" type="button" data-del data-ask="${esc(e.name||e[STEPS[k].key])}" aria-label="הסרת ${esc(e.name||e[STEPS[k].key])}">הסרה</button></li>`;
 
@@ -71,7 +71,7 @@ function picker(k){
 function sum(){
   const b=box(),own=no=>st.owners.find(o=>o.no===no),groups=[...new Set(st.list.map(e=>e.amuta))];
   b.innerHTML=`<h1>3. סיכום הבקשה</h1>
-   ${groups.map(g=>{const o=own(g);return `<div><h3>${o?`${esc(o.name)} <span dir="ltr">${esc(o.no)}</span>`:'בלי מספר עמותה'}</h3>
+   ${groups.map(g=>{const o=own(g);return `<div><h3>${o?`${esc(o.name)} <span dir="ltr">${esc(o.no)}</span>${MosditValidate.badge('amuta',o.no)}`:'בלי מספר עמותה'}</h3>
      <ul class="hist">${st.list.filter(e=>e.amuta===g).map(e=>`<li><div class="t">${esc(e.name)}<small><span dir="ltr">${esc(e.code)}</span>${e.info&&e.found?' · '+esc(e.info):e.found?'':' · השם הוקלד ידנית'}</small></div></li>`).join('')}</ul></div>`}).join('')}
    <p><b>${st.list.length===1?'מוסד אחד':st.list.length+' מוסדות'}.</b> ${PRICE}</p>
    <p class="note">הבקשה עוברת למנהל המערכת. הרישיון נפתח רק אחרי אישור שלו.</p>
@@ -104,8 +104,8 @@ async function check(el,list){
   el.innerHTML=`<p><b>המשתמש ביקש ${list.length===1?'מוסד אחד':list.length+' מוסדות'}.</b> הפרטים כבר בטופס, ואפשר לשנות אותם.</p><p class="note">בודק מול המאגרים הציבוריים…</p>`;
   const nos=[...new Set(list.map(e=>e.amuta).filter(Boolean))],norm=s=>String(s||'').replace(/["'״׳~.,\-–()]/g,'').replace(/\s+/g,' ').trim();
   const [own,sch]=await Promise.all([MosditRegistry.owners(nos),MosditRegistry.schools(list.map(e=>e.code))]);
-  const line=(no,name,r)=>`<li><div class="t">${esc(name||no)}<small><span dir="ltr">${esc(no)}</span> · ${esc(r.status==='found'?(norm(r.name)===norm(name)?['תואם למאגר',r.type,r.city,r.state].filter(Boolean).join(' · '):'במאגר רשום שם אחר: '+r.name):r.status==='none'?'לא נמצא במאגר':'לא נבדק, אין תשובה מהמאגר')}</small></div></li>`;
-  const out=nos.map(n=>line(n,list.find(e=>e.amuta===n).amuta_name,own.get(n))).concat(list.map(e=>line(e.code,e.name,sch.get(e.code))));
+  const line=(no,name,r,tag='')=>`<li><div class="t">${esc(name||no)}<small><span dir="ltr">${esc(no)}</span>${tag} · ${esc(r.status==='found'?(norm(r.name)===norm(name)?['תואם למאגר',r.type,r.city,r.state].filter(Boolean).join(' · '):'במאגר רשום שם אחר: '+r.name):r.status==='none'?'לא נמצא במאגר':'לא נבדק, אין תשובה מהמאגר')}</small></div></li>`;
+  const out=nos.map(n=>line(n,list.find(e=>e.amuta===n).amuta_name,own.get(n),MosditValidate.badge('amuta',n))).concat(list.map(e=>line(e.code,e.name,sch.get(e.code))));
   el.querySelector('.note').outerHTML=`<ul class="hist">${out.join('')}</ul>`;
 }
 window.MosditSetup=Object.freeze({open,reset,withRequest,check});
