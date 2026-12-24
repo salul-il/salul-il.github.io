@@ -24,7 +24,7 @@ const trusted=s=>s.chg?s.chg.from:s;
    Sets s.chg and s.log. Returns true when the change has to be verified. */
 function track(s,old,list,at){
   s.log=(old&&old.log||[]).slice();delete s.chg;
-  if(old&&digits(old.phone)&&digits(old.phone)!==digits(s.phone))s.log.push({t:'phone',at,from:old.phone,to:s.phone||''});
+  if(old&&digits(old.phone)!==digits(s.phone))s.log.push({t:'phone',at,from:old.phone||'',to:s.phone||''});
   const now=acc(s);let base=old&&acc(trusted(old))?trusted(old):null,other=!!(old&&old.chg&&old.chg.other),phone=old?(old.chg?old.chg.phone:old.phone):'';
   if(now&&!base){ // a new card: is it someone we already pay to another account?
     const same=list.filter(x=>x.key!==s.key&&samePerson(x,s)&&acc(trusted(x)));
@@ -52,7 +52,7 @@ function arrive(s,list,at){const g=load(s),held=track(s,null,list,at);s.log=g.lo
   if(g.chg)s.chg=g.chg;else if(held&&g.log.some(x=>x.t==='ok'&&acc(x.to)===acc(s)))delete s.chg;return !!s.chg}
 
 const day=v=>String(v||'').split('-').reverse().join('/');
-const line=x=>x.t==='phone'?`${day(x.at)}: הטלפון הוחלף מ-${x.from} ל-${x.to||'ריק'}`
+const line=x=>x.t==='phone'?!x.from?`${day(x.at)}: נוסף טלפון ${x.to}`:`${day(x.at)}: הטלפון הוחלף מ-${x.from} ל-${x.to||'ריק'}`
   :x.t==='no'?`${day(x.at)}: השינוי לא אושר, והפרטים הקודמים הוחזרו. החשבון שנדחה: ${show(x.to)}${x.by?'. רשם: '+x.by:''}`
   :`${day(x.at)}: החשבון הוחלף ואומת. לפני: ${show(x.from)}. אחרי: ${show(x.to)}. דיברו עם ${x.who}, טלפון ${x.phone} (${SRC[x.src]})${x.second?'. אישר גם: '+x.second:''}${x.by?'. רשם: '+x.by:''}`;
 

@@ -22,10 +22,10 @@ function checkSupplier(s){const b=MosditBanks.check(s),errors=b.errors.slice(),w
   if(!Masav.clean(s.name))errors.unshift('חסר שם');else if(Masav.clean(s.name).length>16)warns.push('השם יקוצר ל-16 תווים בקובץ');
   if(!String(s.id||'').trim())errors.push('חסר מספר מזהה');else if(!idOk(s.id))errors.push('מספר מזהה: ספרת הביקורת לא מתאימה');
   return {errors,warns,b}}
-/* two cards with the same account and different numbers, or the same number twice, are worth a second look */
+/* two cards with the same account and different numbers, the same number twice, or the same name with another number and account, are worth a second look */
 function clashes(list){const by={},out={};const add=(k,s)=>{(by[k]=by[k]||[]).push(s)};
-  for(const s of list){const b=MosditBanks.check(s),id=idOk(s.id);if(!b.errors.length)add('a'+b.bank+b.branch+b.account,s);if(id)add('i'+id,s)}
-  for(const k in by)if(by[k].length>1)by[k].forEach(s=>{(out[s.key]=out[s.key]||[]).push(k[0]==='a'?'אותו חשבון בנק מופיע אצל עוד מוטב':'אותו מספר מזהה מופיע פעמיים')});
+  for(const s of list){const b=MosditBanks.check(s),id=idOk(s.id);if(!b.errors.length)add('a'+b.bank+b.branch+b.account,s);if(id)add('i'+id,s);if(G.nameKey(s))add('n'+G.nameKey(s),s)}
+  for(const k in by)if(by[k].length>1&&(k[0]!=='n'||new Set(by[k].map(s=>idOk(s.id)||s.key)).size>1&&new Set(by[k].map(G.acc)).size>1))by[k].forEach(s=>{(out[s.key]=out[s.key]||[]).push(k[0]==='a'?'אותו חשבון בנק מופיע אצל עוד מוטב':k[0]==='i'?'אותו מספר מזהה מופיע פעמיים':'יש כרטיס נוסף באותו שם, עם מספר מזהה וחשבון אחרים')});
   return out}
 
 /* ---------- encrypted file ---------- */
@@ -66,7 +66,7 @@ function verifyBox(s,esc){const c=s.chg,ph=(s.log||[]).filter(x=>x.t==='phone').
     return `<form class="panel" id="vf" novalidate><h2 id="vh" tabindex="-1">אימות שינוי חשבון: ${esc(s.name)}</h2>
      <dl><dt>החשבון הקודם${c.other?' (בכרטיס אחר של אותו מוטב)':''}</dt><dd>${esc(G.show(c.from))}</dd><dt>החשבון החדש</dt><dd>${esc(G.show(s))}</dd></dl>
      <p>הודעה על שינוי חשבון היא דרך מוכרת להונאה, גם כשהיא נראית אמיתית. מתקשרים למוטב במספר שהכרתם לפני ההודעה, ומבקשים ממנו להקריא את החשבון החדש. לא מתקשרים למספר שכתוב בהודעה עצמה.</p>
-     ${ph?`<p class="note"><b>שימו לב:</b> גם הטלפון בכרטיס הוחלף ב-${esc(ph.at.split('-').reverse().join('/'))}. המספר הקודם: <bdi>${esc(ph.from)}</bdi></p>`:''}
+     ${ph?`<p class="note"><b>שימו לב:</b> הטלפון בכרטיס ${ph.from?'הוחלף':'נוסף'} ב-${esc(ph.at.split('-').reverse().join('/'))}. ${ph.from?`המספר הקודם: <bdi>${esc(ph.from)}</bdi>`:'אם הוא נלקח מההודעה על השינוי, לא מתקשרים אליו.'}</p>`:''}
      <div class="fl"><label class="f">מאיפה המספר<select id="vs"><option value="">בחירה</option>${Object.entries(G.SRC).filter(([k])=>k!=='card'||c.phone).map(([k,n])=>`<option value="${k}">${esc(n)}${k==='card'?': '+esc(c.phone):''}</option>`).join('')}</select></label>
       <label class="f" id="vpl">מספר הטלפון<input id="vp" dir="ltr" inputmode="tel" maxlength="20" autocomplete="off"></label><label class="f">עם מי דיברתם<input id="vw" maxlength="60" autocomplete="off"></label><label class="f">עובד נוסף שאישר (מומלץ בסכום גבוה)<input id="v2" maxlength="60" autocomplete="off"></label></div>
      <label class="check"><input type="checkbox" id="vk"><span>המספר לא נלקח מההודעה על השינוי, והמוטב אישר את החשבון החדש</span></label><p id="vm" role="alert"></p>

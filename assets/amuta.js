@@ -12,22 +12,25 @@ const isAmuta=n=>/^58\d{7}$/.test(n);
 /* The reports to work on now: until 30 June those of last year, and then those of this year. */
 const nowYear=t=>+t.slice(0,4)-(t.slice(5)<='06-30'?1:0);
 
+/* a saved row is input like any other: a date that is not a date counts as no date, and a year that is not a year is left out */
+const okD=v=>/^20\d\d-\d\d-\d\d$/.test(v)&&!isNaN(Date.parse(v))?v:'',objs=x=>Object.entries(x||{}).filter(e=>e[1]&&typeof e[1]==='object');
 /* Pure: a row and today's date (yyyy-mm-dd) in, everything the screen shows out. */
 function year(r,y,today){
-  const s=(r&&r.y||{})[y]||{},m=s.m||{},last=(+y+1)+'-06-30',held=m.meet&&m.meet.s==='done'&&m.meet.d,meet=held||s.a||'';
+  const s=(r&&r.y||{})[y]||{},m=s.m||{},last=(+y+1)+'-06-30',held=m.meet&&m.meet.s==='done'&&okD(m.meet.d),meet=held||okD(s.a);
   const lim=add(today,SOON);
   const rows=A.YEARLY.map(l=>{const x=m[l.id]||{},due=l.due.md?(+y+1)+'-'+l.due.md:add(meet&&meet<=last?meet:last,-l.due.before);
-    return {...l,s:x.s||'',d:x.d||'',due,st:x.s==='done'?'done':x.s==='na'?'na':due<today?'late':due<=lim?'soon':'wait',after:x.s==='done'&&x.d>due}});
+    return {...l,s:Object.hasOwn(VIEW,x.s)?x.s:'',d:okD(x.d),due,st:x.s==='done'?'done':x.s==='na'?'na':due<today?'late':due<=lim?'soon':'wait',after:x.s==='done'&&x.d>due}});
   return {y:+y,rows,meet,started:!!s.a||Object.keys(m).length>0,overdue:meet>last}}
 function evaluate(r,today){
-  const cur=nowYear(today),ys=[...new Set([cur,...Object.keys(r&&r.y||{}).map(Number)])].sort((a,b)=>a-b);
+  const cur=nowYear(today),ys=[...new Set([cur,...objs(r&&r.y).map(e=>+e[0]).filter(y=>y>=2000&&y<2100)])].sort((a,b)=>a-b);
   /* a year before this one that the user never touched is not reported as late: we do not know what was done in it */
   const years=ys.map(y=>year(r,y,today)).filter(y=>y.y===cur||y.started),lim=add(today,SOON);
   const keep=A.KEEP.map(l=>{const x=(r&&r.docs||{})[l.id]||{};
-    return {...l,s:x.s||'',x:x.x||'',st:x.s==='have'?(l.exp?(!x.x?'nodate':x.x<today?'expired':x.x<=lim?'soon':'have'):'have'):x.s||'unset'}});
-  const changes=Object.entries(r&&r.ev||{}).map(([id,c])=>{const due=add(c.on,A.CHANGE.days);
-    return {id,...c,due,name:A.CHANGES[c.k]||'שינוי',st:c.d?'done':due<today?'late':'soon',after:!!c.d&&c.d>due}}).sort((a,b)=>b.on<a.on?-1:1);
-  const meets=Object.entries(r&&r.mt||{}).map(([id,c])=>({id,...c,name:A.MEETS[c.k]||'ישיבה',st:c.on>today?'plan':c.p?'done':'missing'})).sort((a,b)=>b.on<a.on?-1:1);
+    const s=Object.hasOwn(VIEW,x.s)?x.s:'',d=okD(x.x);
+    return {...l,s,x:d,st:s==='have'?(l.exp?(!d?'nodate':d<today?'expired':d<=lim?'soon':'have'):'have'):s||'unset'}});
+  const changes=objs(r&&r.ev).filter(e=>okD(e[1].on)).map(([id,x])=>{const c={...x,d:okD(x.d)},due=add(c.on,A.CHANGE.days);
+    return {...c,id,due,name:A.CHANGES[c.k]||'שינוי',st:c.d?'done':due<today?'late':'soon',after:!!c.d&&c.d>due}}).sort((a,b)=>b.on<a.on?-1:1);
+  const meets=objs(r&&r.mt).filter(e=>okD(e[1].on)).map(([id,c])=>({...c,id,name:A.MEETS[c.k]||'ישיבה',st:c.on>today?'plan':c.p?'done':'missing'})).sort((a,b)=>b.on<a.on?-1:1);
   const todo=[];
   years.forEach(y=>y.rows.forEach(l=>{if(l.st==='late'||l.st==='soon'||l.st==='wait')todo.push({id:`y${y.y}-${l.id}`,title:`${l.name} (שנת הדוח ${y.y})`,due:l.due,st:l.st})}));
   changes.forEach(c=>{if(!c.d)todo.push({id:'c'+c.id,title:'הודעה לרשם: '+c.name,due:c.due,st:c.st})});
