@@ -34,12 +34,13 @@ async function del(key){
 /* ---------- deleting asks first ---------- */
 /* A delete button that has data-ask="what is deleted" does nothing on the first press: a question opens in its place,
    with the cancel button where the finger already is. Only the delete button of the question runs the button's own
-   action. Works on every screen, so a new delete button needs only the attribute. */
+   action. Works on every screen, so a new delete button needs only the attribute. A button that does something else
+   but must also ask first (approving a payment) adds data-askq, the question, and data-asky, the word on its button. */
 const unask=()=>{let b=null;document.querySelectorAll('.ask').forEach(a=>{b=a.previousElementSibling;if(b)b.hidden=false;a.remove()});return b};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(!b||b.dataset.sure)return;
   e.preventDefault();e.stopImmediatePropagation();unask();
-  const a=document.createElement('span');a.className='ask';a.setAttribute('role','group');a.setAttribute('aria-label',`למחוק את ${b.dataset.ask}?`);
-  a.innerHTML='<span>למחוק?</span><button class="btn danger" type="button">מחיקה</button><button class="btn g" type="button">ביטול</button>';
+  const a=document.createElement('span');a.className='ask';a.setAttribute('role','group');a.setAttribute('aria-label',b.dataset.askq||`למחוק את ${b.dataset.ask}?`);
+  a.innerHTML=`<span>${esc(b.dataset.askq||'למחוק?')}</span><button class="btn ${b.dataset.asky?'':'danger'}" type="button">${esc(b.dataset.asky||'מחיקה')}</button><button class="btn g" type="button">ביטול</button>`;
   const [yes,no]=a.querySelectorAll('button');
   yes.onclick=()=>{unask();b.focus({preventScroll:true});b.dataset.sure=1;b.click();delete b.dataset.sure};
   no.onclick=()=>{unask();b.focus({preventScroll:true})};
@@ -148,6 +149,15 @@ function renderNav(){
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
 $('#nav').addEventListener('click',e=>{const out=e.target.closest('#navOut');if(out||e.target.closest('a'))menu(false);if(out)$('#logout').click()});
+/* On a phone the top bar takes three rows. Scrolling down leaves only the row of the logo and the menu; scrolling up,
+   or moving into the bar, brings the rest back. The bar is clipped and not resized, so the page under it never jumps. */
+(()=>{const bar=document.querySelector('.top'),cls=on=>bar.classList.toggle('slim',on);let last=0,turn=0,down=false;
+  addEventListener('scroll',()=>{const y=Math.max(0,scrollY),d=y>last;
+    if(y!==last&&d!==down){down=d;turn=last}
+    last=y;
+    if(y<=bar.offsetHeight||bar.contains(document.activeElement))return cls(false);
+    if(Math.abs(y-turn)>24){const b=$('#menuBtn');bar.style.setProperty('--row1',b.offsetTop+b.offsetHeight+8+'px');cls(down)}},{passive:true});
+  bar.addEventListener('focusin',()=>cls(false))})();
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */

@@ -524,3 +524,6 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+/* the top bar while scrolling down on a phone: only its first row (app.js) */
+@media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
+@media(prefers-reduced-motion:reduce){.top{transition:none}}
