@@ -272,6 +272,46 @@ for (const [id, run] of Object.entries(EXAMPLES)) test('example: ' + id, async (
   try { await p.goto(S.HOME + '#' + (id === 'custom' ? 'new-topic' : id)); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
 });
 
+/* calculators that are a tab inside another one: [topic, what runs] */
+const SH = ['חודש חישוב', 'סמל מוסד', 'שם מוסד', 'סוג כיתה', 'חודש תחולה', 'מקבילה/כיתה', 'מסלול', 'מגמה', '(1) מספר תלמידים', '(2) שעות לתלמיד', '(3) עלות שעה שבועית', 'סכום מחושב'];
+const MH = ['חודש חישוב', 'חודש תחולה', 'סמל מוטב', 'סמל מוסד', 'שם מוסד', 'קוד נושא', 'נושא', 'מספר יחידות', 'עלות', 'סכום מחושב', 'הפרש מחושב', 'תאור יחידה'];
+const TABS = {
+  async students(p) {                                     // 3 more weekly hours: 3*500 + 3*30 + 3*30%*400 = 1950 a month, for 2 pupils
+    await p.click('[data-st=track]');
+    const row = (track, major, hours) => ['11/2026', '111', 'מוסד לדוגמה', '', '11/2026', '0901', track, major, '1', hours, '500', '0'];
+    await p.setInputFiles('[data-tf=S]', file('s.csv', [SH, row('1', '0701', '2'), row('7', '9999', '5')]));
+    const part = (code, n, cost, unit) => ['11/2026', '11/2026', '9', '111', 'מוסד לדוגמה', code, 'נושא', n, cost, n * cost, n * cost, unit];
+    await p.setInputFiles('[data-tf=M]', file('m.csv', [MH, part('035', 200, 30, 'שכל""מ'), part('556', 60, 400, 'שעות')]));
+    await p.selectOption('[data-tr="0"][data-k=cls]', '0901'); await p.fill('[data-tr="0"][data-k=n]', '2'); await p.press('[data-tr="0"][data-k=n]', 'Tab');
+    await shows(p, '#main', /לחודש ₪3,900 .*₪1,950\.00/);
+  },
+  async budget(p) {                                     // 343: two kindergartens, 2 hours each at 400
+    await p.click('[data-bt=parts]');
+    await p.setInputFiles('#cf', file('m.csv', [MH, ...['21', '22'].map(g => ['11/2025', '11/2025', '9', g, 'גן ' + g, '343', 'סל שילוב', 2, 400, 800, 800, 'שש'])]));
+    await shows(p, '#main', /נובמבר 2025 4 ₪1,600\.00/); },
+  async timetable(p) {                                    // the default week of a kindergarten with one free day
+    await p.click('[data-tt=gan]'); await p.fill('#gn', 'גן לדוגמה'); await p.selectOption('#go', '3'); await p.click('#ga');
+    await shows(p, '#main', /קבועה 28\.5, משלימה 16, נוספת 2\.5/); await p.reload(); await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
+  },
+  async ofek(p) {
+    await p.click('[data-ot=jobs]');
+    const head = ['ת"ז', 'שם', 'תואר', 'ותק', 'ותק צה"ל (חודשים)', 'גמולי השתלמות', 'כפל תואר', 'שעות משרה', 'אחוז משרה'].map(x => x.replace(/"/g, '""'));
+    await p.setInputFiles('#jp', file('pay.csv', [head, ['000000018', 'עובד א', 'BA', 3, 35, 0, 0, 40, 100], ['000000026', 'עובד ב', 'BA', 20, 0, 16, 8.75, 25, 62.5]]));
+    await p.setInputFiles('#jo', file('osher.csv', [head, ['000000018', 'עובד א', 'BA', 3, 35, 0, 8.75, 40, 1], ['000000026', 'עובד ב', 'BA', 20, 0, 16, 8.75, 24.9, 0.6225]]));
+    await shows(p, '#main', /62\.5%.*62\.25%/, 'the job of the second employee differs');
+  },
+  async vat(p) {                                          // 1000 in shares of 50, 30 and 20 percent
+    await p.fill('#vsp [data-x=total]', '1000');
+    const n = await p.locator('#vsp [data-w]').count(); for (let i = n; i < 3; i++) await p.click('#vsp [data-x=add]');
+    for (const [i, x] of ['50', '30', '20'].entries()) await p.fill(`#vsp [data-w="${i}"]`, x);
+    await shows(p, '#vsp', /500\.00.*300\.00.*200\.00/);
+  },
+};
+for (const [id, run] of Object.entries(TABS)) test('example of a tab: ' + id, async () => {
+  const p = await C.newPage();
+  try { await p.goto(S.HOME + '#' + id); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
+});
+
 test('a saved calculation is kept, opens again, and can be deleted', async () => {
   const p = await C.newPage(); await p.goto(S.HOME + '#loan'); await p.waitForSelector('#lp');
   await p.fill('#lp', '100000'); await p.fill('#lr', '6'); await p.fill('#ln', '12'); await p.locator('#main .res button').first().click();
