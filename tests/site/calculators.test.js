@@ -30,12 +30,14 @@ const EXAMPLES = {
   async vat(p) {
     await p.fill('#va', '118'); await p.click('[data-m=ext]');
     await shows(p, '#vb', '₪100.00', 'VAT of 18% taken out of 118');
+    await p.click('[data-m=add]'); await p.fill('#va', '1.25'); await shows(p, '#vd', /מע״מ ₪0\.23/, '18% of 1.25 is 0.225, and half an agora goes up');
     await p.fill('#po', '50'); await p.fill('#pn', '75'); await shows(p, '#vd', /\+50%/, 'from 50 to 75');
   },
   async loan(p) {
     await p.fill('#lp', '100000'); await p.fill('#lr', '6'); await p.fill('#ln', '12');
     await shows(p, '#lb', '₪8,606.64', '100000 * 0.005 / (1 - 1.005^-12)');
     await p.fill('#lr', '0'); await shows(p, '#lb', '₪8,333.33', '100000 / 12');
+    await p.fill('#lp', '-5'); await shows(p, '#lb', '—', 'an amount below zero is not calculated');
   },
   async dates(p) {                                        // 20.12.2026 is a Sunday, 24.12.2026 a Thursday
     await p.fill('#da', '2026-12-20'); await p.fill('#db', '2026-12-27'); await p.fill('#dc', '2026-12-24');
@@ -314,6 +316,27 @@ const TABS = {
 for (const [id, run] of Object.entries(TABS)) test('example of a tab: ' + id, async () => {
   const p = await C.newPage();
   try { await p.goto(S.HOME + '#' + id); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
+});
+
+test('a wage after the last published rates is not calculated by the old ones, and a wage of the last year still is', async () => {
+  const last = await first.evaluate(() => window.MosditContrib.LAST.year), p = await C.newPage();
+  await p.goto(S.HOME + '#vat'); await p.waitForSelector('#va');
+  /* only the date in Israel moves: when the whole clock moves, the site asks to sign in again */
+  await p.evaluate(day => { const real = Date.prototype.toLocaleDateString; Date.prototype.toLocaleDateString = function (l, o) { return l === 'en-CA' ? day : real.call(this, l, o); }; }, `${last + 1}-01-01`);
+  await S.show(p, 'salary');
+  assert.equal(await p.inputValue('#cy'), 'next');
+  await p.fill('#gr', '10000'); await p.selectOption('#cj', 'teach'); await p.click('#cf');
+  assert.equal(await p.inputValue('#e-ni'), ''); await shows(p, '#nl', 'נטו לבנק, לפני ביטוח לאומי ומס בריאות');
+  await p.selectOption('#cy', String(last)); await p.click('#cf');
+  assert.notEqual(await p.inputValue('#e-ni'), ''); await shows(p, '#nl', 'נטו לבנק');
+  await p.close();
+});
+
+test('a minus is read in every way that files write it', async () => {
+  const p = await C.newPage(); await p.goto(S.HOME + '#mitar'); await p.waitForSelector('#mf');
+  const row = v => ['09/2026', 'נושא לדוגמה', v];
+  await p.setInputFiles('#mf', file('mitar.csv', [['חודש תחולה', 'תאור נושא', 'יתרת ביצוע החודש'], ...['1,000', '-1', '(20)', '300-', '\u200e-4'].map(row)]));
+  await shows(p, '#mbig', '₪675', '1000 - 1 - 20 - 300 - 4'); await p.close();
 });
 
 test('a saved calculation is kept, opens again, and can be deleted', async () => {

@@ -14,12 +14,12 @@ const YEAR='2027-08-31';   // end of school year 2026-27
 /* id, name, values (text), topics (ids of the screens), src (title, address), checked, until ('' = no end date was published), next: what is known about the
    following period. open: true = not confirmed in an official source. */
 function rules(){
-  const C=window.MosditContrib,S=C.SRC,n=v=>v.toLocaleString('he-IL'),at='2026-12-24';
+  const C=window.MosditContrib,T=C.table(C.period(C.todayIL()))||C.LAST,S=C.SRC,n=v=>v.toLocaleString('he-IL'),at='2026-12-24';
   const r=(id,name,values,topics,src,until,next,open)=>({id,name,values,topics,src,checked:iso(src.d)||at,until:until||'',next:next||'',open:!!open});
   return [
-    r('ni','ביטוח לאומי ומס בריאות',`עובד ${C.NI.reg.ni.join(' / ')}%, מעסיק ${C.NI.reg.er.join(' / ')}%, עד ${n(C.LOW)} ₪ ועד ${n(C.TOP)} ₪`,['salary','people'],S.btl,C.UNTIL,
-      'נכון ל-24.12.2026: פורסמה טיוטת צו להארכת השיעור המופחת עד סוף 2027, ולא נמצא אישור של ועדת העבודה והרווחה. הספים ל-2027 לא פורסמו.'),
-    r('avg','השכר הממוצע, תקרת הפנסיה בצו ההרחבה',n(C.AVG)+' ₪',['salary','people'],{...S.btl,t:'ביטוח לאומי, השכר הממוצע 2026'},C.UNTIL,'השכר הממוצע ל-2027 לא פורסם נכון ל-24.12.2026.'),
+    r('ni','ביטוח לאומי ומס בריאות',`עובד ${T.ni.reg.ni.join(' / ')}%, מעסיק ${T.ni.reg.er.join(' / ')}%, עד ${n(T.low)} ₪ ועד ${n(T.top)} ₪`,['salary','people'],S.btl,C.LAST.until,
+      'נכון ל-24.12.2026: פורסמה טיוטת צו להארכת השיעור המופחת עד סוף 2027, ולא נמצא אישור של ועדת העבודה והרווחה. בלי אישור, השיעור המופחת אמור לרדת. הספים ל-2027 לא פורסמו, והביטוח הלאומי מעדכן אותם בכל ינואר.'),
+    r('avg','השכר הממוצע, תקרת הפנסיה בצו ההרחבה',n(T.avg)+' ₪',['salary','people'],{...S.btl,t:'ביטוח לאומי, השכר הממוצע '+T.year},C.LAST.until,'השכר הממוצע ל-2027 לא פורסם נכון ל-24.12.2026.'),
     r('pension','פנסיה, עובדי הוראה ועובדי מדינה','עובד 6% עד 7%, מעסיק 7.5%, ופיצויים לפי סוג המשרה',['salary','people'],{...S.pform,d:'נבדק 24.12.2026'}),
     r('order','פנסיה, המינימום לפי צו ההרחבה','עובד 6%, מעסיק 6.5%, פיצויים 6%',['salary','people','audit'],S.order,'','נוסח הצו נקרא באתר של חברת שכר, ולא במקור ממשלתי.',true),
     r('study','קרן השתלמות','עובדי הוראה 4.2% ו-8.4%, רגילה 2.5% ו-7.5%',['salary','people','audit'],{...S.eform,d:'נבדק 24.12.2026'}),

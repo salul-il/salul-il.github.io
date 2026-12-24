@@ -125,7 +125,7 @@ const groupShare=n=>!n||n>=10?1:n>=6?.5:.25;
    hours: hours of the questionnaire when the general table does not apply} -> weekly hours and percent */
 function bagrut(b){
   const total=Math.min(5,Math.max(0,Math.round(+b.total||0))),full=+b.hours>0?+b.hours:BAGRUT[total]||0;
-  const taught=b.taught===''||b.taught==null?total:+b.taught||0;
+  const taught=b.taught===''||b.taught==null?total:Math.max(0,+b.taught||0);
   const part=(total?Math.min(1,taught/total):full?1:0)*groupShare(+b.pupils||0)*(b.share===''||b.share==null?1:Math.min(100,Math.max(0,+b.share||0))/100);
   return {hours:full*part,pct:BPCT*part}}
 

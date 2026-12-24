@@ -284,7 +284,6 @@ do $$ declare x text; begin
      -- closing an organization takes two people, and only the admin closes, or opens what was closed
      or (name = 'leave_confirm' and act like '%own request%') or (kind = 'function' and who <> 'admin' and (name = 'leave_close' or name = 'leave_cancel' and act like '%already closed%'))
      or (name = 'leave_copy' and who in ('staff','external','manager','ended'))
-     -- encrypted records: never without two-factor, and the system admin does not read or write them
      -- nobody but the admin sees another user's row, or another owner's organization
      or (kind = 'table' and who <> 'admin' and exists (select 1 from t.users u where u.name = any (string_to_array(got, ',')) and u.name <> who))
      or (kind = 'table' and who <> 'admin' and got = 'all')

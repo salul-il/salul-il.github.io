@@ -129,7 +129,7 @@ function salary(m,t,H){
   const calc=()=>{const g=num($('#gr').value);const p=k=>num($('#'+k).value)/100;
     const ded=EMP.reduce((s,x)=>s+g*p('e-'+x[0]),0),er=ER.reduce((s,x)=>s+g*p('r-'+x[0]),0);
     /* a wage after the end of the published national insurance rates: an empty field is not known, and is not shown as zero */
-    const late=!!($('#cy')&&$('#cy').value),open=k=>late&&$('#'+k).value==='',part=['e-ni','e-health'].some(open)?', לפני ביטוח לאומי ומס בריאות':'',erPart=open('r-ni')?', בלי ביטוח לאומי':'';
+    const late=!!$('#cy')&&$('#cy').value===MosditContrib.NEXT,open=k=>late&&$('#'+k).value==='',part=['e-ni','e-health'].some(open)?', לפני ביטוח לאומי ומס בריאות':'',erPart=open('r-ni')?', בלי ביטוח לאומי':'';
     const net=g-ded,cost=g+er;out={g,net,cost,part,erPart};$('#nl').textContent='נטו לבנק'+part;
     $('#nb').textContent=g?ils(net):'—';
     $('#ndl').innerHTML=g?EMP.map(x=>`<dt>${esc(x[1])}</dt><dd>${/ni|health/.test(x[0])&&open('e-'+x[0])?'לא חושב':ils(g*p('e-'+x[0]))}</dd>`).join('')+`<dt class="sum">סך ניכויים${part}</dt><dd class="sum">${ils(ded)}</dd><dt>הפרשות המעסיק${erPart}</dt><dd>${ils(er)}</dd><dt class="end">עלות שכר למעסיק${erPart}</dt><dd class="end">${ils(cost)}</dd>`:'';
