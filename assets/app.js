@@ -60,7 +60,7 @@ function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)ret
 const CATS=[
   {id:'moe',name:'תקציב משרד החינוך',c:'#00a86b',desc:'תקציב חודשי, תשלומים ממיתר, הפעלה בחופשות ותל״ן.'},
  {id:'fin',name:'איתנות פיננסית',c:'#0f766e',desc:'ציון ורמת איתנות לפי הדוחות הכספיים, והשוואה לשנה קודמת.'},
- {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, ותשלומים.'},
+ {id:'pay',name:'תקציבים ותשלומים',c:'#2f6f4f',desc:'תקציב שנתי ופעילויות, ספקים ומוטבים, תשלומי הורים, ומצב הבנקים.'},
  {id:'ops',name:'אחזקה ולוגיסטיקה',c:'#8a5a2b',desc:'קריאות לאב הבית, בקשות הזמנה ומעקב.'},
  {id:'staff',name:'כוח אדם ושכר',c:'#2b6cb0',desc:'היקפי משרה וחריגות לפי רפורמה, ושכר ברוטו, נטו ועלות מעביד.'},
  {id:'lic',name:'רישוי ומסמכים',c:'#0369a1',desc:'מסמכי הרישוי של כל מוסד, תאריכי תוקף ומוכנות.'},
@@ -81,6 +81,8 @@ const T=[
  {id:'expenses',cat:'pay',org:true,name:'אישורים והוצאות',c:'#1f7a5c',desc:'אישור פעילות לפני ביצוע, רישום הוצאות, אישור לתשלום ומעקב העברות לפי מוסדות.'},
  {id:'upkeep',cat:'ops',org:true,name:'קריאות והזמנות',c:'#8a5a2b',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
  {id:'orgbudget',cat:'pay',name:'תקציב שנתי ופעילויות',c:'#5a7d2a',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
+ {id:'cash',cat:'pay',name:'מצב הבנקים ותחזית',c:'#0f766e',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה.'},
+ {id:'parents',cat:'pay',name:'תשלומי הורים',c:'#b7791f',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',c:'#0369a1',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
  {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',c:'#7c3aed',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
@@ -342,7 +344,7 @@ function budget(m,t){
 /* ---------- routing ---------- */
 /* The monthly budget and מיתר share one screen, in tabs. #mitar opens the same screen on the מיתר tab. */
 const BTABS=[['calc','תקציב חודשי (מוכרים + שכ״ל)'],['mitar','תשלומי מיתר'],['files','דוחות לפי חודש']];
-const FTYPES={mitar:'דוח מיתר',summary:'הדפסת ריכוז תשלומים',other:'מסמך אחר'};
+const FTYPES={mitar:'דוח מיתר',summary:'הדפסת ריכוז תשלומים',moe:'אישור תשלום של משרד החינוך',bank:'דף בנק',other:'מסמך אחר'};
 const monthName=k=>{const [y,mo]=String(k).split('-');return mo?new Date(+y,+mo-1,1).toLocaleDateString('he-IL',{month:'long',year:'numeric'}):k};
 async function budgetFiles(m){
   const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
@@ -438,7 +440,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();OrgBudget.reset();MosditRequests.reset();window.MosditSearch.clear();MosditInfo.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditParents.reset();window.MosditSearch.clear();MosditInfo.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* used by the calendar (info.js) */
   tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),
