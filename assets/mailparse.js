@@ -109,9 +109,9 @@ const NOT=/(?:^|\s)(?:(?<!יאוחר\s+)מ?תאריך\s*:?|(?<!יאוחר\s+)מ�
 function dates(text,ref){
   const t=clean(text).replace(/([^\n])\n(?!\n)/g,'$1 ').replace(/[״”“]/g,'"').replace(/[׳’`]/g,"'"),hits=[];
   const hit=(re,f)=>{let m,n=0;while((m=re.exec(t))&&n++<300){const r=f(m);if(r&&(typeof r==='string'||r.d))hits.push({at:m.index,end:re.lastIndex,...(typeof r==='string'?{d:r}:r)})}};
-  hit(/(?<![\d./]|\d-)(\d{4})-(\d{1,2})-(\d{1,2})(?![\d./-]*\d)/g,m=>real(+m[1],+m[2],+m[3]));
-  hit(/(?<![\d./]|\d-)(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/g,m=>real(year(m[4]),+m[3],+m[1]));
-  hit(/(?<![\d./]|\d-)(\d{1,2})[/](\d{1,2})(?![\d]|[./-]\d)/g,m=>+m[2]<=12&&near(+m[2],+m[1],ref));
+  hit(/(?<![\d/]|\d[.-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d./-]*\d)/g,m=>real(+m[1],+m[2],+m[3]));
+  hit(/(?<![\d/]|\d[.-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/g,m=>real(year(m[4]),+m[3],+m[1]));
+  hit(/(?<![\d/]|\d[.-])(\d{1,2})[/](\d{1,2})(?![\d]|[./-]\d)/g,m=>+m[2]<=12&&near(+m[2],+m[1],ref));
   hit(new RegExp('(?<!\\d)(\\d{1,2})\\s*(?:-?\\s*ב|ל)?-?\\s*('+MON.join('|')+')(?![א-ת])(?:,?\\s*(\\d{4}))?','g'),m=>{const k=MON.findIndex(x=>x.split('|').includes(m[2]))+1;return m[3]?real(+m[3],k,+m[1]):near(k,+m[1],ref)});
   hit(new RegExp('(?<=סוף\\s+(?:חודש\\s+)?)('+MON.join('|')+')(?![א-ת])(?:,?\\s*(\\d{4}))?','g'),m=>{const k=MON.findIndex(x=>x.split('|').includes(m[1]))+1,last=y=>new Date(Date.UTC(y,k,0)).getUTCDate();
     if(m[2])return real(+m[2],k,last(+m[2]));const s=near(k,28,ref);return s&&s.slice(0,8)+p2(last(+s.slice(0,4)))});
@@ -122,7 +122,7 @@ function dates(text,ref){
   hits.sort((a,b)=>a.at-b.at).forEach((h,i)=>{
     const stop=t.slice(0,h.at).search(/[^\n]*$/),b0=Math.max(stop,h.at-110),before=t.slice(b0,h.at),after=t.slice(h.end,h.end+90).split('\n')[0];
     /* the words right before, or before the date it follows: "ביום ג', כ"ב בטבת (31/12)" */
-    const prev=hits[i-1],lead=prev&&h.at-prev.end<8&&prev.d===h.d?t.slice(Math.max(0,prev.at-110),prev.at).split('\n').pop():before;
+    const prev=hits[i-1],lead=(prev&&h.at-prev.end<8&&prev.d===h.d?t.slice(Math.max(0,prev.at-110),prev.at).split('\n').pop():before).replace(/(\s)\.$/,'$1');   // a PDF may put the full stop on the wrong side of the date
     let due=h.calc?3:0;if(UNTIL.test(lead.slice(-40)))due+=3;else if(NOT.test(lead.slice(-30)))due-=4;
     /* the sentence of this date only. A dot between digits is part of a date */
     const s0=lead.split(/[!?;]|\.(?!\d)/).pop(),s1=after.split(/[!?;]|\.(?!\d)/)[0];
