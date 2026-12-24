@@ -40,7 +40,9 @@ begin
   k := md5(concat_ws('|', v, s, p, m));
   delete from public.client_errors where last_at < now() - interval '90 days';
   update public.client_errors set hits = least(hits + 1, 1000000), last_at = now() where id = k;
-  if not found and (select count(*) from public.client_errors) < 500 then
+  if not found then
+    -- when the list is full, the rows not seen for the longest time make room
+    delete from public.client_errors where id in (select e.id from public.client_errors e order by e.last_at desc, e.id offset 499);
     insert into public.client_errors (id, version, screen, place, message) values (k, v, s, p, m) on conflict (id) do nothing;
   end if;
 end $$;

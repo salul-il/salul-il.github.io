@@ -36,8 +36,10 @@ create or replace function public.support_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtextextended('support:' || new.user_id::text, 0));
-  if (select count(*) from public.support_messages
-       where user_id = new.user_id and created_at > now() - interval '1 day') >= 20 then
+  -- the audit log is counted too: it stays when the user deletes the messages
+  if greatest((select count(*) from public.support_messages where user_id = new.user_id and created_at > now() - interval '1 day'),
+              (select count(*) from public.audit_log
+                where action = 'support_add' and target = new.user_id and at > now() - interval '1 day')) >= 20 then
     raise exception 'support limit reached';
   end if;
   return new;

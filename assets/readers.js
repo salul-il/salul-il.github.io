@@ -4,10 +4,14 @@
 "use strict";
 const fail=(code,msg)=>{const e=new Error(msg);e.code=code;e.user=msg;return e};
 const MAX=20*1024*1024;
+/* limits for one workbook: text after unpacking, and cells including the empty ones between them */
+const MAXTEXT=40*1024*1024,MAXCELLS=3e6,MAXCOL=16384;
+const tooBig=()=>fail('big','הקובץ גדול מדי. שמרו קובץ רק עם הגיליון הדרוש ונסו שוב.');
 
 /* ---- xlsx: a zip of XML files ---- */
 async function unzip(buf){
-  const d=new DataView(buf),u=new Uint8Array(buf),out={};let e=buf.byteLength-22;
+  const d=new DataView(buf),u=new Uint8Array(buf),out={};let e=buf.byteLength-22,total=0;
+  const count=n=>{total+=n;if(total>MAXTEXT)throw tooBig()};
   while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;
   if(e<0)throw fail('bad','הקובץ פגום ואי אפשר לקרוא אותו.');
   let p=d.getUint32(e+16,true);const n=d.getUint16(e+10,true);
@@ -15,8 +19,11 @@ async function unzip(buf){
     const method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true),at=d.getUint32(p+42,true);
     out[new TextDecoder().decode(u.subarray(p+46,p+46+nl)).replace(/^\//,'')]=async()=>{
       const s=at+30+d.getUint16(at+26,true)+d.getUint16(at+28,true),raw=u.subarray(s,s+size);
-      if(!method)return new TextDecoder().decode(raw);
-      return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+      if(!method){count(raw.length);return new TextDecoder().decode(raw)}
+      const rd=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),td=new TextDecoder();let t='';
+      for(;;){const {done,value}=await rd.read();if(done)return t+td.decode();
+        try{count(value.length)}catch(err){rd.cancel().catch(()=>{});throw err}
+        t+=td.decode(value,{stream:true})}};
     p+=46+nl+xl+cl}
   return out;
 }
@@ -28,7 +35,7 @@ async function xlsx(buf){
   const text=n=>els(n,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('');
   const ss=await xml('xl/sharedStrings.xml'),strs=ss?els(ss,'si').map(text):[];
   const rel={},rd=await xml('xl/_rels/workbook.xml.rels');if(rd)els(rd,'Relationship').forEach(r=>{rel[r.getAttribute('Id')]=r.getAttribute('Target')});
-  const sheets=[];
+  const sheets=[];let cells=0;
   for(const s of els(wb,'sheet')){
     const t=rel[s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')]||'';
     const doc=await xml(t.startsWith('/')?t.slice(1):'xl/'+t);if(!doc)continue;
@@ -37,6 +44,7 @@ async function xlsx(buf){
       els(r,'c').forEach(c=>{const m=/^[A-Z]+/.exec(c.getAttribute('r')||'');let i=row.length;
         if(m)i=[...m[0]].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
         const v=els(c,'v')[0],ty=c.getAttribute('t');
+        if(i>=MAXCOL||(cells+=Math.max(1,i+1-row.length))>MAXCELLS)throw tooBig();
         while(row.length<i)row.push('');
         row[i]=ty==='inlineStr'?text(c):!v||ty==='e'?'':ty==='s'?strs[+v.textContent]||'':v.textContent});
       rows.push(row)});

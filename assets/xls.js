@@ -56,7 +56,7 @@ function read(buf){
       if(r.t===0xFC){const parts=[b.subarray(r.p+8,r.p+r.n)];for(let j=i+1;recs[j]&&recs[j].t===0x3C;j++)parts.push(b.subarray(recs[j].p,recs[j].p+recs[j].n));sst=strings(parts,d.getUint32(r.p+4,true))}});
     return names.map(s=>{
       const rows=[];let i=recs.findIndex(r=>r.at===s.at),depth=0,wait=null;
-      const put=(r,c,v)=>{const row=rows[r]=rows[r]||[];while(row.length<c)row.push('');row[c]=typeof v==='number'?String(v):v};
+      const put=(r,c,v)=>{if(c>255)return;const row=rows[r]=rows[r]||[];while(row.length<c)row.push('');row[c]=typeof v==='number'?String(v):v};
       if(i<0)return{name:s.name,rows};
       for(;i<recs.length;i++){const r=recs[i],p=r.p;
         if(r.t===0x809){depth++;continue}

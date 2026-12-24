@@ -516,6 +516,14 @@ begin
                     and coalesce(p.license_until, o.license_until) >= public.today_il()) then
     raise exception 'organization not active' using errcode = '42501';
   end if;
+  -- The person who sent it must still be allowed to: an admin, or a manager of this organization or of its owner.
+  if not exists (select 1 from public.profiles s where s.id = i.invited_by and s.status = 'approved' and (s.role = 'admin'
+       or exists (select 1 from public.org_members m
+                   where m.user_id = s.id and m.role = 'manager' and (m.valid_until is null or m.valid_until >= public.today_il())
+                     and m.org_id in (select o.id from public.orgs o where o.id = i.org_id
+                                      union select o.parent from public.orgs o where o.id = i.org_id)))) then
+    raise exception 'invitation not found or expired' using errcode = '42501';
+  end if;
   select * into u from public.profiles where id = auth.uid() for update;
   if not found or u.status = 'blocked' or (u.status = 'pending' and u.approved_at is not null) then
     raise exception 'account not allowed' using errcode = '42501';

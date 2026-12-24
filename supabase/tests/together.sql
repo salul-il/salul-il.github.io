@@ -39,10 +39,28 @@ reset role; create table t.del as select prosrc from pg_proc where proname='dele
 \i supabase/privacy.sql
 \o /dev/null
 select t.ok((select p.prosrc=d.prosrc from pg_proc p, t.del d where proname='delete_my_data'), 'privacy.sql and support.sql hold the same delete_my_data');
+-- The daily limit of messages and of deletion requests is not reset by deleting
+select t.be(:B);
+insert into public.support_messages(topic,body) select 'idea','more of them' from generate_series(1,18);
+select public.delete_my_data();
+select t.no($$insert into public.support_messages(topic,body) values ('idea','one too many')$$, 'the daily limit stays after delete_my_data', 'limit reached');
+select public.request_account_deletion(), public.cancel_account_deletion() from generate_series(1,5);
+select t.no('select public.request_account_deletion()', 'deletion requests have a daily limit', 'limit reached');
+-- An invitation is worth nothing once its sender lost access
+reset role;
+insert into public.org_members(org_id,user_id,role) select id,'aaaaaaaa-0000-0000-0000-000000000001','manager' from public.orgs;
+insert into public.org_invites(id,org_id,email,role,invited_by) select '11111111-0000-0000-0000-000000000001',id,'b@test.invalid','staff','aaaaaaaa-0000-0000-0000-000000000001' from public.orgs;
+delete from public.org_members where user_id = :B;
+update public.profiles set status='blocked' where id='aaaaaaaa-0000-0000-0000-000000000001';
+select t.be(:B);
+select t.no($$select public.org_accept_invite('11111111-0000-0000-0000-000000000001')$$, 'an invitation of a blocked manager is refused', 'not found or expired');
+reset role; update public.profiles set status='approved' where id='aaaaaaaa-0000-0000-0000-000000000001';
+select t.be(:B);
+select t.ok((select public.org_accept_invite('11111111-0000-0000-0000-000000000001') is not null), 'and accepted while the manager is active');
 -- Deleting the account leaves nothing behind
 select t.be(:ADM,'aal2');
 select public.admin_delete_account(:B,'b@test.invalid');
 reset role;
-select t.ok(t.n('public.support_messages')=0 and t.n('public.org_members')=0 and t.n($$auth.users where email='b@test.invalid'$$)=0, 'deleting the account removes messages and memberships');
+select t.ok(t.n('public.support_messages')=0 and t.n($$public.org_members where user_id='bbbbbbbb-0000-0000-0000-000000000002'$$)=0 and t.n($$public.org_invites where email='b@test.invalid'$$)=0 and t.n($$auth.users where email='b@test.invalid'$$)=0, 'deleting the account removes messages and memberships');
 \o
 select 'together: ' || count(*) || ' checks passed' from t.log;
