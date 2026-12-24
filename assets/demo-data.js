@@ -19,13 +19,14 @@ const FIRST=['אביגיל','אורי','איילה','אלון','גילי','דנ�
 const CLS=['א1','ב1','ג1','ד1','ה1','ו1'];
 /* pupils in each class by the file of the Ministry (sacal). The institution's own list has one more in the second class */
 const SIZE=[26,27,25,28,24,26],PUPILS=SIZE.reduce((a,b)=>a+b)+1;
-const kids=CLS.flatMap((c,j)=>Array(SIZE[j]+(j===1?1:0)).fill(c)).map((cls,i)=>({id:'k'+i,name:FIRST[i%20]+' דוגמה '+(i+1),cls,parent:'הורה לדוגמה '+(i+1)}));
+const kids=CLS.flatMap((c,j)=>Array(SIZE[j]+(j===1?1:0)).fill(c)).map((cls,i)=>({id:'k'+i,name:FIRST[i%20]+' דוגמה '+(i+1),cls,parent:i===16?'כרמי לדוגמה':'הורה לדוגמה '+(i+1)}));
 const start=(Y-1)+'-09-10',charges=[{id:'c1',name:'תל״ן',type:'תל״ן',ag:80000,due:start,n:10,cls:''},{id:'c2',name:'טיול שנתי',type:'תשלומי רשות',ag:18000,due:day(40),n:1,cls:'ד1, ה1, ו1'},{id:'c3',name:'ביטוח תאונות אישיות',type:'תשלומי חובה',ag:4900,due:start,n:1,cls:''}];
 const pays=[],pay=(k,date,ag,how,c)=>pays.push({id:'p'+pays.length,kid:k.id,date,ag,how,c});
 const later=i=>{const [y,m,d]=start.split('-').map(Number);return iso(new Date(y,m-1+i,d))};
 kids.forEach((k,i)=>{if(later(0)>day(0))return;pay(k,start,4900,'אשראי','c3');
   for(let j=0;j<10;j++){const d=later(j);if(i%5===4?j<8:d<=day(0)&&!(i%13===3&&j>1))pay(k,d,8000,i%5===4?'שיק':'הוראת קבע','c1')}});
-const parents=[{id:'demoset',name:A,year:HY,kids,charges,over:{'k5|c1':40000},pays,...OA}];
+const parents=[{id:'demoset',name:A,year:HY,kids,charges,over:{'k5|c1':40000},pays,...OA,
+  calls:[{id:'f1',kids:['k16'],at:day(-4),how:'msg',res:'told'},{id:'f2',kids:['k3'],at:day(-20),how:'tel',res:'pay',by:day(-3)}]}];
 
 /* ---------- staff and the timetable ---------- */
 const SUBJ=['עברית','חשבון','תנ״ך','מדעים','אנגלית','ספורט'],classes=CLS.map((name,i)=>({id:'cl'+i,name}));
@@ -59,7 +60,7 @@ const orgbudget=[budget('b1',A,HP,.95,true),budget('b2',A,HY,1,false),budget('b3
 const MAIN='מוכרים סגורים - חרדי',AIDES='סייעות כיתתיות',PAID=[[MAIN,69167],['מזכירים',6800],[AIDES,10200],['הזנת יוח"א',2215]].map(([t,s])=>({t,s:m=>t===AIDES&&m===-1?s/2:t===MAIN?s+m*90:s}));
 const moe=m=>PAID.reduce((n,p)=>n+p.s(m),0);
 const moves=(bal,L)=>{const out=[];for(let m=-3;m<=0;m++)L.forEach(([d,text,net])=>{const date=month(m,d);if(date>day(-1))return;const x=typeof net==='function'?net(m):net;if(!x)return;bal+=x;out.push({date,net:x,text,bal})});return out};
-const bank=moves(84400,[[1,'משכורות עובדים',m=>-72000-(m+3)*150],[2,'שכירות, מבנה לדוגמה',-11000],[3,'העברה להסעות לדוגמה',m=>m?0:-4200],[5,'ספק ניקיון לדוגמה',-5200],[10,'גביית תשלומי הורים',m=>12160-(m+3)*80],[12,'העברה מאת '+kids[17].name.replace(/ \d+$/,''),120],[15,'החזר הלוואה',-3618.1],[18,'חשמל ומים',m=>-2600-(m+3)*70],[28,'משרד החינוך, תקציב חודשי',moe]]);
+const bank=moves(84400,[[1,'משכורות עובדים',m=>-72000-(m+3)*150],[2,'שכירות, מבנה לדוגמה',-11000],[3,'העברה להסעות לדוגמה',m=>m?0:-4200],[5,'ספק ניקיון לדוגמה',-5200],[10,'גביית תשלומי הורים',m=>12160-(m+3)*80],[12,'העברה מאת '+kids[16].parent,m=>m?0:160],[15,'החזר הלוואה',-3618.1],[18,'חשמל ומים',m=>-2600-(m+3)*70],[28,'משרד החינוך, תקציב חודשי',moe]]);
 const side=moves(21600,[[1,'העברה מחשבון שוטף',1500],[12,'קייטרינג לדוגמה',m=>-900-(m+3)*120],[28,'עמלת בנק',-18]]);
 const high=moves(38200,[[1,'משכורות עובדים',-61500],[5,'ספק ניקיון לדוגמה',-4300],[18,'חשמל ומים',-3900],[28,'משרד החינוך, תקציב חודשי',75000]]);
 const line=(id,kind,name,amount,d,own)=>({id,...(own||OA),dir:/^(moe|parents|inc)$/.test(kind)?'in':'out',kind,name,amount,freq:'m',day:d,from:'',to:'',src:''});

@@ -72,6 +72,40 @@ test('payments of parents: pupils, charges, opening balances and payments from f
   await p.close();
 });
 
+/* files and the bank's movements write to the same lists (M-225, M-226, M-230) */
+test('opening balances and files beside the bank movements and the follow-up of late payments', async () => {
+  const c = await S.context(), p = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server) })); await S.show(p, 'parents'); await p.fill('#pi', 'מוסד לדוגמה'); await p.fill('#py', 'תשפ״ז'); await p.click('#pn [type=submit]');
+  await pick(p, 'ki', [['שם מלא', 'כיתה', 'הורה'], ['אלון דנה', 'ג1', 'אלון רותם'], ['ברק יואב', 'ג2', 'ברק נעם']]); await p.click('#ki-y');
+  await pick(p, 'ko', [['שם מלא', 'יתרת פתיחה'], ['אלון דנה', '450'], ['ברק יואב', '-100']]); await p.fill('[data-qa=date]', '2026-12-10'); await p.press('[data-qa=date]', 'Tab'); await p.click('#ko-y');
+  const set = () => p.evaluate(async () => (await MosditParents.data())[0]);
+  const move = (date, text, net) => ({ date, text, net, bal: null });
+  const suggest = rows => p.evaluate(async r => { const s = (await MosditParents.data())[0]; return MosditParentsBank.suggest(s, [s], r, '2026-11-01', '2026-12-24').rows.map(x => [x.g, x.opts.length]); }, rows);
+  /* the credit of last year is written as a payment of the same day and amount, but no money came in then */
+  assert.equal((await suggest([move('2026-12-11', 'זיכוי ברק נעם', 100)]))[0][0], 'pick');
+  assert.deepEqual(await suggest([move('2026-12-11', 'העברה מאלון רותם', 450)]), [['sure', 1]], 'the debt of last year is owed like any other');
+  /* the debt of last year is in the follow-up, and a credit is not */
+  assert.deepEqual(await p.evaluate(async () => MosditCollect.families((await MosditParents.data())[0], '2026-12-24').map(f => [f.kids.map(k => k.name).join(), f.ag, f.since])), [['אלון דנה', 45000, '2026-12-10']]);
+  /* a payment of the bank that is in the file as well: not twice. Cancelling the file leaves the payment of the bank with its key */
+  await p.click('[data-qt=pay]'); await p.waitForSelector('#pbk'); await p.waitForTimeout(450);
+  await p.evaluate(async () => { const id = await Backend.uid(), l = await LocalFiles.getNote(id, 'parents'), s = l[0]; MosditParentsBank.record(s, MosditParentsBank.suggest(s, [s], [{ date: '2026-12-11', text: 'העברה מאלון רותם', net: 450, bal: null }], '2026-11-01', '2026-12-24').rows.map(r => ({ r, p: r.opts[0] })), () => 'bank1'); await LocalFiles.setNote(id, 'parents', l); });
+  await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'parents'); await p.click('[data-qt=pay]');
+  await pick(p, 'yi', [['תלמיד', 'סכום', 'תאריך'], ['אלון דנה', '450', '11/12/2026'], ['אלון דנה', '30', '12/12/2026']]); assert.match(await preview(p, 'yi'), /ייכנסו: 1[\s\S]*שורה אחת כבר רשומה/);
+  await p.click('#yi-y'); assert.equal((await set()).pays.length, 3); await p.click('#yi-u');
+  assert.deepEqual((await set()).pays.map(x => [x.ag, !!x.b]).sort(), [[10000, false], [45000, true]]);
+  await c.close();
+});
+
+test('payees: a payment that left the bank is not brought in again from the file', async () => {
+  const p = await open('payments'), rows = [['שם', 'ח.פ', 'בנק', 'סניף', 'חשבון', 'סכום', 'אסמכתה'], ['ספק א', '123456782', '10', '600', '123456', '100', '1']];
+  const load = async () => { await p.setInputFiles('#sx', file('s.csv', rows)); await p.waitForSelector('#iy'); return text(p, '#sxr'); };
+  await load(); await p.click('#iy'); await p.click('[data-pt=bank]');
+  await p.setInputFiles('#sbf', file('b.csv', [['תאריך', 'תיאור', 'חובה', 'זכות'], ['05/12/2026', 'העברה לספק א', '100', ''], ['06/12/2026', 'עמלה', '5', '']]));
+  await p.waitForSelector('#sbs'); await p.click('#sbs'); await p.waitForSelector('#sbu');
+  await p.click('[data-pt=pay]'); assert.match(await text(p, '#pbody'), /כבר יצא מהבנק ב-05\/12\/2026/);
+  await p.click('[data-pt=list]'); assert.match(await load(), /ייכנסו: 0 כרטיסים חדשים ו-0 תשלומים/);
+  await p.close();
+});
+
 test('a yearly budget: the division and the activities', async () => {
   const p = await open('orgbudget'); await p.fill('#oi', 'מוסד לדוגמה'); await p.fill('#oy', 'תשפ״ז'); await p.click('#on button');
   const B = () => p.evaluate(async () => (await OrgBudget.data())[0]);

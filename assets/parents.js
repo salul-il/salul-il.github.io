@@ -100,10 +100,10 @@ function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Err
   return o.sets.map(s=>{const kids=(s.kids||[]).map(k=>({id:str(k.id,40),name:str(k.name),cls:str(k.cls,20),parent:str(k.parent)})).filter(k=>k.id&&k.name),K=new Set(kids.map(k=>k.id));
     const charges=(s.charges||[]).filter(c=>str(c.id)&&(int(c.ag)||c.own===true)&&isDate(c.due)).map(c=>({id:str(c.id,40),name:str(c.name),type:TYPES.includes(c.type)?c.type:'אחר',ag:int(c.ag)||0,...(c.own===true?{own:true}:{}),due:c.due,n:Math.min(12,Math.max(1,int(c.n)||1)),cls:str(c.cls,200),...(MosditFeeCaps.part(c.item)?{item:c.item}:{})})),C=new Set(charges.map(c=>c.id));
     const over={};Object.entries(s.over||{}).forEach(([k,v])=>{const [a,b]=k.split('|');if(K.has(a)&&C.has(b)&&int(v)!=null)over[k]=v});
-    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),...MosditParentsBank.kept(s,K),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:uid(),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:'',...MosditParentsBank.key(p)}))}})}
+    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),...MosditParentsBank.kept(s,K),...MosditCollect.kept(s,K),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:uid(),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:'',...MosditParentsBank.key(p)}))}})}
 
 /* ---------- screen ---------- */
-const TABS=[['st','מצב הגבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
+const TABS=[['st','מצב הגבייה'],['fol','מעקב גבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
 /* gen: a sign-out while the browser is still reading drops what was read, so it never reaches the next user */
 let gen=0;
 const data=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D)D=Array.isArray(d)?d:[]}return D};
@@ -130,7 +130,7 @@ async function parents(m,t,H){
     if(!s){m.querySelector('#pf0').onclick=()=>file(box());return}
     m.querySelector('#pc').onchange=e=>{cur=e.target.value;open='';edit=null;cls='';draw()};
     m.querySelectorAll('[data-qt]').forEach(b=>b.onclick=()=>{tab=b.dataset.qt;edit=null;draw()});
-    ({st,kids,ch,pay,file})[tab](box(),s)}
+    ({st,fol,kids,ch,pay,file})[tab](box(),s)}
 
   /* ---- status ---- */
   function st(b,s){const now=today(),of=paysOf(s),A=s.kids.map(k=>({k,a:account(s,k,now,of.get(k.id)||[])})),sum=k=>A.reduce((x,o)=>x+o.a[k],0),$=q=>b.querySelector(q);
@@ -156,6 +156,9 @@ async function parents(m,t,H){
     $('#sx').onclick=async()=>{const R=shown(),x=$('#sxm');if(!R.length){x.textContent='אין מה להוריד.';return}
       const f=v=>v/100;if(!await MosditExport.file({what:'תשלומי הורים, מצב הגבייה',name:`תשלומי הורים ${now}.xlsx`,count:R.length,table:[['תלמיד','כיתה','הורה','סך החיוב','שולם','עתידי','פתוח','באיחור','שולם מעבר לחיוב'],...R.map(({k,a})=>[k.name,k.cls,k.parent,f(a.total),f(a.paid),f(a.wait),f(a.open),f(a.late),f(a.credit)]),['סה״כ','','',...['total','paid','wait','open','late','credit'].map(k=>f(R.reduce((x,o)=>x+o.a[k],0)))]]})){x.textContent='הקובץ לא ירד.';return}x.textContent=`הקובץ ירד, ${R.length} תלמידים. הוא לא מוצפן ויש בו שמות, אז שומרים אותו במקום מוגן.`};
     rows();card()}
+
+  /* ---- who to contact about late payments (collect.js) ---- */
+  const fol=(b,s)=>MosditCollect.panel(b,{set:s,H,uid,today:today(),classes:clsOf(s),save:store,letters:L=>letters(s,L)});
 
   /* ---- letters: what is open, for one family on each page ---- */
   function letters(s,L){const now=today(),C=Object.fromEntries(s.charges.map(c=>[c.id,c]));
@@ -184,7 +187,7 @@ async function parents(m,t,H){
       if(edit)s.kids[s.kids.findIndex(x=>x.id===k.id)]=k;else s.kids.push(k);edit=null;store();draw()};
     if($('#kx'))$('#kx').onclick=()=>{edit=null;draw()};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=s.kids.find(k=>k.id===x.dataset.e);draw();m.querySelector('#kn').focus()});
-    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{const k=x.dataset.x;s.kids=s.kids.filter(y=>y.id!==k);MosditParentsBank.forget(s,k);s.pays=s.pays.filter(p=>p.kid!==k);Object.keys(s.over).forEach(o=>{if(o.startsWith(k+'|'))delete s.over[o]});edit=null}));
+    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{const k=x.dataset.x;s.kids=s.kids.filter(y=>y.id!==k);MosditParentsBank.forget(s,k);MosditCollect.forget(s,k);s.pays=s.pays.filter(p=>p.kid!==k);Object.keys(s.over).forEach(o=>{if(o.startsWith(k+'|'))delete s.over[o]});edit=null}));
     drop($('#kall'),()=>{all.splice(all.indexOf(s),1);cur='';open=''});
     intake(s,$('#kin'),{id:'ki',title:'קליטת תלמידים מאקסל',note:'נקלטים רק שם, כיתה ושם ההורה. עמודות אחרות, כמו מספר זהות וכתובת, לא נקלטות.',what:'תלמידים לתשלומי הורים',file:'תלמידים לדוגמה',unit:'תלמידים',head:['תלמיד','כיתה','הורה'],
       cols:[...NAME,{k:'parent',name:'שם ההורה',re:/^(שם ה?(הורה|אב|אם|משלם)|ה?הורה|ה?משלם)$/},FULL],need:[NEED],sample:[['דוגמה','נועה','ג1','דוגמה יעל']],
@@ -237,6 +240,6 @@ async function parents(m,t,H){
       let n;try{n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value))}catch(e){return say(e.user||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
       if(!m.isConnected||D!==all)return;D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
-window.MosditParents={reset(){gen++;MosditLetters.reset();MosditParentsBank.reset();D=null;cur='';tab='st';open=''},data,dues,account,expected,match,readKids,readPays,readCharges,readOpening,putOpening,load,later};
+window.MosditParents={reset(){gen++;MosditLetters.reset();MosditParentsBank.reset();MosditCollect.reset();D=null;cur='';tab='st';open=''},data,dues,account,expected,match,CREDIT,readKids,readPays,readCharges,readOpening,putOpening,load,later};
 Object.assign(window.MosditCalcs,{parents});
 })();

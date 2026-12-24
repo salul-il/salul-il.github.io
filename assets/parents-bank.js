@@ -42,8 +42,8 @@ function suggest(set,sets,movements,from,now){
     const near=new Set([...W].filter(w=>w.length>2&&!BANK.has(w)).flatMap(w=>[...index.get(w)||[]])),name=[...near].filter(id=>full.get(id).some(l=>l.every(w=>W.has(w))));
     const old=(known.get(payer(r.text))||[]).filter(id=>by.has(id));
     return{...r,near,ids:old.length?old:name,why:old.length?'שילם כך גם קודם':name.length?'לפי השם':''}});
-  /* payments that were written by hand, each for one deposit. Deposits with a name choose first */
-  const hand=new Map();set.pays.filter(p=>!p.b&&p.date<=now).forEach(p=>{const l=hand.get(p.ag);l?l.push(p):hand.set(p.ag,[p])});
+  /* payments that were written by hand, each for one deposit. A credit from last year is not a deposit. Deposits with a name choose first */
+  const hand=new Map();set.pays.filter(p=>!p.b&&p.date<=now&&p.how!==MosditParents.CREDIT).forEach(p=>{const l=hand.get(p.ag);l?l.push(p):hand.set(p.ag,[p])});
   const claim=(r,ok)=>{const l=hand.get(r.ag)||[],i=l.findIndex(p=>Math.abs(ago(p.date,r.date))<=DAYS&&ok(p));return i<0?null:l.splice(i,1)[0]};
   rows.forEach(r=>{if(r.ids.length)r.was=claim(r,p=>r.ids.includes(p.kid))});rows.forEach(r=>{if(!r.ids.length)r.was=claim(r,()=>true)});
   rows.forEach(r=>{const one=l=>l.map(id=>[[id,r.ag]]);
