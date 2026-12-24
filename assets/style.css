@@ -351,3 +351,16 @@ input.bad{border-color:#c53030!important;box-shadow:0 0 0 2px rgba(197,48,48,.15
   .res .big{font-size:clamp(26px,9.5vw,40px);white-space:normal;overflow-wrap:anywhere}
   .tabs{grid-template-columns:auto auto auto}
 }
+
+/* ---------- explanations, information center, calendar, help ---------- */
+.info-head{margin:-12px 0 24px}
+.info-head .row{margin-top:0}
+.info-head .btn{min-height:34px;padding:4px 14px;font-size:13.5px}
+.info-head .panel{margin-top:10px}
+.info-soon{margin-bottom:26px}
+.info-soon .t{flex:1}
+.info-form{display:grid;gap:14px;max-width:760px}
+.faq{border-bottom:1px solid var(--line);padding:8px 0}
+.faq:last-child{border-bottom:0}
+summary{cursor:pointer;font-weight:600}
+.uinfo .vlist{line-height:1.6;font-size:14.5px}

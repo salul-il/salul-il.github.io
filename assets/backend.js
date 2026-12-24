@@ -91,6 +91,13 @@ window.Backend=Object.freeze({
   async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
   async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
 
+  /* ---- explanations, information center, calendar, help (supabase/site-content.sql). A client receives only exposed items ---- */
+  async contentList(asAdmin){
+    const {data,error}=asAdmin?await sb.rpc('admin_list_content'):await sb.from('site_content').select('key,kind,data,status,sort').order('kind').order('sort').order('key').limit(1000);chk(error);return data||[]},
+  async contentSave(x){const {error}=await sb.rpc('admin_save_content',{item_key:x.key,item_kind:x.kind,item_data:x.data,item_status:x.status,item_note:x.note});chk(error)},
+  async contentExpose(key,expose){const {error}=await sb.rpc('admin_expose_content',{item_key:key,expose});chk(error)},
+  async contentDelete(key){const {error}=await sb.rpc('admin_delete_content',{item_key:key});chk(error)},
+
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){
     let q=sb.from('audit_log').select('id,at,actor,actor_email,via,action,target,target_email,detail').order('id',{ascending:false}).limit(limit||200);
