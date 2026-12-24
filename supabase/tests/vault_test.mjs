@@ -15,7 +15,7 @@ const claims=(who,aal)=>JSON.stringify({sub:U[who],aal:aal||(HIGH.has(who)?'aal2
 const as=(who,q,aal)=>psql(`set role authenticated; set request.jwt.claims = '${claims(who,aal)}'; ${q}`);
 const account=(who,high=true)=>{U[who]=db(`insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ('v-${who}@example.test', now(), '{"full_name":"${who}"}') returning id`);
   db(`update public.profiles set status='approved', approved_at=now() where id='${U[who]}'`);if(high)HIGH.add(who)};
-const org=(kind,parent,name,mods="array['payees','team','budgets','transfers','schedule','pupils','myschedule','vat']")=>db(`insert into public.orgs (kind,parent,name,modules,license_until,max_members) values ('${kind}',${parent?`'${parent}'`:'null'},'${name}',${mods},${parent?'null':'current_date+365'},50) returning id`);
+const org=(kind,parent,name,mods="array['payees','team','budgets','transfers','schedule','pupils','myschedule','absences','forecasts','banks','fees','vat']")=>db(`insert into public.orgs (kind,parent,name,modules,license_until,max_members) values ('${kind}',${parent?`'${parent}'`:'null'},'${name}',${mods},${parent?'null':'current_date+365'},50) returning id`);
 const member=(o,who,role,perms='{}',high)=>{if(!U[who])account(who,high);db(`insert into public.org_members (org_id,user_id,role,perms) values ('${o}','${U[who]}','${role}','${perms}')`)};
 
 /* the REST address: the token carries the claims, as the real one does after checking its signature */
@@ -110,6 +110,34 @@ as('v_office',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  refused('a long part too',await call('v_office',add('payees',P,{...H,chg:{...chg,phone:'1'.repeat(31)}})),'too long');
  r=await call('v_head',add('team',{name:'עובד'},{idn:'123456782',chg}));o=(await open('v_head',[r.rows[0].id],'view','team')).rows[0].hidden;check('only payees have it',!('chg' in o),o);
  as('v_head',`select public.vault_delete('${A1}','team','{${r.rows[0].id}}')`);as('v_office',`select public.vault_delete('${A1}','payees','{${g}}')`)}
+/* the rest of the working data: absences, estimates, banks and commitments, parents' payments. Each is a document kept in parts */
+{const put=(m,name,hidden,x={})=>call('v_head',{action:'save',module:m,org:A1,rows:[{...(x.id?{id:x.id,rev:x.rev}:{}),data:{name,...x.data},hidden}]});
+ const back=async m=>{const l=(await list('v_head',m)).rows,o=(await open('v_head',l.map(x=>x.id),'view',m)).rows;return Object.fromEntries(l.map(x=>[x.data.name,o.find(y=>y.id===x.id).hidden]))},eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const month={rows:[{id:'r1',who:'p1',from:'2026-12-01',to:'2026-12-02',type:'sick',h1:2,h2:3},{id:'r2',who:'p2',from:'2026-12-30',to:'2027-01-02',type:'leave'}],covers:{'r1|2026-12-01|2':{by:'x:e1',st:''},'r1|2026-12-01|3':{by:'p2',st:'win'},'r1|2026-12-02|2':{by:'-',st:''}}};
+ const set={ext:[{id:'e1',name:'ממלא מקום לדוגמה'}],off:[{name:'חופשה',from:'2026-12-08',to:'2026-12-10'}],offer:['win','stay'],ind:false,admin:true,nos:{p1:'1234'}};
+ r=await put('absences','2026-12',{...month,rows:month.rows.map(x=>({...x,reason:'סיבה סודית'})),note:'סוד'});check('absences are saved',!r.error,r);await put('absences','set',{set});
+ let o=await back('absences');check('absences come back whole, and nothing of a reason',eq(o['2026-12'],month)&&eq(o.set.set,set),o);
+ refused('the same month twice is refused, also when two people add it at once',await put('absences','2026-12',month),'changed meanwhile');
+ for(const [n,x] of [['a type that is not in the list',{...month,rows:[{...month.rows[0],type:'שפעת'}]}],['a day that is not a date',{...month,rows:[{...month.rows[0],from:'1.12'}]}],['a name instead of an id',{...month,rows:[{...month.rows[0],who:'ישראל'}]}],['a strange stand-in',{...month,covers:{'r1|2026-12-01|2':{by:'<b>',st:''}}}]])refused('absences: '+n+' is refused',await put('absences','2026-11',x),'bad request');
+ const three=v=>[v,'','-3'],one=n=>({name:n,size:'20',cost:'1000',stu:three('1'),cls:three(''),sal:three('2'),cut:three(''),inc:three(''),oth:three(''),exp:three('4')}),est={base:{students:'100',per:'1,000'},src:'הוקלד ביד',list:[one('פחות תלמידים'),one('כיתה חדשה')]};
+ r=await put('forecasts','plan',est,{data:{year:'2027'}});check('an estimate is saved',!r.error,r);o=await back('forecasts');check('and comes back whole',eq(o.plan,est),o.plan);
+ refused('seven estimates are refused',await put('forecasts','x',{...est,list:Array(7).fill(one('x'))}),'bad request');
+ const acc={accounts:[{id:'a1',name:'עו״ש לדוגמה',line:5000,bal:-120.55,date:'2026-12-20'},{id:'a2',name:'חיסכון',line:0}],end:'school'};
+ const flow={plan:[{id:'l1',dir:'out',kind:'exp',name:'שכירות',amount:4000,freq:'m',src:'c:k1',day:10,from:'2026-09',to:'',step:3},{id:'l2',dir:'in',kind:'inc',amount:1.5,freq:'o',src:'',date:'2027-01-05'}]};
+ const com={commits:[{id:'k1',type:'lease',name:'מבנה לדוגמה',end:'2027-08-31',after:'ask',before:60,amount:4000,freq:'3',pay:'2027-01-10'}]};
+ r=await put('banks','accounts',{...acc,accounts:acc.accounts.map(a=>({...a,rows:[{date:'2026-12-01',net:5,text:'העברה מאדם פרטי'}],account:'123456'}))});check('balances are saved',!r.error,r);await put('banks','plan',flow);r=await put('banks','commits',com);check('commitments are saved',!r.error,r);
+ o=await back('banks');check('they come back whole, without bank movements or account numbers',eq(o.accounts,acc)&&eq(o.plan,flow)&&eq(o.commits,com),o);
+ for(const [n,name,x] of [['an amount that is not a number','plan',{plan:[{...flow.plan[0],amount:'4000'}]}],['a line that copies the text of the bank','plan',{plan:[{...flow.plan[0],src:'-העברה מאדם פרטי'}]}],['a balance without a number','accounts',{accounts:[{id:'a',name:'x',date:'2026-12-20'}]}],['an unknown commitment','commits',{commits:[{...com.commits[0],type:'x'}]}]])refused('banks: '+n+' is refused',await call('v_head',{action:'save',module:'banks',org:A1,rows:[{data:{name},hidden:x}]}),'bad request');
+ const li={kids:[{id:'k1',name:'תלמיד לדוגמה',cls:'א1',parent:'הורה לדוגמה'}],charges:[{id:'c1',name:'טיול',type:'תשלומי רשות',ag:15000,due:'2026-12-01',n:3}],over:{'k1|c1':0}},pays={pays:[{id:'p1',kid:'k1',date:'2026-12-05',ag:5000,how:'שיק',c:'c1'}]};
+ r=await put('fees','l1',{...li,kids:li.kids.map(k=>({...k,id2:'123456782',phone:'050'}))},{data:{title:'מוסד לדוגמה',year:'תשפ״ז'}});check('a list of parents is saved',!r.error,r);await put('fees','l1/2026-12',pays,{data:{month:'2026-12'}});
+ o=await back('fees');check('and comes back whole, without other details',eq(o.l1,li)&&eq(o['l1/2026-12'],pays),o);
+ refused('a sum that is not whole is refused',await put('fees','l1/2026-11',{pays:[{...pays.pays[0],ag:1.5}]}),'bad request');
+ const wide={pays:Array.from({length:2000},(_,i)=>({id:'m8x1y2z3'+i,kid:'m8x1y2z3abc'+i%700,date:'2026-11-05',ag:12345,how:'העברה בנקאית',c:'m8x1y2z3c1'}))};
+ r=await put('fees','l1/2026-10',wide);check('two thousand payments in a month fit',!r.error,r);
+ check('nothing of it is readable in the database',!/לדוגמה|sick|2026-12-05/.test(db(`select string_agg(body||secret||idx,'') from public.vault_records where org_id='${A1}' and module in ('absences','forecasts','banks','fees')`)));
+ for(const m of ['absences','forecasts','banks','fees']){refused(m+': no permission, no list',await list('v_office',m),'not allowed');refused(m+': another institution',await list('v_head',m,B1),'not allowed')}
+ refused('no more than a list of the right kind',await call('v_head',{action:'save',module:'fees',org:A1,rows:[{data:{name:'l9'},hidden:{kids:'x'}}]}),'bad request');
+ db(`delete from public.vault_records where org_id='${A1}' and module in ('absences','forecasts','banks','fees')`)}
 /* yearly budgets and transfers */
 {const plan={parts:[{name:'כיבוד',amount:'1000'}],acts:[{id:'a',cat:'מסיבה',name:'מסיבת דוגמה',part:'כיבוד',items:[{name:'אולם',supplier:'ספק סודי',plan:'500',actual:''}]}]};
  const put=(rows,m='budgets',who='v_head')=>call(who,{action:'save',module:m,org:A1,rows});
@@ -242,7 +270,7 @@ check('no sign-in is refused',(await raw({headers:{origin:SITE}})).status===401)
 r=await fn(new Request('http://f/',{method:'OPTIONS',headers:{origin:SITE}}));check('the browser check passes for the site',r.status===204&&r.headers.get('access-control-allow-origin')===SITE);
 for(const q of [{},{action:'list',module:'__proto__',org:A1},{action:'list',module:'payees',org:"x' or 1=1"},{action:'open',module:'payees',org:A1,ids:['1'],why:'view'},{action:'open',module:'payees',org:A1,ids:[],why:'steal'},{action:'save',module:'payees',org:A1,rows:[null]},{action:'save',module:'payees',org:A1,rows:[]}])refused('bad request '+JSON.stringify(q).slice(0,60),await call('v_head',q),'bad request');
 /* ---- state ---- */
-check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===21,st('v_top'));
+check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===33,st('v_top'));
 check('state: told to turn on two-factor',st('v_weak').need_2fa===true&&st('v_weak').orgs.length===0&&st('v_vat').need_2fa===false);
 db(`update public.orgs set license_until=public.today_il()-1 where id='${A}'`);refused('expired license',await list('v_head'),'not allowed');
 db(`update public.orgs set license_until=public.today_il()+9 where id='${A}'`);db('update public.vault_config set enabled=false');refused('switched off: closed at once',await list('v_head'),'vault closed');

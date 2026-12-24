@@ -1,5 +1,5 @@
 -- Working data of an institution, kept encrypted and shared by whoever is allowed (M-077): suppliers and payees, staff, yearly
--- budgets, transfers, the timetable and the pupils' list. A teacher sees only their own hours of the timetable (M-158).
+-- budgets, transfers, the timetable, the pupils' list, absences, estimates, bank balances and parents' payments. A teacher sees only their own hours of the timetable (M-158).
 -- Run after orgs.sql and audit-log.sql; safe to run again. Adds new tables and functions only.
 -- It is OFF after this file runs: vault_config has no row, and every function that touches records refuses.
 --
@@ -29,15 +29,17 @@ create table if not exists public.vault_keys (
 create table if not exists public.vault_records (
   id         uuid primary key,
   org_id     uuid not null references public.orgs(id) on delete restrict,
-  module     text not null check (module in ('payees','team','budgets','transfers','schedule','pupils')),
+  module     text not null check (module in ('payees','team','budgets','transfers','schedule','pupils','absences','forecasts','banks','fees')),
   rev        integer not null default 1,
   body       text not null check (body   ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' and char_length(body)   <= 12000),   -- shown in the list
-  secret     text not null check (secret ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' -- identity, bank, salary, history of the account, and the whole of a yearly budget or of a timetable
-             and char_length(secret) <= case when module in ('budgets','schedule') then 400000 else 32000 end),
+  secret     text not null check (secret ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' -- identity, bank, salary, history of the account, and the whole of a budget, a timetable, absences, an estimate or a list of parents' payments
+             and char_length(secret) <= case when module in ('budgets','schedule','absences','forecasts','banks','fees') then 400000 else 32000 end),
   idx        text not null default '' check (idx ~ '^([0-9A-Za-z_-]{43})?$'),   -- keyed hash of the identity number, to find duplicates
   created_by uuid, created_at timestamptz not null default now(),
   updated_by uuid, updated_at timestamptz not null default now()
 );
+-- These are parts of one document (a month, a list), so a part may not exist twice, also when two people add it at the same moment
+create unique index if not exists vault_records_part on public.vault_records (org_id, module, idx) where module in ('absences','forecasts','banks','fees');
 create index if not exists vault_records_org on public.vault_records (org_id, module);
 create table if not exists public.vault_log (
   id      bigint generated always as identity primary key,
@@ -78,12 +80,12 @@ end $$;
 create or replace function public.org_known_modules() returns text[]
 language sql immutable set search_path = '' as $$
   select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','docs','loan','vat','dates','custom',
-               'expenses','upkeep','payees','team','budgets','transfers','schedule','pupils','myschedule'];
+               'expenses','upkeep','payees','team','budgets','transfers','schedule','pupils','myschedule','absences','forecasts','banks','fees'];
 $$;
 
 -- The kinds of records kept here
 create or replace function public.vault_modules() returns text[]
-language sql immutable set search_path = '' as $$ select array['payees','team','budgets','transfers','schedule','pupils'] $$;
+language sql immutable set search_path = '' as $$ select array['payees','team','budgets','transfers','schedule','pupils','absences','forecasts','banks','fees'] $$;
 
 -- The fields of permission that this file opens: the records, and a teacher's own hours, which are cut out of the timetable
 create or replace function public.vault_fields() returns text[]
@@ -210,7 +212,9 @@ begin
     one := (x->>'id')::uuid; i := coalesce(x->>'idx', '');
     if x->>'rev' is null then
       insert into public.vault_records (id, org_id, module, body, secret, idx, created_by, updated_by)
-      values (one, target, mod, x->>'body', x->>'secret', i, auth.uid(), auth.uid());
+      values (one, target, mod, x->>'body', x->>'secret', i, auth.uid(), auth.uid())
+      on conflict do nothing;
+      if not found then raise exception 'changed meanwhile'; end if;   -- somebody else added the same part
       v := 1; added := added || one;
     else
       update public.vault_records r

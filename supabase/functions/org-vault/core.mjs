@@ -20,7 +20,16 @@ export const FIELDS={
   /* one version of the timetable. name: the day it starts. pub: teachers may see their own hours in it */
   schedule:{list:{name:10,to:10,lock:10,pub:1},hidden:{},mask:{},index:'name',more:'hours'},
   /* one pupil in one school year (its ending year). g, p: grade and parallel class. No address, phone, family, documents or health */
-  pupils:{list:{name:100,year:4,g:2,p:2,raw:30,track:10,from:10,to:10},hidden:{id:15,birth:10},mask:{id:4},index:['year','id']}};
+  pupils:{list:{name:100,year:4,g:2,p:2,raw:30,track:10,from:10,to:10},hidden:{id:15,birth:10},mask:{id:4},index:['year','id']},
+  /* absences and stand-ins. name: the month (yyyy-mm) in which they start, or set: the choices of the screen. The kind of
+     absence only: no reason, no medical detail. Staff are the ids of the timetable, without a name */
+  absences:{list:{name:7},hidden:{},mask:{},index:'name',more:'away'},
+  /* the estimates for three years. One record, name: plan */
+  forecasts:{list:{name:4,year:4},hidden:{},mask:{},index:'name',more:'whatif'},
+  /* name: accounts, plan or commits. Balances only: no account numbers and no bank movements */
+  banks:{list:{name:8},hidden:{},mask:{},index:'name',more:'money'},
+  /* what parents were charged and paid. name: the id of a list, or the id/yyyy-mm of the payments of one month in it */
+  fees:{list:{name:50,title:80,year:20,month:7},hidden:{},mask:{},index:'name',more:'fees'}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
 const digits=v=>String(v??'').replace(/[\s\-–\/]/g,'');
 export class Refuse extends Error{constructor(message,status=400){super(message);this.status=status}}
@@ -37,7 +46,8 @@ const change=o=>{obj(o);if(o.t==='phone')return {t:'phone',at:day(o.at),...pick(
   return {t:o.t,at:day(o.at),from:pick(obj(o.from),BANK),to:pick(obj(o.to),BANK),...pick(o,{by:60,src:10,phone:30,who:60,second:60})}};
 const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:day(c.at),from:pick(obj(c.from),BANK),...pick(c,{phone:30}),other:c.other===true}}
   if(o.log!=null){if(!Array.isArray(o.log)||o.log.length>MAXLOG)bad();if(o.log.length)r.log=o.log.map(change)}return r},
-  plan:o=>small({parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{name:100,supplier:100,plan:20,actual:20}))}))})};
+  /* pay: what salaries cost for a part in some months, as totals */
+  plan:o=>small({...(o.pay?{pay:many(o.pay,2000,p=>({...pick(p,{part:60}),from:has(MONTH,p.from)||bad(),to:has(MONTH,p.to)||bad(),cost:num(p.cost),gross:num(p.gross),n:whole(p.n,1e5)}))}:{}),parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{name:100,supplier:100,plan:20,actual:20}))}))})};
 
 const KEY=/^[a-z0-9]{1,12}$/,CARD=/^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/,LARGEST=290000;
 const many=(l,max,f)=>{if(!Array.isArray(l)||l.length>max)bad();return l.map(x=>f(obj(x)))},small=r=>{if(new TextEncoder().encode(JSON.stringify(r)).length>LARGEST)throw new Refuse('too long');return r};
@@ -50,6 +60,28 @@ MORE.hours=o=>{if(!Array.isArray(o.hours)||o.hours.length!==6||!o.hours.every(h=
       roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8}))})),
     slots:Object.fromEntries(slots.map(([k,s])=>{if(!/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)||!/^(front|ind|stay|role)$/.test(obj(s).t))bad();return [k,{t:s.t,c:key(s.c,true),...pick(s,{b:80})}]})),
     acts:many(o.acts,300,a=>({...pick(a,{name:80,hours:8}),date:day(a.date),who:key(a.who,true)}))})};
+/* the documents that are kept whole, in parts. Every value has its kind: a number stays a number, and anything unknown is refused or dropped */
+const ID=/^[\w-]{1,40}$/,MONTH=/^(\d{4}-(0[1-9]|1[0-2]))?$/,has=(re,v)=>re.test(v??'')?v||'':bad(),id=v=>ID.test(v??'')?v:bad(),yes=v=>v===true;
+const num=(v,max=1e12)=>typeof v==='number'&&Math.abs(v)<=max?v:bad(),whole=(v,max=1e14)=>Number.isInteger(v)&&v>=0&&v<=max?v:bad(),when=v=>day(v)||bad();
+const dict=(o,max,ok,f)=>{const l=Object.entries(obj(o??{}));if(l.length>max)bad();return Object.fromEntries(l.map(([k,v])=>ok.test(k)?[k,f(v)]:bad()))};
+const KINDS=/^(sick|family|reserve|duty|leave|parent|mourn|other)$/,STATE=/^(win|stay|edge|ind|role|off)?$/;
+MORE.away=o=>{if(o.set!=null){const s=obj(o.set);if(!Array.isArray(s.offer)||s.offer.length>6)bad();
+    return small({set:{ext:many(s.ext,500,x=>({id:key(x.id),...pick(x,{name:80})})),off:many(s.off,500,x=>({...pick(x,{name:80}),from:when(x.from),to:when(x.to)})),
+      offer:s.offer.map(x=>has(STATE,x)),ind:yes(s.ind),admin:yes(s.admin),...(s.nos?{nos:dict(s.nos,1000,KEY,v=>/^[\w-]{1,20}$/.test(v)?v:bad())}:{})}})}
+  return small({rows:many(o.rows,3000,r=>({id:key(r.id),who:key(r.who),from:when(r.from),to:when(r.to),type:has(KINDS,r.type)||bad(),...(r.h1!=null?{h1:whole(r.h1,14),h2:whole(r.h2,14)}:{})})),
+    covers:dict(o.covers,20000,/^[a-z0-9]{1,12}\|\d{4}-\d\d-\d\d\|\d{1,2}$/,c=>({by:/^(-|(x:)?[a-z0-9]{1,12})$/.test(obj(c).by)?c.by:bad(),st:has(STATE,c.st)}))})};
+const YEARLY=['stu','cls','sal','cut','inc','oth','exp'];
+MORE.whatif=o=>small({base:pick(obj(o.base),{students:300,per:300,other:300,salary:300,each:300,fixed:300}),...pick(o,{src:300}),
+  list:many(o.list,6,s=>({...pick(s,{name:40,size:300,cost:300,once:300}),...Object.fromEntries(YEARLY.map(k=>[k,Array.isArray(s[k])&&s[k].length===3?s[k].map(v=>pick({v},{v:300}).v||''):bad()]))}))});
+const FLOW=/^(moe|parents|inc|salary|supp|loan|exp)$/;
+MORE.money=o=>o.accounts!=null?small({accounts:many(o.accounts,100,a=>({id:id(a.id),...pick(a,{name:60}),line:num(a.line??0),...(a.date?{bal:num(a.bal),date:when(a.date)}:{})})),...pick(o,{end:10})})
+  :o.plan!=null?small({plan:many(o.plan,2000,l=>({id:id(l.id),dir:has(/^(in|out)$/,l.dir)||bad(),kind:has(FLOW,l.kind)||bad(),...pick(l,{name:120}),amount:num(l.amount),freq:has(/^[mo]$/,l.freq)||bad(),src:has(/^(c:[\w-]{1,40}|mitar)$|^$/,l.src),
+      ...(l.freq==='o'?{date:when(l.date)}:{day:whole(l.day,31),from:has(MONTH,l.from),to:has(MONTH,l.to),...(l.step!=null?{step:whole(l.step,12)}:{})})}))})
+  :small({commits:many(o.commits,1000,c=>({id:id(c.id),type:has(/^(lease|contract|ins|loan|other)$/,c.type)||bad(),...pick(c,{name:80}),end:day(c.end),after:has(/^(no|auto|ask)$/,c.after)||bad(),before:whole(c.before,999),amount:num(c.amount??0),freq:has(/^(1|2|3|6|12|o)$/,c.freq)||bad(),pay:day(c.pay)}))});
+MORE.fees=o=>o.pays!=null?small({pays:many(o.pays,5000,p=>({id:id(p.id),kid:id(p.kid),date:when(p.date),ag:whole(p.ag),...pick(p,{how:20}),c:p.c?id(p.c):''}))})
+  :small({kids:many(o.kids,5000,k=>({id:id(k.id),...pick(k,{name:80,cls:20,parent:80})})),
+    charges:many(o.charges,300,c=>({id:id(c.id),...pick(c,{name:80,type:30,cls:200,item:40}),ag:whole(c.ag),due:when(c.due),n:whole(c.n,12)})),
+    over:dict(o.over,50000,/^[\w-]{1,40}\|[\w-]{1,40}$/,v=>whole(v))});
 /* what one person may see of a version: their own hours and activities. No name, no hours and no details of anybody else */
 const ownHours=(data,v,person)=>{if(!v.staff.some(p=>p.id===person))return null;const cl=new Map(v.classes.map(c=>[c.id,c.name||'']));
   return {from:data.name,to:data.to||'',hours:v.hours,
