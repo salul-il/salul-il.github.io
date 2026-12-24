@@ -70,7 +70,7 @@ async function readFileDoc(file,progress){
 async function screen(mod,m,t,H){
   const {esc,ils,toast,topicHead}=H,v=view[mod]=view[mod]||{tab:'',org:'',all:false};
   const lead=topicHead(t);
-  if(!mods.includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל של מוסד או בעלות צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
+  if(!mods.includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל ולגורם חיצוני צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
   m.innerHTML=lead+'<div id="rq"><p class="note">טוען…</p></div>';
   let D=null,edit=null,picked={};   // picked: request id to the fingerprint of the file the approver chose
   const box=m.querySelector('#rq'),org=id=>D.orgs.find(o=>o.id===id)||{},row=id=>D.rows.find(r=>r.id===id);
@@ -314,5 +314,5 @@ async function screen(mod,m,t,H){
   await refresh()}
 
 Object.assign(window.MosditCalcs,{expenses:(m,t,H)=>screen('expenses',m,t,H),upkeep:(m,t,H)=>screen('upkeep',m,t,H)});
-window.MosditRequests=Object.freeze({load,has,reset,notice,readDoc,kindName:k=>KIND[k]||k,statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
+window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,notice,readDoc,kindName:k=>KIND[k]||k,statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
 })();

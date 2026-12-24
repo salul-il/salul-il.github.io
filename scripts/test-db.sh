@@ -12,12 +12,11 @@ run -f supabase/tests/stub.sql
 # pg_net and pg_cron exist only on Supabase; stub.sql stands in for them.
 build(){
   sed -E '/^create extension/d' supabase/schema.sql | run -f - >/dev/null
-  for f in activity-log audit-log privacy account-data support client-errors add-modules join-details orgs export-control setup-request site-content docs-vault requests signins mail-in; do run -f "supabase/$f.sql" >/dev/null; done
+  for f in activity-log audit-log privacy account-data support client-errors add-modules join-details orgs export-control setup-request site-content docs-vault requests signins mail-in license-packages weekly-mail; do run -f "supabase/$f.sql" >/dev/null; done
 }
 build
+[ "${1:-}" != --keep ] || { echo "Built $DB"; exit 0; }   # only build it, for the browser tests in tests/site
 build   # every file must be safe to run again
-# --keep: only build the database, for the browser tests in tests/site.
-if [ "${1:-}" = --keep ]; then echo "Built $DB"; exit 0; fi
-for t in isolation secrets errors together exports setup-request content docs signins keepalive mail; do run -f "supabase/tests/$t.sql"; done
+for t in isolation secrets errors together exports setup-request content docs signins keepalive mail packages weekly; do run -f "supabase/tests/$t.sql"; done
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."

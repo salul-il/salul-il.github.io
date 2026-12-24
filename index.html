@@ -7,9 +7,9 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>מוסדית</title>
-<link rel="stylesheet" href="assets/fonts/fonts.css?v=87">
-<link rel="stylesheet" href="assets/style.css?v=87">
-<link rel="stylesheet" href="assets/timetable.css?v=87">
+<link rel="stylesheet" href="assets/fonts/fonts.css?v=88">
+<link rel="stylesheet" href="assets/style.css?v=88">
+<link rel="stylesheet" href="assets/timetable.css?v=88">
 </head>
 <body class="locked">
 
@@ -116,6 +116,7 @@
           <button class="link" type="button" id="se-out">יציאה</button>
         </div>
 
+        <div id="v-invite" class="view" hidden></div>
         <div id="v-pending" class="view" hidden>
           <h1 id="pe-title">הבקשה ממתינה לאישור</h1>
           <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
@@ -140,11 +141,11 @@
 <div id="app" hidden>
   <button class="skip" id="skip" type="button">דילוג לתוכן</button>
   <header class="top">
-    <button class="topbtn menub" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav">תפריט</button>
     <a class="logo" href="#dashboard" aria-label="מוסדית, המסך הראשי"><b aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="1" width="6" height="6" rx="1.2" fill="#fff"/><rect x="9" y="1" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="1" y="9" width="6" height="6" rx="1.2" fill="#fff" opacity=".55"/><rect x="9" y="9" width="6" height="6" rx="1.2" fill="#fff"/></svg></b><span>מוסדית</span></a>
     <form class="find" role="search"><input id="q" type="search" placeholder="חיפוש" aria-label="חיפוש במערכת" maxlength="100" autocomplete="off"></form>
     <div class="ctx" id="ctx" role="group" aria-label="הגוף והשנה שעובדים עליהם"></div>
-    <div class="who"><span class="nm" id="whoName"></span><a class="topbtn" href="#admin" id="adminLink" hidden>ניהול <span class="badge" id="pendBadge" hidden></span></a><a class="topbtn" href="#activity">היסטוריה</a><a class="topbtn acct" href="#account">חשבון ואבטחה</a><button class="topbtn" id="logout" type="button">יציאה</button></div>
+    <div class="who"><span class="nm" id="whoName"></span><a class="topbtn" href="#admin" id="adminLink" hidden>ניהול <span class="badge" id="pendBadge" hidden></span></a><a class="topbtn inmenu" href="#activity">היסטוריה</a><a class="topbtn inmenu" href="#account">חשבון ואבטחה</a><button class="topbtn inmenu" id="logout" type="button">יציאה</button></div>
+    <button class="topbtn menub" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>תפריט</button>
   </header>
   <div class="wrap">
     <nav id="nav" aria-label="נושאים"></nav>
@@ -154,63 +155,69 @@
 <div class="toast" id="toast" role="status"></div>
 <div role="alert"><div class="capwarn noprint" id="capwarn" hidden><span id="capwarn-t"></span><button class="btn g" id="capwarn-x" type="button">הבנתי</button></div></div>
 
-<script src="config.js?v=87"></script>
+<script src="config.js?v=88"></script>
 <script src="assets/vendor/supabase-2.119.2.js"></script>
-<script src="assets/backend.js?v=87"></script>
-<script src="assets/errors.js?v=87"></script>
-<script src="assets/exports.js?v=87"></script>
-<script src="assets/expr.js?v=87"></script>
-<script src="assets/changelog.js?v=87"></script>
-<script src="assets/reforms.js?v=87"></script>
-<script src="assets/readers.js?v=87"></script>
-<script src="assets/xls.js?v=87"></script>
-<script src="assets/ocr.js?v=87"></script>
-<script src="assets/trialbalance.js?v=87"></script>
-<script src="assets/finreport.js?v=87"></script>
-<script src="assets/bankbook.js?v=87"></script>
-<script src="assets/reconcile.js?v=87"></script>
-<script src="assets/yearcheck.js?v=87"></script>
-<script src="assets/section-picker.js?v=87"></script>
-<script src="assets/strength-import.js?v=87"></script>
-<script src="assets/contrib.js?v=87"></script>
-<script src="assets/calcs.js?v=87"></script>
-<script src="assets/vacation.js?v=87"></script>
-<script src="assets/tln.js?v=87"></script>
-<script src="assets/validate.js?v=87"></script>
-<script src="assets/staffrules.js?v=87"></script>
-<script src="assets/ofek.js?v=87"></script>
-<script src="assets/timetable.js?v=87"></script>
-<script src="assets/localfiles.js?v=87"></script>
-<script src="assets/banks.js?v=87"></script>
-<script src="assets/masav.js?v=87"></script>
-<script src="assets/payments.js?v=87"></script>
-<script src="assets/notice.js?v=87"></script>
-<script src="assets/people.js?v=87"></script>
-<script src="assets/scope.js?v=87"></script>
-<script src="assets/newyear.js?v=87"></script>
-<script src="assets/orgbudget.js?v=87"></script>
-<script src="assets/parents.js?v=87"></script>
-<script src="assets/cashflow.js?v=87"></script>
-<script src="assets/student-card.js?v=87"></script>
-<script src="assets/students.js?v=87"></script>
-<script src="assets/requests.js?v=87"></script>
-<script src="assets/license.js?v=87"></script>
-<script src="assets/search.js?v=87"></script>
-<script src="assets/account-data.js?v=87"></script>
-<script src="assets/support.js?v=87"></script>
-<script src="assets/registry.js?v=87"></script>
-<script src="assets/setup.js?v=87"></script>
-<script src="assets/info.js?v=87"></script>
-<script src="assets/mailparse.js?v=87"></script>
-<script src="assets/mailin.js?v=87"></script>
-<script src="assets/licensing-docs.js?v=87"></script>
-<script src="assets/docs.js?v=87"></script>
-<script src="assets/audit-docs.js?v=87"></script>
-<script src="assets/audit-check.js?v=87"></script>
-<script src="assets/audit.js?v=87"></script>
-<script src="assets/app.js?v=87"></script>
-<script src="assets/signins.js?v=87"></script>
-<script src="assets/admin.js?v=87"></script>
-<script src="assets/auth.js?v=87"></script>
+<script src="assets/backend.js?v=88"></script>
+<script src="assets/errors.js?v=88"></script>
+<script src="assets/exports.js?v=88"></script>
+<script src="assets/expr.js?v=88"></script>
+<script src="assets/changelog.js?v=88"></script>
+<script src="assets/reforms.js?v=88"></script>
+<script src="assets/readers.js?v=88"></script>
+<script src="assets/xls.js?v=88"></script>
+<script src="assets/ocr.js?v=88"></script>
+<script src="assets/trialbalance.js?v=88"></script>
+<script src="assets/finreport.js?v=88"></script>
+<script src="assets/bankbook.js?v=88"></script>
+<script src="assets/reconcile.js?v=88"></script>
+<script src="assets/ministries.js?v=88"></script>
+<script src="assets/yearcheck.js?v=88"></script>
+<script src="assets/section-picker.js?v=88"></script>
+<script src="assets/fin-import.js?v=88"></script>
+<script src="assets/strength-import.js?v=88"></script>
+<script src="assets/contrib.js?v=88"></script>
+<script src="assets/calcs.js?v=88"></script>
+<script src="assets/vacation.js?v=88"></script>
+<script src="assets/tln.js?v=88"></script>
+<script src="assets/validate.js?v=88"></script>
+<script src="assets/staffrules.js?v=88"></script>
+<script src="assets/ofek.js?v=88"></script>
+<script src="assets/timetable.js?v=88"></script>
+<script src="assets/localfiles.js?v=88"></script>
+<script src="assets/banks.js?v=88"></script>
+<script src="assets/masav.js?v=88"></script>
+<script src="assets/payments.js?v=88"></script>
+<script src="assets/notice.js?v=88"></script>
+<script src="assets/people.js?v=88"></script>
+<script src="assets/scope.js?v=88"></script>
+<script src="assets/newyear.js?v=88"></script>
+<script src="assets/orgbudget.js?v=88"></script>
+<script src="assets/parents.js?v=88"></script>
+<script src="assets/cashflow.js?v=88"></script>
+<script src="assets/bankcard.js?v=88"></script>
+<script src="assets/student-card.js?v=88"></script>
+<script src="assets/students.js?v=88"></script>
+<script src="assets/requests.js?v=88"></script>
+<script src="assets/members.js?v=88"></script>
+<script src="assets/license.js?v=88"></script>
+<script src="assets/search.js?v=88"></script>
+<script src="assets/account-data.js?v=88"></script>
+<script src="assets/support.js?v=88"></script>
+<script src="assets/registry.js?v=88"></script>
+<script src="assets/setup.js?v=88"></script>
+<script src="assets/reminders.js?v=88"></script>
+<script src="assets/info.js?v=88"></script>
+<script src="assets/mailparse.js?v=88"></script>
+<script src="assets/mailin.js?v=88"></script>
+<script src="assets/licensing-docs.js?v=88"></script>
+<script src="assets/docs.js?v=88"></script>
+<script src="assets/audit-docs.js?v=88"></script>
+<script src="assets/audit-check.js?v=88"></script>
+<script src="assets/audit.js?v=88"></script>
+<script src="assets/app.js?v=88"></script>
+<script src="assets/signins.js?v=88"></script>
+<script src="assets/packages.js?v=88"></script>
+<script src="assets/admin.js?v=88"></script>
+<script src="assets/auth.js?v=88"></script>
 </body>
 </html>

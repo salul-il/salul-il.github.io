@@ -41,21 +41,62 @@ async function account(acc,isAdmin){
   let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
   if(!acc.isConnected)return;
   const x=document.createElement('section');x.className='panel';
-  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>כל מה שהמערכת שומרת עליך: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל והיומנים. הקובץ לאקסל נוח לקריאה, והקובץ המלא כולל הכול. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
+  x.innerHTML=`<h2>הורדת הנתונים שלי</h2><p>הנתונים שלך בשרת: פרטי החשבון, החישובים, הנושאים, המשימות, הפניות למנהל, יומן הפעילות ויומן הפעולות. ${isAdmin?'כמנהל, הקובץ כולל גם את יומן הכניסות שלך.':'יומן הכניסות לא נכלל בקובץ. לקבלת הכניסות שלך אפשר <a href="#support">לפנות למנהל המערכת</a>.'} הקובץ לאקסל נוח לקריאה, והקובץ המלא מפורט יותר. קבצים ששמרת בדפדפן לא נכללים, ואפשר להוריד אותם במסך התקציב.</p><div class="row">${XBTN}</div>`;
   x.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,null));acc.appendChild(x);
-  if(isAdmin)return;
-  const s=document.createElement('section');s.className='panel';acc.appendChild(s);
+  if(asked&&!isAdmin)acc.querySelector('[data-deletion] p').textContent=`ביקשת למחוק את החשבון ב-${dt(asked)}. אפשר לבטל את הבקשה במסך המחיקה.`}
+
+/* ---------- the deletion screen (route #delete-data) ---------- */
+/* Three separate steps: this screen, a button that says what to delete, and a window that holds only what will be
+   deleted, cancel and delete. The focus starts on cancel. The delete button works only after QUIET ms without a press
+   anywhere, so a double or repeated press on the first button never deletes. The window lives inside <main>, so it
+   goes when the system locks or the screen changes. */
+const QUIET=800;
+function confirmDelete({title,gone,stays,yes,run},back){
+  const main=document.querySelector('#main');if(main.querySelector('dialog'))return;
+  const d=document.createElement('dialog');d.className='sure';d.setAttribute('aria-labelledby','sure-t');d.setAttribute('aria-describedby','sure-d');
+  d.innerHTML=`<h2 id="sure-t">${esc(title)}</h2><div id="sure-d"><ul>${gone.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p>${esc(stays)}</p></div>
+    <p class="err" role="alert" hidden></p><div class="row"><button class="btn g" type="button">ביטול</button><button class="btn danger" type="button" aria-disabled="true">${esc(yes)}</button></div>`;
+  const [no,go]=d.querySelectorAll('button'),err=d.querySelector('.err');
+  let wait=0,busy=false;
+  const hold=()=>{if(busy)return;go.setAttribute('aria-disabled','true');clearTimeout(wait);wait=setTimeout(()=>go.removeAttribute('aria-disabled'),QUIET)};
+  no.onclick=()=>{if(!busy)d.close()};
+  d.oncancel=e=>{if(busy)e.preventDefault()};
+  d.onclose=()=>{clearTimeout(wait);d.remove();if(back.isConnected)back.focus({preventScroll:true})};
+  go.onclick=async()=>{
+    if(busy)return;
+    if(go.hasAttribute('aria-disabled'))return hold();
+    busy=true;err.hidden=true;no.disabled=go.disabled=true;
+    try{await run();busy=false;if(d.isConnected)d.close()}
+    catch(e){busy=false;no.disabled=go.disabled=false;err.textContent=heb(e);err.hidden=false;no.focus();hold()}};
+  main.appendChild(d);d.showModal();no.focus();hold()}
+
+async function deletionPage(m){
+  const isAdmin=MosditAuth.isAdmin(),me=MosditAuth.profile();
+  /* what someone submitted in an institution is the institution's record, and stays there (supabase/requests.sql) */
+  const org=MosditMembers.member()?' בקשות, הוצאות ואישורים שהגשת במוסד נשארים אצל המוסד.':'';
+  /* the database deletes personal data only for a valid license of one's own */
+  const own=isAdmin||!!me&&MosditLicense.valid(me);
+  m.innerHTML=`<h1>מחיקת נתונים</h1><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
+  <div class="acc">${own?`<section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section>`:''}</div>`;
+  const w=m.querySelector('#wipe');
+  if(w)w.onclick=()=>confirmDelete({title:'למחוק את כל הנתונים שלך?',yes:'מחיקה',run:()=>MosditAuth.wipe(),
+    gone:['כל החישובים, הנושאים, המסמכים שסימנת והמשימות','הפניות למנהל המערכת ויומן הפעילות','כתובות המייל לקליטת מסמכים וההצעות שמחכות','הקבצים והנתונים ששמורים בדפדפן הזה'],
+    stays:'אי אפשר לשחזר. נתונים בדפדפן של מכשיר אחר לא נמחקים מכאן.'+org},w);
+  if(isAdmin)return; // an admin account cannot be deleted from the site
+  let asked;try{asked=await Backend.deletionRequest()}catch(e){return}
+  if(!m.isConnected)return;
+  const s=document.createElement('section');s.className='panel';m.querySelector('.acc').appendChild(s);
   const draw=()=>{
     s.innerHTML='<h2>מחיקת החשבון</h2>'+(asked
-      ?`<p>ביקשת למחוק את החשבון ב-${esc(dt(asked))}. מנהל המערכת יטפל בבקשה, ועד אז החשבון פעיל ואפשר לבטל.</p><button class="btn g" type="button">ביטול הבקשה</button>`
-      :'<p>הבקשה עוברת למנהל המערכת, והוא מוחק את החשבון עם כל הנתונים שלו. אחרי המחיקה אי אפשר לשחזר, ולכן כדאי להוריד קודם את הנתונים. ביומן הפעולות נשארים כתובת המייל וסוג הפעולות, לצורכי אבטחה.</p><button class="btn danger" type="button">בקשה למחיקת החשבון</button>');
-    const b=s.querySelector('button');let armed=false;
-    b.onclick=async()=>{
-      if(!asked&&!armed){armed=true;b.textContent='ללחוץ שוב לשליחת הבקשה';return}
-      b.disabled=true;
-      try{if(asked)await Backend.cancelDeletion();else await Backend.requestDeletion();
-        const was=asked;asked=await Backend.deletionRequest();toast(was?'הבקשה בוטלה':'הבקשה נשלחה');draw()}
-      catch(e){b.disabled=false;toast(heb(e))}}};
+      ?`<p>ביקשת למחוק את החשבון ב-${esc(dt(asked))}. מנהל המערכת יטפל בבקשה, ועד אז החשבון פעיל ואפשר לבטל.</p><div><button class="btn g" type="button">ביטול הבקשה</button></div>`
+      :'<p>הבקשה עוברת למנהל המערכת, והוא מוחק את החשבון עם כל הנתונים שלו. עד אז אפשר לבטל. ביומן הפעולות נשארים כתובת המייל וסוג הפעולות, לצורכי אבטחה.</p><div><button class="btn danger" type="button">בקשה למחיקת החשבון</button></div>');
+    const b=s.querySelector('button'),send=async()=>{
+      if(asked)await Backend.cancelDeletion();else await Backend.requestDeletion();
+      const was=asked;asked=await Backend.deletionRequest();toast(was?'הבקשה בוטלה':'הבקשה נשלחה');draw()};
+    b.onclick=asked?async()=>{b.disabled=true;try{await send()}catch(e){b.disabled=false;toast(heb(e))}}
+      :()=>confirmDelete({title:'לבקש למחוק את החשבון?',yes:'שליחת הבקשה',run:send,
+        gone:['החשבון, ואיתו האפשרות להיכנס למערכת','כל הנתונים ששמרת במערכת'],
+        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'+org},b)};
   draw()}
 
 /* ---------- admin page ---------- */
@@ -90,5 +131,5 @@ async function adminBadge(){
   if(!b){b=document.createElement('span');b.id='delBadge';b.className='badge';a.appendChild(b)}
   b.hidden=!n;b.textContent=n;b.title='בקשות למחיקת חשבון'}
 
-window.MosditAccountData=Object.freeze({account,adminRows,adminBadge});
+window.MosditAccountData=Object.freeze({account,deletionPage,adminRows,adminBadge});
 })();

@@ -12,7 +12,7 @@ const SIZES = {
   narrow: { viewport: { width: 320, height: 640 }, colorScheme: 'light' },
 };
 /* screens that are not calculators, and so are not in the menu's list of topics */
-const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help',
+const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data',
   'cat-inst', 'cat-staff', 'cat-fin', 'cat-auth', 'cat-misc', 'cat-mine'];
 /* problems that were already there when this test was written, by screen and rule. Remove a line when it is fixed. Never add
    a line for a new problem: fix the screen */

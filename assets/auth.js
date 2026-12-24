@@ -69,7 +69,7 @@ function needCap(){if(Backend.captchaSiteKey&&!capToken){msg('השלימו את 
 function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.turnstile.reset(capWidget)}
 
 /* ---------- views ---------- */
-const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','pending'];
+const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','invite','pending'];
 /* 'details' is the join form without email and password, for someone who first came in with Google. */
 let details=false;
 const JOIN={h:$('#v-signup h1').textContent,p:$('#v-signup .note').textContent};
@@ -95,6 +95,7 @@ function show(v){
 }
 function lock(view){
   if(view!=='setup')MosditSetup.reset();
+  if(view!=='invite')$('#v-invite').innerHTML='';
   hideWarn();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
   if(started){started=false;MosditApp.stop()}
@@ -114,7 +115,7 @@ let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){joinSent=setupLater=false;if(started||$('#auth').hidden)lock('login');return}
+  if(!s){joinSent=setupLater=false;MosditMembers.signedOut();if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
   span=Backend.sessionSpan(s);
@@ -126,6 +127,12 @@ async function doEvaluate(){
   const pr=await Backend.myProfile();
   // Two-factor was turned on from another device: this session is still one-step, so sign in again.
   if(!pr){await Backend.signOut();lock('login');return msg('צריך להיכנס שוב.')}
+  // Invited to an institution: no join request is needed. This also runs on every return to the tab, so keep an open invitation.
+  const lic=pr.role==='admin'||MosditLicense.valid(pr);
+  if(pr.status==='pending'||pr.status==='approved'&&!lic&&!started){
+    if($('#auth').hidden===false&&!$('#v-invite').hidden&&$('#v-invite').firstChild)return;
+    if(await MosditMembers.invited()){lock('invite');return MosditMembers.gate($('#v-invite'),evaluate)}
+  }
   if(pr.status==='pending'&&!pr.org_name&&!joinSent){
     // This also runs on every return to the tab: keep what the user has already typed.
     if($('#auth').hidden||!details){lock('details');await fillName()}
@@ -152,10 +159,11 @@ async function doEvaluate(){
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
   // Someone who works in an organization needs no personal license: its license opens the organization's screens.
-  if(!MosditLicense.valid(pr)&&!await MosditRequests.load()){
+  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load()]),MosditRequests.any()||MosditMembers.inside())){
+    const mem=MosditMembers.member();
     lock('pending');$('#pe-setup').hidden=true;
-    $('#pe-title').textContent=pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
-    $('#pe-text').textContent=pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
+    $('#pe-title').textContent=mem?'אין כרגע גישה דרך המוסד':pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
+    $('#pe-text').textContent=mem?'הרישיון של המוסד הסתיים, או שההרשאה שלך נסגרה. פנו למנהל המוסד.':pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
     return;
   }
   isAdmin=pr.role==='admin';profile=pr;
@@ -334,8 +342,10 @@ setInterval(capTick,5000);
 
 /* ---------- account & security page (route #account) ---------- */
 window.MosditAccount=async function(m){
-  m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';
-  let u,fs=[];try{u=await Backend.user();fs=(await Backend.factors()).filter(f=>f.status==='verified')}catch(e){m.innerHTML='<div class="empty">'+esc(heb(e))+'</div>';return}
+  if(!m.isConnected)return; // the user already moved to another screen
+  m.innerHTML='<h1>חשבון ואבטחה</h1><p class="note">טוען…</p>';const wait=m.firstElementChild;
+  let u,fs=[];try{u=await Backend.user();fs=(await Backend.factors()).filter(f=>f.status==='verified')}catch(e){if(wait.isConnected)m.innerHTML='<div class="empty">'+esc(heb(e))+'</div>';return}
+  if(!wait.isConnected)return;
   const prov=((u.app_metadata&&u.app_metadata.providers)||[]).map(p=>p==='email'?'אימייל':p==='google'?'Google':p).join(', ');
   m.innerHTML=`<h1>חשבון ואבטחה</h1><p class="lead">${esc(u.email)} · שיטות כניסה: ${esc(prov||'אימייל')}</p>
   <div class="acc">
@@ -355,10 +365,10 @@ window.MosditAccount=async function(m){
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
    <section class="panel"><h2>${isAdmin?'פניות מהמשתמשים':'פנייה למנהל המערכת'}</h2><p>${isAdmin?'תקלות, שאלות והצעות ששלחו המשתמשים.':'תקלה, שאלה או הצעה? כתבו למנהל המערכת וקבלו תשובה כאן, באתר.'}</p><a class="btn g" href="#support">${isAdmin?'לרשימת הפניות':'כתיבת פנייה'}</a></section>
-   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את הפניות למנהל המערכת, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
+   <section class="panel" data-deletion><h2>מחיקת נתונים</h2><p>מסך נפרד${isAdmin?' למחיקת כל הנתונים שלך':', למחיקת כל הנתונים שלך או לבקשה למחיקת החשבון'}. שום דבר לא נמחק לפני אישור.</p><a class="btn g" href="#delete-data">למסך המחיקה</a></section>
   </div>`;
   eyes(m);
-  MosditAccountData.account(m.querySelector('.acc'),isAdmin);
+  MosditAccountData.account(m.querySelector('.acc'),isAdmin);MosditReminders.account(m.querySelector('.acc'),u);
   const on=$('#mfa-on'),off=$('#mfa-off');
   if(on)on.onclick=async()=>{on.disabled=true;
     try{await enrollInto($('#mfa-box'),toast,()=>{toast(fs.length?'המכשיר חובר':'אימות דו-שלבי הופעל');MosditAccount(m)})}catch(er){toast(heb(er))}finally{on.disabled=false}};
@@ -372,16 +382,22 @@ window.MosditAccount=async function(m){
   $('#idle-min').onchange=async ev=>{const v=+ev.target.value;if(!IDLE_CHOICES.includes(v))return;
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};
-  let w=false;$('#wipe').onclick=async()=>{if(!w){w=true;$('#wipe').textContent='ללחוץ שוב למחיקה סופית';return}
-    try{const uid=await Backend.uid();await Backend.deleteAllData();
-      let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
-      toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');location.hash='dashboard';MosditApp.stop();started=false;await unlock()}catch(er){toast(heb(er))}};
 };
+
+/* Deletes everything the signed-in user saved, on the server and in this browser, and loads the system again, empty.
+   Called only from the confirmation window of the deletion screen (account-data.js). */
+async function wipe(){
+  const uid=await Backend.uid();await Backend.deleteAllData();
+  let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+  if(!started)return; // locked meanwhile: the data is gone, and the system stays closed
+  toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');
+  location.hash='dashboard';MosditApp.stop();started=false;await unlock();
+}
 
 /* ---------- boot ---------- */
 const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast};
+window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,wipe};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
