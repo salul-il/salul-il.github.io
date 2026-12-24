@@ -214,13 +214,12 @@ function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))h
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p>${Lic.notice()}${MosditMembers.notice()}${MosditRequests.notice()}${window.MosditDocs.notice(S.items)}${View.alerts()}
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p><div id="attn"></div><div id="steps"></div>
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
-  /* added when the answer comes, so the dashboard does not wait for it */
-  MosditMailIn.waiting().then(n=>{const a=m.querySelector('[data-mailin]');if(n&&a&&!a.nextElementSibling)a.insertAdjacentHTML('afterend',` <a class="pill st-pending" href="#mailin">${n===1?'הצעה אחת מחכה':n+' הצעות מחכות'} לאישור</a>`)});
-  MosditBackup.remind(m.querySelector('.dtop'));
+  MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:S.items,tasks:tasks()});
+  MosditSteps.show(m.querySelector('#steps'),{may:id=>{const t=topicById(id);return !t||allowed(t)&&!View.topicOff(id)},items:S.items,toast});
   if(allowed(topicById('cash'))&&(!View.topicOff('cash')||View.hot('cash')))MosditBankCard.show(m.querySelector('.wins'),H());
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
@@ -584,7 +583,7 @@ window.MosditApp={
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
   stop(){hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditMucarim.reset();MosditJobCheck.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditScenarios.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditAttention.reset();MosditSteps.reset();MosditMonthly.reset();MosditParents.reset();MosditFunds.reset();MosditStudents.reset();MosditMucarim.reset();MosditJobCheck.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},

@@ -34,8 +34,6 @@ async function load(){try{const r=await Backend.reqModules();mods=r.modules||[];
 const has=id=>mods.includes(id)||need2fa;
 let view={};   // chosen tab, institution and period on each screen
 const reset=()=>{mods=[];need2fa=false;wait={};view={}};
-/* one line on the dashboard for whoever decides */
-const notice=()=>[['expenses','באישורים והוצאות'],['upkeep','בקריאות והזמנות']].filter(([m])=>mods.includes(m)&&wait[m]>0).map(([m,n])=>`<div class="unote"><a href="#${m}">${+wait[m]===1?'בקשה אחת מחכה':(+wait[m])+' בקשות מחכות'} לאישור שלך ${n}</a></div>`).join('');
 
 const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. הרשימה עודכנה, בדקו שוב.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
   [/activity not approved/,'הפעילות עוד לא אושרה, ולכן אי אפשר לרשום או לאשר עליה הוצאה.'],[/has approved expenses/,'כבר אושרו הוצאות לפעילות הזו. קודם מחזירים אותן.'],[/has expenses/,'רשומות הוצאות לפעילות הזו. קודם מבטלים אותן.'],
@@ -315,5 +313,5 @@ async function screen(mod,m,t,H){
   await refresh()}
 
 Object.assign(window.MosditCalcs,{expenses:(m,t,H)=>screen('expenses',m,t,H),upkeep:(m,t,H)=>screen('upkeep',m,t,H)});
-window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,notice,waiting:id=>mods.includes(id)?+wait[id]||0:0,readDoc,kindName:k=>KIND[k]||k,statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
+window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,waiting:id=>mods.includes(id)?+wait[id]||0:0,readDoc,kindName:k=>KIND[k]||k,statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
 })();

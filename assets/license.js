@@ -57,9 +57,8 @@ function page(m){
     catch(e){b.disabled=false;MosditAuth.toast(/quota/.test(e.message)?'הגעת למספר המוסדות שהרישיון כולל.':/already/.test(e.message)?'המוסד הזה כבר ברשימה.':MosditAuth.heb(e))}};
 }
 const notIncluded=(m,t)=>{m.innerHTML=`<h1>${esc(t)}</h1><div class="empty">המודול הזה לא כלול ברישיון שלך. להוספה <a href="#support">פונים למנהל המערכת</a>.<br><a href="#license">מה כלול ברישיון שלי</a></div>`};
-/* a line for the dashboard in the last 30 days */
-const notice=()=>{const p=mine();if(p.role==='admin'||!valid(p)||daysLeft(p)>30)return '';
-  return `<p><span class="pill st-pending">הרישיון שלך בתוקף עד ${esc(show(p.license_until))}</span> <a href="#license">פרטים</a></p>`};
+/* the last day of the license, only in its last 30 days: for the list on the first screen */
+const ends=()=>{const p=mine();return p.role==='admin'||!valid(p)||daysLeft(p)>30?'':p.license_until};
 
 /* ---------- the admin's form ---------- */
 const summary=u=>u.role==='admin'?'':!u.license_until?'עוד לא נפתח רישיון':`רישיון ${valid(u)?'עד':'הסתיים ב-'} ${show(u.license_until)} · ${(u.modules||[]).length} מודולים · ${(u.institutions||[]).length} מתוך ${u.max_institutions||0} מוסדות`;
@@ -99,5 +98,5 @@ function form(box,u,done){
     catch(e){b.disabled=false;say(MosditAuth.heb(e))}};
 }
 
-window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,covers,valid,show,page,notIncluded,notice,summary,ready,form});
+window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,covers,valid,show,page,notIncluded,ends,summary,ready,form});
 })();

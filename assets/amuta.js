@@ -169,11 +169,8 @@ function body(box,a,draw){
     ...(e.gaps.length?['חסרים:\n'+e.gaps.map(g=>'- '+g).join('\n')]:[]),...(e.next?[`המועד הבא: ${e.next.title}, ${show(e.next.due)}`]:[])].join('\n'),'הסיכום הועתק');
   const rm=q('#adl');if(rm)rm.onclick=async()=>{await line;if(await H.del('amuta-'+a.no)===false)return;await dropFiles(ftype(a.no,''),true);H.toast('התיק נמחק');draw('#am')}}
 
-/* One line for the dashboard, and the text of a row in the account's data file. */
-function notice(items){const today=Lic().todayIL(),esc=H&&H.esc;if(!esc)return '';
-  return items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({r,e:evaluate(r,today)})).filter(x=>x.e.began&&(x.e.late.length||x.e.soon.length)).slice(0,3)
-    .map(({r,e})=>`<span class="pill ${e.late.length?'st-blocked':'st-pending'}">${esc(r.name||r.amuta)}: ${[e.late.length?'מועדי עמותה באיחור '+e.late.length:'',e.soon.length?'בחודש הקרוב '+e.soon.length:''].filter(Boolean).join(' · ')}</span>`).join(' ')}
+/* The text of a row in the account's data file. */
 function text(r){const e=evaluate(r,Lic().todayIL()),d=x=>x.d?' '+x.d:'';
   return [...e.years.flatMap(y=>y.rows.filter(l=>l.s).map(l=>`${y.y} ${l.name}: ${VIEW[l.s][0]}${d(l)}`)),...e.meets.map(m=>`${m.name} ${m.on}${m.p?', יש פרוטוקול':''}`),...e.changes.map(c=>`${c.name} ${c.on}${c.d?', דווח '+c.d:''}`),...e.keep.filter(k=>k.s).map(k=>`${k.name}: ${VIEW[k.s][0]}${k.x?' עד '+k.x:''}`)].join('; ')}
-window.MosditAmuta=Object.freeze({evaluate,page,notice,text,init:h=>{H=h},clear(){cur='';yr=0;uid='';files=[];line=Promise.resolve()}});
+window.MosditAmuta=Object.freeze({evaluate,page,text,init:h=>{H=h},clear(){cur='';yr=0;uid='';files=[];line=Promise.resolve()}});
 })();

@@ -7,7 +7,7 @@
 (function(){
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NOTE='menu',SOON=30,strs=l=>Array.isArray(l)?l.filter(x=>typeof x==='string').slice(0,300):[];
+const NOTE='menu',strs=l=>Array.isArray(l)?l.filter(x=>typeof x==='string').slice(0,300):[];
 const fresh=()=>({hide:[],order:{}});
 let S=fresh(),app=null,uid=null,gen=0,hot=new Map(),before=null;
 
@@ -29,33 +29,16 @@ function hidden(){const seen=new Map();if(S.hide.length)fields().forEach(f=>f.to
 const urgent=()=>hidden().filter(t=>hot.has(t.id)).map(t=>({id:t.id,name:t.name,why:hot.get(t.id)}));
 
 /* ---------- a hidden screen that needs attention ---------- */
-/* Each check is one short text without names, or ''. A screen with its own dates or alerts adds a line here. */
-const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5),n=(k,one,many)=>k===1?one:k+' '+many;
-const CHECKS={
-  docs(){const t=MosditLicense.todayIL();let e=0,s=0,l=0,d=0;app.items().filter(x=>x.kind==='docs'&&x.inst).forEach(r=>{const v=MosditDocs.evaluate(r,t);e+=v.expired.length;s+=v.soon.length});
-    app.items().filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).forEach(r=>{const v=MosditAmuta.evaluate(r,t);if(v.began){l+=v.late.length;d+=v.soon.length}});
-    return [e?n(e,'מסמך אחד פג','מסמכים פגו'):'',s?n(s,'מסמך אחד יפוג בחודש הקרוב','מסמכים יפוגו בחודש הקרוב'):'',l?n(l,'מועד עמותה אחד באיחור','מועדי עמותה באיחור'):'',d?n(d,'מועד עמותה אחד בחודש הקרוב','מועדי עמותה בחודש הקרוב'):''].filter(Boolean).join(', ')},
-  expenses:()=>waiting('expenses'),upkeep:()=>waiting('upkeep'),
-  async audit(u){const d=await LocalFiles.getNote(u,'strength-audit'),t=MosditLicense.todayIL(),T=MOSDIT_AUDIT.TYPES;
-    const L=(d&&Array.isArray(d.list)?d.list:[]).filter(c=>c&&T[c.type]&&T[c.type].due).map(c=>days(t,T[c.type].due)).filter(x=>x<=SOON).sort((a,b)=>a-b);
-    return !L.length?'':L[0]<0?'מועד ההגשה עבר':L[0]===0?'מועד ההגשה היום':L[0]===1?'נשאר יום אחד להגשה':`נשארו ${L[0]} ימים להגשה`},
-  async cash(){const s=await MosditCash.summary(),r=await MosditCash.renewals(app.items().filter(x=>x.kind==='docs'));
-    return [s&&s.P&&s.planned&&s.low.bal<-s.P.line?'צפויה יתרת חובה מעבר למסגרת':'',r&&r.n?n(r.n,'התחייבות אחת שהגיע הזמן לטפל בה','התחייבויות שהגיע הזמן לטפל בהן'):''].filter(Boolean).join(', ')},
-  async funds(u){const k=await MosditFunds.attention(u);return k?n(k,'הפקדה אחת באיחור או לתיקון','הפקדות באיחור או לתיקון'):''},
-  async parents(u){return MosditParents.expected(await MosditParents.data(u),MosditLicense.todayIL()).late>0?'יש תשלומים באיחור':''}
-};
-function waiting(id){const k=MosditRequests.waiting(id);return k>0?n(k,'בקשה אחת מחכה לאישור שלך','בקשות מחכות לאישור שלך'):''}
+/* The checks themselves are in attention.js */
+const n=(k,one,many)=>k===1?one:k+' '+many;
 /* only for screens that are hidden, so whoever hid nothing pays nothing */
 async function check(){const g=gen,out=new Map();
-  for(const t of hidden()){if(!Object.hasOwn(CHECKS,t.id))continue;
-    try{const w=await CHECKS[t.id](uid);if(g!==gen)return false;if(w)out.set(t.id,w)}catch(e){if(g!==gen)return false;if(hot.has(t.id))out.set(t.id,hot.get(t.id))}}
+  for(const t of hidden()){
+    try{const w=MosditAttention.text(await MosditAttention.of(t.id,uid,app.items()));if(g!==gen)return false;if(w)out.set(t.id,w)}catch(e){if(g!==gen)return false;if(hot.has(t.id))out.set(t.id,hot.get(t.id))}}
   const same=out.size===hot.size&&[...out].every(([k,v])=>hot.get(k)===v);hot=out;return !same}
 
 /* ---------- lines for the menu and for the screens ---------- */
 const nav=a=>{const l=urgent();return l.length?`<div class="navhot" role="group" aria-label="מסכים מוסתרים שדורשים טיפול"><small>מוסתרים שדורשים טיפול</small>${l.map(t=>a(t.id,t.name)).join('')}</div>`:''};
-/* these have a line of their own on the first screen, hidden or not */
-const OWN_LINE=['docs','expenses','upkeep'];
-const alerts=()=>urgent().filter(t=>!OWN_LINE.includes(t.id)).map(t=>`<div class="unote"><a href="#${esc(t.id)}">${esc(t.name)}</a>, מסך שהסתרת: ${esc(t.why)}</div>`).join('');
 function foot(field){const k=field?fields().filter(f=>f.id===field).flatMap(f=>f.topics).filter(t=>off(t.id)).length:hidden().length;
   const empty=!field&&!k&&fields().some(f=>fieldOff(f.id)); // a hidden field with no screens in it
   return k||empty?`<p class="note noprint">${empty?'יש תחום מוסתר':n(k,'מסך אחד מוסתר','מסכים מוסתרים')} לפי הבחירה שלך. <a href="#menu">שינוי</a></p>`:''}
@@ -73,7 +56,7 @@ function page(m){
   const draw=focus=>{
     m.innerHTML=`<h1>התאמת התפריט</h1><p class="lead">כאן בוחרים אילו מסכים יופיעו בתפריט ובמסך הראשי, ובאיזה סדר.</p>
     <div class="panel"><ul class="vlist"><li>הסתרה לא מוחקת דבר, ולא משנה הרשאות או חישובים. מסך מוסתר נפתח מהחיפוש ומכאן.</li><li>אם במסך מוסתר יש מועד קרוב או משהו שמחכה לך, הוא יופיע בתפריט ובמסך הראשי עם הסבר.</li><li>${uid?'הבחירה נשמרת בדפדפן הזה בלבד. במכשיר אחר התפריט יופיע כרגיל.':'הדפדפן לא מאפשר שמירה, ולכן הבחירה תישמר רק עד סגירת הדף.'}</li></ul>
-     <div class="row"><button class="btn g" type="button" id="mreset" ${changed()?'':'hidden'}>חזרה לברירת המחדל</button><button class="btn g" type="button" id="mundo" ${before?'':'hidden'}>ביטול החזרה</button></div></div>
+     <div class="row"><button class="btn g" type="button" id="msteps" hidden>החזרת הצעדים הראשונים</button><button class="btn g" type="button" id="mreset" ${changed()?'':'hidden'}>חזרה לברירת המחדל</button><button class="btn g" type="button" id="mundo" ${before?'':'hidden'}>ביטול החזרה</button></div></div>
     ${groups().map(([key,L])=>L.map((f,i)=>{const T=arrange(f.topics,f.id);
       return `<section class="panel sec mfield" aria-labelledby="mf-${esc(f.id)}"><h2 id="mf-${esc(f.id)}">${esc(f.name)}</h2><div class="mhead">${box('cat-'+f.id,'להציג את התחום',!fieldOff(f.id))}${L.length>1?move(key,f.id,f.name,i,L.length):''}</div>
        ${T.length?`<ul class="mlist">${T.map((t,j)=>row(f,t,j,T.length)).join('')}</ul>`:''}</section>`}).join('')).join('')}`;
@@ -83,6 +66,7 @@ function page(m){
       const {id,list:key,mv}=b.dataset,src=key[0]==='#'?groups().find(g=>g[0]===key)[1]:arrange(fields().find(f=>f.id===key).topics,key);
       const ids=src.map(x=>x.id),i=ids.indexOf(id),j=i+ +mv,name=src[i].name;[ids[i],ids[j]]=[ids[j],ids[i]];before=null;
       save({hide:S.hide,order:{...S.order,[key]:ids}},`[data-mv="${mv}"][data-list="${CSS.escape(key)}"][data-id="${CSS.escape(id)}"]`,`${name}: מקום ${j+1} מתוך ${ids.length}`)});
+    const st=m.querySelector('#msteps');MosditSteps.hidden().then(h=>{st.hidden=!h||MosditAuth.isAdmin()});st.onclick=async()=>{try{await MosditSteps.back();location.hash='dashboard'}catch(e){app.toast('השמירה בדפדפן נכשלה')}};
     m.querySelector('#mreset').onclick=()=>{before=S;save(fresh(),'#mundo','התפריט חזר לברירת המחדל')};
     m.querySelector('#mundo').onclick=()=>{const b=before;before=null;save(b,'#mreset','הבחירה שלך הוחזרה')};
     const el=focus&&m.querySelector(focus);if(el)el.focus({preventScroll:true})};
@@ -97,6 +81,6 @@ window.MosditMenu=Object.freeze({
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;S=clean(d)}catch(e){}},
   stop(){gen++;app=null;uid=null;S=fresh();hot=new Map();before=null},
   /* read again on every change of screen; true if something changed */
-  check,arrange,fieldOff,topicOff,off,hot:id=>hot.has(id),nav,alerts,foot,page
+  check,arrange,fieldOff,topicOff,off,hot:id=>hot.has(id),nav,foot,page
 });
 })();

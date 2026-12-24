@@ -356,7 +356,7 @@ table.rt td input{width:8.5em}
 .tlist{list-style:none;margin:0 0 10px;padding:0}
 .tlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .tlist li .check{flex:1;min-width:0}
-.tlist li.done span{text-decoration:line-through;color:var(--mut)}
+.tlist li.done :is(label,.t) span,.attn li.done .t{text-decoration:line-through;color:var(--mut)}
 /* a task on its own line, its date under it; without a date only a calendar button */
 .tlist .check{font-size:16px;color:var(--ink)}
 .tlist .due{width:auto;min-height:32px;padding:2px 6px;font-size:14.5px;color:var(--mut);background:transparent;border-color:transparent}
@@ -523,7 +523,8 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 .info-head .row{margin-top:0}
 .info-head .btn{min-height:34px;padding:4px 14px;font-size:13.5px}
 .info-head .panel{margin-top:10px}
-.info-soon{margin-bottom:26px}
+.info-soon,.attn{margin-bottom:26px}
+.attn h2 small{font-weight:400;margin-inline-start:6px}.attn .t{flex:1 1 200px;min-width:0}.attn .btn{min-height:40px}.attn .link{font-size:inherit;text-decoration:underline}.attn details{margin-top:12px}h1+#attn .attn,h1+#attn:empty+#steps .attn{margin-top:14px}
 .info-soon .t{flex:1}
 .info-form{display:grid;gap:14px;max-width:760px}
 .faq{border-bottom:1px solid var(--line);padding:8px 0}

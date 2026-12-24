@@ -173,10 +173,10 @@ function invites(b,done){
 const invited=async()=>{if(later)return false;await load();return S.invites.length>0};
 function gate(box,again){box.innerHTML='<h1>קיבלת הזמנה</h1><div data-l></div><button class="link" type="button" data-later>לא עכשיו</button>';
   invites(box.querySelector('[data-l]'),()=>{box.innerHTML='';again()});box.querySelector('[data-later]').onclick=()=>{later=true;box.innerHTML='';again()}}
-/* the last 30 days of an owner's or an institution's license, for whoever manages it. The mail reminder covers personal licenses only. */
-const ending=()=>MosditAuth.isAdmin()?'':S.orgs.filter(o=>o.active&&!org(o.parent)&&o.until>=L().todayIL()&&o.until<=L().addDays(L().todayIL(),30)).map(o=>`<p><span class="pill st-pending">הרישיון של ${esc(o.name)} בתוקף עד ${esc(day(o.until))}</span> <a href="#members">פרטים</a></p>`).join('');
-/* on the dashboard, for someone who is already in */
-const notice=()=>ending()+(S.invites.length?`<div class="unote"><a href="#members">${S.invites.length===1?'קיבלת הזמנה להצטרף אל '+esc(S.invites[0].org_name):S.invites.length+' הזמנות להצטרף למוסדות מחכות לך'}</a></div>`:S.need_2fa?'<div class="unote"><a href="#account">כדי לפתוח את הנתונים של המוסד צריך להפעיל אימות דו-שלבי</a></div>':'');
+/* for the list on the first screen: lines {go, title, level, why, due}. The last 30 days of an owner's or an institution's
+   license, for whoever manages it (the mail reminder covers personal licenses only), and what waits for the user */
+const ending=()=>MosditAuth.isAdmin()?[]:S.orgs.filter(o=>o.active&&!org(o.parent)&&o.until>=L().todayIL()&&o.until<=L().addDays(L().todayIL(),30)).map(o=>({go:'members',title:'הרישיון של '+o.name,level:'soon',why:'מסתיים בקרוב',due:o.until}));
+const pending=()=>[...ending(),...(S.invites.length?[{go:'members',title:'הזמנה למוסד',level:'wait',why:S.invites.length===1?'להצטרף אל '+S.invites[0].org_name:S.invites.length+' הזמנות'}]:S.need_2fa?[{go:'account',title:'אימות דו-שלבי',level:'wait',why:'בלעדיו נתוני המוסד לא נפתחים'}]:[])];
 
 /* one row of the audit log (admin.js): roles, permissions and dates. Names are never in the log itself. */
 const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה'};
@@ -184,5 +184,5 @@ const say=(k,v)=>v===null||v===undefined||v===''?'ריק':k==='role'?ROLE[v]||v:
 function logText(action,d){const ch=/_change$/.test(action);
   return [orgName(d.org),d.module?name(d.module):'',...Object.keys(F).filter(k=>k in d&&(ch||d[k]!==null)).map(k=>F[k]+': '+(ch?say(k,d[k][0])+' ← '+say(k,d[k][1]):say(k,d[k])))].filter(Boolean).join(' · ')}
 
-window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,notice,page,logText});
+window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,pending,page,logText});
 })();

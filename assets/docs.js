@@ -208,10 +208,6 @@ const network=(box,draw)=>{const esc=H.esc,today=Lic().todayIL(),rows=insts().ma
   box.querySelector('#dm').onchange=async e=>{const v=e.target.value;if(await H.put({kind:'docs',key:'docs-mail',topic:'docs',mail:v,ts:Date.now()}))H.toast('נשמר');draw('#dm')}};
 
 /* ---------- the dashboard and the search ---------- */
-function notice(items){const today=Lic().todayIL(),esc=H&&H.esc;if(!esc||!Lic().has('docs'))return '';
-  const l=items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({r,e:evaluate(r,today)})).filter(x=>x.e.score!==null).sort((a,b)=>ORDER[a.e.level]-ORDER[b.e.level]||a.e.score-b.e.score);
-  const am=MosditAmuta.notice(items);if(!l.length&&!am)return '';
-  return `<p>${am} ${l.slice(0,3).map(({r,e})=>`<span class="pill ${LEVEL[e.level][1]}">${esc(r.name||r.inst)}: מוכנות ${e.score}%, ${LEVEL[e.level][0]}${e.expired.length?' · פגו '+e.expired.length:''}${e.soon.length?' · פגים בחודש הקרוב '+e.soon.length:''}</span>`).join(' ')} <a href="#docs">${l.length>3?`כל ${l.length} המוסדות`:'פרטים'}</a></p>`}
-window.MosditDocs=Object.freeze({evaluate,notice,init:h=>{H=h;MosditAmuta.init(h)},clear(){MosditAmuta.clear();cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
+window.MosditDocs=Object.freeze({evaluate,init:h=>{H=h;MosditAmuta.init(h)},clear(){MosditAmuta.clear();cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.docs=page;
 })();

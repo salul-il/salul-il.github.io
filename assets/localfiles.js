@@ -11,7 +11,7 @@ const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{c
 /* Two tabs of the site: a screen keeps its data in memory, so saving in one tab would write over what the other saved.
    Every write is announced to the other tabs, and a tab that has read the same note is told (event mosdit-changed). */
 const read=new Set(),bus=window.BroadcastChannel?new BroadcastChannel('mosdit-notes'):null;
-const QUIET=['scope','menu','backup']; // settings of the display, not data
+const QUIET=['scope','menu','backup','steps']; // settings of the display, not data
 const told=(uid,name)=>{if(bus&&!QUIET.includes(name))bus.postMessage({uid,name})};
 if(bus)bus.onmessage=e=>{const d=e.data||{};if(d.name==='*'?[...read].some(k=>k.startsWith(d.uid+':')):read.has(d.uid+':'+d.name))dispatchEvent(new CustomEvent('mosdit-changed'))};
 window.LocalFiles={
