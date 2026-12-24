@@ -4,19 +4,19 @@
 (function(){
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NOTE='steps',note=(u,k)=>LocalFiles.getNote(u,k);
+const NOTE='steps';
 /* [screen, what to do, how it helps, is it done]. A step of a screen that is closed or hidden for this user is not listed */
 const STEPS=[
   ['license','להוסיף את המוסד','שם וסמל, כדי שהנתונים יישמרו תחת המוסד הנכון',()=>(MosditAuth.profile().institutions||[]).length>0],
   ['docs','לסמן אילו מסמכי רישוי כבר יש','מתקבל מד מוכנות, ותזכורת לפני שמסמך פג',(u,items)=>items.some(x=>x.kind==='docs'&&x.inst&&Object.values(x.docs||{}).some(d=>d&&d.s))],
   ['orgbudget','להקליד את התקציב השנתי','רואים כמה נשאר בכל חלק של התקציב',async u=>(await OrgBudget.data(u)).length>0],
   ['cash','להוסיף חשבון בנק ויתרה','רואים כמה כסף יש ומה צפוי עד סוף השנה',async()=>{const s=await MosditCash.summary();return !!s&&s.accounts>0}],
-  ['timetable','להתחיל את מערכת השעות','משם מגיעים גם העובדים להיעדרויות ולתכנון המשרה',async u=>{const d=await note(u,'timetable');return !!d&&!!MosditTimetable.clean(d)}],
+  ['timetable','להתחיל את מערכת השעות','משם מגיעים גם העובדים להיעדרויות ולתכנון המשרה',async u=>{const d=await LocalFiles.getNote(u,'timetable');return !!d&&!!MosditTimetable.clean(d)}],
   ['parents','לפתוח רשימת תשלומי הורים','רואים מי שילם, מי באיחור ומה צפוי להיכנס',async u=>(await MosditParents.data(u)).length>0],
-  ['backup','לעשות גיבוי ראשון','חלק מהנתונים נשמרים רק בדפדפן הזה',async u=>{const b=await note(u,'backup');return !!(b&&b.ts)}]
+  ['backup','לעשות גיבוי ראשון','חלק מהנתונים נשמרים רק בדפדפן הזה',async u=>{const b=await LocalFiles.getNote(u,'backup');return !!(b&&b.ts)}]
 ];
 let gen=0,last=null;
-async function hidden(){try{const d=await note(await Backend.uid(),NOTE);return !!(d&&d.off)}catch(e){return false}}
+async function hidden(){try{const d=await LocalFiles.getNote(await Backend.uid(),NOTE);return !!(d&&d.off)}catch(e){return false}}
 const set=async off=>LocalFiles.setNote(await Backend.uid(),NOTE,{off});
 /* Only for whoever holds the license, and not for staff of an institution or for an administrator.
    o: {may(id): open for this user and not hidden, items, toast} */

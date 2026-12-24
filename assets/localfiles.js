@@ -5,9 +5,11 @@ const DB='mosdit-files',ST='files';
 let dbp=null;
 const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open(DB,1);
   r.onupgradeneeded=()=>{const s=r.result.createObjectStore(ST,{keyPath:'id'});s.createIndex('uid','uid')};
-  r.onsuccess=()=>res(r.result);r.onerror=()=>{dbp=null;rej(r.error)}}));
-const tx=async(mode,fn)=>{const db=await open();return new Promise((res,rej)=>{const t=db.transaction(ST,mode),s=t.objectStore(ST);let out;
-  Promise.resolve(fn(s,v=>{out=v})).catch(rej);t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})};
+  /* a browser with no room left may close the database under an open page: the next action opens it again */
+  r.onsuccess=()=>{r.result.onclose=()=>{dbp=null};res(r.result)};r.onerror=()=>{dbp=null;rej(r.error)}}));
+const begin=async mode=>{try{return (await open()).transaction(ST,mode)}catch(e){if(!e||e.name!=='InvalidStateError')throw e;dbp=null;return (await open()).transaction(ST,mode)}};
+const tx=async(mode,fn)=>{const t=await begin(mode);return new Promise((res,rej)=>{const s=t.objectStore(ST);let out;
+  Promise.resolve(fn(s,v=>{out=v})).catch(rej);t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error||new Error('not saved'))})};
 /* Two tabs of the site: a screen keeps its data in memory, so saving in one tab would write over what the other saved.
    Every write is announced to the other tabs, and a tab that has read the same note is told (event mosdit-changed). */
 const read=new Set(),bus=window.BroadcastChannel?new BroadcastChannel('mosdit-notes'):null;

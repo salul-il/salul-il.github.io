@@ -191,5 +191,6 @@ async function page(m){
         gone:over.map(p=>`${p.name}: מה שכאן, מ-${day(p.here)}, יוחלף במה שבגיבוי${p.ts?', מ-'+day(p.ts):''}`),stays:'את מה שיוחלף אי אפשר להחזיר. אם הוא עוד נחוץ, קודם מורידים גיבוי של מה שיש כאן.'},go);
       go.disabled=true;try{await run(chosen)}catch(e){go.disabled=false;MosditAuth.toast(e.user||MosditAuth.heb(e))}}}
 }
-window.MosditBackup=Object.freeze({page,reminder,forget,collect,pack,clean,compare,write,due,APP});
+/* NAMES, SKIP: for the test that every note is listed (tests/site/backup.test.js) */
+window.MosditBackup=Object.freeze({NAMES:Object.freeze(Object.keys(NOTES)),SKIP:Object.freeze(SKIP),page,reminder,forget,collect,pack,clean,compare,write,due,APP});
 })();
