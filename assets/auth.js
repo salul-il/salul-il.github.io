@@ -63,7 +63,7 @@ function needCap(){if(Backend.captchaSiteKey&&!capToken){msg('השלימו את 
 function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.turnstile.reset(capWidget)}
 
 /* ---------- views ---------- */
-const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','pending'];
+const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','pending'];
 /* 'details' is the join form without email and password, for someone who first came in with Google. */
 let details=false;
 const JOIN={h:$('#v-signup h1').textContent,p:$('#v-signup .note').textContent};
@@ -88,12 +88,13 @@ function show(v){
   const f=$('#v-'+v+' input:not([type=hidden])');if(f)setTimeout(()=>f.focus(),0);
 }
 function lock(view){
+  if(view!=='setup')MosditSetup.reset();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
   if(started){started=false;MosditApp.stop()}
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
   show(view);
 }
-let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false;
+let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false;
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
@@ -105,7 +106,7 @@ let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){joinSent=false;if(started||$('#auth').hidden)lock('login');return}
+  if(!s){joinSent=setupLater=false;if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
   const a=await Backend.aal();
@@ -121,10 +122,16 @@ async function doEvaluate(){
     return;
   }
   if(pr.status!=='approved'){
-    lock('pending');
     const bl=pr.status==='blocked';
+    // This also runs on every return to the tab: keep what the user has already typed in the wizard.
+    if(!bl&&!$('#auth').hidden&&!$('#v-setup').hidden)return;
+    let req;if(!bl)try{req=await Backend.setupRequest()}catch(e){} // undefined: setup-request.sql is not installed yet
+    const wizard=()=>{lock('setup');MosditSetup.open(req,sent=>{setupLater=true;lock('pending');evaluate();if(sent)toast('הבקשה נשלחה')})};
+    if(req===null&&!setupLater)return wizard();
+    lock('pending');
+    $('#pe-setup').hidden=req===undefined;$('#pe-setup').textContent=req?'שינוי המוסדות בבקשה':'הוספת המוסדות לבקשה';$('#pe-setup').onclick=wizard;
     $('#pe-title').textContent=bl?'הגישה לחשבון חסומה':'הבקשה ממתינה לאישור';
-    $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.';
+    $('#pe-text').textContent=bl?'מנהל המערכת חסם את הגישה לחשבון הזה. לפרטים פנו אליו.':'החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.'+(req?' מוסדות בבקשה: '+req.length+'.':'');
     return;
   }
   // Two-factor is mandatory for admins (the database enforces it too): no data until it is on.
@@ -135,7 +142,7 @@ async function doEvaluate(){
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
   if(!MosditLicense.valid(pr)){
-    lock('pending');
+    lock('pending');$('#pe-setup').hidden=true;
     $('#pe-title').textContent=pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
     $('#pe-text').textContent=pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
     return;
@@ -248,6 +255,7 @@ $('#en-start').addEventListener('click',async()=>{
   catch(e){msg(heb(e))}finally{b.disabled=false}
 });
 $('#en-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+$('#se-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#pe-check').addEventListener('click',()=>evaluate());
 $('#pe-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 $('#su-out').addEventListener('click',async()=>{await Backend.signOut();$('#v-signup').reset();lock('login')});

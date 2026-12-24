@@ -67,8 +67,10 @@ function render(m){
 /* The list is read again first: the user may have added an institution since the page was opened. */
 async function showLicense(id,m){
   try{users=await Backend.adminListUsers()}catch(e){const b=$('#udata');if(b)b.textContent=MosditAuth.heb(e);return}
-  const box=$('#udata'),u=users.find(x=>x.id===id);if(!box||!u||openId!==id||mode!=='license')return;
+  const row=users.find(x=>x.id===id);if(!row)return;
+  const u=await MosditSetup.withRequest(row),box=$('#udata');if(!box||openId!==id||mode!=='license')return;
   MosditLicense.form(box,u,()=>{openId=null;return page(m)});
+  if(u.requested){const d=document.createElement('div');box.prepend(d);MosditSetup.check(d,u.institutions)}
 }
 
 async function showData(id){
@@ -82,7 +84,7 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה'};
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה'},ROLE={admin:'מנהל',user:'משתמש'};
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
@@ -91,6 +93,7 @@ const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ר�
 function what(r){const d=r.detail||{};
   if(r.action==='account_change')return Object.keys(d).map(k=>`${FIELD[k]||k}: ${val((d[k]||[])[0])} ← ${val((d[k]||[])[1])}`).join(' · ');
   if(r.action==='export')return `${d.what} (${d.rows} שורות)`;
+  if(r.action==='setup_request')return `${FIELD.institutions}: ${val(d.institutions)}`;
   if(/^support_/.test(r.action))return MosditSupport.topicName(d.support);
   if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;
   return [KIND[d.kind]||d.kind,d.topic?topicName(d.topic):'',(d.fields||[]).length?'שונו: '+d.fields.map(k=>FIELD[k]||k).join(', '):''].filter(Boolean).join(' · ')}

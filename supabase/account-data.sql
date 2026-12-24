@@ -79,6 +79,10 @@ begin
     execute 'select jsonb_agg(at order by at) from strength.calls where user_id = $1' into runs using t;
   end if;
   res := res || jsonb_build_object('strength_runs', coalesce(runs, '[]'));
+  if to_regclass('public.setup_requests') is not null then   -- the first-entry wizard, while the account is pending
+    execute 'select institutions from public.setup_requests where user_id = $1' into runs using t;
+    res := res || jsonb_build_object('setup_request', runs);
+  end if;
   perform public.audit_write('export', t, null,
     jsonb_build_object('what', 'כל נתוני החשבון', 'rows', jsonb_array_length(res->'items')));
   return res;
