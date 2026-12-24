@@ -25,6 +25,10 @@ select d.ok(not public.end_my_session('d2000000-0000-0000-0000-000000000004'), '
 select d.ok(not public.end_my_session('d2000000-0000-0000-0000-000000000001'), 'not the device that asks');
 select d.ok(public.end_my_session('d2000000-0000-0000-0000-000000000002'), 'another device of their own');
 select d.ok((select count(*) = 1 from public.my_sessions()), 'it is gone');
+select d.be('d1000000-0000-0000-0000-000000000001', 'aal1', 'd2000000-0000-0000-0000-000000000002');
+select d.no('select * from public.my_sessions()', 'a device that was ended does not see the list, while its token is still good');
+select d.no($$select public.end_my_session('d2000000-0000-0000-0000-000000000001')$$, 'nor does it end the others');
+select d.be('d1000000-0000-0000-0000-000000000001', 'aal1', 'd2000000-0000-0000-0000-000000000001');
 -- two-factor on: the password alone is not enough
 reset role; insert into auth.mfa_factors (user_id, status) values ('d1000000-0000-0000-0000-000000000001', 'unverified'); set local role authenticated;
 select d.ok((select count(*) = 1 from public.my_sessions()), 'a device that was not connected to the end changes nothing');

@@ -251,7 +251,7 @@ wire('v-newpass',async()=>{
 });
 
 /* whoever knew the old password does not stay signed in on another device */
-const others=()=>Backend.signOutOthers().catch(()=>{});
+const others=()=>Backend.signOutOthers().then(()=>true,()=>false);
 
 wire('v-mfa',async()=>{
   const code=$('#mf-code').value.replace(/\D/g,'');if(code.length!==6)return msg('הקלידו 6 ספרות.');
@@ -390,7 +390,7 @@ window.MosditAccount=async function(m){
   $('#cp').onsubmit=async ev=>{ev.preventDefault();const p1=$('#cp1').value,p2=$('#cp2').value;
     if(!strong(p1,isAdmin))return toast('הסיסמה צריכה '+(isAdmin?PW_ADMIN:PW_RULE));if(p1!==p2)return toast('הסיסמאות לא זהות.');
     const c1=$('#cp1'),c2=$('#cp2'),ok=await MosditConfirm.ask($('#cp-box'),{why:'לפני החלפת הסיסמה צריך לוודא שזה אתם.',factors:fs});if(!ok)return;
-    try{await Backend.updatePassword(p1,ok.password);await others();c1.value='';c2.value='';toast('הסיסמה עודכנה, ושאר המכשירים נותקו');MosditConfirm.devices($('#devices'))}catch(er){toast(heb(er))}};
+    try{await Backend.updatePassword(p1,ok.password);const out=await others();c1.value='';c2.value='';toast(out?'הסיסמה עודכנה, ושאר המכשירים נותקו':'הסיסמה עודכנה, אבל שאר המכשירים לא נותקו. נסו „ניתוק מכל המכשירים”.');MosditConfirm.devices($('#devices'))}catch(er){toast(heb(er))}};
   $('#idle-min').onchange=async ev=>{const v=+ev.target.value;if(!IDLE_CHOICES.includes(v))return;
     try{await Backend.setPrefs({idle_min:v});IDLE_MIN=v;touch();toast('נשמר: נעילה אחרי '+ev.target.selectedOptions[0].textContent);Backend.log('שינוי זמן נעילה',ev.target.selectedOptions[0].textContent)}catch(er){toast(heb(er))}};
   $('#all-out').onclick=async()=>{try{await Backend.signOutEverywhere()}catch(e){}lock('login');msg('נותקת מכל המכשירים.',true)};

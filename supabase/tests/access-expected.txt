@@ -380,7 +380,7 @@ function mfa_ok
     false: half
 function my_sessions
     x: visitor half
-    sees 1: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
+    sees 2: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
 function org_accept_invite, sent to pending
     x: visitor blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
     yes: pending
