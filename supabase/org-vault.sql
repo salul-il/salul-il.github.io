@@ -1,4 +1,4 @@
--- Working data of an institution, kept encrypted and shared by whoever is allowed (M-077): suppliers and payees, staff.
+-- Working data of an institution, kept encrypted and shared by whoever is allowed (M-077): suppliers and payees, staff, yearly budgets, transfers.
 -- Run after orgs.sql and audit-log.sql; safe to run again. Adds new tables and functions only.
 -- It is OFF after this file runs: vault_config has no row, and every function that touches records refuses.
 --
@@ -28,10 +28,11 @@ create table if not exists public.vault_keys (
 create table if not exists public.vault_records (
   id         uuid primary key,
   org_id     uuid not null references public.orgs(id) on delete restrict,
-  module     text not null check (module in ('payees','team')),
+  module     text not null check (module in ('payees','team','budgets','transfers')),
   rev        integer not null default 1,
   body       text not null check (body   ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' and char_length(body)   <= 12000),   -- shown in the list
-  secret     text not null check (secret ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' and char_length(secret) <= 32000),   -- identity, bank, salary, history of the account
+  secret     text not null check (secret ~ '^v1\.[0-9A-Za-z_-]{16}\.[0-9A-Za-z_-]{22,}$' -- identity, bank, salary, history of the account, and the whole of a yearly budget
+             and char_length(secret) <= case module when 'budgets' then 400000 else 32000 end),
   idx        text not null default '' check (idx ~ '^([0-9A-Za-z_-]{43})?$'),   -- keyed hash of the identity number, to find duplicates
   created_by uuid, created_at timestamptz not null default now(),
   updated_by uuid, updated_at timestamptz not null default now()
@@ -61,12 +62,16 @@ begin
   end loop;
 end $$;
 
--- The same list as in orgs.sql, for a database where orgs.sql ran before these two modules existed.
+-- The same list as in orgs.sql, for a database where orgs.sql ran before these modules existed.
 create or replace function public.org_known_modules() returns text[]
 language sql immutable set search_path = '' as $$
   select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','docs','loan','vat','dates','custom',
-               'expenses','upkeep','payees','team'];
+               'expenses','upkeep','payees','team','budgets','transfers'];
 $$;
+
+-- The kinds of records kept here
+create or replace function public.vault_modules() returns text[]
+language sql immutable set search_path = '' as $$ select array['payees','team','budgets','transfers'] $$;
 
 -------------------------------------------------------------------------------
 -- Internal helpers. Not callable from the site.
@@ -77,7 +82,7 @@ returns table (can_write boolean, manages boolean)
 language sql stable security definer set search_path = '' as $$
   select a.can_write, exists (select 1 from public.org_reach() r where r.org_id = a.org_id and r.role = 'manager')
     from public.org_access() a
-   where a.org_id = target and a.module = mod and mod in ('payees','team')
+   where a.org_id = target and a.module = mod and mod = any (public.vault_modules())
      and coalesce(auth.jwt()->>'aal', '') = 'aal2';
 $$;
 
@@ -222,7 +227,7 @@ language sql stable security definer set search_path = '' as $$
            join public.profiles u on u.id = m.user_id and u.status = 'approved'
            join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
           where m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
-            and o.modules && array['payees','team'] and (m.role = 'manager' or m.perms ?| array['payees','team'])),
+            and o.modules && public.vault_modules() and (m.role = 'manager' or m.perms ?| public.vault_modules())),
       'orgs', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'module', a.module,
                        'can_write', v.can_write, 'manages', v.manages) order by o.name, o.id), '[]')
                  from public.org_access() a join public.orgs o on o.id = a.org_id
@@ -288,7 +293,7 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.proname like 'vault\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname not in ('vault_access','vault_check','vault_note') then
+    if f.proname not in ('vault_access','vault_check','vault_note','vault_modules') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;

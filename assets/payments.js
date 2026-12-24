@@ -209,6 +209,9 @@ function take(list){const have=new Map(P.suppliers.map(s=>[place(s),s])),now=iso
     if(old){if(s.chg&&!old.chg&&!(old.log||[]).some(l=>l.t==='ok'&&G.acc(l.to)===G.acc(old))){old.chg=s.chg;P.dirty=true}continue}
     G.arrive(s,P.suppliers,now);have.set(at,s);P.suppliers.push(s);n++}
   if(n)P.dirty=true;return n}
-window.MosditPayments={cards,take,verifyBox,bindVer,reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
+/* the payments of the chosen month that are marked and have a good amount, each with its card: for the shared list of transfers */
+const month=()=>P.month||iso(new Date()).slice(0,7);
+const pays=()=>P.pays.filter(p=>p.on&&p.month===month()&&agorot(p.amount)).map(p=>{const s=P.suppliers.find(x=>x.key===p.sid);return {...s,src:p.key,month:p.month,amount:String(agorot(p.amount)/100),ref:p.ref,filed:p.filed}});
+window.MosditPayments={cards,take,pays,month,verifyBox,bindVer,reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

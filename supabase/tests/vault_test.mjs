@@ -15,7 +15,7 @@ const claims=(who,aal)=>JSON.stringify({sub:U[who],aal:aal||(HIGH.has(who)?'aal2
 const as=(who,q,aal)=>psql(`set role authenticated; set request.jwt.claims = '${claims(who,aal)}'; ${q}`);
 const account=(who,high=true)=>{U[who]=db(`insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ('v-${who}@example.test', now(), '{"full_name":"${who}"}') returning id`);
   db(`update public.profiles set status='approved', approved_at=now() where id='${U[who]}'`);if(high)HIGH.add(who)};
-const org=(kind,parent,name,mods="array['payees','team','vat']")=>db(`insert into public.orgs (kind,parent,name,modules,license_until,max_members) values ('${kind}',${parent?`'${parent}'`:'null'},'${name}',${mods},${parent?'null':'current_date+365'},50) returning id`);
+const org=(kind,parent,name,mods="array['payees','team','budgets','transfers','vat']")=>db(`insert into public.orgs (kind,parent,name,modules,license_until,max_members) values ('${kind}',${parent?`'${parent}'`:'null'},'${name}',${mods},${parent?'null':'current_date+365'},50) returning id`);
 const member=(o,who,role,perms='{}',high)=>{if(!U[who])account(who,high);db(`insert into public.org_members (org_id,user_id,role,perms) values ('${o}','${U[who]}','${role}','${perms}')`)};
 
 /* the REST address: the token carries the claims, as the real one does after checking its signature */
@@ -109,6 +109,25 @@ as('v_office',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  refused('a long part too',await call('v_office',add('payees',P,{...H,chg:{...chg,phone:'1'.repeat(31)}})),'too long');
  r=await call('v_head',add('team',{name:'עובד'},{idn:'123456782',chg}));o=(await open('v_head',[r.rows[0].id],'view','team')).rows[0].hidden;check('only payees have it',!('chg' in o),o);
  as('v_head',`select public.vault_delete('${A1}','team','{${r.rows[0].id}}')`);as('v_office',`select public.vault_delete('${A1}','payees','{${g}}')`)}
+/* yearly budgets and transfers */
+{const plan={parts:[{name:'כיבוד',amount:'1000'}],acts:[{id:'a',cat:'מסיבה',name:'מסיבת דוגמה',part:'כיבוד',items:[{name:'אולם',supplier:'ספק סודי',plan:'500',actual:''}]}]};
+ const put=(rows,m='budgets',who='v_head')=>call(who,{action:'save',module:m,org:A1,rows});
+ r=await put([{data:{name:'תשפ״ז',frame:'5000',extra:'x'},hidden:{...plan,health:'x'}}]);const g=r.rows[0].id;
+ let c=(await list('v_head','budgets')).rows[0];check('the list of budgets has the year and the frame only',c.data.name==='תשפ״ז'&&c.data.frame==='5000'&&!('extra' in c.data)&&!JSON.stringify(c).includes('סודי'),c);
+ let o=(await open('v_head',[g],'view','budgets')).rows[0].hidden;check('a budget opens whole, without unknown parts',o.acts[0].items[0].supplier==='ספק סודי'&&o.parts[0].amount==='1000'&&!('health' in o),o);
+ check('a budget is not readable in the database',!db(`select body||secret from public.vault_records where id='${g}'`).includes('סודי'));
+ r=await put([{data:{name:'תשפ״ז'},hidden:plan}]);check('a second budget of the same year is reported',r.rows[0].same===1,r);as('v_head',`select public.vault_delete('${A1}','budgets','{${r.rows[0].id}}')`);
+ const wide={parts:[],acts:Array.from({length:60},(_,i)=>({id:'a'+i,cat:'x',name:'פעילות גדולה',part:'x',items:Array.from({length:25},()=>({name:'פריט לדוגמה',supplier:'ספק לדוגמה',plan:'100.50',actual:'99.90'}))}))};
+ r=await put([{id:g,rev:1,data:{name:'תשפ״ז'},hidden:wide}]);check('a large budget fits',!r.error,r);
+ r=await put([{data:{name:'x'},hidden:{parts:[],acts:Array(300).fill({...wide.acts[0],items:Array(200).fill({name:'א'.repeat(50)})})}}]);check('one too large is refused',r.error==='too long',r);
+ for(const [n,x] of [['a budget without parts',{}],['activities that are not a list',{parts:[],acts:{}}],['an activity without items',{parts:[],acts:[{id:'1'}]}]])refused(n+' is refused',await put([{data:{name:'x'},hidden:x}]),'bad request');
+ refused('payees permission does not open budgets',await list('v_office','budgets'),'not allowed');refused('nor transfers',await list('v_office','transfers'),'not allowed');
+ const T={name:'ספק לדוגמה',month:'2026-12',amount:'1250.5',ref:'77',src:'pay1'};
+ r=await put([{data:T,hidden:H}],'transfers');const t1=r.rows[0].id;c=(await list('v_head','transfers')).rows[0];
+ check('a transfer shows four digits of the account',c.data.amount==='1250.5'&&c.data.last.account==='0123'&&!JSON.stringify(c).includes(H.account),c);
+ r=await put([{id:t1,rev:1,data:{...T,paid:'2026-12-20'},hidden:null,last:c.data.last}],'transfers');o=(await open('v_head',[t1],'view','transfers')).rows[0].hidden;check('marked as paid, the account it went to stays',!r.error&&o.account===H.account,o);
+ r=await put([{data:T,hidden:H}],'transfers');check('the same payment twice is reported',r.rows[0].same===1,r);
+ as('v_head',`select public.vault_delete('${A1}','transfers','{${t1},${r.rows[0].id}}')`);as('v_head',`select public.vault_delete('${A1}','budgets','{${g}}')`)}
 refused('a long value is refused, not cut',await call('v_office',add('payees',P,{...H,account:'123456789012345'})),'too long');
 refused('a name is required',await call('v_office',add('payees',{address:'x'})),'name missing');
 r=await call('v_head',add('team',{name:'עובדת לדוגמה',rank:'אופק חדש'},{idn:'123456782',gross:'9500',base:'8000'}));const emp=r.rows[0].id;
@@ -167,7 +186,7 @@ r=await fn(new Request('http://f/',{method:'OPTIONS',headers:{origin:SITE}}));ch
 for(const q of [{},{action:'list',module:'__proto__',org:A1},{action:'list',module:'payees',org:"x' or 1=1"},{action:'open',module:'payees',org:A1,ids:['1'],why:'view'},{action:'open',module:'payees',org:A1,ids:[],why:'steal'},{action:'save',module:'payees',org:A1,rows:[null]},{action:'save',module:'payees',org:A1,rows:[]}])refused('bad request '+JSON.stringify(q).slice(0,60),await call('v_head',q),'bad request');
 /* ---- state ---- */
 const st=who=>JSON.parse(as(who,'select public.vault_state()').out);
-check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===6,st('v_top'));
+check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===12,st('v_top'));
 check('state: told to turn on two-factor',st('v_weak').need_2fa===true&&st('v_weak').orgs.length===0&&st('v_vat').need_2fa===false);
 db(`update public.orgs set license_until=public.today_il()-1 where id='${A}'`);refused('expired license',await list('v_head'),'not allowed');
 db(`update public.orgs set license_until=public.today_il()+9 where id='${A}'`);db('update public.vault_config set enabled=false');refused('switched off: closed at once',await list('v_head'),'vault closed');

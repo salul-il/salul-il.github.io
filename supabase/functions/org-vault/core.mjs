@@ -6,11 +6,16 @@ import {keyring,toolsOf,newKey} from './keys.mjs';
 
 /* What may be kept, and nothing else: field -> longest text. A field that is not here is dropped. No medical details,
    documents, family details, card numbers or passwords. list: shown in the list. hidden: opened by a click, and logged.
-   guard: the card also keeps the change of account that waits for a phone call, and the history of changes (assets/payguard.js). */
+   more: guard: the card also keeps the change of account that waits for a phone call, and the history of changes (assets/payguard.js).
+   plan: the parts and activities of a yearly budget (assets/orgbudget.js). index: the field that finds the same card twice. */
 export const FIELDS={
-  payees:{list:{name:100,kind:10,phone:20,address:150},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'id',guard:true},
+  payees:{list:{name:100,kind:10,phone:20,address:150},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'id',more:'guard'},
   team:{list:{name:80,phone:20,mail:120,street:120,city:60,zip:10,rank:60,grade:20,sen:5,edu:10,job:20,start:10,end:10,pfund:100,efund:100},
-    hidden:{idn:9,scope:6,gross:12,base:12},mask:{idn:4},index:'idn'}};
+    hidden:{idn:9,scope:6,gross:12,base:12},mask:{idn:4},index:'idn'},
+  /* one record for a year. name: the year */
+  budgets:{list:{name:20,frame:20,draft:1,lock:10},hidden:{},mask:{},index:'name',more:'plan'},
+  /* one payment to a payee. src: its key in the browser it came from. The hidden part is the account as it was then */
+  transfers:{list:{name:100,kind:10,month:7,amount:15,ref:20,filed:10,paid:10,note:200,src:40},hidden:{id:12,bank:3,branch:4,account:14,iban:30},mask:{id:4,account:4},index:'src'}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
 const digits=v=>String(v??'').replace(/[\s\-–\/]/g,'');
 export class Refuse extends Error{constructor(message,status=400){super(message);this.status=status}}
@@ -25,8 +30,11 @@ const bad=()=>{throw new Refuse('bad request')},obj=o=>o&&typeof o==='object'&&!
 const change=o=>{obj(o);if(o.t==='phone')return {t:'phone',at:day(o.at),...pick(o,{from:30,to:30})};
   if(o.t!=='ok'&&o.t!=='no'||o.src!=null&&!/^[a-z]{1,10}$/.test(o.src))bad();
   return {t:o.t,at:day(o.at),from:pick(obj(o.from),BANK),to:pick(obj(o.to),BANK),...pick(o,{by:60,src:10,phone:30,who:60,second:60})}};
-const guard=o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:day(c.at),from:pick(obj(c.from),BANK),...pick(c,{phone:30}),other:c.other===true}}
-  if(o.log!=null){if(!Array.isArray(o.log)||o.log.length>MAXLOG)bad();if(o.log.length)r.log=o.log.map(change)}return r};
+const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:day(c.at),from:pick(obj(c.from),BANK),...pick(c,{phone:30}),other:c.other===true}}
+  if(o.log!=null){if(!Array.isArray(o.log)||o.log.length>MAXLOG)bad();if(o.log.length)r.log=o.log.map(change)}return r},
+  plan:o=>{const many=(l,max,f)=>{if(!Array.isArray(l)||l.length>max)bad();return l.map(x=>f(obj(x)))};
+    const r={parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{name:100,supplier:100,plan:20,actual:20}))}))};
+    if(new TextEncoder().encode(JSON.stringify(r)).length>290000)throw new Refuse('too long');return r}};
 
 /* env: {url, apikey, master, gate, origins[]}. rpc is replaced in the tests. */
 export function service(env,send=fetch){
@@ -68,14 +76,14 @@ export function service(env,send=fetch){
       if(!Array.isArray(q.rows)||!q.rows.length||q.rows.length>200)throw new Refuse('bad request');
       const rows=q.rows.map(x=>{if(!x||typeof x!=='object'||!x.data||typeof x.data!=='object')throw new Refuse('bad request');
         const old=x.id!=null;if(old&&(!UUID.test(x.id)||!Number.isInteger(x.rev))||!old&&!x.hidden)throw new Refuse('bad request');
-        const data=pick(x.data,spec.list),hidden=x.hidden?{...pick(x.hidden,spec.hidden),...(spec.guard?guard(x.hidden):{})}:null;if(!data.name)throw new Refuse('name missing');
+        const data=pick(x.data,spec.list),hidden=x.hidden?{...pick(x.hidden,spec.hidden),...(spec.more?MORE[spec.more](x.hidden):{})}:null;if(!data.name)throw new Refuse('name missing');
         const last={};if(hidden)Object.assign(last,masks(hidden,spec.mask));else for(const k in spec.mask){const v=x.last&&x.last[k];if(v!=null)last[k]=/^\w{0,4}$/.test(v)?v:''}
-        if(spec.guard&&(hidden?hidden.chg:x.last&&x.last.chg))last.chg='1';   // the list marks a card that waits for verification
+        if(spec.more==='guard'&&(hidden?hidden.chg:x.last&&x.last.chg))last.chg='1';   // the list marks a card that waits for verification
         return {id:old?x.id:crypto.randomUUID(),rev:old?x.rev:null,data:{...data,last},hidden}});
       const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org)}),T=await tools(w);
       const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org)});   // tools() has just re-encrypted it
       const out=await rpc(token,'vault_save',{...base,wrapped_seen:now,rows_in:await Promise.all(rows.map(async x=>({id:x.id,rev:x.rev,body:await T.seal(x.data,place(x.id),'body'),
-        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.hidden?await T.index(digits(x.hidden[spec.index]).replace(/^0+/,''),mod):null})))});
+        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.hidden?await T.index(digits(x.hidden[spec.index]??x.data[spec.index]).replace(/^0+/,''),mod):null})))});
       return {rows:out}}
     throw new Refuse('bad request')}
 

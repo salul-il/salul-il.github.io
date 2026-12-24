@@ -1,5 +1,6 @@
 /* org-vault.js: working data that an institution keeps on the server, encrypted, and shares between its people (M-077).
-   Two screens: payees (suppliers and payees) and team (staff). Encryption, permissions and the log are on the server:
+   Two screens are here: payees (suppliers and payees) and team (staff). Two more, budgets and transfers, are in org-money.js
+   and use frame() and boss() of this file. Encryption, permissions and the log are on the server:
    supabase/functions/org-vault and supabase/org-vault.sql. Until both are on, vault_state says off and nothing appears.
    The list holds only the last digits of identity and account numbers. The rest comes by a click, is logged, and is
    hidden again after a minute. Nothing from here is written to the browser's storage. */
@@ -25,21 +26,40 @@ const OFF={on:false,need_2fa:false,orgs:[]};
 let S=OFF,run=0,view={};
 async function load(){const me=++run;let r=null;try{r=await Backend.vaultState()}catch(e){}if(me===run)S=Object.assign({},OFF,r||{});return S.on}
 const orgsOf=mod=>S.orgs.filter(o=>o.module===mod);
-const has=id=>!!DEF[id]&&S.on&&(S.need_2fa||orgsOf(id).length>0);
-const reset=()=>{run++;S=OFF;view={}};
+const MODS=['payees','team','budgets','transfers'];
+const has=id=>MODS.includes(id)&&S.on&&(S.need_2fa||orgsOf(id).length>0);
+const reset=()=>{run++;S=OFF;view={};window.MosditOrgMoney.reset()};
 
 const names=d=>d.f.filter(x=>!x[4]).map(x=>x[0]),secret=d=>d.f.filter(x=>x[4]).map(x=>x[0]);
 const today=()=>{const x=new Date();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
 const only=(o,keys)=>Object.fromEntries(keys.filter(k=>String(o[k]??'').trim()).map(k=>[k,String(o[k]).trim()]));
 const tail=v=>{v=String(v??'').replace(/[\s\-–\/]/g,'');return v.length>5?v.slice(-4):''};
 
-function screen(mod,m,t,H){
-  const {esc,toast,topicHead}=H,d=DEF[mod],mine=orgsOf(mod),pay=mod==='payees',G=window.MosditPayGuard;
-  if(!mine.length){m.innerHTML=topicHead(t)+'<div class="empty">המידע כאן נפתח רק עם אימות דו-שלבי.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
-  let O=mine.find(o=>o.id===view[mod])||mine[0],rows=[],edit=null,ver=null,q='',turn=0,warn='';
-  m.innerHTML=topicHead(t)+`<p class="note">נשמר מוצפן בשרת ומשותף למי שמנהל המוסד הרשה. מספרי זהות${pay?' ופרטי בנק':' ושכר'} מוצגים רק בלחיצה, וכל הצגה נרשמת ביומן של המוסד. לא רושמים כאן מידע רפואי, פרטי אשראי או סיסמאות.</p>
+/* the head of a screen, and the choice of an institution. Returns the institution and the place for the rest, or null when
+   the user has to sign in with two-factor first. Another institution draws the screen again */
+function frame(mod,m,t,H,text){const {esc,topicHead}=H,mine=orgsOf(mod);
+  if(!mine.length){m.innerHTML=topicHead(t)+'<div class="empty">המידע כאן נפתח רק עם אימות דו-שלבי.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return null}
+  const O=mine.find(o=>o.id===view[mod])||mine[0];
+  m.innerHTML=topicHead(t)+`<p class="note">${text}</p>
    ${mine.length>1?`<label class="f vgap">מוסד<select id="vo">${mine.map(o=>`<option value="${esc(o.id)}" ${o===O?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>`:`<p><b>${esc(O.name)}</b></p>`}<div id="vb"><p class="note">טוען…</p></div>`;
-  const box=m.querySelector('#vb'),$=s=>box.querySelector(s),call=(action,o)=>Backend.vaultCall({action,module:mod,org:O.id,...o});
+  const o=m.querySelector('#vo');if(o)o.onchange=()=>{view[mod]=o.value;window.MosditCalcs[mod](m,t,H);m.querySelector('#vo').focus()};
+  return {O,box:m.querySelector('#vb')}}
+
+/* what only a manager of the institution has: who saw and changed, everything in one file, and erasing */
+const boss={
+  html:(O,n,holds,esc)=>O.manages?`<div class="sec panel" id="vm"><h2>למנהל המוסד</h2><div class="row"><button class="btn g" type="button" id="vh">מי ראה ושינה</button><button class="btn g" type="button" id="vx" ${n?'':'disabled'}>הורדת כל הנתונים</button></div><p class="note">הקובץ שיורד לא מוצפן ${holds}, ולכן מוחקים אותו מהמחשב אחרי השימוש.</p><div id="vhl"></div>
+       <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את הספקים, המוטבים, העובדים, התקציבים וההעברות של ${esc(O.name)}, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vn" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit">מחיקת הכול</button></div></form></div>`:'',
+  wire(box,O,mod,{act,name,toast,esc,done,file}){const $=s=>box.querySelector(s);if(!O.manages)return;
+    $('#vh').onclick=()=>act($('#vm'),async()=>{const L=await Backend.vaultHistory(O.id,mod),at=$('#vhl');if(!at)return;
+      at.innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>כרטיסים</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${esc(x.by||'משתמש שעזב')}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.records.length&&x.records.length<=3?x.records.map(i=>esc(name(i))).join(', '):+x.n}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">עוד אין רישומים.</p>'});
+    $('#vx').onclick=()=>act($('#vm'),async()=>{const f=await file();await MosditExport.file({...f,name:f.name+' '+O.name.replace(/[\\/:*?"<>|]/g,'')+'.csv'})});
+    $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vn').value;act($('#ve'),async()=>{const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);window.MosditOrgMoney.reset();await done()})}}};
+
+function screen(mod,m,t,H){
+  const {esc,toast}=H,d=DEF[mod],pay=mod==='payees',G=window.MosditPayGuard;
+  const F=frame(mod,m,t,H,`נשמר מוצפן בשרת ומשותף למי שמנהל המוסד הרשה. מספרי זהות${pay?' ופרטי בנק':' ושכר'} מוצגים רק בלחיצה, וכל הצגה נרשמת ביומן של המוסד. לא רושמים כאן מידע רפואי, פרטי אשראי או סיסמאות.`);if(!F)return;
+  const {O,box}=F;let rows=[],edit=null,ver=null,q='',turn=0,warn='';
+  const $=s=>box.querySelector(s),call=(action,o)=>Backend.vaultCall({action,module:mod,org:O.id,...o});
   /* the hidden part of a card. A payee also carries the change of account that waits, and the history (payguard.js) */
   const guarded=x=>{const {log,chg}=G.load(x);return {log,chg}};
   const part=v=>({...only(v,secret(d)),...(pay?guarded(v):{})}),full=(r,x)=>({...r.data,...x.hidden,...(pay?guarded(x.hidden):{}),key:r.id});
@@ -64,8 +84,7 @@ function screen(mod,m,t,H){
       ${from===null?'<p class="note">כדי להעביר לכאן עובדים מהדפדפן, פותחים קודם את המסך <a href="#people">פרטי עובדים</a> עם הסיסמה.</p>':from.length?`<div class="sec panel" id="vi"><h2>העברה מהדפדפן הזה</h2><p>במסך <a href="#${pay?'payments':'people'}">${pay?'תשלומים':'פרטי עובדים'}</a> יש ${from.length} ${d.many} שעוד לא כאן. ההעברה שומרת אותם בשרת של מוסדית עבור ${esc(O.name)}, ומי שהורשה במוסד יראה אותם.</p><p role="alert" class="note"></p><div class="row"><button class="btn g" type="button">העברת ${from.length} ${d.many} לשרת</button></div></div>`:''}`:'')
      +`<div class="sec"><h2>הרשימה <small class="note">${rows.length} ${d.many}</small></h2>${rows.length?`<label class="f vgap">חיפוש לפי שם או ארבע ספרות אחרונות<input id="vq" type="search" value="${esc(q)}" autocomplete="off"></label><ul class="hist" id="vl"></ul>`:'<div class="empty">עוד אין כאן כרטיסים.</div>'}</div>`
      +(pay&&rows.length?`<div class="sec panel" id="vp"><h2>תשלומים</h2><p>העתקת הכרטיסים שברשימה, עם פרטי הבנק, למסך <a href="#payments">תשלומים</a> בדפדפן הזה, להכנת קובץ מס״ב.</p><p role="alert" class="note"></p><div class="row"><button class="btn g" type="button">העתקה למסך התשלומים</button></div></div>`:'')
-     +(O.manages?`<div class="sec panel" id="vm"><h2>למנהל המוסד</h2><div class="row"><button class="btn g" type="button" id="vh">מי ראה ושינה</button><button class="btn g" type="button" id="vx" ${rows.length?'':'disabled'}>הורדת כל הנתונים</button></div><p class="note">הקובץ שיורד לא מוצפן ויש בו מספרי זהות${pay?' ופרטי בנק':' ושכר'}, ולכן מוחקים אותו מהמחשב אחרי השימוש.</p><div id="vhl"></div>
-       <form id="ve" novalidate><h3>מחיקת כל נתוני המוסד מהשרת</h3><p class="note">מוחק את הספקים, המוטבים והעובדים של ${esc(O.name)}, ואת המפתח שפותח אותם. אי אפשר לשחזר. היומן נשאר.</p><label class="f">לאישור, מקלידים את שם המוסד<input id="vn" autocomplete="off"></label><p role="alert" class="note"></p><div class="row"><button class="btn g" type="submit">מחיקת הכול</button></div></form></div>`:'');
+     +boss.html(O,rows.length,`ויש בו מספרי זהות${pay?' ופרטי בנק':' ושכר'}`,esc);
     if(rows.length){$('#vq').oninput=x=>{q=x.target.value;list()};list()}wire(from);warn=''}
 
   const shown=()=>{const s=q.trim();return rows.filter(r=>!s||r.data&&(r.data.name.includes(s)||Object.values(r.data.last||{}).some(x=>x&&x===s)))};
@@ -104,16 +123,11 @@ function screen(mod,m,t,H){
       toast(`הועברו ${n} ${d.many}${wait?`. ב-${wait} מהם צריך לאמת את החשבון בטלפון`:''}`);await refresh()});
     const p=$('#vp button');if(p)p.onclick=()=>act($('#vp'),async()=>{const L=shown().filter(r=>r.data);if(!L.length)return toast('אין כרטיסים ברשימה');
       const by=new Map((await hidden(L.map(r=>r.id),'pay')).map(x=>[x.id,x.hidden]));const n=MosditPayments.take(L.filter(r=>by.has(r.id)).map(r=>({...only(r.data,names(d)),...by.get(r.id)})));toast(n?`הועתקו ${n} כרטיסים למסך התשלומים`:'כל הכרטיסים כבר במסך התשלומים')});
-    if(!O.manages)return;
-    $('#vh').onclick=()=>act($('#vm'),async()=>{const L=await Backend.vaultHistory(O.id,mod),at=$('#vhl');if(!at)return;
-      at.innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>מתי</th><th>מי</th><th>מה</th><th>כרטיסים</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(new Date(x.at).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}</td><td>${esc(x.by||'משתמש שעזב')}</td><td>${esc(ACT[x.action]||x.action)}</td><td>${x.records.length&&x.records.length<=3?x.records.map(i=>esc(name(i))).join(', '):+x.n}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">עוד אין רישומים.</p>'});
-    $('#vx').onclick=()=>act($('#vm'),async()=>{const L=(await call('open',{why:'export'})).rows;
-      await MosditExport.file({what:pay?'ספקים ומוטבים של המוסד':'עובדים של המוסד',name:(pay?'ספקים ומוטבים ':'עובדים ')+O.name.replace(/[\\/:*?"<>|]/g,'')+'.csv',table:[[...d.f.map(x=>x[1]),...(pay?['החשבון מחכה לאימות','שינויים בחשבון ובטלפון']:[])],...L.map(x=>{const v=full(x,x);return [...d.f.map(([k])=>v[k]||''),...(pay?[v.chg?'כן':'',v.log.map(G.line).join(' | ')]:[])]})]})});
-    $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vn').value;act($('#ve'),async()=>{const c=await Backend.vaultErase(O.id,n);edit=null;toast(`נמחקו ${c} כרטיסים`);await refresh()})}}
+    boss.wire(box,O,mod,{act,name,toast,esc,done:()=>{edit=null;return refresh()},file:async()=>{const L=(await call('open',{why:'export'})).rows;
+      return {what:pay?'ספקים ומוטבים של המוסד':'עובדים של המוסד',name:pay?'ספקים ומוטבים':'עובדים',table:[[...d.f.map(x=>x[1]),...(pay?['החשבון מחכה לאימות','שינויים בחשבון ובטלפון']:[])],...L.map(x=>{const v=full(x,x);return [...d.f.map(([k])=>v[k]||''),...(pay?[v.chg?'כן':'',v.log.map(G.line).join(' | ')]:[])]})]}}})}
 
-  if(m.querySelector('#vo'))m.querySelector('#vo').onchange=e=>{view[mod]=e.target.value;O=mine.find(o=>o.id===view[mod]);edit=ver=null;q='';box.innerHTML='<p class="note">טוען…</p>';refresh()};
   refresh()}
 
 Object.assign(window.MosditCalcs,{payees:(m,t,H)=>screen('payees',m,t,H),team:(m,t,H)=>screen('team',m,t,H)});
-window.MosditVault=Object.freeze({load,has,any:()=>has('payees')||has('team'),reset,live:()=>S.on?Object.keys(DEF):[]});
+window.MosditVault=Object.freeze({load,has,any:()=>has('payees')||has('team'),reset,live:()=>S.on?MODS:[],frame,boss,heb});
 })();

@@ -50,7 +50,7 @@
 | `supabase/setup-request.sql` | אשף הכניסה הראשונה (M-083): הטבלה של המוסדות שמשתמש חדש ביקש. מריצים אחרי `audit-log.sql`. עד אז האשף לא מוצג |
 | `supabase/site-content.sql` | הסברים למסכים, מרכז מידע, מועדים ועזרה. המבנה בלבד: התוכן נשמר במסד ולא במאגר |
 | `supabase/requests.sql` | אישורי הוצאות, חוזים ודיווחים, הזמנות וקריאות אחזקה של מוסד. מריצים רק אחרי `orgs.sql`, ואחריו שוב את `export-control.sql`. עד אז שני המסכים מוסתרים |
-| `supabase/org-vault.sql`, `supabase/functions/org-vault/` | שמירה מוצפנת של ספקים, מוטבים ועובדים של מוסד (M-077). **לא מריצים עדיין**: התנאים וסדר ההפעלה ב-`supabase/functions/org-vault/README.md`. בלעדיו שני המסכים מוסתרים |
+| `supabase/org-vault.sql`, `supabase/functions/org-vault/` | שמירה מוצפנת של ספקים, מוטבים, עובדים, תקציבים והעברות של מוסד (M-077). **לא מריצים עדיין**: התנאים וסדר ההפעלה ב-`supabase/functions/org-vault/README.md`. בלעדיו ארבעת המסכים מוסתרים |
 | `supabase/docs-vault.sql` | סוג שורה ומודול למסמכים, וסיכום במייל למי שביקש (מריצים פעם אחת, לפני שהגרסה באתר) |
 | `supabase/mail-in.sql` | כתובת מייל לכל מוסד והצעות למשימה (M-165). מריצים אחרי `audit-log.sql`, ואחריו שוב את `account-data.sql` ואת `support.sql`. לא פותח כתובת: ההפעלה מתוארת ב-`workers/mail-in/README.md` |
 | `supabase/license-packages.sql` | חבילות רישיון שהמנהל מגדיר (M-116): שם, תוקף, מודולים ומספר מוסדות, בלי מחירים. מריצים אחרי `audit-log.sql`. עד אז כפתור „חבילות” והבחירה בטופס הרישיון לא מופיעים |
