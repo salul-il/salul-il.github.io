@@ -51,7 +51,7 @@
 | `topicHead(t)`, `topicHist(t)` | כותרת המסך ורשימת השמורים בנושא |
 | `toast(msg)` | הודעה קצרה למשתמש |
 
-מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
+מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.MosditSearch` (חיפוש; מסך או סוג נתונים חדש מתווסף ב-`MosditApp.searchIndex`), `window.MosditAccountData` (הורדת נתוני חשבון ומחיקתו; טבלה חדשה עם מידע של משתמש מתווספת ל-`export_account` ב-`supabase/account-data.sql`), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
 
 כשמוסיפים פונקציית עזר שעוד מחשבון יכול להשתמש בה: מגדירים אותה פעם אחת ב-`app.js`, מוסיפים אותה ל-`H()` ולטבלה הזו.
 

@@ -341,6 +341,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
   else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
+  else if(id==='search')window.MosditSearch.page(m);
   else if(id==='activity')activity(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
@@ -363,7 +364,13 @@ window.MosditApp={
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
   stop(){S.items=[];Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    $('#main').innerHTML='';$('#nav').innerHTML=''},
+    window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML=''},
+  /* what search.js looks in: only this user's rows, and only topics their license includes */
+  searchIndex(){const may=t=>!window.MosditLicense||MosditLicense.has(t.id),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
+    return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
+      {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
+      {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
+      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
