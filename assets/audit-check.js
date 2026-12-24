@@ -4,7 +4,7 @@
 (function(){
 "use strict";
 const A=window.MOSDIT_AUDIT,flat=A.flat;
-const num=v=>{let s=String(v??'').replace(/[₪,%\s\u200e\u200f]/g,'');if(!s)return 0;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}const n=Number(s);return isFinite(n)?(neg?-n:n):NaN};
+const num=v=>{const n=Number(MosditExport.signed(String(v??'').replace(/%/g,'')));return isFinite(n)?n:NaN};
 const isNum=v=>String(v??'').trim()!==''&&!isNaN(num(v));
 const r2=v=>Math.round((v+Number.EPSILON)*100)/100,sum=(L,f)=>r2(L.reduce((a,x)=>a+(f(x)||0),0));
 const bad=t=>({l:'bad',t}),warn=t=>({l:'warn',t});

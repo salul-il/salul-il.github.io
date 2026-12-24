@@ -13,7 +13,7 @@ const round=(v,d=2)=>{const k=10**d,c=Math.round(Math.abs(v)*k*(1+1e-13))/k;retu
 const ils=v=>'₪'+nf2.format(round(v));
 const ils0=v=>'₪'+nf0.format(round(v,0));
 /* a number as people and files write it: 1,234.5, ₪100, and a minus as -5, 5-, (5) or with the marks that Hebrew Excel adds around it */
-const num=v=>{const x=parseFloat(String(v).replace(/[,₪\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^[−–](?=[\d.])/,'-').replace(/^\(([\d.]+)\)$/,'-$1').replace(/^([\d.]+)[-−]$/,'-$1'));return isFinite(x)?x:0};
+const num=v=>{const x=parseFloat(MosditExport.signed(v));return isFinite(x)?x:0};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1800)};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};

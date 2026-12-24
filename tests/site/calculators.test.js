@@ -259,7 +259,30 @@ test('a minus is read in every way that files write it', async () => {
   const p = await C.newPage(); await p.goto(S.HOME + '#mitar'); await p.waitForSelector('#mf');
   const row = v => ['09/2026', 'נושא לדוגמה', v];
   await p.setInputFiles('#mf', file('mitar.csv', [['חודש תחולה', 'תאור נושא', 'יתרת ביצוע החודש'], ...['1,000', '-1', '(20)', '300-', '\u200e-4'].map(row)]));
-  await shows(p, '#mbig', '₪675', '1000 - 1 - 20 - 300 - 4'); await p.close();
+  await shows(p, '#mbig', '₪675', '1000 - 1 - 20 - 300 - 4');
+  /* the other readers of amounts: each gets the same cell and must give the same number */
+  const forms = ['-1,234.5', '1,234.5-', '(1,234.5)', '\u22121,234.5', '\u20131234.5', '\u200e-1,234.5', '\u200f1,234.5-\u200e', '\u202a(1,234.5)\u202c', '(-1,234.5)', '\u20aa -1,234.5', '1,234.5- \u20aa'];
+  const got = await p.evaluate(cells => {
+    const find = (h, names) => { for (const x of names) { const i = h.findIndex(c => String(c).trim() === x); if (i >= 0) return i; } return -1; };
+    const read = {
+      sign: v => +MosditExport.signed(v),
+      balance: v => TrialBalance.parse([['מפתח', 'שם חשבון', 'חובה', 'זכות', 'יתרה'], ['1000', 'בנק', '5000', '', '5000'], ['2000', 'ספק לדוגמה', '', '1234.5', v]], find).accounts.find(a => a.code === '2000').net,
+      report: v => FinReport.template([{ name: '', rows: [['סעיף', '2025'], ['מזומנים', v]] }], [['cash', 'מזומנים']]).rows[0].vals[2025],
+      bank: v => BankBook.parse([['תאריך', 'תיאור', 'חובה', 'זכות', 'יתרה'], ['01/09/2026', 'העברה', '10', '', v]], { findCol: find, xlDate: () => null }).rows[0].bal,
+      ministry: v => MosditMinistries.pays([['01/09/2026', v]], -1, ['date', 'amount'], () => null).rows[0].sum,
+      budget: v => -1234.5 - OrgBudget.summary({ frame: v, parts: [], acts: [] }).frame,     // never below zero
+    };
+    return Object.entries(read).map(([k, f]) => [k, cells.map(v => { try { return f(v); } catch (e) { return String(e.message); } })]);
+  }, forms);
+  for (const [name, values] of got) assert.deepEqual(values, forms.map(() => -1234.5), name);
+  await p.close();
+});
+
+test('amounts are cleaned in one place only', () => {
+  /* a second cleaning is how a minus was lost. These only keep the text of a field, or refuse what is not a plain number */
+  const own = ['exports.js', 'finreport.js', 'notice.js', 'parents.js', 'payments.js', 'requests.js'], fs = require('node:fs'), dir = require('node:path').join(__dirname, '../../assets');
+  const found = fs.readdirSync(dir).filter(f => f.endsWith('.js') && /replace\(\/\[[^\]]*₪[^\]]*\]\/g/.test(fs.readFileSync(dir + '/' + f, 'utf8')));
+  assert.deepEqual(found.filter(f => !own.includes(f)), [], 'read an amount with MosditExport.signed');
 });
 
 test('a saved calculation is kept, opens again, and can be deleted', async () => {

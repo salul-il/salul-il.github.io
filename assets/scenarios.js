@@ -6,7 +6,7 @@
 "use strict";
 const YEARS=3,MAX=6;
 const r2=v=>{const c=Math.round(Math.abs(v)*100*(1+1e-13))/100;return v<0&&c?-c:c};
-const n=v=>{const x=parseFloat(String(v??'').replace(/[,₪%\s\u200e\u200f]/g,'').replace(/[−–]/g,'-').replace(/^\(([\d.]+)\)$/,'-$1').replace(/^([\d.]+)-$/,'-$1'));return isFinite(x)?x:0};
+const n=v=>{const x=parseFloat(MosditExport.signed(String(v??'').replace(/%/g,'')));return isFinite(x)?x:0};
 /* today's year, for a whole year */
 const BASE=[['students','תלמידים'],['per','הכנסה שנתית לתלמיד (₪)'],['other','הכנסות שלא תלויות במספר התלמידים (₪)'],['salary','עלות שכר שנתית, כולל הפרשות (₪)'],['each','הוצאה שנתית לתלמיד, בלי שכר (₪)'],['fixed','הוצאות קבועות, בלי שכר (₪)']];
 /* what changes in each year, compared with the year before it */
