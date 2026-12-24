@@ -1,6 +1,7 @@
 /* docs.js: documents with expiry dates, licensing documents, the readiness meter and the owner's view of all institutions.
    The server keeps one row per institution (kind 'docs'): its code, name and list type, and for each document its type,
-   status and expiry date. The files themselves stay in this browser (LocalFiles) and are never sent.
+   status and expiry date. The files themselves stay in this browser (LocalFiles) and are never sent. A chosen file can be
+   read here (docread.js) to suggest its type and expiry date; nothing is written until the user approves.
    Everything on screen is computed from that row; nothing computed is stored. */
 (function(){
 "use strict";
@@ -96,13 +97,62 @@ function bindAdd(box,draw){const f=box.querySelector('#da');if(!f)return;
     if(await save({inst:code,name},()=>{})){cur=code;tab='docs';draw('#di')}}}
 function empty(box,draw){box.innerHTML='<div class="empty">עוד אין מוסדות. '+(MosditAuth.isAdmin()?'הוסיפו מוסד כדי להתחיל.':'מוסיפים מוסד בעמוד <a href="#license">הרישיון והמוסדות שלי</a>.')+'</div>'+addForm();bindAdd(box,draw)}
 
+/* ---------- reading one document, to suggest its type and expiry date ---------- */
+const readPanel=()=>window.MosditDocRead?`<div class="panel sec"><h2>קריאת מסמך</h2>
+  <p class="note" id="rdh">בוחרים קובץ PDF, תמונה או אקסל, והמערכת מציעה איזה מסמך זה ועד מתי הוא בתוקף. הקובץ נקרא בדפדפן הזה ולא נשלח לשרת. שום דבר לא נרשם לפני שמאשרים.</p>
+  <div class="fl"><label class="f">קובץ<input type="file" id="rdf" accept=".pdf,.xlsx,.xls,.csv,image/jpeg,image/png,image/webp" aria-describedby="rdh"></label></div>
+  <p class="note" id="rdm" role="status"></p><div id="rdo"></div></div>`:'';
+function bindRead(box,i,rows,redraw){const inp=box.querySelector('#rdf');if(!inp)return;
+  const esc=H.esc,out=box.querySelector('#rdo'),msg=box.querySelector('#rdm'),today=Lic().todayIL();let turn=0;
+  inp.onchange=async()=>{const f=inp.files[0],me=++turn;out.innerHTML='';msg.textContent='';if(!f)return;
+    const live=()=>me===turn&&out.isConnected;msg.textContent='קורא את הקובץ…';
+    let r={text:'',scanned:0,blank:0},err='';
+    try{r=await MosditDocRead.read(f,H.readBook,(n,all)=>{if(live())msg.textContent=`הקובץ סרוק. קורא עמוד ${n} מתוך ${all}…`})}
+    catch(e){err=e&&e.user||'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום.'}
+    if(!live())return;
+    const g=MosditDocRead.suggest(r.text,f.name,rows,today),all=insts(),w=MosditMail.institutions(r.text,all.map(x=>({code:x.inst,name:x.name}))).list;
+    const name=id=>(rows.find(d=>d.id===id)||{}).name||'',notes=[];
+    if(err)notes.push(err);
+    else if(!r.text.trim())notes.push('לא נמצא טקסט בקובץ.');
+    if(!g.id)notes.push(g.maybe.length?`לא ברור איזה מסמך זה: ${g.maybe.map(name).join(', או ')}.`:g.other?'נראה שזה מסמך שלא נמצא ברשימה של המוסד הזה. אפשר להוסיף אותו למטה, ב„מסמך נוסף”.':'סוג המסמך לא זוהה. בחרו אותו ברשימה.');
+    else if(g.by==='name')notes.push('הסוג זוהה לפי שם הקובץ בלבד, ולא לפי התוכן.');
+    if(r.scanned)notes.push('הקובץ סרוק או מצולם, ובזיהוי כזה ייתכנו טעויות. השוו את התאריך למסמך עצמו.');
+    if(r.blank)notes.push(`${r.blank===1?'עמוד אחד סרוק ולא נקרא':r.blank+' עמודים סרוקים ולא נקראו'}.`);
+    if(g.empty)notes.push('נראה שזה טופס שלא מולא עד הסוף.');
+    if(w.length&&!w.some(x=>x.code===i.inst))notes.push(`במסמך מופיע מוסד אחר: ${w.map(x=>x.name).join(', ')}. הרישום יהיה אצל ${i.name}.`);
+    msg.textContent=g.id?'זו הצעה בלבד. בדקו ואשרו.':'מלאו ביד ואשרו.';
+    out.innerHTML=`<form id="rdg" novalidate>${notes.length?`<ul class="vlist">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+     <div class="fl"><label class="f">סוג המסמך<select id="rdt"><option value="">לבחור</option>${rows.map(d=>`<option value="${esc(d.id)}" ${d.id===g.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
+      <label class="f">בתוקף עד<input type="date" id="rdx" min="2000-01-01" max="2099-12-31" aria-describedby="rdw"></label></div>
+     <p class="note" id="rdw"></p>
+     ${g.list.length?`<div role="group" aria-label="תאריכים שנמצאו במסמך"><p class="note">תאריכים שנמצאו במסמך:</p><ul class="vlist">${g.list.map(x=>`<li><button class="link" type="button" data-rd="${x.d}">${esc(show(x.d))}</button> <span class="note">${esc(x.why)}</span></li>`).join('')}</ul></div>`:''}
+     ${uid?`<label class="check"><input type="checkbox" id="rdk" checked> לצרף את הקובץ למסמך הזה, במכשיר הזה בלבד</label>`:''}
+     <div class="row"><button class="btn" type="submit">אישור ורישום</button><button class="btn g" type="button" id="rdc">ביטול</button></div></form>`;
+    const T=out.querySelector('#rdt'),X=out.querySelector('#rdx'),W=out.querySelector('#rdw'),row=()=>rows.find(d=>d.id===T.value);let typed=false;
+    const tell=()=>{const d=row(),p=[],from=g.list.find(x=>x.d===X.value);
+      if(X.value&&from&&!typed)p.push('לפי השורה: „'+from.why+'\u200f”.');if(X.value&&X.value<today)p.push('התאריך הזה כבר עבר.');
+      if(!X.value)p.push(g.list.length>1?'נמצאו כמה תאריכים. בחרו את הנכון או מלאו ביד.':d&&(d.exp||d.annual)?'לא נמצא תאריך תוקף ברור. מלאו אותו ביד.':'אפשר להשאיר ריק אם אין למסמך תאריך תוקף.');
+      if(d&&d.s==='have'&&d.x&&d.x!==X.value)p.push(`היום רשום למסמך הזה ${show(d.x)}, והאישור ${X.value?'יחליף':'ימחק'} אותו.`);W.textContent=p.join(' ')};
+    const fill=()=>{if(!typed)X.value=g.dateFor(row());tell()};
+    T.onchange=fill;X.oninput=()=>{typed=true;tell()};fill();
+    out.querySelectorAll('[data-rd]').forEach(b=>b.onclick=()=>{typed=false;X.value=b.dataset.rd;tell();typed=true;X.focus()});
+    out.querySelector('#rdc').onclick=()=>{turn++;inp.value='';out.innerHTML='';msg.textContent='';inp.focus()};
+    out.querySelector('#rdg').onsubmit=async ev=>{ev.preventDefault();const d=row(),x=X.value;
+      if(!d){H.toast('בחרו את סוג המסמך.');return T.focus()}
+      if(X.validity.badInput||x&&!/^20\d\d-/.test(x)){H.toast('התאריך לא תקין.');return X.focus()}
+      const b=out.querySelector('[type=submit]'),keep=uid&&out.querySelector('#rdk').checked;b.disabled=true;
+      if(await save(i,r=>{r.docs[d.id]={s:'have',x}})===false){b.disabled=false;return}
+      let kept=true;if(keep)try{await LocalFiles.add(uid,{month:'',type:ftype(i.inst,d.id),name:f.name},f);await loadFiles()}catch(e){kept=false}
+      H.toast(kept?'נרשם: '+d.name:'הסוג והתאריך נרשמו, אבל הקובץ לא נשמר במכשיר. ייתכן שאין מספיק מקום.');redraw('#rdf')}}}
+
 function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic().todayIL()),t=typeOf(i.rec||{type:'school'}),src=L.SRC[t.src];
   const fileCell=d=>{const fs=files.filter(f=>f.type===ftype(i.inst,d.id));
     return fs.map(f=>`<div><button class="link" type="button" data-fo="${esc(f.id)}">${esc(f.name)}</button> <button class="x" type="button" data-fd="${esc(f.id)}" data-ask="${esc(f.name)}" aria-label="מחיקת הקובץ ${esc(f.name)} מהמכשיר">×</button></div>`).join('')+
       (uid?`<label class="link">צירוף קובץ<input class="vh" type="file" data-fa="${esc(d.id)}" aria-label="צירוף קובץ: ${esc(d.name)}"></label>`:'')};
-  box.innerHTML=`<p class="note">במערכת נשמרים רק סוג המסמך, הסטטוס ותאריך התוקף. קובץ שמצרפים נשאר בדפדפן הזה במכשיר הזה בלבד: הוא לא נשלח לשרת ולא נקרא, במכשיר אחר הוא לא יופיע, וניקוי נתוני הגלישה מוחק אותו.</p>
+  box.innerHTML=`<p class="note">במערכת נשמרים רק סוג המסמך, הסטטוס ותאריך התוקף. קובץ שמצרפים נשאר בדפדפן הזה במכשיר הזה בלבד: הוא לא נשלח לשרת, במכשיר אחר הוא לא יופיע, וניקוי נתוני הגלישה מוחק אותו.</p>
   ${src?`<p class="note">הרשימה לפי <a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.name)}</a>, נבדק ${esc(src.checked)}. הנוהל מתחלף כל שנה, והקובע הוא הנוהל העדכני של משרד החינוך.</p>`:''}
-  <div class="scroll"><table class="rt dct"><thead><tr><th>מסמך</th><th>סטטוס</th><th>בתוקף עד</th><th>מצב</th><th>קובץ במכשיר</th></tr></thead><tbody>
+  ${readPanel()}
+  <div class="scroll sec"><table class="rt dct"><thead><tr><th>מסמך</th><th>סטטוס</th><th>בתוקף עד</th><th>מצב</th><th>קובץ במכשיר</th></tr></thead><tbody>
   ${e.rows.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.own?` <button class="x" type="button" data-od="${esc(d.id)}" data-ask="${esc(d.name)}" aria-label="הסרת ${esc(d.name)}">×</button>`:''}<div class="note">${d.rule?esc(d.rule)+' ':''}${srcLink(d,esc)}</div></td>
    <td><select data-s="${esc(d.id)}" aria-label="סטטוס: ${esc(d.name)}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===d.s?'selected':''}>${n}</option>`).join('')}</select></td>
    <td><input type="date" data-x="${esc(d.id)}" value="${esc(d.x)}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}" ${d.s==='have'?'':'disabled'}></td>
@@ -110,6 +160,7 @@ function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic(
   <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל ״אישור מעלית״. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?'<div class="row"><button class="btn g" type="button" id="dr" data-ask="רשימת המסמכים של ${esc(i.name)}">מחיקת רשימת המסמכים של המוסד</button></div>':''}${addForm()}`;
   bindAdd(box,draw);
   const redraw=f=>draw(f);
+  bindRead(box,i,e.rows,redraw);
   box.querySelectorAll('[data-s]').forEach(s=>s.onchange=async()=>{const id=s.dataset.s,v=s.value,d=e.rows.find(x=>x.id===id);
     await save(i,r=>{const old=r.docs[id]||{};if(!v)delete r.docs[id];else r.docs[id]=v==='have'?{s:v,x:old.x||(d.annual?nextAug(Lic().todayIL()):'')}:{s:v,x:''}});redraw(`[data-s="${id}"]`)});
   box.querySelectorAll('[data-x]').forEach(x=>x.onchange=async()=>{const id=x.dataset.x,v=x.value;if(v&&!/^20\d\d-/.test(v))return; // a year still being typed

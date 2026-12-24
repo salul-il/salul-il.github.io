@@ -1,4 +1,4 @@
-/* readers.js: reads Excel (xlsx) and PDF files in the browser only. Nothing is sent anywhere.
+/* readers.js: reads Excel (xlsx) and PDF files, and photos of a page, in the browser only. Nothing is sent anywhere.
    xlsx is unpacked with the browser's own tools; PDF uses pdf.js (assets/vendor), loaded only when a PDF is chosen. */
 (function(){
 "use strict";
@@ -91,10 +91,19 @@ async function pdfLines(buf,opt){
   return lines;
 }
 const MAXSCAN=30,SCALE=200/72; // 200 dots per inch
+/* a picture of one page (a photo from a phone): the same lines as pdfLines, always read by ocr.js */
+async function imageLines(file){
+  if(file.size>MAX)throw fail('big','התמונה גדולה מ-20 MB.');
+  let b,ocr;try{b=await createImageBitmap(file)}catch(e){throw fail('bad','לא הצלחתי לפתוח את התמונה. אפשר לקרוא JPG או PNG.')}
+  const k=Math.min(1,4000/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();
+  try{ocr=await window.MosditOcr.open()}catch(e){throw fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט לתמונות. בדקו את החיבור לרשת ונסו שוב.')}
+  try{return toLines((await ocr.page(c)).map(i=>({...i,y:c.height-i.y})),1)}finally{c.width=c.height=0;ocr.close()}
+}
 
 /* what the file really is, by its first bytes (the extension may be wrong) */
 function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCode(...b);
   return s.startsWith('PK')?'xlsx':s.includes('%PDF-')?'pdf':b[0]===0xD0&&b[1]===0xCF?'xls':'text'}
 
-window.MosditReaders={kind,xlsx,pdfLines,toLines,fail,bytes,MAX};
+window.MosditReaders={kind,xlsx,pdfLines,toLines,imageLines,fail,bytes,MAX};
 })();
