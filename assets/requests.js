@@ -208,7 +208,7 @@ async function screen(mod,m,t,H){
       catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=heb(er)}}}
 
   /* an activity planned on the yearly budget screen, which is kept in this browser only */
-  async function fromBudget(q,use){try{const L=window.LocalFiles;if(!L||!L.available())return;const all=await L.getNote(await Backend.uid(),'orgbudget'),as=(Array.isArray(all)?all:[]).flatMap(b=>b.acts.map(a=>({...a,from:b.name+' '+b.year})));
+  async function fromBudget(q,use){try{const L=window.LocalFiles;if(!L||!L.available())return;const all=await L.getNote(await Backend.uid(),'orgbudget'),as=(Array.isArray(all)?all:[]).filter(b=>!b.draft).flatMap(b=>b.acts.map(a=>({...a,from:b.name+' '+b.year})));
       const el=q('#fb');if(!el||!as.length)return;
       el.innerHTML=`<label class="f">מילוי מהתקציב השנתי ששמור בדפדפן (לא חובה)<select id="fbs"><option value="">בחירת פעילות</option>${as.map((a,i)=>`<option value="${i}">${esc(a.name)}, ${esc(a.from)}</option>`).join('')}</select></label><p class="note">רק הפעילות שתשלחו תישמר בשרת, לא כל התקציב.</p>`;
       el.querySelector('select').onchange=ev=>{const a=as[+ev.target.value];if(ev.target.value!==''&&a)use(a)}}catch(e){}}

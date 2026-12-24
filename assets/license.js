@@ -14,6 +14,8 @@ const daysLeft=p=>Math.round((Date.parse(p.license_until)-Date.parse(todayIL()))
 const show=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
 const valid=p=>p.role==='admin'||!!p.license_until&&p.license_until>=todayIL();
 const mine=()=>window.MosditAuth&&MosditAuth.profile()||{};
+/* the license is in force on that day (a new school year needs its first day, newyear.js) */
+const covers=d=>{const p=mine();return p.role==='admin'||valid(p)&&p.license_until>=d};
 function has(topic){const p=mine(),m=String(topic).startsWith('t-')?'custom':topic;
   return p.role==='admin'||!MODULES.includes(m)||valid(p)&&(p.modules||[]).includes(m)}
 
@@ -97,5 +99,5 @@ function form(box,u,done){
     catch(e){b.disabled=false;say(MosditAuth.heb(e))}};
 }
 
-window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,valid,show,page,notIncluded,notice,summary,ready,form});
+window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,covers,valid,show,page,notIncluded,notice,summary,ready,form});
 })();

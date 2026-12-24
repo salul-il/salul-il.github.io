@@ -137,7 +137,7 @@ const HEB={2011:'תשע״א',2012:'תשע״ב',2013:'תשע״ג',2014:'תשע״�
 const birthYear=(y,i)=>y-4-i,schoolYear=d=>d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
 function cohort(m,t,H){
   const {esc,topicHead}=H;const $=s=>m.querySelector(s);
-  const cur=schoolYear(new Date());
+  const cur=MosditScope.schoolYear()||schoolYear(new Date());
   m.innerHTML=topicHead(t)+`<div class="panel"><div class="fl"><label class="f">שנת לימודים<select id="sy">${Object.keys(HEB).map(y=>`<option value="${y}" ${+y===cur?'selected':''}>${HEB[y]} - ${y}</option>`).join('')}</select></label></div>
    <p class="note">שנתון = שנת הלידה הלועזית של רוב תלמידי השכבה. השנה הלועזית של שנת הלימודים היא השנה שבה היא מסתיימת.</p>
    <div class="scroll" style="margin-top:14px"><table><thead><tr><th>שכבה</th><th class="n">שנתון</th></tr></thead><tbody id="ct"></tbody></table></div></div>`;

@@ -1,0 +1,75 @@
+/* scope.js: which body (an institution, or the association that owns it) and which year the user works on now (M-084).
+   Chosen in the top bar. Every calculation saved from then on carries the choice, and the lists of saved calculations show
+   only what belongs to it. The choice itself is kept in this browser only (LocalFiles note 'scope').
+   A saved calculation has inst + amuta (or amuta alone) and year: 's2027' is a school year by its ending year, 't2026' a tax year.
+   Rows saved before this existed have none of them, and appear under "ללא שיוך". */
+(function(){
+"use strict";
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NOTE='scope',NONE='-',C=()=>window.MosditCohort;
+/* screens whose data is one set for the whole browser, not kept per institution */
+const SHARED=['timetable','people','students','parents','cash','payments','ofek','vacation'];
+let S={body:'',year:''},uid=null,app=null,drawn='',eye=null;
+
+/* the institutions of the license. The admin has no license, so: those that have a documents list */
+function insts(){const p=window.MosditAuth&&MosditAuth.profile()||{},l=(p.institutions||[]).map(i=>({code:String(i.code),name:i.name||'',amuta:String(i.amuta||''),amuta_name:i.amuta_name||''}));
+  if(MosditAuth.isAdmin())(app?app.items():[]).forEach(x=>{if(x.kind==='docs'&&x.inst&&!l.some(i=>i.code===x.inst))l.push({code:x.inst,name:x.name||'',amuta:'',amuta_name:''})});return l}
+const owners=()=>{const o=new Map();insts().forEach(i=>{if(i.amuta&&!(o.get(i.amuta)))o.set(i.amuta,i.amuta_name)});return [...o]};
+const instName=c=>(insts().find(i=>i.code===c)||{}).name||'מוסד '+c;
+const ownerName=a=>(owners().find(o=>o[0]===a)||[])[1]||'עמותה או חברה '+a;
+const yearName=y=>!y?'':y[0]==='s'?C().HEB[y.slice(1)]||'':'שנת מס '+y.slice(1);
+function years(){const now=new Date(),s=C().schoolYear(now),t=now.getFullYear(),has=(k,n)=>(app?app.items():[]).map(x=>x.kind==='calc'&&x.year||'').filter(y=>y[0]===k).map(y=>+y.slice(1)).concat(n);
+  const up=l=>[...new Set(l)].sort((a,b)=>b-a);
+  return {school:up(has('s',[s+1,s,s-1,s-2,s-3])).filter(y=>C().HEB[y]),tax:up(has('t',[t+1,t,t-1,t-2,t-3]))}}
+
+/* ---------- the choice, and what it means for one saved row ---------- */
+const bodyOf=x=>x.inst?'i:'+x.inst:x.amuta?'a:'+x.amuta:'';
+function fits(x,s=S){
+  const b=!s.body||(s.body===NONE?!x.inst&&!x.amuta:s.body[0]==='i'?x.inst===s.body.slice(2):x.amuta===s.body.slice(2)||!!x.inst&&insts().some(i=>i.code===x.inst&&i.amuta===s.body.slice(2)));
+  return b&&(!s.year||(s.year===NONE?!x.year:x.year===s.year))}
+function tagOf(s){const o={},v=s.body.slice(2);
+  if(s.body[0]==='i'){o.inst=v;const a=(insts().find(i=>i.code===v)||{}).amuta;if(a)o.amuta=a}else if(s.body[0]==='a')o.amuta=v;
+  if(s.year&&s.year!==NONE)o.year=s.year;return o}
+const label=x=>[x.inst?instName(x.inst):x.amuta?ownerName(x.amuta):'',yearName(x.year)].filter(Boolean).join(', ');
+
+/* ---------- the two lists ---------- */
+const opt=(v,n,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(n)}</option>`,group=(n,l)=>l.length?`<optgroup label="${n}">${l.join('')}</optgroup>`:'';
+const bodyOpts=(cur,first)=>first+group('עמותות וחברות',owners().map(([a])=>opt('a:'+a,ownerName(a),cur)))+group('מוסדות',insts().map(i=>opt('i:'+i.code,i.name?i.name+' ('+i.code+')':instName(i.code),cur)));
+const yearOpts=(cur,first)=>{const y=years();return first+group('שנת לימודים',y.school.map(n=>opt('s'+n,C().HEB[n],cur)))+group('שנת מס',y.tax.map(n=>opt('t'+n,'שנת מס '+n,cur)))};
+const known=()=>{if(S.body&&S.body!==NONE&&!(S.body[0]==='i'?insts().some(i=>'i:'+i.code===S.body):owners().some(o=>'a:'+o[0]===S.body)))S.body='';
+  if(S.year&&S.year!==NONE&&!yearName(S.year))S.year=''};
+function draw(){const box=document.querySelector('#ctx');if(!box||!app)return;known();
+  const h=(insts().length?`<select id="ctxBody" aria-label="מוסד או עמותה">${bodyOpts(S.body,opt('','כל הגופים',S.body)+opt(NONE,'ללא שיוך לגוף',S.body))}</select>`:'')+
+    `<select id="ctxYear" aria-label="שנת לימודים או שנת מס">${yearOpts(S.year,opt('','כל השנים',S.year)+opt(NONE,'ללא שיוך לשנה',S.year))}</select>`;
+  if(h===drawn&&box.firstChild)return;const f=box.contains(document.activeElement)&&document.activeElement.id;
+  drawn=h;box.innerHTML=h;box.querySelectorAll('select').forEach(s=>s.onchange=()=>set({[s.id==='ctxBody'?'body':'year']:s.value},s.id));
+  if(f&&box.querySelector('#'+f))box.querySelector('#'+f).focus()}
+function set(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{});
+  draw();app.changed();const el=focus&&document.querySelector('#'+focus);if(el)el.focus({preventScroll:true})}
+
+/* ---------- changing what one saved calculation belongs to ---------- */
+function assign(li,x,save){if(li.querySelector('.assign'))return li.querySelector('.assign').remove();
+  const d=document.createElement('div'),b=bodyOf(x),lost=(b&&!bodyOpts(b,'').includes(' selected')?opt(b,label({...x,year:''}),b):'');
+  d.className='assign fl';d.innerHTML=(insts().length?`<label class="f">מוסד או עמותה<select data-k="body">${bodyOpts(b,opt('','ללא שיוך',b)+lost)}</select></label>`:'')+
+    `<label class="f">שנה<select data-k="year">${yearOpts(x.year||'',opt('','ללא שיוך',x.year||''))}</select></label><button class="btn g" type="button">שמירת השיוך</button>`;
+  li.appendChild(d);d.querySelector('select').focus();
+  d.querySelector('button').onclick=()=>{const v=k=>{const e=d.querySelector(`[data-k=${k}]`);return e?e.value:k==='body'?b:''},{inst,amuta,year,...rest}=x;
+    save({...rest,...(v('body')===b?{...(inst?{inst}:{}),...(amuta?{amuta}:{})}:{}),...tagOf({body:v('body')===b?'':v('body'),year:v('year')})})}}
+
+/* ---------- a line on the screens that are not split by institution ---------- */
+function watch(m,id){if(eye)eye.disconnect();
+  const line=()=>{const old=m.querySelector('[data-shared]'),on=SHARED.includes(id)&&/^[ia]:/.test(S.body)&&insts().length>1,h=m.querySelector('.lead')||m.querySelector('h1');
+    if(old&&!on)return old.remove();if(old||!on||!h)return;
+    const p=document.createElement('p');p.className='note noprint';p.dataset.shared='1';p.textContent='הנתונים במסך הזה משותפים לכל המוסדות שלך בדפדפן הזה. הבחירה בראש המסך משפיעה כאן רק על מה שנשמר בתיק.';h.after(p)};
+  eye=new MutationObserver(line);eye.observe(m,{childList:true});line()}
+
+window.MosditScope=Object.freeze({
+  /* a: {items(): every saved row, changed(): called after the user chose something else} */
+  async start(a){app=a;S={body:'',year:''};uid=null;drawn='';
+    try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
+  stop(){app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
+  draw,watch,assign,fits:x=>fits(x),tag:()=>tagOf(S),label,all:()=>set({body:'',year:''}),
+  inst:()=>S.body[0]==='i'?S.body.slice(2):'',instName:()=>S.body[0]==='i'?instName(S.body.slice(2)):'',
+  schoolYear:()=>S.year[0]==='s'?+S.year.slice(1):0,taxYear:()=>S.year[0]==='t'?+S.year.slice(1):0
+});
+})();
