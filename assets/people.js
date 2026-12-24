@@ -12,12 +12,16 @@ const TEXT={name:80,idn:9,phone:20,mail:120,street:120,city:60,zip:10,kids:3,ran
 const DATES=['start','end','pfrom','efrom','given'],EMP={name:120,num:9,addr:160,union:120,unionaddr:160};
 const uid=()=>Math.random().toString(36).slice(2,10),tx=(v,n)=>String(v??'').slice(0,n),day=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v:'';
 const blank=name=>{const p={id:uid(),marital:'',edu:'',job:'',status:'reg',basis:'month',fixed:false,insured:false,pays:[],r:{pen:'',edu:'',rpen:'',sev:'',redu:''}};for(const k in TEXT)p[k]='';for(const k of DATES)p[k]='';p.name=name||'';p.rest='שבת';return p};
-const fresh=()=>({v:1,emp:Object.fromEntries(Object.keys(EMP).map(k=>[k,''])),staff:[]});
+const noEmp=()=>Object.fromEntries(Object.keys(EMP).map(k=>[k,'']));
+/* emp: the employer in general. emps: of one body, by MosditScope.bodyOf, when it is not the general one */
+const fresh=()=>({v:1,emp:noEmp(),emps:{},staff:[]});
+const empOf=x=>D.emps[MosditScope.bodyOf(x)]||x.amuta&&D.emps['a:'+x.amuta]||D.emp;
 /* a file is input like any other: only known fields come in */
 function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fresh(),ids=new Set();
   for(const k in EMP)d.emp[k]=tx((o.emp||{})[k],EMP[k]);
+  for(const [b,x] of Object.entries(o.emps||{}))if(/^[ia]:[\w-]{1,20}$/.test(b)&&x){d.emps[b]=noEmp();for(const k in EMP)d.emps[b][k]=tx(x[k],EMP[k])}
   for(const s of o.staff){const p=blank();if(/^[a-z0-9]{1,12}$/.test(s.id)&&!ids.has(s.id))p.id=s.id;ids.add(p.id);
-    for(const k in TEXT)p[k]=tx(s[k],TEXT[k]);for(const k of DATES)p[k]=day(s[k]);p.fixed=!!s.fixed;p.insured=!!s.insured;
+    for(const k in TEXT)p[k]=tx(s[k],TEXT[k]);for(const k of DATES)p[k]=day(s[k]);p.fixed=!!s.fixed;p.insured=!!s.insured;Object.assign(p,MosditScope.kept(s));
     p.marital=FAMILY.some(x=>x[0]===s.marital)?s.marital:'';p.edu=MosditStaff.EDU.some(x=>x[0]===s.edu)?s.edu:'';p.job=C.JOBS.some(x=>x.id===s.job)?s.job:'';p.status=C.NI[s.status]?s.status:'reg';p.basis=N.BASIS.some(x=>x[0]===s.basis)?s.basis:'month';
     for(const k of C.FIELDS)p.r[k]=tx((s.r||{})[k],8);
     p.pays=(Array.isArray(s.pays)?s.pays:[]).slice(0,30).map(x=>({name:tx(x.name,80),var:!!x.var,amount:tx(x.amount,60),when:tx(x.when,60)}));d.staff.push(p)}
@@ -38,18 +42,21 @@ function reset(){flush();gen++;D=null;pass='';user=null}
 function people(m,t,H){
   const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='',later=C.stale(C.todayIL());
   const opt=(L,v)=>L.map(x=>{const [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('');
-  const person=()=>D.staff.find(x=>x.id===who)||D.staff[0]||null,B=()=>$('#pb0');
+  const staff=()=>D.staff.filter(MosditScope.mine),person=()=>staff().find(x=>x.id===who)||staff()[0]||null,B=()=>$('#pb0');
   const f=(p,k,l,x='')=>`<label class="f">${l}<input data-k="${k}" value="${esc(p[k])}" ${TEXT[k]?`maxlength="${TEXT[k]}"`:''} autocomplete="off" ${x}></label>`,dt=(p,k,l)=>f(p,k,l,'type="date"'),nm='inputmode="decimal"';
-  const pick=p=>`<div class="fl noprint"><label class="f">עובד<select id="pw">${opt(D.staff.map(x=>[x.id,x.name||'בלי שם']),p.id)}</select></label></div>`;
-  const none=()=>{if(D.staff.length)return false;B().innerHTML='<div class="empty">קודם מוסיפים עובד, בלשונית „פרטי עובד”.</div>';return true};
+  const pick=p=>`<div class="fl noprint"><label class="f">עובד<select id="pw">${opt(staff().map(x=>[x.id,x.name||'בלי שם']),p.id)}</select></label></div>`;
+  const free=()=>D.staff.map(x=>({x,name:x.name||'בלי שם'}));
+  const none=()=>{if(staff().length)return false;B().innerHTML='<div class="empty">קודם מוסיפים עובד, בלשונית „פרטי עובד”.</div>';return true};
+  /* the employer that the last tab shows. A body gets its own copy when something is changed in it */
+  const ownEmp=()=>{const k=MosditScope.bodyOf(MosditScope.mark());return !k?D.emp:D.emps[k]=D.emps[k]||{...empOf(MosditScope.mark())}};
   /* every field with data-k belongs to the person, data-e to the employer, data-r to the percentages */
   const bind=(p,after)=>{const b=B();b.oninput=e=>{const d=e.target.dataset;if(!d||!m.isConnected)return;const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
-      if(d.k&&p)p[d.k]=typeof v==='string'?v.trim():v;else if(d.r&&p)p.r[d.r]=v.trim();else if(d.e)D.emp[d.e]=v.trim();else if(d.p&&p)p.pays[+d.i][d.p]=d.p==='var'?v==='1':v.trim();else return;touch();if(after)after(d)};
+      if(d.k&&p)p[d.k]=typeof v==='string'?v.trim():v;else if(d.r&&p)p.r[d.r]=v.trim();else if(d.e)ownEmp()[d.e]=v.trim();else if(d.p&&p)p.pays[+d.i][d.p]=d.p==='var'?v==='1':v.trim();else return;touch();if(after)after(d)};
     if($('#pw'))$('#pw').onchange=e=>{who=e.target.value;draw()}};
 
   const P={
   card(){const p=person();
-    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="pn" maxlength="80" autocomplete="off"></label><button class="btn g" id="pa" type="button">הוספת עובד</button><button class="btn g" id="pi" type="button">הוספת העובדים ממערכת השעות</button></div>${p?pick(p):'<p class="note">עוד אין עובדים.</p>'}</div>`+(p?`
+    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="pn" maxlength="80" autocomplete="off"></label><button class="btn g" id="pa" type="button">הוספת עובד</button><button class="btn g" id="pi" type="button">הוספת העובדים ממערכת השעות</button></div>${p?pick(p)+MosditScope.ownLine(p.id,p.name||'העובד',p):'<p class="note">עוד אין עובדים.</p>'}</div>${MosditScope.loose(free(),['עובד אחד','עובדים'])}`+(p?`
      <div class="sec panel"><h2>זיהוי ומגורים</h2><div class="fl">${f(p,'name','שם מלא')}${f(p,'idn','מספר זהות','data-check="id" inputmode="numeric" dir="ltr"')}${f(p,'phone','טלפון','dir="ltr" inputmode="tel"')}${f(p,'mail','מייל','dir="ltr" inputmode="email"')}${f(p,'street','רחוב ומספר')}${f(p,'city','יישוב')}${f(p,'zip','מיקוד','dir="ltr" inputmode="numeric"')}</div></div>
      <div class="sec panel"><h2>משפחה</h2><div class="fl"><label class="f">מצב משפחתי<select data-k="marital">${opt(FAMILY,p.marital)}</select></label>${f(p,'kids','מספר ילדים עד גיל 18',nm)}</div><p class="note">לא רושמים כאן שמות של בני משפחה, מספרי זהות שלהם או מידע רפואי.</p></div>
      <div class="sec panel"><h2>דירוג</h2><div class="fl">${f(p,'rank','דירוג','list="prl"')}<datalist id="prl">${RANKS.map(x=>`<option value="${x}">`).join('')}</datalist>${f(p,'grade','דרגה')}${f(p,'sen','ותק בשנים',nm)}<label class="f">השכלה<select data-k="edu">${opt([['','—'],...MosditStaff.EDU.map(x=>[x[0],x[1]])],p.edu)}</select></label></div></div>
@@ -57,10 +64,11 @@ function people(m,t,H){
      <div class="row"><button class="btn g" id="pd" type="button" data-ask="${esc(p.name||'העובד')}">מחיקת העובד</button></div>`:'');
     const hint=()=>{const x=$('#ph');if(x)x.textContent=`לפי צו ההרחבה, הזכאות לפנסיה מתחילה ${p.insured?'מיום העבודה הראשון, וההפקדה נעשית אחרי שלושה חודשים או בסוף שנת המס, לפי המוקדם':'אחרי שישה חודשי עבודה'}. הסכם או חוזה יכולים לקבוע מוקדם יותר.`};
     bind(p,d=>{if(d.k==='insured')hint();if(d.k==='name'){const o=$('#pw').selectedOptions[0];if(o)o.textContent=p.name||'בלי שם'}});hint();
-    $('#pa').onclick=()=>{const n=$('#pn').value.trim();if(!n)return;const x=blank(n);D.staff.push(x);who=x.id;touch();draw()};$('#pn').onkeydown=e=>{if(e.key==='Enter')$('#pa').click()};
-    $('#pi').onclick=async()=>{let T=null;try{T=MosditTimetable.clean(await LocalFiles.getNote(user,'timetable'))}catch(e){}if(!D||!m.isConnected)return;const v=T&&(T.versions.find(x=>x.id===T.cur)||T.versions[0]),L=v?v.staff.filter(x=>x.name.trim()&&!D.staff.some(y=>y.name===x.name.trim())):[];
+    MosditScope.take(B(),free(),()=>{touch();draw()});MosditScope.own(B(),()=>p,()=>{touch();draw()});
+    $('#pa').onclick=()=>{const n=$('#pn').value.trim();if(!n)return;const x=Object.assign(blank(n),MosditScope.mark());D.staff.push(x);who=x.id;touch();draw()};$('#pn').onkeydown=e=>{if(e.key==='Enter')$('#pa').click()};
+    $('#pi').onclick=async()=>{let T=null;try{T=MosditTimetable.clean(await LocalFiles.getNote(user,'timetable'))}catch(e){}if(!D||!m.isConnected)return;const vs=T?T.versions.filter(MosditScope.mine):[],v=vs.find(x=>x.id===T.cur)||vs[0],L=v?v.staff.filter(x=>x.name.trim()&&!D.staff.filter(y=>MosditScope.bodyOf(y)===MosditScope.bodyOf(v)||!MosditScope.bodyOf(y)).some(y=>y.name===x.name.trim())):[];
       if(!L.length){toast(v&&v.staff.length?'כל העובדים ממערכת השעות כבר כאן':'אין עובדים במערכת השעות שבדפדפן הזה');return}
-      const tb=MosditStaff.tables();for(const s of L){const x=blank(s.name.trim()),k=(tb[+s.table]||{}).kind;x.rank=k==='ofek'?RANKS[0]:k==='oz'?RANKS[1]:'';x.duties=s.roles.map(r=>r.name).join(', ').slice(0,400);D.staff.push(x)}touch();draw();toast('נוספו '+L.length+' עובדים')};
+      const tb=MosditStaff.tables();for(const s of L){const x=Object.assign(blank(s.name.trim()),MosditScope.kept(v)),k=(tb[+s.table]||{}).kind;x.rank=k==='ofek'?RANKS[0]:k==='oz'?RANKS[1]:'';x.duties=s.roles.map(r=>r.name).join(', ').slice(0,400);D.staff.push(x)}touch();draw();toast('נוספו '+L.length+' עובדים')};
     if(p)$('#pd').onclick=()=>{D.staff=D.staff.filter(x=>x!==p);who='';touch();draw()}},
 
   contrib(){if(none())return;const p=person();
@@ -73,7 +81,7 @@ function people(m,t,H){
     const calc=()=>{const x=contrib(p,num,later);$('#cc').textContent=x.gross?money(x.cost):'—';
       $('#cd').innerHTML=x.gross?[['פנסיה, עובד',x.pen],['קרן השתלמות, עובד',x.edu],['ביטוח לאומי, עובד',x.ni],['מס בריאות, עובד',x.health],['פנסיה, מעסיק',x.rpen],['פיצויים, מעסיק',x.sev],['קרן השתלמות, מעסיק',x.redu],['ביטוח לאומי, מעסיק',x.rni],['סך הפרשות המעסיק',x.er]].map(([a,b])=>`<dt>${a}</dt><dd>${money(b)}</dd>`).join(''):'';
       $('#cn').innerHTML=C.about(p.job)+(x.capped&&x.gross?'<p class="note">השכר הקובע גבוה מהתקרה שבצו, ולכן הפנסיה חושבה עד התקרה. חוזה יכול לקבוע הפרשה על כל השכר.</p>':'')+(later?C.LATER.replace(/<\/b>.*<\/p>/,'</b> לכן גם עלות השכר לא מוצגת.</p>'):C.staleNote(C.todayIL()))+`<p class="note">מס הכנסה לא מחושב כאן. ביטוח לאומי: ${C.cite('btl')}, למי שזה מקום העבודה היחיד שלו.</p>`;
-      const R=D.staff.map(s=>[s,contrib(s,num,later)]),k=[x=>x.gross,x=>plus(x.pen,x.edu),x=>plus(x.ni,x.health),x=>plus(x.rpen,x.sev,x.redu),x=>x.rni,x=>x.cost],td=v=>`<td class="n">${money(v)}</td>`;
+      const R=staff().map(s=>[s,contrib(s,num,later)]),k=[x=>x.gross,x=>plus(x.pen,x.edu),x=>plus(x.ni,x.health),x=>plus(x.rpen,x.sev,x.redu),x=>x.rni,x=>x.cost],td=v=>`<td class="n">${money(v)}</td>`;
       $('#ct').innerHTML=R.map(([s,x])=>`<tr class="${s===p?'ch':''}"><td>${esc(s.name)}</td><td>${esc((C.JOBS.find(j=>j.id===s.job)||{name:'לא נבחר'}).name)}</td>${k.map(g=>td(g(x))).join('')}</tr>`).join('');
       $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(plus(...R.map(x=>g(x[1]))))).join('')}</tr>`};
     bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});const y=$('#py');if(y)y.onchange=()=>{later=!!y.value;calc()};calc()},
@@ -88,19 +96,19 @@ function people(m,t,H){
       <p class="note">המסמך לא נשלח לאיש. הקובץ שיורד לא מוצפן ויש בו מספר זהות ושכר, ולכן מוחקים אותו מהמחשב אחרי המסירה.</p>
       <p class="note">הסעיפים לפי <a href="${N.FORM.u}" target="_blank" rel="noopener noreferrer">${N.FORM.t}</a> (${N.FORM.d}). בשינוי בתנאי העבודה מוסרים הודעה על השינוי בתוך 30 יום. לא נבדק מול הנוסח המעודכן של התקנות, ולפני שימוש ראשון כדאי שעורך דין יעבור על מסמך אחד.</p></div>
      <div class="sec ttprint notice" id="nv"></div>`;
-    let out=null;const calc=()=>{out=N.build(D.emp,p);$('#nv').innerHTML=N.html(out.blocks,esc);const d=N.due(p.start,p.status==='young');
+    let out=null;const calc=()=>{out=N.build(empOf(p),p);$('#nv').innerHTML=N.html(out.blocks,esc);const d=N.due(p.start,p.status==='young');
       $('#nd').textContent=d?`יש למסור את ההודעה עד ${N.show(d)}${p.status==='young'?', שבעה ימים מתחילת העבודה, כי העובד מתחת לגיל 18':', 30 יום מתחילת העבודה'}.${C.todayIL()>d&&!p.given?' המועד הזה כבר עבר, ועדיין צריך למסור.':''}`:'המועד האחרון למסירה יחושב אחרי מילוי תאריך תחילת העבודה.';
-      const wrong=[['id',p.idn,'מספר הזהות של העובד'],['corp',D.emp.num,'מספר המעסיק']].filter(x=>!MosditValidate.check(x[0],x[1]).ok).map(x=>x[2]);
+      const wrong=[['id',p.idn,'מספר הזהות של העובד'],['corp',empOf(p).num,'מספר המעסיק']].filter(x=>!MosditValidate.check(x[0],x[1]).ok).map(x=>x[2]);
       $('#nm').innerHTML=(wrong.length?`<p class="note"><b>✗ שגוי, לתקן לפני שמוסרים:</b> ${wrong.join(', ')}. ספרת הביקורת לא מתאימה.</p>`:'')+(out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הסעיפים מלאים.</p>')};
     bind(p,d=>{if(d.k==='fixed')$('#ne').hidden=!p.fixed;calc()});calc();
     $('#np').onclick=()=>{p.pays.push({name:p.pays.length?'':'שכר יסוד',var:false,amount:'',when:'עד 9 לחודש'});touch();draw()};m.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{p.pays.splice(+b.dataset.px,1);touch();draw()});
     $('#nw').onclick=()=>MosditExport.file({what:'הודעה לעובד',count:1,name:'הודעה לעובד '+p.name.replace(/[\\/:*?"<>|]/g,'')+'.docx',body:l=>N.docx([...out.blocks,{c:l}])});$('#nr').onclick=()=>MosditExport.print('הודעה לעובד',1)},
 
-  file(){const e=D.emp,g=(k,l,x='')=>`<label class="f">${l}<input data-e="${k}" value="${esc(e[k])}" maxlength="${EMP[k]}" autocomplete="off" ${x}></label>`;
-    B().innerHTML=`<div class="panel"><h2>פרטי המעסיק</h2><div class="fl">${g('name','שם העמותה או החברה')}${g('num','מספר עמותה או חברה','data-check="corp" inputmode="numeric" dir="ltr"')}${g('addr','מען')}${g('union','ארגון העובדים שצד להסכם הקיבוצי, אם יש')}${g('unionaddr','מען ארגון העובדים')}</div></div>
+  file(){const e=empOf(MosditScope.mark()),where=MosditScope.split()&&MosditScope.chosen()?esc(MosditScope.label(MosditScope.mark())):'',g=(k,l,x='')=>`<label class="f">${l}<input data-e="${k}" value="${esc(e[k])}" maxlength="${EMP[k]}" autocomplete="off" ${x}></label>`;
+    B().innerHTML=`<div class="panel"><h2>פרטי המעסיק</h2>${where?`<p class="note">מה שמקלידים כאן יופיע רק בהודעות לעובדים של ${where}. עד שמשנים משהו, מוצגים כאן הפרטים הכלליים.</p>`:''}<div class="fl">${g('name','שם העמותה או החברה')}${g('num','מספר עמותה או חברה','data-check="corp" inputmode="numeric" dir="ltr"')}${g('addr','מען')}${g('union','ארגון העובדים שצד להסכם הקיבוצי, אם יש')}${g('unionaddr','מען ארגון העובדים')}</div></div>
      <div class="sec panel"><h2>גיבוי מוצפן</h2><p>הפרטים נשמרים רק בדפדפן הזה, מוצפנים בסיסמה שלך. ניקוי הדפדפן מוחק אותם, ולכן כדאי להוריד גיבוי. הקובץ מוצפן באותה סיסמה.</p><div class="row"><button class="btn" type="button" id="bd">הורדת גיבוי</button></div>
-      <div class="fl"><label class="f">סיסמת הגיבוי<input id="bp" type="password" autocomplete="off" dir="ltr"></label><label class="f">טעינת גיבוי<input id="bf" type="file" accept=".mosdit"></label></div><p class="note" id="bm" role="status">טעינה מחליפה את כל העובדים שכאן.</p></div>
-     <div class="sec panel"><h2>מחיקת כל פרטי העובדים מהדפדפן</h2><div class="row"><button class="btn g" type="button" id="bx" data-ask="כל פרטי העובדים מהדפדפן">מחיקה</button></div></div>`;
+      <div class="fl"><label class="f">סיסמת הגיבוי<input id="bp" type="password" autocomplete="off" dir="ltr"></label><label class="f">טעינת גיבוי<input id="bf" type="file" accept=".mosdit"></label></div><p class="note" id="bm" role="status">הקובץ כולל את העובדים של כל המוסדות, וטעינה מחליפה את כולם.</p></div>
+     <div class="sec panel"><h2>מחיקת כל פרטי העובדים מהדפדפן</h2><p class="note">נמחקים העובדים של כל המוסדות. עובד אחד מוחקים בלשונית „פרטי עובד”.</p><div class="row"><button class="btn g" type="button" id="bx" data-ask="כל פרטי העובדים מהדפדפן">מחיקה</button></div></div>`;
     bind(null);
     $('#bd').onclick=async()=>{const n=D.staff.length;const s=await seal(D,pass);await MosditExport.file({what:'פרטי עובדים, קובץ מוצפן',count:n,name:'mosdit-people-'+C.todayIL()+'.mosdit',body:s})};
     $('#bf').onchange=async ev=>{const fl=ev.target.files[0],w=$('#bp').value,x=$('#bm'),g0=gen;ev.target.value='';if(!fl)return;if(!w){x.textContent='קודם מקלידים את סיסמת הגיבוי, ואז בוחרים את הקובץ.';return}

@@ -8,7 +8,7 @@
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NOTE='scope',NONE='-',C=()=>window.MosditCohort;
 /* screens whose data is one set for the whole browser, not kept per institution */
-const SHARED=['timetable','absence','people','students','parents','cash','payments','ofek','vacation'];
+const SHARED=['ofek','vacation'];
 let S={body:'',year:''},uid=null,app=null,gen=0,drawn='',eye=null,live=null;
 
 /* the institutions of the license. The admin has no license, so: those that have a documents list */
@@ -32,6 +32,28 @@ function tagOf(s){const o={},v=s.body.slice(2);
   if(s.year&&s.year!==NONE)o.year=s.year;return o}
 const label=x=>[x.inst?instName(x.inst):x.amuta?ownerName(x.amuta):'',yearName(x.year)].filter(Boolean).join(', ');
 
+/* ---------- lists that a screen keeps in this browser ---------- */
+/* An item of a list (a version of the timetable, a staff member, a bank account, a list of parents) carries the same inst and
+   amuta as a saved calculation, and no year. An item from before this existed has none: it is never deleted and never assigned
+   by itself, and the user assigns it on the screen. With one institution there is nothing to tell apart, so it shows as usual. */
+const one=()=>insts().length<2,chosen=()=>/^[ia]:/.test(S.body);
+const mine=x=>fits(x,{body:S.body,year:''})||chosen()&&one()&&!bodyOf(x);
+const mark=()=>tagOf({body:S.body,year:''});
+/* what a file or a saved note may hold in these two fields */
+const kept=x=>{const o={};for(const k of ['inst','amuta'])if(x&&typeof x[k]==='string'&&/^[\w-]{1,20}$/.test(x[k]))o[k]=x[k];return o};
+const setTo=(x,tag)=>{delete x.inst;delete x.amuta;return Object.assign(x,kept(tag))};
+/* the body of one item and a button that changes it. own(el, find, save) makes the buttons under el work: find(id) is the item */
+const ownLine=(id,name,x)=>insts().length||bodyOf(x)?`<div class="note noprint">שיוך: ${esc(label(kept(x))||'ללא שיוך')} <button class="link" type="button" data-own="${esc(id)}" aria-label="שינוי השיוך: ${esc(name)}">שינוי</button></div>`:'';
+function own(el,find,save){el.querySelectorAll('[data-own]').forEach(b=>b.onclick=()=>{const x=find(b.dataset.own);if(x)assign(b.parentNode,x,v=>{setTo(x,v);save()},true)})}
+/* What is not shown because it belongs to no body: how many there are, and a button for each that assigns it to the chosen one.
+   L: [{x: the item, name}], what: [one, many, 'מוצגת' when the word is feminine] */
+function loose(L,what){L=chosen()&&!one()?L.filter(o=>!bodyOf(o.x)):[];if(!L.length)return '';const to=label(mark());
+  return `<details class="panel sec noprint" data-loose><summary>${L.length===1?`${what[0]} בלי שיוך לא ${what[2]||'מוצג'} כאן`:`${L.length} ${what[1]} בלי שיוך לא מוצגים כאן`}</summary><p class="note">דבר לא נמחק. אפשר לשייך כל אחד, או לראות הכול בבחירה „כל הגופים” בראש המסך.</p><ul class="vlist">${L.map((o,i)=>`<li>${esc(o.name)} <button class="btn g" type="button" data-take="${i}" aria-label="שיוך ${esc(o.name)} ל${esc(to)}">שיוך ל${esc(to)}</button></li>`).join('')}</ul></details>`}
+function take(el,L,save){L=L.filter(o=>!bodyOf(o.x));el.querySelectorAll('[data-take]').forEach(b=>b.onclick=()=>{const o=L[+b.dataset.take];if(o&&chosen()){setTo(o.x,mark());save()}})}
+/* For a screen that can show one body only: the bodies that have something in the list, as buttons that choose them */
+const bodies=l=>[...new Set(l.map(bodyOf))];
+const ask=l=>`<div class="empty"><p>יש כאן נתונים של כמה גופים, והמסך הזה מציג גוף אחד בכל פעם. את מי להציג?</p><div class="row">${bodies(l).map(b=>`<button class="btn g" type="button" data-body="${esc(b||NONE)}">${esc(b?label(b[0]==='i'?{inst:b.slice(2)}:{amuta:b.slice(2)}):'ללא שיוך')}</button>`).join('')}</div></div>`;
+
 /* ---------- the two lists ---------- */
 const opt=(v,n,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(n)}</option>`,group=(n,l)=>l.length?`<optgroup label="${n}">${l.join('')}</optgroup>`:'';
 const bodyOpts=(cur,first)=>first+group('עמותות וחברות',owners().map(([a])=>opt('a:'+a,ownerName(a),cur)))+group('מוסדות',insts().map(i=>opt('i:'+i.code,i.name?i.name+' ('+i.code+')':instName(i.code),cur)));
@@ -51,12 +73,13 @@ function set(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S)
 function bodyOptions(x){const b=bodyOf(x);if(!insts().length)return '';
   return bodyOpts(b,opt('','ללא שיוך',b)+(b&&!bodyOpts(b,'').includes(' selected')?opt(b,label({...x,year:''}),b):''))}
 /* ---------- changing what one saved calculation belongs to ---------- */
-function assign(li,x,save){if(li.querySelector('.assign'))return li.querySelector('.assign').remove();
+/* bodyOnly: the item has no year */
+function assign(li,x,save,bodyOnly){if(li.querySelector('.assign'))return li.querySelector('.assign').remove();
   const d=document.createElement('div'),b=bodyOf(x);
   d.className='assign fl';d.innerHTML=(insts().length?`<label class="f">מוסד או עמותה<select data-k="body">${bodyOptions(x)}</select></label>`:'')+
-    `<label class="f">שנה<select data-k="year">${yearOpts(x.year||'',opt('','ללא שיוך',x.year||''))}</select></label><button class="btn g" type="button">שמירת השיוך</button>`;
+    (bodyOnly?'':`<label class="f">שנה<select data-k="year">${yearOpts(x.year||'',opt('','ללא שיוך',x.year||''))}</select></label>`)+`<button class="btn g" type="button">שמירת השיוך</button>`;
   li.appendChild(d);d.querySelector('select').focus();
-  d.querySelector('button').onclick=()=>{const v=k=>{const e=d.querySelector(`[data-k=${k}]`);return e?e.value:k==='body'?b:''},{inst,amuta,year,...rest}=x;
+  d.querySelector('button').onclick=()=>{const v=k=>{const e=d.querySelector(`[data-k=${k}]`);return e?e.value:k==='body'?b:x.year||''},{inst,amuta,year,...rest}=x;
     save({...rest,...(v('body')===b?{...(inst?{inst}:{}),...(amuta?{amuta}:{})}:{}),...tagOf({body:v('body')===b?'':v('body'),year:v('year')})})}}
 
 /* ---------- which institution a calculation on the screen is saved under ---------- */
@@ -84,7 +107,16 @@ function target(box){
       return tagOf({body:c?'i:'+c:S.body[0]==='a'?S.body:'',year:S.year})}}}
 
 /* ---------- a line on the screens that are not split by institution ---------- */
-function watch(m,id){if(eye)eye.disconnect();
+/* A list that is held in the page and kept in the user's own file (payments, pupils) belongs to one body as a whole.
+   FILE: {screen: () => {x: what carries the body, empty}} */
+const FILE={payments:()=>MosditPayments.owner(),students:()=>MosditStudents.owner()};
+function fileLine(m,id){const o=FILE[id](),old=m.querySelector('[data-file]'),h=m.querySelector('.lead')||m.querySelector('h1');if(old)old.remove();if(!o||!h)return;
+  if(o.empty)setTo(o.x,mark());                       // nothing in it yet: what is added now belongs to the chosen body
+  const b=bodyOf(o.x),to=label(mark());if(o.empty||!insts().length&&!b||one()&&!b)return;
+  const p=document.createElement('div');p.dataset.file='1';p.className='noprint';
+  p.innerHTML=(chosen()&&b&&!mine(o.x)?`<p class="warnline" role="status">הרשימה הפתוחה כאן שייכת ל${esc(label(kept(o.x)))}, ולא ל${esc(to)}. כדי לעבור, פותחים את הקובץ המוצפן של ${esc(to)}.</p>`:'')+ownLine('file','הרשימה הפתוחה',o.x);
+  h.after(p);own(p,()=>o.x,()=>{o.touch();fileLine(m,id)})}
+function watch(m,id){if(eye)eye.disconnect();if(FILE[id])fileLine(m,id);
   const line=()=>{const old=m.querySelector('[data-shared]'),on=SHARED.includes(id)&&/^[ia]:/.test(S.body)&&insts().length>1,h=m.querySelector('.lead')||m.querySelector('h1');
     if(old&&!on)return old.remove();if(old||!on||!h)return;
     const p=document.createElement('p');p.className='note noprint';p.dataset.shared='1';p.textContent='הנתונים במסך הזה משותפים לכל המוסדות שלך בדפדפן הזה. הבחירה בראש המסך משפיעה כאן רק על מה שנשמר בתיק.';h.after(p)};
@@ -95,7 +127,8 @@ window.MosditScope=Object.freeze({
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
   stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
-  draw,watch,assign,target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),bodyOptions,
+  draw,watch,assign,mine,mark,kept,own,ownLine,loose,take,bodies,ask,bodyOf,chosen,split:()=>!!S.body&&!one(),name:()=>label(mark())||'ללא שיוך לגוף',choose:body=>set({body}),
+  target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),bodyOptions,
   /* {inst, amuta} of a choice of bodyOptions, or of the choice in the top bar */
   bodyTag:v=>tagOf({body:v===undefined?S.body:String(v),year:''}),all:()=>set({body:'',year:''}),
   inst:()=>S.body[0]==='i'?S.body.slice(2):'',instName:()=>S.body[0]==='i'?instName(S.body.slice(2)):'',

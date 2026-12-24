@@ -122,7 +122,7 @@ const TPL=['מספר זהות','שם משפחה','שם פרטי','כיתה','מ�
 /* a saved file is input like any other: only known fields come in, as text */
 function load(o){const s=fresh(),d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
   for(const x of (Array.isArray(o.list)?o.list:[]).slice(0,20000)){const g=+x.g;s.list.push({key:uid(),id:ident(x.id).v,name:str(x.name),g:g>=1&&g<=14?Math.round(g):0,p:+x.p?String(+x.p):'',raw:str(x.raw,30),track:str(x.track,10),birth:d(x.birth),from:d(x.from),to:d(x.to),docs:MosditStudentCard.clean(x.docs)})}
-  if(MosditCohort.HEB[o.year])s.year=+o.year;s.draft=o.draft===true;s.need=MosditStudentCard.cleanNeed(o.need);return s}
+  if(MosditCohort.HEB[o.year])s.year=+o.year;s.draft=o.draft===true;s.need=MosditStudentCard.cleanNeed(o.need);return Object.assign(s,MosditScope.kept(o))}
 
 /* ---------- screen ---------- */
 const TABS=[['list','המצבת'],['fund','מול התקצוב'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
@@ -185,12 +185,12 @@ function students(m,t,H){
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה');
     $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+TPL.join(',')+'\r\n'});
-    if($('#ex'))$('#ex').onclick=()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list')};
+    if($('#ex'))$('#ex').onclick=()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list');MosditScope.watch(m,'students')};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!S.list.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
-      em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}if(S)S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר.'}};
+      em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({...MosditScope.kept(S),year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}if(S)S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר.'}};
     $('#eo').onclick=async()=>{const f=$('#ef').files[0],em=$('#em');if(!f){em.textContent='בחרו קובץ לפתיחה.';return}
       if(S.list.length&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='הפתיחה תחליף את הרשימה שבדף. ללחוץ שוב כדי להמשיך.';return}
-      em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await f.text(),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;S=n;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
+      em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await f.text(),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;S=n;edit=null;toast('הקובץ נפתח');go('list');MosditScope.watch(m,'students')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
 
   const cards=b=>MosditStudentCard.tab(b,{S,H,today:iso(new Date()),label,inOn,touch,redraw:()=>go('cards')});
 
@@ -259,12 +259,12 @@ function students(m,t,H){
     if($('#ns'))$('#ns').onclick=async()=>{const p=$('#np1').value,say=x=>{$('#nm').textContent=x},D=promote(S.list,S.year,top,N.by);
       if(D.n.fix)return say(`ל-${D.n.fix} תלמידים חסרה כיתה. מתקנים במצבת, או מסמנים כאן „עזב” או „סיים”.`);if(!D.list.length)return say('אין תלמידים שעוברים לשנה הבאה.');
       if(p.length<10)return say('הסיסמה צריכה לפחות 10 תווים.');if(p!==$('#np2').value)return say('הסיסמאות לא זהות.');
-      say('מצפין…');try{const f=await MosditPayments.seal({year:y2,need:S.need,draft:true,list:D.list.map(({key,...x})=>x)},p,APP);say(await MosditExport.file({what:'מצבת תלמידים, טיוטה לשנה חדשה, קובץ מוצפן',count:D.list.length,name:`mosdit-students-draft-${y2}.mosdit`,body:f})?'הטיוטה ירדה. כדי להמשיך לעבוד עליה, פותחים אותה בלשונית הראשונה.':'הקובץ לא ירד.')}catch(er){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}}}
+      say('מצפין…');try{const f=await MosditPayments.seal({...MosditScope.kept(S),year:y2,need:S.need,draft:true,list:D.list.map(({key,...x})=>x)},p,APP);say(await MosditExport.file({what:'מצבת תלמידים, טיוטה לשנה חדשה, קובץ מוצפן',count:D.list.length,name:`mosdit-students-draft-${y2}.mosdit`,body:f})?'הטיוטה ירדה. כדי להמשיך לעבוד עליה, פותחים אותה בלשונית הראשונה.':'הקובץ לא ירד.')}catch(er){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}}}
 
   m.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{S.imp=null;go(x.dataset.st)});
   S.imp=null;go(S.tab);
 }
 window.addEventListener('beforeunload',e=>{if(S&&S.dirty)e.preventDefault()});
-window.MosditStudents={reset(){S=null;MosditStudentCard.reset()},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
+window.MosditStudents={reset(){S=null;MosditStudentCard.reset()},owner:()=>S&&{x:S,empty:!S.list.length&&!S.theirs.length,touch(){S.dirty=true}},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
 Object.assign(window.MosditCalcs,{students});
 })();

@@ -510,7 +510,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(ope
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
-const FOLLOW=['monthly','funds','docs','orgbudget','scenarios','timetable','search'];
+const FOLLOW=['absence','people','cash','parents','monthly','funds','docs','orgbudget','scenarios','timetable','search'];
 function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
@@ -525,7 +525,7 @@ function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
 let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
 new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
 document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);
-  if(e.target.closest('[data-scope-all]'))Scope.all();const g=e.target.closest('[data-assign]'),x=g&&calcs().find(c=>c.key===g.dataset.assign);if(x)Scope.assign(g.closest('li'),x,async v=>{if(await put(v))toast('השיוך נשמר')});
+  if(e.target.closest('[data-scope-all]'))Scope.all();const wb=e.target.closest('[data-body]');if(wb)Scope.choose(wb.dataset.body);const g=e.target.closest('[data-assign]'),x=g&&calcs().find(c=>c.key===g.dataset.assign);if(x)Scope.assign(g.closest('li'),x,async v=>{if(await put(v))toast('השיוך נשמר')});
   const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
 const taskOf=k=>tasks().find(x=>x.key===k);
 /* One change after the other, each on the task as the one before it left it: two fields changed quickly are both kept. */
