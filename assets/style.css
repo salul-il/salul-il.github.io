@@ -113,7 +113,7 @@ nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 .mv .btn[aria-disabled]{opacity:.4;cursor:default}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
-.lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px}
+.lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px;overflow-wrap:anywhere}
 
 /* ---------- sheets, forms ---------- */
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px;box-shadow:var(--shadow)}
@@ -212,7 +212,7 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 
 /* ---------- main screen ---------- */
 .dtop{display:grid;margin-top:18px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:18px;margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10em,100%),1fr));gap:18px;margin-bottom:22px}
 .kpis div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px}
 .kpis b{display:block;font-size:26px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--acc)}
 .kpis span{font-size:14px;color:var(--mut)}

@@ -47,4 +47,19 @@ test('a zoom of 400%', async () => {
   }
   await c.close(); assert.deepEqual(bad, {});
 });
+/* text alone twice as large, as some phones and browsers allow, without a zoom of the page */
+test('text of 200% on a phone', async () => {
+  const c = await S.context({ viewport: { width: 390, height: 844 } }), p = await S.signIn(c, user), bad = {};
+  await p.evaluate(() => {
+    const walk = list => { for (const r of list) { if (r.style && r.style.fontSize) r.style.fontSize = r.style.fontSize.replace(/([\d.]+)(px|vw)/g, (_, n, u) => n * 2 + u); if (r.cssRules) walk(r.cssRules); } };
+    for (const x of document.styleSheets) walk(x.cssRules);
+  });
+  assert.equal(await p.evaluate(() => getComputedStyle(document.body).fontSize), '33px');
+  const look = async name => { const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (over > 0) bad[name] = `scrolls sideways by ${over} pixels`; };
+  for (const id of [...SYSTEM, ...await H.topics(p)]) {
+    await S.show(p, id); await look(id); const tabs = p.locator('#main .btabs button:visible');
+    for (let i = 1; i < await tabs.count(); i++) { await tabs.nth(i).evaluate(b => b.click()); await S.settle(p); await look(`${id}, part ${i + 1}`); }
+  }
+  await c.close(); assert.deepEqual(bad, {});
+});
 test('no errors, and no request to another site', () => S.clean());

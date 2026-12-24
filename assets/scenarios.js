@@ -82,7 +82,7 @@ async function scenarios(m,t,H){
       <div class="panel"><div class="fl"><label class="f">שם התרחיש<input data-s="name" value="${esc(s.name)}" maxlength="40"></label></div>
       <p class="note">בכל שנה מקלידים את השינוי לעומת השנה שלפניה. שדה ריק: אין שינוי.</p><div class="scroll sec"><table class="rt"><thead><tr><th>מה משתנה</th>${[1,2,3].map(i=>`<th>${esc(yn(i))}</th>`).join('')}</tr></thead><tbody>${ROWS.map(([k,l,u])=>`<tr><td>${l}<br><small class="note">${u}</small></td>${[0,1,2].map(i=>`<td>${inp(k+'.'+i,s[k][i],l+', '+yn(i+1))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <div id="scl" ${used(s,'cls')?'':'hidden'}><h3>הכיתה שנפתחת או נסגרת, במחירים של היום</h3><div class="fl">${CLS.map(([k,l])=>`<label class="f">${l}${inp(k,s[k],l,1)}</label>`).join('')}</div></div>
-      <ul class="vlist" id="sw" role="status"></ul>
+      <div role="status"><ul class="vlist" id="sw"></ul></div>
       <div class="row">${P.list.length<MAX?'<button class="btn g" type="button" id="sa">תרחיש נוסף</button><button class="btn g" type="button" id="sc">שכפול התרחיש</button>':''}${P.list.length>1?`<button class="btn g" type="button" id="sx" data-ask="התרחיש ${esc(s.name||'בלי שם')}">מחיקת התרחיש</button>`:''}</div></div></div>
      <div class="empty sec" id="s0">התוצאות וההשוואה יופיעו כאן אחרי שממלאים את „המצב היום, לשנה שלמה”.</div>
      <div class="sec" data-any><h2 id="s3"></h2><div class="scroll"><table><thead><tr><th><span class="vh">סעיף</span></th>${[0,1,2,3].map(i=>`<th class="n">${esc(yn(i))}${i?'':' (היום)'}</th>`).join('')}</tr></thead><tbody id="st"></tbody></table></div><p class="note" id="sq"></p></div>
