@@ -512,3 +512,16 @@ summary{cursor:pointer;font-weight:600}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+/* the file of an association (amuta.js). On a phone every line is a small sheet: its name across, then status and date, then state and actions */
+.amw{margin-top:16px}
+.amt .pill{white-space:nowrap}
+.amt td label{position:relative}
+.amt td:last-child>*{margin-inline-end:10px}
+@media(max-width:640px){
+  .amt,.amt tbody{display:block}
+  .amt thead{display:none}
+  .amt tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .amt td{border:0;padding:0;min-width:0;background:none}
+  .amt td:first-child,.amt td:last-child{grid-column:1/-1}
+  table.amt td select,table.amt td input[type=date]{width:100%;max-width:none}
+}

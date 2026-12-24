@@ -21,7 +21,7 @@ function toRows(d){
   for(const i of d.items){const x=i.data;rows.push(
     i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
     i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
-    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst?`${x.name} (${x.inst})`:'סיכום במייל',x.inst?'':x.mail,x.inst?docsText(x):'']:
+    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst||x.amuta?`${x.name} (${x.inst||x.amuta})`:'סיכום במייל',x.inst||x.amuta?'':x.mail,x.inst?docsText(x):x.amuta?MosditAmuta.text(x):'']:
     [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
   for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
   for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',dt(b.created_at),'',b.inst,'',text(b.senders)]);
