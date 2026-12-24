@@ -49,6 +49,10 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
   const again=f=>{const o=$('#kq');view.spec=!!o&&o.open;redraw();const e=f&&document.querySelector('#sbody '+f);if(e)e.focus({preventScroll:true})};
   if(!on.length){b.innerHTML='<div class="empty">אין תלמידים שלומדים היום. קודם קולטים את המצבת בלשונית הראשונה, או פותחים שם קובץ מוצפן.</div>';return}
   const miss=on.filter(s=>lack(s).length).length,need=DOCS.filter(d=>S.need.includes(d.id));
+  /* what is asked of the parents. The report to the ministry is the work of the institution, so it is not in a letter */
+  const ask=s=>lack(s).filter(d=>d.id!=='moe');
+  const letters=L=>MosditLetters.open(b,{title:'מכתבים להורים על מסמכים חסרים',what:'מכתבים להורים, מסמכים חסרים',inst:MosditScope.instName(),count:L.length,back:()=>redraw(),
+    page:()=>L.map(s=>`<h2>מסמכים שחסרים לשנת הלימודים ${esc(yn)}</h2><p>אל הורי ${esc(s.name||'התלמיד')}${s.g?', כיתה '+esc(cn(s)):''}</p><p>שלום רב,</p><p>לפי הרישום שלנו, עוד לא התקבלו:</p><ul>${ask(s).map(d=>`<li>${d.name}</li>`).join('')}</ul>${ask(s).some(d=>d.id==='health')?'<p>את הצהרת הבריאות אפשר למלא בפורטל הורים של משרד החינוך, או על טופס שמוסרים למוסד.</p>':''}<p>אם כבר מסרתם, נא להודיע לנו כדי שנעדכן את הרישום.</p>`)},H);
   const rows=(L,own)=>L.map(d=>{const m=(own||{})[d.id]||{},st=state(d,m,year,today);return `<tr><td><b>${d.name}</b></td><td><select data-ks="${d.id}" aria-label="סטטוס: ${d.name}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===(m.s||'')?'selected':''}>${n}</option>`).join('')}</select></td>
      <td><input type="date" data-kd="${d.id}" max="${today}" value="${esc(m.d||'')}" aria-label="תאריך קבלה: ${d.name}" ${m.s==='have'?'':'disabled'}></td>${L===SPEC?`<td>${d.until?`<input type="date" data-kx="${d.id}" value="${esc(m.x||'')}" aria-label="בתוקף עד: ${d.name}" ${m.s==='have'?'':'disabled'}>`:''}</td>`:''}<td>${pill(st)}${st==='old'?` <button class="link" type="button" data-kn="${d.id}">התקבלה גם ל${esc(yn)}</button>`:''}</td></tr>`}).join('');
   b.innerHTML=`<p class="note">הכרטיס מראה אילו מסמכים התקבלו ומה חסר. לא מצרפים כאן מסמכים ולא כותבים מידע רפואי או אבחון: אלה נשארים בתיק של המוסד. הסימונים נשמרים רק בקובץ המוצפן, מהלשונית הראשונה.</p>
@@ -56,12 +60,12 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
    ${cur?`<section class="panel" id="kc" tabindex="-1" aria-label="כרטיס תלמיד"><h2>${esc(cur.name||cur.id)}</h2><p>מספר זהות: <bdi>${esc(cur.id)||'—'}</bdi>${MosditValidate.badge('person',cur.id)} · כיתה: ${esc(cn(cur))} · תאריך לידה: ${dt(cur.birth)} · תאריך כניסה: ${dt(cur.from)}</p>
      <div class="scroll"><table class="rt"><thead><tr><th>מסמך</th><th>סטטוס</th><th>התקבל בתאריך</th><th>מצב לשנת ${esc(yn)}</th></tr></thead><tbody>${rows(DOCS,cur.docs)}</tbody></table></div>
      ${SPECIAL?`<details id="kq" ${view.spec?'open':''}><summary>חינוך מיוחד</summary><p class="note">רק אם המסמך קיים ועד מתי. בלי סוג המוגבלות, תוכן ההחלטה או האבחון. הסימון מופיע רק כאן, ולא בטבלאות או בהורדה.</p><div class="scroll"><table class="rt"><thead><tr><th>מסמך</th><th>סטטוס</th><th>התקבל בתאריך</th><th>בתוקף עד</th><th>מצב</th></tr></thead><tbody>${rows(SPEC,cur.docs)}</tbody></table></div></details>`:''}
-     <div class="row"><button class="btn g" type="button" id="kz">סגירת הכרטיס</button></div></section>`:''}
+     <div class="row">${ask(cur).length?'<button class="btn g" type="button" id="kp">מכתב להורים להדפסה</button>':''}<button class="btn g" type="button" id="kz">סגירת הכרטיס</button></div></section>`:''}
    <div class="sec"><h2>המסמכים לפי תלמיד</h2><div class="fl"><label class="f">כיתה<select id="kf"><option value="">כל הכיתות</option>${cls.map(n=>`<option value="${esc(n)}" ${n===view.cls?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
       <label class="f">חיפוש לפי שם או מספר<input id="kw" value="${esc(view.q)}" autocomplete="off"></label>
       <label class="f">סימון מהיר בטבלה<select id="ku">${DOCS.map(d=>`<option value="${d.id}" ${d.id===view.quick?'selected':''}>${d.name}</option>`).join('')}</select></label>
       <label class="check" style="align-self:end"><input type="checkbox" id="km" ${view.miss?'checked':''}> רק מי שחסר לו מסמך</label></div>
-      <div id="kl" class="sec"></div><div class="row"><button class="btn" type="button" id="kx">הורדת רשימת החסרים</button></div></div>
+      <div id="kl" class="sec"></div><div class="row"><button class="btn" type="button" id="kx">הורדת רשימת החסרים</button><button class="btn g" type="button" id="kpl">מכתבים להורים להדפסה</button></div></div>
    <div class="sec panel" role="group" aria-labelledby="krh"><h2 id="krh">אילו מסמכים נספרים כחסרים</h2>${DOCS.map(d=>`<label class="check"><input type="checkbox" data-kr="${d.id}" ${S.need.includes(d.id)?'checked':''}> ${d.name}</label>`).join('')}
       <p class="note">לפי משרד החינוך, כל מוסד אחראי לוודא שהצהרת בריאות שנתית דווחה לתלמידיו ומופיעה במצבת התלמידים. הורה יכול למלא אותה בפורטל הורים, או על טופס שהמוסד מקליד למערכת. <a href="${SRC}" target="_blank" rel="noopener noreferrer">המדריך של המשרד</a> (נקרא ב-24.12.2026). שאר המסמכים ברשימה הם לבחירת המוסד, ולא נבדקו מול דרישה רשמית.</p></div>`;
   const find=()=>{const q=view.q.trim();return on.filter(s=>(!view.cls||cn(s)===view.cls)&&(!q||s.name.includes(q)||s.id.includes(q))&&(!view.miss||lack(s).length)).sort((x,y)=>x.g-y.g||x.p-y.p||x.name.localeCompare(y.name,'he',{numeric:true}))};
@@ -73,11 +77,13 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
   $('#kf').onchange=e=>{view.cls=e.target.value;draw()};$('#kw').oninput=e=>{view.q=e.target.value;draw()};$('#km').onchange=e=>{view.miss=e.target.checked;draw()};$('#ku').onchange=e=>{view.quick=e.target.value;again('#ku')};
   b.querySelectorAll('[data-kr]').forEach(x=>x.onchange=()=>{S.need=DOCS.map(d=>d.id).filter(i=>i===x.dataset.kr?x.checked:S.need.includes(i));touch();again(`[data-kr="${x.dataset.kr}"]`)});
   if(cur){const doc=i=>known().find(d=>d.id===i);
+    if($('#kp'))$('#kp').onclick=()=>letters([cur]);
     $('#kz').onclick=()=>{const k=view.key;view.key='';again(`[data-ko="${k}"]`)};
     b.querySelectorAll('[data-ks]').forEach(x=>x.onchange=()=>{mark(cur,doc(x.dataset.ks),x.value,year,today);touch();again(`[data-ks="${x.dataset.ks}"]`)});
     b.querySelectorAll('[data-kn]').forEach(x=>x.onclick=()=>{mark(cur,doc(x.dataset.kn),'have',year,today);touch();again(`[data-ks="${x.dataset.kn}"]`)});
     b.querySelectorAll('[data-kd]').forEach(x=>x.onchange=()=>{if(x.value>today){toast('תאריך הקבלה עוד לא הגיע');x.value=cur.docs[x.dataset.kd].d||'';return}cur.docs[x.dataset.kd].d=x.value;touch()});
     b.querySelectorAll('[data-kx]').forEach(x=>x.onchange=()=>{if(x.value&&!/^20\d\d-/.test(x.value))return;cur.docs[x.dataset.kx].x=x.value;touch();again(`[data-kx="${x.dataset.kx}"]`)})}
+  $('#kpl').onclick=()=>{const L=find().filter(s=>ask(s).length);if(!L.length)return toast('אין תלמידים שחסר להם מסמך מההורים');letters(L)};
   $('#kx').onclick=()=>{const L=find().filter(s=>lack(s).length);if(!L.length)return toast('אין תלמידים שחסר להם מסמך');
     MosditExport.file({what:'רשימת מסמכים חסרים לתלמידים',count:L.length,name:'מסמכים חסרים '+today+'.csv',table:[['כיתה','שם',...need.map(d=>d.name)]].concat(L.map(s=>[cn(s),s.name||s.id,...need.map(d=>lack(s).includes(d)?'חסר':'')]))})}}
 

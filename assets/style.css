@@ -606,3 +606,11 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   .mrep :is(th,td){padding:.6pt 5pt;font-size:8.8pt;line-height:1.25}
   .mrep section{break-inside:avoid}
 }
+
+/* letters to parents: one on each page, and nothing else is printed */
+.mlet .lh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.mlet article{max-width:46em}.mlet .scroll{margin:12px 0}
+@media print{
+  body:has(.mlet) main *:not(:has(.mlet),.mlet,.mlet *){display:none!important}
+  html:has(.mlet),body:has(.mlet),body:has(.mlet) main{background:none!important}.mlet .scroll{box-shadow:none!important;border-radius:0!important}
+  .mlet article{break-after:page;border:0;box-shadow:none;background:none;padding:0;margin:0;max-width:none}.mlet article:last-child{break-after:auto}
+}

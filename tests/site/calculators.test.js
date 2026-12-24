@@ -165,6 +165,10 @@ const EXAMPLES = {
     });
     /* 1000 in three payments, 400 paid, 300 in a cheque for next month */
     assert.deepEqual(r, [1000, 400, 600, 300, [['2026-10-31', 334], ['2026-11-30', 333], ['2026-12-31', 333]]]);
+    /* the ministry's table for תשפ״ז: grade ז may be charged 387 for trips and 957 for all the optional parts together */
+    const caps = await p.evaluate(() => window.MosditFeeCaps.check({ year: 'תשפ״ז', kids: [{ id: 'k', cls: 'ז1' }], over: {},
+      charges: [{ id: 'c', type: 'תשלומי רשות', item: 'trip', ag: 40000, due: '2026-10-31', n: 1, cls: '' }] }).rows.map(x => [x.q, x.cap, x.level]));
+    assert.deepEqual(caps, [['opt', 95700, 'ok'], ['trip', 38700, 'over']]);
   },
   async students(p) {
     const r = await p.evaluate(() => [['י1', 'י״א 2', '1001', '10/2', 'אא'].map(x => { const k = window.MosditStudents.klass(x); return k ? k.g + '/' + k.p : null; }),

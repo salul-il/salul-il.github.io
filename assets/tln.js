@@ -76,6 +76,8 @@ function tln(m,t,H){
   draw();
   reopen(m,t,o=>{if(Array.isArray(o._rows)&&o._rows.length===GRADES.length)S.rows=o._rows;draw()});
 }
-window.MosditTln={weekly,std,one,rent};
+/* the maximum of regular תל״ן (five weekly hours) for a grade index */
+const full=i=>5*RATES[level(i)][4];
+window.MosditTln={weekly,std,one,rent,full};
 window.MosditCalcs.tln=tln;
 })();
