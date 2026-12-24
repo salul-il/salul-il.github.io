@@ -15,7 +15,7 @@ const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new 
 const ERR=[[/not active/,'הכתובות עוד לא פעילות.'],[/too wide/,'אי אפשר לאשר שירות מייל ציבורי שלם. כתבו כתובת מלאה.'],[/bad senders/,'אחת הכתובות לא תקינה. כתבו כתובת בכל שורה, עד 30 כתובות.'],[/request limit/,'הגעתם למספר ההחלפות המרבי ליממה.'],[/institution not licensed/,'המוסד לא כלול ברישיון.']];
 const heb=e=>{const x=ERR.find(([r])=>r.test((e&&e.message)||''));return x?x[1]:MosditAuth.heb(e)};
 const REMIND=[['','בלי תזכורת'],['1','יום לפני'],['3','3 ימים לפני'],['7','שבוע לפני'],['14','שבועיים לפני']];
-let server=null;   // the last answer of mail_in_list
+let server=null,turn=0;   // the last answer of mail_in_list
 
 /* ---------- reading a file or a text ---------- */
 async function pdf(buf,progress){const R=MosditReaders,l=await R.pdfLines(buf,{scan:true,progress});
@@ -93,7 +93,7 @@ function page(m){
     finally{if(me===run)b.disabled=false}}
   q('#mi-f').onchange=e=>{if(e.target.files[0])read(e.target.files[0])};
   q('#mi-in').onsubmit=e=>{e.preventDefault();const f=q('#mi-f').files[0];if(!f&&!q('#mi-t').value.trim()){msg('בחרו קובץ או הדביקו טקסט.',true);return}read(q('#mi-t').value.trim()?null:f)};
-  const reload=async()=>{try{server=await Backend.mailList()}catch(e){server=null;if(!missing(e)&&m.isConnected)q('#mi-wait').innerHTML=`<p class="unote">לא ניתן לטעון את המיילים שמחכים: ${esc(heb(e))}</p>`}
+  const reload=async()=>{const me=++turn;try{const r=await Backend.mailList();if(me!==turn)return;server=r}catch(e){if(me!==turn)return;server=null;if(!missing(e)&&m.isConnected)q('#mi-wait').innerHTML=`<p class="unote">לא ניתן לטעון את המיילים שמחכים: ${esc(heb(e))}</p>`}
     if(m.isConnected&&server){waiting();boxes()}};
 
   /* mail that arrived at the address */
@@ -124,7 +124,7 @@ function page(m){
       const c=li.querySelector('[data-copy]');if(c)c.onclick=()=>MosditExport.copy(c.dataset.copy,'הכתובת הועתקה')})}
   reload()}
 
-window.MosditMailIn=Object.freeze({page,reset(){server=null},
+window.MosditMailIn=Object.freeze({page,reset(){server=null;turn++},
   /* how many wait, for the dashboard. 0 when not installed */
-  async waiting(){try{server=await Backend.mailList();return (server.drafts||[]).length}catch(e){return 0}}});
+  async waiting(){const me=turn;try{const r=await Backend.mailList();if(me!==turn)return 0;server=r;return (server.drafts||[]).length}catch(e){return 0}}});
 })();

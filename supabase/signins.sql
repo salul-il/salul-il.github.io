@@ -98,7 +98,8 @@ begin
               exists (select 1 from auth.mfa_factors f where f.user_id = new.user_id and f.status = 'verified'),
               new.ip, left(new.user_agent, 400));
     else
-      update public.signin_log set aal = new.aal::text, ip = coalesce(ip, new.ip), agent = coalesce(agent, left(new.user_agent, 400))
+      -- the second step may come after the check: then the sign-in is checked again, now as a completed one
+      update public.signin_log set checked_at = case when aal is distinct from new.aal::text then null else checked_at end, aal = new.aal::text, ip = coalesce(ip, new.ip), agent = coalesce(agent, left(new.user_agent, 400))
        where session_id = new.id and kind = 'signin';
     end if;
   exception when others then raise warning 'Mosdit sign-in log failed: %', sqlerrm;
@@ -211,7 +212,8 @@ begin
   if exists (select 1 from public.signin_log l where l.user_id = e.user_id and l.id <> e.id and l.mailed_at > now() - interval '1 day'
                and l.kind = e.kind and l.flags = e.flags and public.signin_agent(l.agent) is not distinct from public.signin_agent(e.agent)
                and public.signin_net(l.ip) is not distinct from public.signin_net(e.ip)) then return; end if;
-  -- a brake for all the regular users together; an admin's account is always reported
+  -- a brake for each regular user, and for all of them together; an admin's account is always reported
+  if not adm and (select count(*) from public.signin_log where user_id = e.user_id and mailed_at > now() - interval '1 hour') >= 5 then return; end if;
   if not adm and (select count(*) from public.signin_log where mailed_at > now() - interval '1 hour') >= 30 then return; end if;
   if public.signin_mail(
        case when adm then public.signin_admins() else jsonb_build_array(jsonb_build_object('email', p.email)) end,
@@ -246,8 +248,8 @@ begin
     from auth.sessions s
    where s.created_at > now() - public.signin_keep()
      and not exists (select 1 from public.signin_log l where l.session_id = s.id and l.kind = 'signin');
-  update public.signin_log l set aal = s.aal::text from auth.sessions s
-   where l.checked_at is null and l.kind = 'signin' and s.id = l.session_id and l.aal is distinct from s.aal::text;
+  update public.signin_log l set aal = s.aal::text, checked_at = null from auth.sessions s
+   where l.kind = 'signin' and s.id = l.session_id and l.aal is distinct from s.aal::text;
   update public.signin_log l
      set method = (select string_agg(distinct m.authentication_method, ',') from auth.mfa_amr_claims m
                     where m.session_id = l.session_id and m.authentication_method <> 'totp')

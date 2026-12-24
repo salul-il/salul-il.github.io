@@ -20,6 +20,17 @@ ok('results in a comment do not count', H('mx.cloudflare.net; dkim=fail (dmarc=p
 ok('the short form', H('mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass') === 'a@x.example');
 ok('spf without a domain is not enough', H('mx.cloudflare.net; spf=pass; dkim=pass; dmarc=none') === '');
 ok('two From lines', M.verified([['authentication-results', 'mx.cloudflare.net; dmarc=pass'], ['from', 'a@x.example'], ['from', 'b@x.example']], 'mx.cloudflare.net') === '');
+const F = 'office@ministry.example';
+ok('a separator inside a quoted address', H('mx.cloudflare.net; spf=pass smtp.mailfrom="a; dkim=pass header.d=ministry.example; b"@x.example; dmarc=none', F) === '');
+ok('a bracket inside a quoted address', H('mx.cloudflare.net; spf=pass (domain of "a); dkim=pass header.d=ministry.example; ("@x.example) smtp.mailfrom=x.example', F) === '');
+ok('a comment inside a comment', H('mx.cloudflare.net; spf=pass (a (b); dkim=pass header.d=ministry.example; c) smtp.mailfrom=x.example', F) === '');
+ok('a quoted reason is fine', H('mx.cloudflare.net; dkim=pass reason="signature ok" header.d="x.example"') === 'a@x.example');
+ok('two domains in one address', H('mx.cloudflare.net; dmarc=pass header.from=x.example', 'a <' + F + '@x.example>') === '');
+ok('an address hidden in an encoded word', H('mx.cloudflare.net; dmarc=pass', 'a@x.example =?utf-8?B?' + Buffer.from('<' + F + '>').toString('base64') + '?=') === '');
+ok('the address as the display name', H('mx.cloudflare.net; dmarc=pass', '"a@x.example" <a@x.example>') === 'a@x.example');
+const T = t => summary(new TextEncoder().encode(t), now);
+s = await T('Subject: ' + 'a'.repeat(159) + '😀b\r\n\r\nx\0 ' + 'a'.repeat(84) + '😀 עד 31/12/2026 ' + 'b'.repeat(88) + '😀');
+ok('no half characters and no control characters', s.title.length === 159 && s.dates.length === 1 && !/\\u(d[89a-f]|00)/.test(JSON.stringify(s)), s);
 s = await sum('gmail-confirm'); ok('confirmation link of Gmail', s.link === 'https://mail-settings.google.com/mail/vf-%5BANGjdJ%5D-abc', s);
 
 const D = (t, want) => { const x = M.suggest({ subject: '', text: t, date: '2026-12-24' }, [], '2026-12-24').due; ok(t, x === want, x); };
@@ -45,8 +56,9 @@ reply.status = 500; ok('a database error is not silent', await send('forwarded')
 const enc = t => new TextEncoder().encode(t), t0 = Date.now(), src = read('with-pdf');
 for (let i = 0; i < 300; i++) { const b = src.slice(0, 1 + (i * 7919) % src.length); for (let k = 0; k < 20; k++) b[(i * 31 + k * 977) % b.length] = (i * k) % 256; try { M.parse(b); } catch (e) { ok('damaged message ' + i, false, String(e)); break; } }
 let deep = 'x'; for (let i = 0; i < 200; i++) deep = `Content-Type: multipart/mixed; boundary=b${i}\r\n\r\n--b${i}\r\n${deep}\r\n--b${i}--`; M.parse(enc(deep));
-for (const t of ['<'.repeat(2e5), '<style'.repeat(3e4), '&#'.repeat(1e5), '1/1 '.repeat(5e4), 'מאת: '.repeat(4e4), 'מאת:' + 'a'.repeat(2e5), "כ'".repeat(1e5), ' '.repeat(2e5) + 'x', 'עד '.repeat(6e4), '=?utf-8?B?'.repeat(2e4), '(' .repeat(1e5)]) {
+for (const t of ['<'.repeat(2e5), '<style'.repeat(3e4), '&#'.repeat(1e5), '1/1 '.repeat(5e4), 'מאת: '.repeat(4e4), 'מאת:' + 'a'.repeat(2e5), "כ'".repeat(1e5), ' '.repeat(2e5) + 'x', 'עד '.repeat(6e4), '=?utf-8?B?'.repeat(2e4), '('.repeat(1e5), '@'.repeat(1e5), 'a@'.repeat(5e4)]) {
   const t1 = Date.now(); M.suggest(M.parse(enc('Subject: ' + t.slice(0, 5000) + '\r\nContent-Type: text/html\r\n\r\n' + t)), [], '2026-12-24'); M.suggest({ subject: '', text: t, date: '' }, [], '2026-12-24'); M.isMail(enc(t));
+  M.parse(enc('Content-Transfer-Encoding: quoted-printable\r\nFrom: <' + t.slice(0, 60000) + '\r\n\r\n' + t));
   ok('slow on ' + t.slice(0, 8), Date.now() - t1 < 1500, Date.now() - t1);
 }
 const t2 = performance.now(); await sum('forwarded'); console.log(`one ordinary message: ${(performance.now() - t2).toFixed(1)} ms`);

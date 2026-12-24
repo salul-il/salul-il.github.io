@@ -48,6 +48,14 @@ select t.ok(public.mail_receive(repeat('s',40),(select code from t.box where k='
 select t.ok(public.mail_receive(repeat('s',40),(select code from t.box where k='inst'),t.m(3,'{"from":"forwarding-noreply@google.com","link":"https://mail-settings.google.com/mail/vf-x"}'))='ok','the confirmation of Gmail');
 select t.no($$select public.mail_receive(repeat('s',40),(select code from t.box where k='inst'),'{"from":"mail@test.invalid"}')$$,'no fingerprint','bad message');
 
+reset role; update public.mail_boxes set senders='{@education.test}' where user_id=:U and inst=''; select t.be(null);
+select t.ok(public.mail_receive(repeat('s',40),(select code from t.box where k='all'),t.m(9,'{"from":"a@education.test@evil.test"}'))='sender','two domains in one address');
+reset role; update public.mail_boxes set senders='{mail@test.invalid}' where user_id=:U and inst=''; update public.profiles set email=null where id=:V;
+select t.be(:V); select public.mail_box_set('','open'); reset role; insert into t.box select 'none',code from public.mail_boxes where user_id=:V; select t.be(null);
+select t.ok(public.mail_receive(repeat('s',40),(select code from t.box where k='none'),t.m(9))='sender','an account without an email: nobody is allowed yet');
+select t.be(:V);
+select t.no($$do $q$ begin for n in 1..51 loop perform public.mail_box_set('','senders',array['a'||n||'@x.test']); end loop; end $q$ $$,'changing the list without an end','request limit');
+select public.mail_box_set('','close'); reset role; update public.profiles set email='other@test.invalid' where id=:V;
 select t.be(:V);
 select t.ok(public.mail_in_list()->'drafts'='[]' and public.mail_in_list()->'boxes'='[]','another user sees nothing');
 reset role; insert into t.box select 'draft',id::text from public.mail_drafts where data->>'title'='דרישה' and inst='123456' and kind='doc';
@@ -59,7 +67,7 @@ select public.mail_draft_done((select code::uuid from t.box where k='draft'));
 select t.ok(jsonb_array_length(public.mail_in_list()->'drafts')=3,'decided: gone from the list');
 reset role;
 select t.ok((select data='{}' and not open from public.mail_drafts where id=(select code::uuid from t.box where k='draft')),'its content was removed');
-select t.ok((select count(*)=3 from public.activity_log where action='מייל לא נקלט' and user_id=:U) and not exists (select 1 from public.activity_log where detail like '%thief%' or detail like '%דרישה%'),'refusals are in the journal, without content');
+select t.ok((select count(*)=4 from public.activity_log where action='מייל לא נקלט' and user_id=:U) and not exists (select 1 from public.activity_log where detail like '%thief%' or detail like '%דרישה%'),'refusals are in the journal, without content');
 select t.be(null);
 select t.ok(public.mail_receive(repeat('s',40),(select code from t.box where k='inst'),t.m(1))='dup','a decided message does not come back');
 select t.be(:U); select public.mail_box_set('123456','senders','{@education.test,MAIL@test.invalid}'), public.mail_box_set('','open'); select t.be(null);

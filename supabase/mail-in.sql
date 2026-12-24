@@ -81,14 +81,14 @@ begin
       raise exception 'institution not licensed' using errcode = '42501';
     end if;
   end if;
+  if act in ('open', 'senders') and (select count(*) from public.audit_log where action = 'mail_' || act and actor = u and at > now() - interval '1 day') >= 50 then
+    raise exception 'request limit reached';
+  end if;
   if act = 'open' then
     if public.mail_in_setting('address') is null or public.mail_in_setting('secret') is null then raise exception 'mail not active'; end if;
-    if (select count(*) from public.audit_log where action = 'mail_open' and actor = u and at > now() - interval '1 day') >= 50 then
-      raise exception 'request limit reached';
-    end if;
     select lower(email) into mine from public.profiles where id = u;
     insert into public.mail_boxes as b (user_id, inst, code, senders)
-    values (u, i, left(encode(sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid())), 'hex'), 20), array[mine])
+    values (u, i, left(encode(sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid())), 'hex'), 20), array_remove(array[mine], null))
     on conflict (user_id, inst) do update set code = excluded.code, created_at = now();
   elsif act = 'close' then
     delete from public.mail_boxes where user_id = u and inst = i;
@@ -128,6 +128,7 @@ begin
   if coalesce(char_length(want), 0) < 32 or sha256(convert_to(coalesce(secret, ''), 'UTF8')) <> sha256(convert_to(want, 'UTF8')) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+  if f !~ '^[^@[:space:]]+@[a-z0-9-]+(\.[a-z0-9-]+)+$' then f := ''; end if;   -- one address only
   if coalesce(msg->>'mark', '') !~ '^[0-9a-f]{64}$' then raise exception 'bad message'; end if;
   select * into b from public.mail_boxes where code = lower(box_code) for update;   -- one message at a time for each address
   if not found then return 'unknown'; end if;
@@ -139,7 +140,7 @@ begin
   if exists (select 1 from public.mail_drafts where user_id = b.user_id and inst = b.inst and mark = msg->>'mark') then return 'dup'; end if;
   -- Gmail asks the new address to agree before it forwards to it. Shown as a question, never followed by itself.
   confirm := f = 'forwarding-noreply@google.com' and coalesce(msg->>'link', '') ~ '^https://(mail|mail-settings)\.google\.com/';
-  if not confirm and not (f = any (b.senders) or '@' || split_part(f, '@', 2) = any (b.senders)) or f = '' then why := 'sender';
+  if not confirm and (f = any (b.senders) or '@' || split_part(f, '@', 2) = any (b.senders)) is not true or f = '' then why := 'sender';
   elsif (select count(*) from public.mail_drafts where user_id = b.user_id and created_at > now() - interval '1 day') >= 100
      or (select count(*) from public.mail_drafts where user_id = b.user_id and open) >= 200 then why := 'limit';
   end if;
@@ -150,7 +151,7 @@ begin
     end if;
     return why;
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('d', x->>'d', 'ctx', left(coalesce(x->>'ctx', ''), 200), 'due', x->'due', 'calc', coalesce(x->'calc', 'false'))), '[]') into d
+  select coalesce(jsonb_agg(jsonb_build_object('d', x->>'d', 'ctx', left(coalesce(x->>'ctx', ''), 200), 'due', x->'due', 'calc', coalesce(x->'calc' = 'true', false))), '[]') into d
     from (select x from jsonb_array_elements(case when jsonb_typeof(msg->'dates') = 'array' then msg->'dates' else '[]' end) x
            where jsonb_typeof(x) = 'object' and x->>'d' ~ '^2[0-9]{3}-[0-9]{2}-[0-9]{2}$' and jsonb_typeof(x->'due') = 'number' limit 8) q;
   insert into public.mail_drafts (user_id, inst, kind, mark, data) values (b.user_id, b.inst, case when confirm then 'confirm' else 'doc' end, msg->>'mark',

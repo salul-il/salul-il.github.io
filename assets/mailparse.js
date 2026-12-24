@@ -14,7 +14,7 @@ function decode(bin,charset){
   try{return new TextDecoder(c==='us-ascii'?'utf-8':c).decode(u)}
   catch(e){return HEB[c]?bin.replace(/[\xe0-\xfa]/g,x=>String.fromCharCode(x.charCodeAt(0)-0xe0+0x5d0)):new TextDecoder('utf-8').decode(u)}}
 const unb64=s=>{const c=s.replace(/[^A-Za-z0-9+/]/g,'');try{return atob(c.length%4===1?c.slice(0,-1):c)}catch(e){return ''}};
-const unqp=s=>s.replace(/[ \t]+(\r?\n|$)/g,'$1').replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+const unqp=s=>s.replace(/(?<![ \t])[ \t]+(\r?\n|$)/g,'$1').replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
 /* =?utf-8?B?...?= words in a header. Neighbours with one character set are joined first: a letter may be cut between them */
 function word(v){
   const out=[];let at=0,m;const re=/=\?([^?\s]{1,40})\?([bBqQ])\?([^?]*)\?=/g;
@@ -40,8 +40,10 @@ const ENT={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',rlm:'',lrm:'',ndash:
 const html=s=>s.replace(/<(script|style|head)\b[\s\S]*?(?:<\/\1\s*>|$)/gi,' ').replace(/<!--[\s\S]*?(?:-->|$)/g,' ').replace(/\s+/g,' ')
   .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/h[1-6]|\/table)\b[^<>]*>/gi,'\n').replace(/<\/t[dh]\s*>/gi,' ').replace(/<[^<>]*>/g,'')
   .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,8}));/gi,(m,d,x,n)=>{if(n)return ENT[n.toLowerCase()]??m;const c=d?+d:parseInt(x,16);return c>0&&c<0x110000?String.fromCodePoint(c):''});
-const clean=s=>s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g,'').replace(/\u00a0/g,' ').replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
-const address=v=>{const s=word(v),m=/<([^<>\s]+@[^<>\s]+)>\s*$/.exec(s)||/^\s*([^\s<>"(),;:]+@[^\s<>"(),;:]+)\s*$/.exec(s);return m?m[1].toLowerCase():''};
+/* half of a character pair (an emoji that was cut) or a control character: the database refuses the whole message for them */
+const whole=s=>s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]|[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+const clean=s=>whole(s).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g,'').replace(/\u00a0/g,' ').replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+const address=v=>{const s=word(v),m=/<([^<>\s@]{1,128}@[^<>\s@]{1,255})>\s*$/.exec(s)||/^\s*([^\s<>"(),;:@]{1,128}@[^\s<>"(),;:@]{1,255})\s*$/.exec(s);return m?m[1].toLowerCase():''};
 const isMail=u=>/^(?:[\w-]+:.*\r?\n(?:[ \t].*\r?\n)*){2,}/.test(latin(u.subarray(0,4096)))&&/^(from|subject|received|date|to):/im.test(latin(u.subarray(0,LIMIT.header)));
 
 /* a whole message (the content of an .eml file). files: attachments with their bytes, unless opt.names is set */
@@ -64,7 +66,7 @@ function parse(u,opt){
     if(kind==='text/html')rich.push(html(s));else plain.push(s)})(top,0);
   const h=top.h,text=clean(plain.join('\n').trim()?plain.join('\n\n'):rich.join('\n\n')).slice(0,LIMIT.text),d=new Date(first(h,'date'));
   return {from:address(first(h,'from')),to:h.filter(x=>['to','cc','delivered-to','x-forwarded-to'].includes(x[0])).map(x=>word(x[1])).join(', ').slice(0,2000),
-    subject:clean(word(first(h,'subject'))).slice(0,300),date:isNaN(d)?'':dayOf(d),id:first(h,'message-id').slice(0,300),text,files,
+    subject:clean(word(first(h,'subject'))).slice(0,300).replace(/[\ud800-\udbff]$/,''),date:isNaN(d)?'':dayOf(d),id:first(h,'message-id').slice(0,300),text,files,
     origin:inner?address(first(inner,'from')):origin(text)}}
 /* who sent it before it was forwarded, when the mail program wrote it in the text */
 function origin(t){const m=/(?:^|\n)[*> ]*(?:מאת|From)\s*:[^\n]*?([\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,6})/i.exec(t.slice(0,20000));return m?m[1].toLowerCase():''}
@@ -72,11 +74,16 @@ function origin(t){const m=/(?:^|\n)[*> ]*(?:מאת|From)\s*:[^\n]*?([\w.+-]{1,6
 /* ---------- was the sender checked by the server that received the message ---------- */
 /* Only the first Authentication-Results line, and only if our own receiving server wrote it: a sender can add such lines
    too, below it. Returns the address in From when it really came from that domain, or ''. */
+/* The one address written in a From line, before encoded words are opened. '' when there are several or none */
+function sole(v){if(v.length>2000)return '';const a=new Set((v.replace(/"(?:[^"\\]|\\.)*"/g,' ').match(/[^\s<>(),;:"]+@[^\s<>(),;:"]+/g)||[]).map(x=>x.toLowerCase()));return a.size===1?[...a][0]:''}
+/* The parts of the line, without comments. A quoted text or a bracket that stays open may hide a separator, so then: null */
+function results(line){let s=line.slice(0,8000).replace(/="([^"\\;()]*)"/g,(m,v)=>'='+v.replace(/\s+/g,'_')),n=0;if(line.length>8000||/["\\]/.test(s))return null;while(n++<20&&/\([^()]*\)/.test(s))s=s.replace(/\([^()]*\)/g,' ');
+  return /[()]/.test(s)?null:s.split(';').slice(1).map(x=>x.trim().toLowerCase())}
 function verified(h,server){
   const line=first(h,'authentication-results'),froms=h.filter(x=>x[0]==='from'),from=froms.length===1?address(froms[0][1]):'';
-  if(!from||line.split(';')[0].trim().split(/\s+/)[0].toLowerCase()!==server)return '';
+  if(!from||from!==sole(froms[0][1])||!/^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(from)||line.split(';')[0].trim().split(/\s+/)[0].toLowerCase()!==server)return '';
   const dom=from.split('@').pop(),same=d=>{d=String(d||'').toLowerCase().split('@').pop();return d.includes('.')&&(d===dom||dom.endsWith('.'+d)||d.endsWith('.'+dom))};
-  const res=line.replace(/\([^()]*\)/g,' ').split(';').slice(1).map(x=>x.trim().toLowerCase());
+  const res=results(line);if(!res)return '';
   const prop=(x,n)=>{const m=new RegExp('(?:^|\\s)'+n.replace('.','\\.')+'="?([^\\s"]+)').exec(x);return m?m[1]:''};
   if(res.some(x=>/^dmarc=fail\b/.test(x)))return '';
   const good=res.some(x=>/^dmarc=pass\b/.test(x)&&(!prop(x,'header.from')||same(prop(x,'header.from')))||/^dkim=pass\b/.test(x)&&same(prop(x,'header.d')||prop(x,'header.i'))||/^spf=pass\b/.test(x)&&same(prop(x,'smtp.mailfrom')));
@@ -128,7 +135,7 @@ function dates(text,ref){
     const s0=lead.split(/[!?;]|\.(?!\d)/).pop(),s1=after.split(/[!?;]|\.(?!\d)/)[0];
     if(ASK.test(s0))due+=2;else if(ASK.test(s1))due+=1;
     if(h.d<ref)due-=5;
-    const cut=b0>stop?before.replace(/^\S*\s/,'… '):before,ctx=(cut+t.slice(h.at,h.end)+after).replace(/\s+/g,' ').trim().slice(0,200),o=out.get(h.d);
+    const cut=b0>stop?before.replace(/^\S*\s/,'… '):before,ctx=whole((cut+t.slice(h.at,h.end)+after).replace(/\s+/g,' ').trim().slice(0,200)),o=out.get(h.d);
     if(!o||due>o.due)out.set(h.d,{d:h.d,ctx,due,...(h.calc?{calc:true}:{})})});
   return [...out.values()].sort((a,b)=>b.due-a.due||(a.d<b.d?-1:1)).slice(0,12)}
 
@@ -140,7 +147,7 @@ function institutions(text,insts){
   const name=insts.filter(i=>flat(i.name).length>=4&&ft.includes(' '+flat(i.name)+' '));if(name.length)return {list:name,by:'name'};
   const am=insts.filter(i=>i.amuta&&nums.has(String(i.amuta)));return {list:am,by:am.length?'amuta':''}}
 
-const title=s=>clean(s||'').replace(/^(?:\s*(?:fwd?|fw|re|הועבר|השב|תשובה)\s*:\s*)+/i,'').replace(/\s+/g,' ').trim().slice(0,160);
+const title=s=>clean(s||'').replace(/^(?:\s*(?:fwd?|fw|re|הועבר|השב|תשובה)\s*:\s*)+/i,'').replace(/\s+/g,' ').trim().slice(0,160).replace(/[\ud800-\udbff]$/,'');
 /* the whole suggestion. m: {subject,text,date}, today: 'YYYY-MM-DD' */
 function suggest(m,insts,today){
   const all=(m.subject||'')+'\n\n'+(m.text||''),ds=dates(all,m.date||today),w=institutions(all,insts||[]);

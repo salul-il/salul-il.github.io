@@ -144,6 +144,22 @@ select t.no($$select public.signin_mail('[]','x','{}')$$,'a user cannot send ema
 select t.be('51000000-0000-0000-0000-000000000002','aal1'); select t.no('select * from public.admin_list_signins()','an admin without the second step cannot');
 select t.be(null); select t.no('select * from public.admin_list_signins()','a visitor cannot'); reset role;
 
+-- the second step may come after the check, and one user cannot use up the emails of the others
+update public.admin_devices set approved_at=now() where id=(select id from public.admin_devices limit 1);
+select t.sign(2,'win','203.0.113.5') as s \gset
+select t.age('11 minutes'); select public.check_signins();
+select t.ok((t.row(:'s')).checked_at is not null and not 'unapproved'=any((t.row(:'s')).flags), 'the second step did not come yet');
+update auth.sessions set aal='aal2' where id=:'s'; select public.check_signins();
+select t.ok((t.row(:'s')).checked_at is not null and 'unapproved'=any((t.row(:'s')).flags), 'it came late: the sign-in is checked again');
+insert into auth.users (id,email,email_confirmed_at) select ('51000000-0000-0000-0000-00000000001'||n)::uuid,'sign-many'||n||'@test.invalid',now() from generate_series(1,2) n;
+update public.profiles set status='approved', license_until=public.today_il()+30 where email like 'sign-many%';
+do $$ begin perform set_config('session_replication_role','replica',true); update public.signin_log set mailed_at=mailed_at-interval '2 days'; end $$;
+insert into auth.sessions (user_id,user_agent,ip) select ('51000000-0000-0000-0000-00000000001'||n)::uuid,t.agent('win'),'203.0.113.5' from generate_series(1,2) n;
+insert into auth.sessions (user_id,user_agent,ip) select '51000000-0000-0000-0000-000000000011',b||o,'203.0.113.5' from unnest('{Edg/,OPR/,Firefox/,SamsungBrowser,Safari/}'::text[]) b, unnest('{iPhone,Android,Mac OS,CrOS,Linux,x,Windows}'::text[]) o;
+select public.check_signins();
+insert into auth.sessions (user_id,user_agent,ip) values ('51000000-0000-0000-0000-000000000012',t.agent('phone'),'203.0.113.5'); select public.check_signins();
+select t.ok((select count(*) from public.signin_log where user_id='51000000-0000-0000-0000-000000000011' and mailed_at is not null)=5 and (select count(*) from public.signin_log where user_id='51000000-0000-0000-0000-000000000012' and mailed_at is not null)=1, 'five emails an hour for one user, and the others still get theirs');
+
 -- the log is locked, and forgets on time
 select t.no('delete from public.signin_log','rows cannot be deleted','cannot be changed'); select t.no('truncate public.signin_log','nor emptied','cannot be changed');
 select t.no($$update public.signin_log set ip='1.1.1.1' where ip is not null$$,'nor changed','cannot be changed');
