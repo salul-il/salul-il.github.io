@@ -43,7 +43,7 @@ async function gather(H,m){
   const [bud,bank,late,req]=await Promise.all([
     part('budget',async()=>budgets(on?await OrgBudget.data(id):[],b,m)),
     part('bank',()=>MosditCash.summary(m)),
-    part('parents',async()=>{const all=await MosditParents.data(id);return MosditParents.expected(all.filter(s=>inBody(b,s.inst)),today).late/100}),
+    part('parents',async()=>{const all=await MosditParents.data(id);return MosditParents.expected(all.filter(s=>inBody(b,s.name)),today).late/100}),
     part('req',async()=>{if(!MosditRequests.has('expenses'))return null;const r=await Backend.reqList('expenses',m+'-01'),name=i=>(r.orgs.find(o=>o.id===i)||{}).name;
       return {all:!!r.more,rows:r.rows.filter(x=>inBody(b,name(x.org))).map(x=>({kind:x.kind,status:x.status,amount:+x.amount||0,title:x.data.title||'',org:name(x.org)||'',paid_on:x.paid_on||''}))}})]);
   const rows=MosditLicense.has('docs')?H.items('docs').filter(r=>r.inst&&(!b.codes||b.codes.includes(r.inst))):null;
