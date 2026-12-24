@@ -12,13 +12,11 @@ const SIZES = {
   narrow: { viewport: { width: 320, height: 640 }, colorScheme: 'light' },
 };
 /* screens that are not calculators, and so are not in the menu's list of topics */
-const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data',
+const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data', 'backup',
   'cat-inst', 'cat-staff', 'cat-fin', 'cat-auth', 'cat-misc', 'cat-mine'];
 /* problems that were already there when this test was written, by screen and rule. Remove a line when it is fixed. Never add
    a line for a new problem: fix the screen */
-const KNOWN = {
-  'ofek label-content-name-mismatch': 'the button shows "הסרה" and its hidden label is "הסרת שורה 1"',
-};
+const KNOWN = {};
 
 let S, user, admin;
 before(async () => {
