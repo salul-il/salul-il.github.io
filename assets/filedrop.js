@@ -12,6 +12,7 @@ const MAX=20,main=()=>document.querySelector('#main');
    button says. many: the field takes several files. wait: what is missing while the field is not there.
    ask: one button for each field, box: the part of the screen that belongs to a field, with its name in h2.
    A kind that has no input only opens the screen, and the file is chosen there. */
+const NOLIST='קודם פותחים כאן רשימה למוסד ולשנה, ואז הקובץ ייקרא.';
 const TO={
   mucarim:[{topic:'budget',tab:'[data-bt=calc]',input:'#bm',name:'תקציב חודשי'},{topic:'budget',tab:'[data-bt=parts]',input:'#cf',name:'רכיב לפי חודש',many:true}],
   sacal:[{topic:'budget',tab:'[data-bt=calc]',input:'#bs',name:'תקציב חודשי'},{topic:'students',tab:'[data-st=fund]',input:'#gf',name:'מצבת מול התקצוב'}],
@@ -21,8 +22,8 @@ const TO={
   salary:[{topic:'orgbudget',input:'#oq',name:'תקציב שנתי',wait:'קודם פותחים כאן תקציב למוסד ולשנה, ואז הקובץ ייקרא.'}],
   suppliers:[{topic:'payments',tab:'[data-pt=list]',input:'#sx',name:'תשלומים וקובץ מס״ב'}],
   trial:[{topic:'strength',name:'מודל איתנות'}],
-  staff:[{topic:'timetable',name:'מערכת שעות, לשונית „קליטה מאקסל”'}],
-  parents:[{topic:'parents',name:'תשלומי הורים'}]};
+  staff:[{topic:'people',tab:'[data-pt=card]',input:'#px-f',name:'פרטי עובדים',wait:'קודם פותחים כאן את פרטי העובדים בסיסמה, ואז הקובץ ייקרא.'},{topic:'timetable',tab:'[data-tt=load]',input:'#xf',name:'מערכת שעות'}],
+  parents:[{topic:'parents',tab:'[data-qt=pay]',input:'#yi-f',name:'תשלומי הורים, תשלומים',wait:NOLIST},{topic:'parents',tab:'[data-qt=kids]',input:'#ki-f',name:'תשלומי הורים, תלמידים',wait:NOLIST}]};
 let L=[],gen=0,H=null,wait=null,watch=null,n=0;
 const may=t=>window.MosditApp.canOpen(t.topic);
 const kindName=k=>window.MosditFileKind.KINDS[k].name;
@@ -78,8 +79,9 @@ function arrived(m,id){stop();const w=wait;wait=null;if(!w||w.t.topic!==id||!may
   const names=w.files.map(z=>`<bdi>${esc(z.x.name)}</bdi>`).join(', '),back=' <a href="#file-drop">חזרה לקבצים</a>';let done=false,last='';
   const say=(s,btn='')=>{const x=s+btn;if(x===last)return;last=x;p.innerHTML=`<p role="status">${names}: ${s}${back}</p>${btn}`};
   const over=where=>{done=true;stop();w.files.forEach(z=>z.x.sent=t.name);say(where)};
-  const tab=t.tab&&m.querySelector(t.tab);if(tab&&tab.getAttribute('aria-pressed')!=='true')tab.click();
-  const look=()=>{if(done||!m.isConnected)return stop();
+  /* the tabs too may come later: a screen that waits for its first list has none yet */
+  let tabbed=!t.tab;const toTab=()=>{const b=!tabbed&&m.querySelector(t.tab);if(!b)return;tabbed=true;if(b.getAttribute('aria-pressed')!=='true')b.click()};
+  const look=()=>{if(done||!m.isConnected)return stop();toTab();
     const I=[...m.querySelectorAll(t.input)];if(!I.length)return say(esc(t.wait||'המסך נטען…'));
     if(!t.ask){const all=w.files.map(z=>[m.querySelector(z.t.input),z]);if(all.some(a=>!a[0]))return;
       over('הקובץ נקרא במסך הזה. בודקים אותו כאן למטה.');
