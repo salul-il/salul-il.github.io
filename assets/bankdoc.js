@@ -88,13 +88,8 @@ async function read(file,progress){
   if(R.kind(buf)==='pdf'){const l=await R.pdfLines(buf,{scan:true,progress});const s=l.scanned.length>0;
     if(l.length&&l[l.length-1].page>MAXPAGES)throw R.fail('long',`הקובץ ארוך מ-${MAXPAGES} עמודים, וזה לא נראה כמו אישור ניהול חשבון.`);return {...find(l),scanned:s}}
   if(!img)throw R.fail('type','אפשר לקרוא קובץ PDF או תמונה (JPG או PNG).');
-  let ocr;const pic=await createImageBitmap(file).catch(()=>{throw R.fail('bad','לא ניתן לקרוא את התמונה.')});
   if(progress)progress(1,1);
-  try{ocr=await MosditOcr.open()}catch(e){pic.close();throw R.fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט. בדקו את החיבור לרשת ונסו שוב.')}
-  try{const k=Math.min(3,2300/Math.max(pic.width,pic.height)),c=document.createElement('canvas');c.width=Math.round(pic.width*k);c.height=Math.round(pic.height*k);
-    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(pic,0,0,c.width,c.height);
-    const items=(await ocr.page(c)).map(i=>({...i,y:c.height-i.y}));c.width=c.height=0;return {...find(R.toLines(items,1)),scanned:true}}
-  finally{pic.close();ocr.close()}}
+  return {...find(await R.imageLines(file,{side:2300,up:3})),scanned:true}}
 
 /* ---- screen ---- */
 const FIELDS=[['name','שם'],['id','מספר מזהה'],['bank','בנק'],['branch','סניף'],['account','מספר חשבון'],['iban','IBAN']];

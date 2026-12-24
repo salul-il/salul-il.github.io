@@ -146,14 +146,15 @@ const MAXPAGES=1000,MAXITEMS=5e5,MAXPIXELS=1.5e8,MAXPICTURE=3e8,MAXPART=5e7,MAXP
 const tooBigPdf=()=>fail('big','בקובץ יש יותר מדי תוכן, ולכן הקריאה נעצרה. שמרו קובץ רק עם העמודים הדרושים ונסו שוב.');
 /* the result of p, or a "too slow" error when it does not come in time */
 function inTime(p,ms){let t;return Promise.race([p,new Promise((ok,no)=>{t=setTimeout(()=>no(slow()),Math.max(0,ms))})]).finally(()=>clearTimeout(t))}
-/* a picture of one page (a photo from a phone): the same lines as pdfLines, always read by ocr.js */
-async function imageLines(file){
+/* a picture of one page (a photo from a phone): the same lines as pdfLines, always read by ocr.js.
+   side: the longer side of the picture that is read, up: how many times a small picture may be enlarged */
+async function imageLines(file,{side=4000,up=1}={}){
   if(file.size>MAX)throw fail('big','התמונה גדולה מ-20 MB.');
   let b,ocr;try{b=await createImageBitmap(file)}catch(e){throw fail('bad','לא הצלחתי לפתוח את התמונה. אפשר לקרוא JPG או PNG.')}
-  const k=Math.min(1,4000/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+  const k=Math.min(up,side/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();
-  try{ocr=await window.MosditOcr.open()}catch(e){throw fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט לתמונות. בדקו את החיבור לרשת ונסו שוב.')}
-  try{return toLines((await ocr.page(c)).map(i=>({...i,y:c.height-i.y})),1)}finally{c.width=c.height=0;ocr.close()}
+  try{ocr=await inTime(window.MosditOcr.open(),SCANMS)}catch(e){throw fail('ocr','לא הצלחתי לטעון את זיהוי הטקסט לתמונות. בדקו את החיבור לרשת ונסו שוב.')}
+  try{return toLines((await inTime(ocr.page(c),SCANMS)).map(i=>({...i,y:c.height-i.y})),1)}finally{c.width=c.height=0;ocr.close()}
 }
 
 /* what the file really is, by its first bytes (the extension may be wrong) */
