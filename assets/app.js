@@ -79,7 +79,8 @@ const T=[
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',c:'#2b6cb0',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המקסימלי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',c:'#0369a1',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
  {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',c:'#7c3aed',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
- {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד לפי אחוזי הניכויים וההפרשות.'},
+ {id:'people',cat:'staff',name:'פרטי עובדים והודעה לעובד',c:'#0f766e',desc:'פרטים אישיים, דירוג, פנסיה וקרן השתלמות, הפרשות לפי סוג המשרה, והודעה לעובד על תנאי העבודה להורדה. מוצפן ונשמר בדפדפן בלבד.'},
+ {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',c:'#4c51bf',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
  {id:'cohort',cat:'year',name:'שנתונים לפי שכבה',c:'#b7791f',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',c:'#4a5568',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
  {id:'dates',cat:'misc',name:'תאריכים וימי עבודה',c:'#c05621',desc:'הפרש בין תאריכים, ימי עבודה (א׳–ה׳) והוספת ימים לתאריך.'}
@@ -428,7 +429,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
   stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditPayments.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };
