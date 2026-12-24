@@ -125,14 +125,14 @@ function load(o){const s=fresh(),d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
   if(MosditCohort.HEB[o.year])s.year=+o.year;s.draft=o.draft===true;s.need=MosditStudentCard.cleanNeed(o.need);return Object.assign(s,MosditScope.kept(o))}
 
 /* ---------- screen ---------- */
-const TABS=[['list','המצבת'],['fund','מול התקצוב'],['track','שווי מעבר מסלול'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
+const TABS=[['list','המצבת'],['fund','מול התקצוב'],['track','שווי מעבר מסלול'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['office','אישורים ורשימות'],['next','השנה הבאה']];
 const SHOW=300;
 function students(m,t,H){
   const {esc,num,nf,nf0,ils,ils0,toast,topicHead,readFile,sacalRows}=H;if(!S)S=fresh();
   let edit=null,last={g:'',p:'',track:'',from:''},filter={q:'',c:'',bad:false};
   m.innerHTML=topicHead(t)+`<p class="note">פרטי התלמידים נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>
    <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-st="${k}">${n}</button>`).join('')}</div><div id="sbody"></div>`;
-  const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,track,report,cards,next})[k](b)};
+  const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,track,report,cards,office,next})[k](b)};
   const touch=()=>{S.dirty=true};
   const notes=c=>c.errors.map(x=>`<div><b>לתקן:</b> ${esc(x)}</div>`).join('')+c.warns.map(x=>`<div class="note">לבדוק: ${esc(x)}</div>`).join('')||'תקין';
   const dt=d=>d?d.split('-').reverse().join('.'):'';
@@ -196,6 +196,7 @@ function students(m,t,H){
   const track=b=>{const by={};if(S.theirs.length)diff(S.list,S.theirs,iso(new Date())).move.forEach(({s,t})=>{if(!s.track||!t.track||s.track===t.track||!s.g)return;const k=[String(s.g).padStart(2,'0')+String(s.p||1).padStart(2,'0'),t.track,s.track].join('|');by[k]=(by[k]||0)+1});
     MosditMucarim.trackTab(b,S.trk=S.trk||MosditMucarim.freshTrack(),H,Object.entries(by).map(([k,n])=>{const [cls,from,to]=k.split('|');return {cls,from,to,n}}))};
   const cards=b=>MosditStudentCard.tab(b,{S,H,today:iso(new Date()),label,inOn,touch,redraw:()=>go('cards')});
+  const office=b=>MosditOffice.pupils(b,{S,H,today:iso(new Date()),label,inOn,redraw:()=>go('office')});
 
   function fund(b){const $=s=>b.querySelector(s),file=S.sacal.length>0,months=[...new Set(S.sacal.map(r=>r.m))].sort((x,y)=>x.slice(3)+x.slice(0,2)<y.slice(3)+y.slice(0,2)?-1:1);
     if(file&&!months.includes(S.month))S.month=months[months.length-1];if(!/^\d{2}\/\d{4}$/.test(S.month)){const d=iso(new Date());S.month=d.slice(5,7)+'/'+d.slice(0,4)}
@@ -268,6 +269,6 @@ function students(m,t,H){
   S.imp=null;go(S.tab);
 }
 window.addEventListener('beforeunload',e=>{if(S&&S.dirty)e.preventDefault()});
-window.MosditStudents={reset(){S=null;MosditStudentCard.reset()},owner:()=>S&&{x:S,empty:!S.list.length&&!S.theirs.length,touch(){S.dirty=true}},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
+window.MosditStudents={reset(){S=null;MosditStudentCard.reset();MosditOffice.reset()},owner:()=>S&&{x:S,empty:!S.list.length&&!S.theirs.length,touch(){S.dirty=true}},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
 Object.assign(window.MosditCalcs,{students});
 })();

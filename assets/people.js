@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const C=window.MosditContrib,N=window.MosditNotice,NOTE='people',APP='mosdit-people',MIN=10;
-const TABS=[['card','פרטי עובד'],['list','רשימת העובדים'],['contrib','הפרשות'],['notice','הודעה לעובד'],['file','המעסיק וגיבוי']];
+const TABS=[['card','פרטי עובד'],['list','רשימת העובדים'],['contrib','הפרשות'],['notice','הודעה לעובד'],['cert','אישור העסקה'],['file','המעסיק וגיבוי']];
 const FAMILY=[['','—'],['s','רווק'],['m','נשוי'],['d','גרוש'],['w','אלמן']];
 const RANKS=['אופק חדש','עוז לתמורה','ללא רפורמה, עולם ישן','דירוג מינהלי','חוזה אישי'];
 const TEXT={name:80,idn:9,phone:20,mail:120,street:120,city:60,zip:10,kids:3,rank:60,grade:20,sen:5,pfund:100,efund:100,scope:6,gross:12,base:12,duties:400,boss:100,basisx:80,dayh:6,weekh:6,rest:40};
@@ -95,7 +95,7 @@ function flush(){clearTimeout(timer);timer=0;if(!D||!dirty||!user)return q;const
   q=q.then(async()=>{const s=await seal(d,w);await LocalFiles.setNote(u,NOTE,s,await seal(more(d),w))}).catch(()=>{if(g===gen)dirty=true;MosditAuth.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.')});return q}
 const touch=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,900)};
 /* sign-out: what was typed is saved first, and then nothing readable stays in the page */
-function reset(){flush();gen++;D=null;pass='';user=null}
+function reset(){flush();gen++;D=null;pass='';user=null;MosditOffice.reset()}
 
 /* ---------- screen ---------- */
 function people(m,t,H){
@@ -201,6 +201,8 @@ function people(m,t,H){
     bind(p,d=>{if(d.k==='fixed')$('#ne').hidden=!p.fixed;calc()});calc();
     $('#np').onclick=()=>{p.pays.push({name:p.pays.length?'':'שכר יסוד',var:false,amount:'',when:'עד 9 לחודש'});touch();draw()};m.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{p.pays.splice(+b.dataset.px,1);touch();draw()});
     $('#nw').onclick=()=>MosditExport.file({what:'הודעה לעובד',count:1,name:'הודעה לעובד '+p.name.replace(/[\\/:*?"<>|]/g,'')+'.docx',body:l=>N.docx([...out.blocks,{c:l}])});$('#nr').onclick=()=>MosditExport.print('הודעה לעובד',1)},
+
+  cert(){if(none())return;const p=person(),b=B();MosditOffice.staff(b,{p,e:empOf(p),pick:pick(p),H,today:C.todayIL(),redraw:draw});$('#pw').onchange=e=>{who=e.target.value;draw()}},
 
   file(){const e=empOf(MosditScope.mark()),where=MosditScope.split()&&MosditScope.chosen()?esc(MosditScope.label(MosditScope.mark())):'',g=(k,l,x='')=>`<label class="f">${l}<input data-e="${k}" value="${esc(e[k])}" maxlength="${EMP[k]}" autocomplete="off" ${x}></label>`;
     B().innerHTML=`<div class="panel"><h2>פרטי המעסיק</h2>${where?`<p class="note">מה שמקלידים כאן יופיע רק בהודעות לעובדים של ${where}. עד שמשנים משהו, מוצגים כאן הפרטים הכלליים.</p>`:''}<div class="fl">${g('name','שם העמותה או החברה')}${g('num','מספר עמותה או חברה','data-check="corp" inputmode="numeric" dir="ltr"')}${g('addr','מען')}${g('union','ארגון העובדים שצד להסכם הקיבוצי, אם יש')}${g('unionaddr','מען ארגון העובדים')}</div></div>
