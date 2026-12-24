@@ -169,6 +169,7 @@ function dashboard(m){
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
   /* added when the answer comes, so the dashboard does not wait for it */
   MosditMailIn.waiting().then(n=>{const a=m.querySelector('[data-mailin]');if(n&&a&&!a.nextElementSibling)a.insertAdjacentHTML('afterend',` <a class="pill st-pending" href="#mailin">${n===1?'הצעה אחת מחכה':n+' הצעות מחכות'} לאישור</a>`)});
+  if(allowed(topicById('cash')))MosditBankCard.show(m.querySelector('.wins'),{esc,ils});
 }
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
     return `<a class="drawer" href="#${esc(t.id)}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}${t.org?'':`<small>${mine.length} חישובים שמורים</small>`}</a>`}).join('')}
@@ -500,7 +501,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditCash.reset();MosditBankCard.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* used by the calendar (info.js) */
   tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),
