@@ -30,11 +30,30 @@ async function del(key){
   try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return}
   S.items=S.items.filter(x=>x.key!==key);refresh();
 }
-async function saveCalc(topic,label,value,detail){
+async function saveCalc(topic,label,value,detail,inputs){
   /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
   logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
-  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',ts:Date.now()}))toast('נשמר בתיק');
+  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),ts:Date.now()}))toast('נשמר בתיק');
 }
+/* ---------- opening a saved calculation again ---------- */
+/* What the user typed under root, to pass to saveCalc: {field: value}. Files are never included, and empty fields
+   are left out. Keys that start with _ are free for the calculator's own state (for example which button is pressed). */
+const fieldKey=e=>e.id||(e.dataset.y?e.dataset.y+'.'+e.dataset.k:e.dataset.i!=null?e.dataset.i+'.'+e.dataset.c:'');
+const fieldsIn=root=>[...root.querySelectorAll('input:not([type=file]),select,textarea')].filter(fieldKey);
+function formState(root){const o={};fieldsIn(root).forEach(e=>{const box=e.type==='checkbox',v=box?e.checked:e.value,d=box?e.defaultChecked:e.defaultValue||'';
+  if(v!==d||(v&&!box))o[fieldKey(e)]=v});return o}
+/* Called by a calculator when its screen is ready. If the user opened a saved calculation, fills the fields the same
+   way typing does, and then calls after(saved) for whatever is not a plain field. */
+let opening=null;
+function reopen(root,t,after){
+  if(!opening||opening.topic!==t.id)return;const c=opening,o=c.inputs;opening=null;
+  fieldsIn(root).forEach(e=>{const k=fieldKey(e);if(!(k in o))return;
+    if(e.type==='checkbox')e.checked=!!o[k];else if(e.tagName==='SELECT'&&![...e.options].some(x=>x.value===String(o[k])))return;else e.value=o[k];
+    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))});
+  if(after)after(o);
+  toast('נפתח החישוב השמור')}
+function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)return;opening=c;
+  if(location.hash==='#'+c.topic)route();else location.hash=c.topic}
 
 /* ---------- built-in topics ---------- */
 /* Categories: each has its own screen (#cat-<id>) listing its topics; each topic has its own screen. */
@@ -103,21 +122,27 @@ function dashboard(m){
 function drawers(tp,cs){return tp.map(t=>{const mine=cs.filter(c=>c.topic===t.id);const l=mine[0];
     return `<a class="drawer" href="#${esc(t.id)}" style="--c:${t.c}"><h3>${esc(t.name)}</h3>${l?`<div class="v">${esc(l.value)}</div><small>${esc(l.label)}</small>`:`<small>${esc(t.desc)}</small>`}<small>${mine.length} חישובים שמורים</small></a>`}).join('')}
 function catPage(m,k){const cs=calcs();
-  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
+  m.innerHTML=`<h1>${esc(k.name)}</h1><p class="lead">${esc(k.desc)}</p><h2 class="vh">נושאים</h2><div class="grid">${drawers(catTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>
   <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(cs.filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}).slice(0,12),true)}</div>`}
 function histList(list,showTopic){
   if(!list.length)return '<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>';
-  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);return `<li><div class="t">${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span><button class="x" data-del="${esc(c.key)}" aria-label="מחיקה">×</button></li>`}).join('')+'</ul>';
+  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);return `<li><div class="t">${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span>${c.inputs&&t?`<button class="link" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" aria-label="מחיקה">×</button></li>`}).join('')+'</ul>';
 }
 function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
-function refresh(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
+/* A screen that is drawn again keeps the keyboard focus: on the same control, or on the screen itself if it is gone. */
+function refresh(){const a=document.activeElement,inMain=!!(a&&a.closest&&a.closest('#main')),d=a&&a.dataset||{},f=a&&a.closest&&a.closest('.tadd');
+  redraw();
+  if(!inMain||a.isConnected)return;
+  const same=d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
+  ((same&&$('#main '+same))||$('#main')).focus({preventScroll:true})}
+function redraw(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=histList(calcs().filter(c=>c.topic===h.dataset.t))}
 
 /* ---------- VAT & percent ---------- */
 function vat(m,t){
   const st={mode:'add'};
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>מע״מ</h2>
-   <div class="seg" id="vm"><button data-m="add" aria-pressed="true">הוספת מע״מ</button><button data-m="ext" aria-pressed="false">חילוץ מסכום כולל</button></div>
+   <div class="seg" id="vm" role="group" aria-label="סוג החישוב"><button data-m="add" aria-pressed="true">הוספת מע״מ</button><button data-m="ext" aria-pressed="false">חילוץ מסכום כולל</button></div>
    <div class="fl" style="margin-top:14px"><label class="f">סכום (₪)<input id="va" type="number" inputmode="decimal"></label><label class="f">שיעור מע״מ %<input id="vr" type="number" inputmode="decimal" value="18"></label></div>
    <h2 class="sec">אחוזים</h2><div class="fl"><label class="f">כמה זה<input id="pp" type="number"></label><label class="f">אחוז מתוך<input id="pb" type="number"></label></div>
    <div class="fl" style="margin-top:14px"><label class="f">ערך ישן<input id="po" type="number"></label><label class="f">ערך חדש<input id="pn" type="number"></label></div>
@@ -133,7 +158,8 @@ function vat(m,t){
     st.out={net,v,g};};
   m.querySelectorAll('#vm button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;m.querySelectorAll('#vm button').forEach(x=>x.setAttribute('aria-pressed',x===b));up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v))};
+  $('#vs').onclick=()=>{if(!num($('#va').value)){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,(st.mode==='add'?'הוספת מע״מ ל-':'חילוץ מע״מ מ-')+ils($('#va').value),ils(st.mode==='add'?st.out.g:st.out.net),'מע״מ '+ils(st.out.v),{...formState(m),_mode:st.mode})};
+  reopen(m,t,o=>{const b=m.querySelector(`#vm [data-m="${o._mode==='ext'?'ext':'add'}"]`);b.click()});
 }
 
 /* ---------- loan ---------- */
@@ -142,7 +168,7 @@ function loan(m,t){
    <label class="f">סכום ההלוואה (₪)<input id="lp" type="number"></label>
    <label class="f">ריבית שנתית %<input id="lr" type="number" step="0.01"></label>
    <label class="f">תקופה (חודשים)<input id="ln" type="number"></label></div>
-   <div class="seg" style="margin-top:14px" id="lq">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
+   <div class="seg" style="margin-top:14px" id="lq" role="group" aria-label="תקופה מהירה">${[12,36,60,120,240,360].map(n=>`<button data-n="${n}" aria-pressed="false">${n/12} שנים</button>`).join('')}</div>
    <div class="scroll sec"><table><thead><tr><th>שנה</th><th class="n">קרן</th><th class="n">ריבית</th><th class="n">יתרה בסוף</th></tr></thead><tbody id="lt"></tbody></table></div></div>
    <div class="res"><div class="lab">החזר חודשי (שפיצר)</div><div class="big" id="lb"></div><dl id="ld"></dl><div class="bar" id="lbar"><span></span></div><div class="note">לבן: קרן · שקוף: ריבית</div><div class="row"><button class="btn l" id="ls">שמור בתיק</button></div></div></div>`+topicHist(t);
   let o={};
@@ -156,7 +182,8 @@ function loan(m,t){
     m.querySelectorAll('#lq button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n));};
   m.querySelectorAll('#lq button').forEach(b=>b.onclick=()=>{$('#ln').value=b.dataset.n;up()});
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int))};
+  $('#ls').onclick=()=>{if(!o.P){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,`הלוואה ${ils0(o.P)} · ${$('#lr').value}% · ${o.n} ח׳`,ils(o.pm)+' לחודש','סך ריבית '+ils0(o.int),formState(m))};
+  reopen(m,t);
 }
 
 /* ---------- dates ---------- */
@@ -180,7 +207,8 @@ function dates(m,t){
     $('#dbg').textContent=nf0.format(days*sg)+' ימים';
     $('#dd').innerHTML=`<dt>ימי עבודה (א׳–ה׳)</dt><dd>${wd}</dd><dt>שבועות</dt><dd>${nf.format(days/7)}</dd><dt>חודשים (בערך)</dt><dd>${nf.format(days/30.4375)}</dd><dt>תאריך אחרי הוספה</dt><dd>${esc(fd(r))}</dd>`;};
   m.querySelectorAll('input,select').forEach(i=>i.oninput=up);up();
-  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,o.days+' ימים',o.wd+' ימי עבודה');
+  $('#ds').onclick=()=>saveCalc(t.id,`${$('#da').value} עד ${$('#db').value}`,o.days+' ימים',o.wd+' ימי עבודה',formState(m));
+  reopen(m,t);
 }
 
 /* ---------- custom topics ---------- */
@@ -213,7 +241,8 @@ function custom(m,t){
    <div class="res"><div class="lab">${esc(c.resLabel||'תוצאה')}</div><div class="big" id="cb"></div><div class="row"><button class="btn l" id="cs">שמור בתיק</button></div></div></div>`+topicHist(t);
   let v;const up=()=>{try{v=fn(...fs.map(f=>num($('#cf-'+f.k).value)))}catch(e){v=NaN}$('#cb').textContent=fmtU(v,c.unit)};
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
-  $('#cs').onclick=()=>saveCalc(t.id,fs.map(f=>f.lab+' '+$('#cf-'+f.k).value).join(' · '),fmtU(v,c.unit));
+  $('#cs').onclick=()=>saveCalc(t.id,fs.map(f=>f.lab+' '+$('#cf-'+f.k).value).join(' · '),fmtU(v,c.unit),'',formState(m));
+  reopen(m,t);
   let armed=false;$('#cdel').onclick=async()=>{if(!armed){armed=true;$('#cdel').textContent='ללחוץ שוב למחיקה';return}
     for(const x of calcs().filter(x=>x.topic===t.id))await del(x.key);await del(c.key);location.hash='dashboard'};
 }
@@ -254,7 +283,7 @@ function budget(m,t){
    <label class="f">קובץ SACAL (שכ״ל)<input id="bs" type="file" accept=".csv,text/csv"></label>
    <label class="f">קובץ MUCARIM (מוכרים)<input id="bm" type="file" accept=".csv,text/csv"></label>
    <label class="f">חודש תחולה<select id="bmon"></select></label></div>
-   <p class="note" id="bsrc"></p></div>
+   <p class="note" id="bsrc"></p><p class="note" id="bopen" role="status"></p></div>
     <div class="res"><div class="lab">תקציב כולל לחודש <span id="bml"></span>, אחרי השינויים</div><div class="big" id="btot"></div><dl id="bdl"></dl><div class="note" id="bctl"></div><div class="row"><button class="btn l" id="bsv">שמור בתיק</button><button class="btn l" id="bcp">העתקת סיכום</button></div></div></div>
    <div class="sec"><h2>שכ״ל לפי כיתה ומסלול</h2><p class="note">שנו „שעות חדש״ לכל כיתה ומסלול שמשתנים. שורות עם שינוי מסומנות בצהוב.</p>
      <div class="scroll"><table><thead><tr><th>כיתה</th><th>מסלול</th><th class="n">תלמידים</th><th class="n">שעות</th><th class="n">שעות חדש</th><th class="n">עלות שעה</th><th class="n">לפני</th><th class="n">אחרי</th></tr></thead><tbody id="bst"></tbody><tfoot id="bsf"></tfoot></table></div></div>
@@ -264,6 +293,8 @@ function budget(m,t){
     if(!ms.includes(B.month))B.month=ms[ms.length-1]||'';
     $('#bmon').innerHTML=ms.map(x=>`<option ${x===B.month?'selected':''}>${esc(x)}</option>`).join('');
     $('#bsrc').textContent=!B.sacal.length&&!B.muc.length?'העלו את שני קובצי ה-CSV של משרד החינוך (SACAL ו-MUCARIM) של המוסד. הקבצים נקראים בדפדפן בלבד ולא נשמרים.':`נטענו ${B.sacal.length} שורות שכ״ל ו-${B.muc.length} שורות מוכרים. מוצגת תחולת ${B.month} בלבד, ללא רטרו.`;calc()};
+  /* A saved budget keeps the changes the user made, never the rows of the files: the files are chosen again. */
+  let want=null;
   let out={};
   const calc=()=>{const S0=B.sacal.filter(r=>r.m===B.month),M0=B.muc.filter(r=>r.m===B.month);
     let h0=0,h1=0,s0=0,s1=0;
@@ -280,15 +311,19 @@ function budget(m,t){
     const ctl=Math.abs(B.sacal.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-s0)+Math.abs(B.muc.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-m0);
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
-  $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};calc()};
+  $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
   const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f);
       if(kind==='s')B.sacal=sacalRows(rows);else B.muc=mucRows(rows);B.hours={};B.aff={};
-      const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];fill();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
+      const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];
+      if(want){const has=B.sacal.concat(B.muc).some(r=>r.m===want._month);if(has){B.month=want._month;B.hours={...want._hours};B.aff={...want._aff}}
+        fill();$('#bopen').textContent=!has?`בקובץ אין שורות לחודש ${want._month} של החישוב השמור.`:!B.sacal.length||!B.muc.length?'השינויים השמורים הוחזרו. בחרו גם את הקובץ השני, אם היה.':Math.abs(out.before-want._before)<1?'השינויים השמורים הוחזרו, והסכום לפני השינוי זהה לזה שנשמר.':'שימו לב: הסכום לפני השינוי שונה מזה שנשמר. ודאו שאלה אותם קבצים.'}
+      else fill();toast('הקובץ נטען')}catch(er){toast('לא ניתן לקרוא את הקובץ')}};
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
-  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before))};
+  $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before})};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
     try{await navigator.clipboard.writeText(txt);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה')}};
   fill();
+  reopen(m,t,o=>{want=o;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}});fill();$('#bopen').textContent=`נפתח חישוב שמור לחודש ${o._month}. בחרו שוב את הקבצים של החודש, והשינויים שעשיתם יוחזרו.`});
 }
 
 /* ---------- routing ---------- */
@@ -333,8 +368,8 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,readFile,readBook,csv,xlDate,findCol});
-function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
+const H=()=>({esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol});
+function route(){const id=location.hash.slice(1)||'dashboard';renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
   if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
@@ -342,12 +377,28 @@ function route(){const id=location.hash.slice(1)||'dashboard';renderNav();
   else if(id==='new-topic')newTopic(m);
   else if(id==='versions')versions(m);
   else if(id==='search')window.MosditSearch.page(m);
+  else if(id==='support')window.MosditSupport.page(m);
   else if(id==='activity')activity(m);
   else if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);k?cats().includes(k)?catPage(m,k):Lic.notIncluded(m,k.name):dashboard(m)}
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
+  arrived(m);
   window.scrollTo(0,0)}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel)});
+/* After every change of screen: the tab title, the keyboard focus, and the current item in the phone menu. */
+let first=true;
+function arrived(m){
+  const h=m.querySelector('h1');document.title=h?h.textContent+' · מוסדית':'מוסדית';
+  if(!first&&document.activeElement!==$('#q'))m.focus({preventScroll:true});first=false; // typing in the search box goes on
+  const nav=$('#nav'),c=nav.querySelector('[aria-current]');
+  if(c&&nav.scrollWidth>nav.clientWidth){const a=c.getBoundingClientRect(),b=nav.getBoundingClientRect();nav.scrollLeft+=a.left+a.width/2-b.left-b.width/2}
+}
+/* A table wider than the screen can be scrolled with the keyboard too. */
+function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
+  if(e.scrollWidth<=e.clientWidth+1){if(e.dataset.wide){['tabindex','role','aria-label','data-wide'].forEach(x=>e.removeAttribute(x))}return}
+  if(!e.dataset.wide){e.dataset.wide='1';e.tabIndex=0;e.setAttribute('role','group');e.setAttribute('aria-label','טבלה, אפשר לגלול לצדדים')}})}
+let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
+new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel)});
 const taskOf=k=>tasks().find(x=>x.key===k);
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.tk){const o=taskOf(el.dataset.tk)||{kind:'task',key:el.dataset.tk,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{done:el.checked}))}
@@ -363,14 +414,14 @@ window.MosditApp={
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
-  stop(){S.items=[];Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML=''},
   /* what search.js looks in: only this user's rows, and only topics their license includes */
-  searchIndex(){const may=t=>!window.MosditLicense||MosditLicense.has(t.id),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
+  searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
       {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
-      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
+      {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
+  stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+    window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()
 };

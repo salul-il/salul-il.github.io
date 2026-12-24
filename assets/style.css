@@ -333,3 +333,21 @@ input.bad{border-color:#c53030!important;box-shadow:0 0 0 2px rgba(197,48,48,.15
 .find{flex:0 1 240px;min-width:110px}
 .find input{color:var(--ink);min-height:36px;padding:4px 12px;font-size:14px}
 @media(max-width:600px){.top{padding-block:8px;gap:8px}.find{flex:1 1 100%;order:3}}
+
+/* ---------- accessibility and phones (Dec 2026) ---------- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;top:8px;inset-inline-start:8px;z-index:20;background:var(--surface);color:var(--ink);border:2px solid var(--acc);border-radius:8px;padding:8px 16px}
+.skip:not(:focus){clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden}
+#main:focus{outline:0}
+.scroll:focus-visible,summary:focus-visible,.seg button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(max-width:900px){
+  input,select,textarea{font-size:16px} /* below 16px an iPhone zooms the page when a field is tapped */
+  .tlist .due,table.rt td select,td input{font-size:16px}
+}
+@media(max-width:480px){
+  .hist li{flex-wrap:wrap}
+  .hist .t{flex:1 1 100%}
+  .hist .v{margin-inline-end:auto;white-space:normal;overflow-wrap:anywhere}
+  .res .big{font-size:clamp(26px,9.5vw,40px);white-space:normal;overflow-wrap:anywhere}
+  .tabs{grid-template-columns:auto auto auto}
+}

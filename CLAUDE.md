@@ -34,7 +34,7 @@
 
 ## פונקציות עזר משותפות (מגיעות לכל מחשבון ב-`H`)
 
-`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, readFile, readBook, csv, xlDate, findCol`.
+`H()` ב-`app.js` מחזיר: `esc, num, nf, nf0, ils, ils0, toast, saveCalc, topicHead, topicHist, formState, reopen, readFile, readBook, csv, xlDate, findCol`.
 
 | פונקציה | מה היא עושה |
 |---|---|
@@ -47,11 +47,13 @@
 | `csv(text)` | מפרק טקסט CSV לשורות |
 | `xlDate(s)` | מספר תאריך של אקסל (למשל 45658) ל-`Date`, או `null` |
 | `findCol(hdr, names)` | מוצא עמודה לפי כותרת (אחת מכמה אפשרויות), או ‎-1 |
-| `saveCalc(topic, label, value, detail)` | שמירת תוצאה בתיק המשתמש (דרך `Backend`) |
+| `saveCalc(topic, label, value, detail, inputs)` | שמירת תוצאה בתיק המשתמש (דרך `Backend`). `inputs` הם הערכים שהוקלדו, ובלעדיהם אין כפתור „פתיחה” ליד החישוב |
+| `formState(root)` | הערכים שהוקלדו בשדות שבתוך `root`, בשביל `inputs`. קבצים לא נכללים. מצב שאינו שדה מוסיפים במפתח שמתחיל ב-`_` |
+| `reopen(root, t, after)` | נקרא בסוף כל מחשבון ששומר: אם המשתמש פתח חישוב שמור, ממלא את השדות, ואז קורא ל-`after(inputs)` |
 | `topicHead(t)`, `topicHist(t)` | כותרת המסך ורשימת השמורים בנושא |
 | `toast(msg)` | הודעה קצרה למשתמש |
 
-מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.MosditSearch` (חיפוש; מסך או סוג נתונים חדש מתווסף ב-`MosditApp.searchIndex`), `window.MosditAccountData` (הורדת נתוני חשבון ומחיקתו; טבלה חדשה עם מידע של משתמש מתווספת ל-`export_account` ב-`supabase/account-data.sql`), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
+מודולים נוספים: `window.Expr` (נוסחאות בטוחות, בלי eval), `window.MosditValidate` (ספרות ביקורת), `window.MosditSearch` (חיפוש; מסך או סוג נתונים חדש מתווסף ב-`MosditApp.searchIndex`), `window.MosditAccountData` (הורדת נתוני חשבון ומחיקתו; טבלה חדשה עם מידע של משתמש מתווספת ל-`export_account` ב-`supabase/account-data.sql`), `window.LocalFiles` (קבצים והעדפות בדפדפן בלבד), `window.MosditReaders` (קריאת xlsx ושורות טקסט מ-PDF, בדפדפן; עם `scan:true` גם עמודים סרוקים), `window.MosditOcr` (זיהוי טקסט בדפדפן: עברית למילים, אנגלית למספרים), `window.MitarData` (שורות של קובץ מיתר וסיווג הנושאים), `window.MOSDIT_REFORMS` (טבלאות רפורמה), `window.MosditErrors` (רישום שגיאות טכניות ומסך „תקלות באתר”), `window.MosditLicense` (מה הרישיון כולל: `has(מזהה נושא)`, עמוד הרישיון והטופס של המנהל), `window.MosditSupport` (פניות למנהל המערכת), `window.Backend` (הקובץ היחיד שמדבר עם Supabase).
 
 כשמוסיפים פונקציית עזר שעוד מחשבון יכול להשתמש בה: מגדירים אותה פעם אחת ב-`app.js`, מוסיפים אותה ל-`H()` ולטבלה הזו.
 
@@ -74,6 +76,9 @@
 - **שינוי בקובץ SQL**: מריצים `scripts/test-db.sh` (PostgreSQL 17 מקומי וריק), ומוסיפים בדיקה ב-`supabase/tests` לכל טבלה או פונקציה חדשה. קובץ SQL חדש מוסיפים גם לרשימה ב-`scripts/test-db.sh`. אותן בדיקות רצות לבד בכל בקשת מיזוג.
 - **הסודות בכספת** נקראים `mosdit_*`. עד שמריצים את `supabase/rename-secrets.sql`, במסד החי הם עדיין `cnet_*`, ולכן `schema.sql` ו-`notify-setup.sql` עוצרים שם בהודעה.
 - **Cloudflare**: `scripts/build-site.sh` מעתיק ל-`dist` רק את קובצי האתר. קובץ חדש בתיקייה הראשית שהאתר צריך מוסיפים גם שם. ענף שאינו `main` לא מתחבר למסד החי.
+- **פתיחה מחדש של חישוב שמור**: שומרים רק מה שהמשתמש הקליד. לא שומרים שורות מקובץ, שמות עובדים או תלמידים, או תוצאה שאפשר לחשב שוב.
+- **נגישות וטלפון**: לכל שדה תווית, לקבוצת כפתורים `role="group"` עם `aria-label`, טבלה רחבה בתוך `.scroll`, וטקסט לקורא מסך בלבד במחלקה `vh`. שום מסך לא רחב מ-320 פיקסלים.
+- אין משאבים מאתרים אחרים: הגופן ב-`assets/fonts`.
 - אין `eval` או `new Function` (מדיניות האבטחה של האתר אוסרת).
 - ממשק בעברית, מימין לשמאל. הערות בקוד באנגלית.
 - לא להריץ את `supabase/schema.sql` מחדש על המסד החי בלי לבדוק קודם מה יש במסד ואין במאגר.

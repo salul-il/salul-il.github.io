@@ -84,6 +84,12 @@ window.Backend=Object.freeze({
   async logClientError(ver,screen,place,message){try{await sb.rpc('log_client_error',{ver,screen,place,message})}catch(e){}},
   async errorList(){const {data,error}=await sb.from('client_errors').select('last_at,hits,version,screen,place,message').order('last_at',{ascending:false}).limit(500);chk(error);return data||[]},
   async errorClear(){const {error}=await sb.rpc('admin_clear_errors');chk(error)},
+  /* ---- messages to the system admin (supabase/support.sql) ---- */
+  async supportList(){const id=await myId();
+    const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
+  async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
+  async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
+  async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
 
   /* audit log: written by the database itself (supabase/audit-log.sql). Newest first; pass the last id for older rows */
   async auditList(beforeId,limit){

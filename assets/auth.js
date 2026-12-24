@@ -255,6 +255,11 @@ $('#mf-out').addEventListener('click',async()=>{await Backend.signOut();lock('lo
 
 for(const b of document.querySelectorAll('#tabs button'))b.addEventListener('click',()=>show(b.dataset.v));
 for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>show(b.dataset.go));
+/* arrow keys move between the tabs (right to left) */
+$('#tabs').addEventListener('keydown',e=>{const d=e.key==='ArrowLeft'?1:e.key==='ArrowRight'?-1:0;if(!d)return;
+  const t=[...document.querySelectorAll('#tabs button')].filter(b=>!b.hidden),n=t[(t.indexOf(document.activeElement)+d+t.length)%t.length];
+  e.preventDefault();show(n.dataset.v);setTimeout(()=>n.focus(),0)});
+$('#skip').addEventListener('click',()=>$('#main').focus());
 $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch(e){msg(heb(e))}});
 $('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
 
@@ -308,7 +313,8 @@ window.MosditAccount=async function(m){
    <section class="panel"><h2>נעילה אחרי חוסר פעילות</h2><p>אם לא נוגעים במערכת בזמן הזה, היא ננעלת ומבקשת להיכנס שוב.</p>
     <label class="f">לנעול אחרי<select id="idle-min">${IDLE_CHOICES.map(v=>`<option value="${v}" ${v===idleOf(u)?'selected':''}>${v<60?v+' דקות':v===60?'שעה':'שעתיים'}</option>`).join('')}</select></label></section>
    <section class="panel"><h2>מכשירים</h2><p>אם נכנסת ממחשב לא שלך, אפשר לנתק את כל המכשירים בבת אחת.</p><button class="btn g" id="all-out" type="button">ניתוק מכל המכשירים</button></section>
-   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
+   <section class="panel"><h2>${isAdmin?'פניות מהמשתמשים':'פנייה למנהל המערכת'}</h2><p>${isAdmin?'תקלות, שאלות והצעות ששלחו המשתמשים.':'תקלה, שאלה או הצעה? כתבו למנהל המערכת וקבלו תשובה כאן, באתר.'}</p><a class="btn g" href="#support">${isAdmin?'לרשימת הפניות':'כתיבת פנייה'}</a></section>
+   <section class="panel"><h2>מחיקת הנתונים</h2><p>מוחק את כל החישובים, הנושאים והמשימות שלך, את הפניות למנהל המערכת, את יומן הפעילות, ואת הקבצים ששמרת בדפדפן הזה. קבצים ששמרת במכשיר אחר נמחקים רק ממנו. אי אפשר לבטל.</p><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></section>
   </div>`;
   eyes(m);
   MosditAccountData.account(m.querySelector('.acc'),isAdmin);

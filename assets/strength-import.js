@@ -155,6 +155,9 @@ function mount({m,H,fields,Y,changed}){
     blocked(){for(const [y] of Y){const d=imp[y];if(!d)continue;const open=d.accounts.some(a=>!a.k),ok=d.ok.every(Boolean);if(open||!ok){$('#ty').value=y;show();const e=$(open?'#tr tr.ch select':'#tr [data-tc]:not(:checked)');if(e)e.focus();
       return open?'יש חשבונות במאזן הבוחן שלא שויכו לסעיף. בחרו להם סעיף למעלה.':'צריך לאשר למעלה את הבדיקה של המאזן שנקלט.'}}return null},
     /* fields whose amount did not come straight from the trial balance */
+    /* the marks next to fields, to keep with a saved calculation and to put back when it is opened */
+    marks:()=>({cur:{...mark.cur},prev:{...mark.prev}}),
+    restore(o){for(const [y] of Y)for(const [k,src] of Object.entries(o&&o[y]||{}))if(field(y,k))setMark(y,k,String(src))},
     derived:()=>Y.flatMap(([y,n])=>Object.keys(mark[y]).map(k=>`${n}, ${label(k)}: ${mark[y][k]}`))};
 }
 window.StrengthImport={html,mount};
