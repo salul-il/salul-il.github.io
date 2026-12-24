@@ -66,8 +66,8 @@ test('every note that the site keeps in the browser is in the list of the backup
     const code = fs.readFileSync(path.join(SITE, 'assets', f), 'utf8');
     /* a helper that gets the name from its caller cannot be checked, so the name is written where the note is read */
     if (!['localfiles.js', 'demo.js'].includes(f)) for (const n of notesIn(code)) n[0] === '?' ? odd.push(`${f}: ${n.slice(1)}`) : found.add(n);
-    /* and nothing is kept outside LocalFiles, where the backup and the deletion would miss it. The two that are: the time of the last action, and the code of the device */
-    if (!['localfiles.js', 'auth.js', 'signins.js'].includes(f) && /\b(localStorage|sessionStorage|indexedDB)\s*[.[]|\bcaches\s*\./.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ''))) odd.push(f + ': keeps data without LocalFiles');
+    /* and nothing is kept outside LocalFiles, where the backup and the deletion would miss it. Those that do: the time of the last action, the code of the device, and what was typed and not saved, which belongs to one tab (drafts.js) */
+    if (!['localfiles.js', 'auth.js', 'signins.js', 'drafts.js'].includes(f) && /\b(localStorage|sessionStorage|indexedDB)\s*[.[]|\bcaches\s*\./.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ''))) odd.push(f + ': keeps data without LocalFiles');
   }
   assert.deepEqual(odd, []);
   assert.deepEqual([...found].filter(n => !NAMES.includes(n) && !SKIP.includes(n)), [], 'a new note: add a line to NOTES in assets/backup.js (or to SKIP, when it is not data)');
@@ -172,9 +172,12 @@ test('what 1.43 added to the timetable, the absences and the staff comes back af
 test('the deletion of all the data removes every note and file of the user, and nothing of another user', async () => {
   const c = await S.context(); let p = await S.signIn(c, user); await fill(p);
   const id = await p.evaluate(async o => { await window.LocalFiles.setNote(o, 'cash', { accounts: [] }); return window.Backend.uid(); }, other.id);
+  /* and what was typed and not saved goes too */
+  await S.show(p, 'tln'); await p.locator('#main input[type=number], #main input[inputmode]').first().fill('7'); await p.waitForFunction(() => sessionStorage.getItem('mosdit-typed'));
   await S.show(p, 'delete-data'); await p.click('#wipe'); await p.locator('dialog[open] .danger').click({ delay: 50 });
   await p.waitForFunction(() => /כל הנתונים נמחקו/.test(document.querySelector('#toast').textContent)); await restored(p);
   await p.waitForTimeout(700);                          // nothing that waited to be saved comes back
   assert.deepEqual(await p.evaluate(async u => (await window.LocalFiles.all(u)).filter(r => r.name !== 'scope').map(r => r.name), id), []);
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('mosdit-typed')), null);
   assert.deepEqual(await dump(p, other.id), { 'note/cash': '{"accounts":[]}' }); await c.close(); S.clean();
 });
