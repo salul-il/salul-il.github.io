@@ -270,7 +270,7 @@ async function readBook(file){const R=window.MosditReaders,buf=await file.arrayB
 /* Excel serial date (e.g. 45658) -> Date, or null when the text is not a serial number. */
 const xlDate=s=>{s=String(s??'').trim();return /^\d{5}(\.\d+)?$/.test(s)?new Date(1899,11,30+Math.floor(+s)):null};
 /* Index of the first header in hdr that matches one of names (spaces normalised), or -1. */
-const findCol=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>String(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
+const findCol=(hdr,names)=>{for(const n of names){const i=hdr.findIndex(h=>MosditExport.bare(h).replace(/\s+/g,' ').trim()===n);if(i>=0)return i}return -1};
 function mk(s){s=String(s||'').trim();let m;const xd=xlDate(s);
   if(xd)return String(xd.getMonth()+1).padStart(2,'0')+'/'+xd.getFullYear();
   if(m=s.match(/^(\d{4})-(\d{1,2})/))return m[2].padStart(2,'0')+'/'+m[1];
@@ -321,7 +321,7 @@ function budget(m,t){
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
   $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before})};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
-    try{await navigator.clipboard.writeText(txt);toast('הסיכום הועתק')}catch(e){toast('ההעתקה נחסמה')}};
+    MosditExport.copy(txt,'הסיכום הועתק')};
   fill();
   reopen(m,t,o=>{want=o;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}});fill();$('#bopen').textContent=`נפתח חישוב שמור לחודש ${o._month}. בחרו שוב את הקבצים של החודש, והשינויים שעשיתם יוחזרו.`});
 }
@@ -410,7 +410,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 
 /* ---------- entry points used by auth.js ---------- */
 window.MosditApp={
-  async start(){S.items=[];$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
+  async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     route()},
@@ -420,7 +420,7 @@ window.MosditApp={
       {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}]},
-  stop(){S.items=[];opening=null;Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+  stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
     window.MosditSearch.clear();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   route:()=>route()

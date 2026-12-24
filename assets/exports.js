@@ -1,0 +1,150 @@
+/* exports.js: every file that leaves the site goes through here (M-033, M-034).
+   - The server gives each export a number and records who, when and what in audit_log (supabase/export-control.sql).
+   - A file for people (table) gets a visible last line, and the number again in two ways nobody notices.
+   - A file for another system (body) is recorded, and never changed.
+   - A printed page carries the name and time across it.
+   - An admin may switch off download, copy or print for a user.
+   What this cannot do: stop a photo of the screen, or someone who works around the site in the browser. */
+(function(){
+"use strict";
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=t=>MosditAuth.toast(t);
+const when=d=>new Date(d).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
+const me=()=>{const p=window.MosditAuth&&MosditAuth.profile()||{};return p.full_name||(document.querySelector('#whoName')||{}).textContent||'משתמש'};
+const line=k=>`הופק ממוסדית · ${me()} · ${when(k.at)}${k.code?' · קובץ מספר '+k.code:''}`;
+
+/* ---------- the number as bits: 40 bits of the number and 8 bits that check it ---------- */
+const ABC='0123456789ABCDEFGHJKMNPQRSTVWXYZ',CODE=/^[0-9A-HJKMNP-TV-Z]{8}$/,LEN=48;
+const sum=b=>{let c=0x5a;for(let i=0;i<40;i++){const x=(c>>7&1)^+b[i];c=c<<1&255;if(x)c^=0x1d}return c.toString(2).padStart(8,'0')};
+const toBits=code=>{const b=[...code].map(c=>ABC.indexOf(c).toString(2).padStart(5,'0')).join('');return b+sum(b)};
+const fromBits=s=>{const b=s.slice(0,40);return sum(b)===s.slice(40,LEN)?b.match(/.{5}/g).map(x=>ABC[parseInt(x,2)]).join(''):''};
+/* Way 1: characters without width, after a heading. Stays when the file is saved again in Excel. */
+const ZW=['\u200c','\u200d'],zw=code=>toBits(code).replace(/./g,x=>ZW[x]);
+const bare=s=>String(s??'').replace(/[\u200c\u200d]/g,'');
+/* Way 2: which cells are written inside quotes. The values are the same either way, and any part of the file will do.
+   The bits go round and round; before each round comes START, which tells where a round begins. */
+const START='11111110',must=s=>/[",\r\n]/.test(s);
+const quote=s=>'"'+s.replace(/"/g,'""')+'"';
+/* Excel runs a cell that starts with = + - @ as a formula, so such text gets an apostrophe. Plain numbers do not. */
+const safe=v=>{const s=String(v??'');return /^[=+\-@\t\r]/.test(s)&&!/^[+-]?[\d.,]+%?$/.test(s)?"'"+s:s};
+
+/* rows: the first row holds the headings. The visible line comes last, so the headings stay first for whoever reads the file. */
+function csv(rows,k){
+  const ring=k.code?START+toBits(k.code):'';let n=0;
+  const out=rows.map((r,i)=>{const w=r.map(safe);if(!i&&k.code&&w.length)w[w.length-1]+=zw(k.code);
+    return w.map(s=>must(s)||i&&ring&&ring[n++%ring.length]==='1'?quote(s):s).join(',')});
+  const l=safe(line(k))+(k.code?zw(k.code):'');
+  return '\uFEFF'+out.concat('',must(l)?quote(l):l).join('\r\n')+'\r\n'}
+
+/* ---------- from a file back to the number ---------- */
+/* every cell of a CSV text, and whether it was written in quotes */
+function cells(t){const out=[];let i=0;t=t.replace(/^\uFEFF/,'');
+  while(i<t.length){let s='',q=t[i]==='"';
+    if(q){for(i++;i<t.length;i++){if(t[i]!=='"')s+=t[i];else if(t[i+1]==='"'){s+='"';i++}else{i++;break}}}
+    while(i<t.length&&t[i]!==','&&t[i]!=='\n'&&t[i]!=='\r')s+=t[i++];
+    out.push({s,q});if(t[i]==='\r'&&t[i+1]==='\n')i++;i++}
+  return out}
+function decode(text){
+  const hits={},add=(c,n)=>{if(c)hits[c]=(hits[c]||0)+n};
+  for(const run of text.match(/[\u200c\u200d]{48,}/g)||[])for(let i=0;i+LEN<=run.length;i+=LEN)add(fromBits([...run.slice(i,i+LEN)].map(x=>ZW.indexOf(x)).join('')),2);
+  const b=cells(text).filter(c=>!must(c.s)).map(c=>c.q?1:0).join('');
+  for(let i=b.indexOf(START);i>=0;i=b.indexOf(START,i+1))if(b.length>=i+8+LEN)add(fromBits(b.slice(i+8,i+8+LEN)),1);
+  /* a short piece may hold one round that starts in the middle: any 56 cells in a row are the whole round, turned */
+  const R=8+LEN;if(!Object.keys(hits).length&&b.length<2*R)for(let i=0;i+R<=b.length;i++){const w=b.slice(i,i+R),d=w+w;
+    for(let j=d.indexOf(START);j>=0&&j<R;j=d.indexOf(START,j+1))add(fromBits(d.slice(j+8,j+R)),1)}
+  return Object.keys(hits).sort((x,y)=>hits[y]-hits[x])}
+async function decodeFile(file){
+  const buf=await file.arrayBuffer(),R=window.MosditReaders;
+  if(R.kind(buf)==='xlsx')return decode((await R.xlsx(buf)).flatMap(s=>s.rows.flat()).filter(c=>/[\u200c\u200d]/.test(c)).join('\n'));
+  let t=new TextDecoder('utf-8').decode(buf);const j=/"file_mark"\s*:\s*\{[^}]*"number"\s*:\s*"([0-9A-Z]{8})"/.exec(t);
+  return j?[j[1]]:decode(t)}
+
+/* ---------- what this user may take out ---------- */
+const NAMES={download:'הורדה',copy:'העתקה',print:'הדפסה'};
+const NO={download:'ההורדה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.',copy:'ההעתקה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.',print:'ההדפסה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.'};
+let blocked=[];
+const free=k=>!blocked.includes(k);
+const may=k=>{if(free(k))return true;toast(NO[k]);return false};
+function set(list){blocked=list;document.body.classList.toggle('nocopy',!free('copy'));document.body.classList.toggle('noprint-user',!free('print'))}
+/* called when the user's screens open and when they close */
+async function load(){set([]);if(MosditAuth.isAdmin())return;try{set(await Backend.exportRules())}catch(e){}}
+const clear=()=>set([]);
+
+/* ---------- handing over ---------- */
+/* Asks the server first. null = do not go on (the user has been told why). */
+async function start(what,rows,how){
+  if(!may(how))return null;
+  try{return await Backend.exportStart(what,rows,how)}
+  catch(e){toast(/export blocked/.test(e.message)?NO[how]:'הפעולה לא נרשמה ביומן, ולכן היא לא בוצעה. נסו שוב.');return null}}
+function save(name,body,type){
+  const u=URL.createObjectURL(body instanceof Blob?body:new Blob([body],{type})),a=document.createElement('a');a.href=u;a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+/* o: {what: kind of file for the log (no names), name: file name, and one of
+     table: rows for a marked CSV, or body + type: a file that another system reads, recorded but not changed;
+     count: how many people or lines it holds (default: the rows of the table)}
+   Resolves to true when the file was handed over. */
+async function file(o){
+  const k=await start(o.what,o.count??(o.table?Math.max(0,o.table.length-1):0),'download');if(!k)return false;
+  if(o.table)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');else save(o.name,o.body,o.type||'application/octet-stream');
+  return true}
+/* The user's own data (account-data.js): a right by law, so a limit on downloads does not stop it. The server has already
+   recorded it; the number is an extra, and without it the file still goes out. */
+async function own(name,kind,make){
+  let k={at:new Date()};if(free('download'))try{k=await Backend.exportStart('קובץ נתוני החשבון',0,'download')}catch(e){}
+  const d=make();
+  if(kind==='csv')save(name,csv(d,k),'text/csv;charset=utf-8');
+  else save(name,JSON.stringify({...d,file_mark:{text:line(k),...(k.code?{number:k.code}:{})}},null,2),'application/json')}
+async function copy(text,done){if(!may('copy'))return false;
+  try{await navigator.clipboard.writeText(text);toast(done||'הועתק');return true}catch(e){toast('ההעתקה נחסמה בדפדפן');return false}}
+
+/* ---------- print ---------- */
+/* The mark is put on the page only for the printer (style.css). A print started from the browser's own menu cannot wait
+   for the server, so it carries the name and time without a number, and is recorded as soon as it starts. */
+let ready=null;
+const mark=k=>{let e=document.querySelector('#pmark');if(!e){e=document.createElement('div');e.id='pmark';e.setAttribute('aria-hidden','true');document.body.appendChild(e)}
+  const s=`<span>${esc(line(k).replace('קובץ מספר','הדפסה מספר'))}</span>`;e.innerHTML=s+s+s};
+async function print(what,count){const k=await start(what,count||0,'print');if(!k)return false;ready=k;try{window.print()}finally{ready=null}return true}
+const screenName=()=>{const id=location.hash.slice(1);return /^(t-|edit-)/.test(id)?'נושא אישי':window.MosditApp&&MosditApp.topicName(id)||'מסך במערכת'};
+addEventListener('beforeprint',()=>{
+  if(document.body.classList.contains('locked')||!free('print'))return;
+  mark(ready||{at:new Date()});
+  if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),0,'print').catch(()=>{})});
+addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove()});
+/* copying from a screen; what the user types in a field stays theirs */
+for(const ev of ['copy','cut'])document.addEventListener(ev,e=>{
+  if(free('copy')||e.target.closest&&e.target.closest('input,textarea')||document.body.classList.contains('locked'))return;
+  e.preventDefault();toast(NO.copy)});
+
+/* ---------- admin ---------- */
+/* what a user may do, under the license form. Shown only after export-control.sql was run. */
+async function adminForm(box,u){
+  if(u.role==='admin')return;let off;try{off=await Backend.exportRules(u.id)}catch(e){return}
+  if(!box.isConnected)return;
+  const d=document.createElement('form');d.className='sec';
+  d.innerHTML=`<h3>הורדה, העתקה והדפסה</h3><p class="note">מה מותר למשתמש. החסימה מונעת שימוש רגיל, לא צילום מסך. את הנתונים האישיים שלו הוא תמיד יכול להוריד.</p>
+   <div class="fl">${Object.entries(NAMES).map(([k,n])=>`<label class="check"><input type="checkbox" data-xr="${k}" ${off.includes(k)?'':'checked'}><span>${n}</span></label>`).join('')}</div>
+   <div class="row"><button class="btn g" type="submit">שמירת ההרשאות</button></div>`;
+  d.onsubmit=async e=>{e.preventDefault();const b=d.querySelector('button');b.disabled=true;
+    try{await Backend.adminSetExportRules(u.id,[...d.querySelectorAll('[data-xr]')].filter(x=>!x.checked).map(x=>x.dataset.xr));toast('ההרשאות נשמרו. הן יחולו בכניסה הבאה של המשתמש')}
+    catch(er){toast(MosditAuth.heb(er))}b.disabled=false};
+  box.appendChild(d)}
+/* who took a file: by the number printed on it, or by the file itself. The file is read here and is not sent. */
+function finder(box){
+  const d=document.createElement('div');d.className='panel sec';
+  d.innerHTML=`<h2>מי הוריד קובץ</h2><p class="note">מקלידים את המספר שבשורה האחרונה של הקובץ, או בוחרים את הקובץ עצמו: המספר מוסתר בו גם אם השורה נמחקה. הקובץ נקרא בדפדפן ולא נשלח.</p>
+   <form class="fl"><label class="f">מספר הקובץ<input id="xf-code" dir="ltr" maxlength="12" autocomplete="off" spellcheck="false"></label><label class="f">או קובץ<input id="xf-file" type="file" accept=".csv,.xlsx,.json,.txt"></label></form>
+   <div class="row"><button class="btn g" type="button" id="xf-go">חיפוש</button></div><div id="xf-out" role="status"></div>`;
+  box.appendChild(d);const q=s=>d.querySelector(s),out=q('#xf-out'),say=t=>{out.innerHTML=`<p>${esc(t)}</p>`};
+  const find=async codes=>{
+    let rows;try{rows=(await Promise.all(codes.slice(0,5).map(c=>Backend.auditByCode(c)))).flat()}catch(e){return say(MosditAuth.heb(e))}
+    if(!rows.length)return say('אין ביומן ייצוא עם המספר הזה.');
+    out.innerHTML=`<ul class="hist">${rows.map(r=>`<li><div class="t"><span dir="ltr">${esc(r.actor_email||r.actor)}</span><small>${esc(when(r.at))} · ${esc(r.detail.what)} · ${Number(r.detail.rows)||0} שורות</small></div><span class="v" dir="ltr">${esc(r.detail.code)}</span></li>`).join('')}</ul>`};
+  const byCode=()=>{const c=q('#xf-code').value.toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+    CODE.test(c)?find([c]):say('המספר צריך להיות 8 אותיות וספרות.')};
+  q('form').onsubmit=e=>{e.preventDefault();byCode()};q('#xf-go').onclick=byCode;
+  q('#xf-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;say('בודק…');
+    let c;try{c=await decodeFile(f)}catch(er){return say('לא ניתן לקרוא את הקובץ.')}
+    c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
+
+window.MosditExport=Object.freeze({file,own,print,copy,may,load,clear,adminForm,finder,bare,csv,decode});
+})();

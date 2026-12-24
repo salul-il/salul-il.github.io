@@ -63,6 +63,7 @@ begin
       'request_note', p.request_note, 'status', p.status, 'role', p.role, 'created_at', p.created_at,
       'approved_at', p.approved_at, 'license_until', p.license_until, 'modules', p.modules,
       'institutions', p.institutions, 'max_institutions', p.max_institutions,
+      'export_blocked', to_jsonb(p)->'export_blocked',   -- null until export-control.sql is run
       'last_sign_in_at', u.last_sign_in_at, 'sign_in_methods', u.raw_app_meta_data->'providers',
       'sign_up_details', u.raw_user_meta_data),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('key', i.key, 'kind', i.kind, 'ts', i.ts,

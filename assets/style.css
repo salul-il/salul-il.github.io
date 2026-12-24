@@ -351,3 +351,14 @@ input.bad{border-color:#c53030!important;box-shadow:0 0 0 2px rgba(197,48,48,.15
   .res .big{font-size:clamp(26px,9.5vw,40px);white-space:normal;overflow-wrap:anywhere}
   .tabs{grid-template-columns:auto auto auto}
 }
+
+/* ---------- what leaves the site (exports.js) ---------- */
+#pmark{display:none}
+.nocopy #main{-webkit-user-select:none;user-select:none}
+.nocopy #main :is(input,textarea){-webkit-user-select:text;user-select:text}
+@media print{
+  #pmark{display:flex;position:fixed;inset:0;z-index:99;flex-direction:column;justify-content:space-around;align-items:center;pointer-events:none}
+  #pmark span{transform:rotate(-24deg);font-size:15pt;font-weight:700;white-space:nowrap;color:#000;opacity:.13}
+  .noprint-user>*{display:none!important}
+  .noprint-user::after{content:"ההדפסה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.";display:block;padding:40px;font-size:16pt}
+}

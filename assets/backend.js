@@ -112,6 +112,15 @@ window.Backend=Object.freeze({
   async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
+  /* a file or a print about to leave the site; returns {at, code}. Called by exports.js, which also marks the file.
+     Before supabase/export-control.sql is run there is no number, only the older record of a download. */
+  async exportStart(what,rows,how){const {data,error}=await sb.rpc('export_start',{what,row_count:rows,how});
+    if(error&&error.code==='PGRST202'){if(how==='download')await this.logExport(what,rows);return {at:new Date().toISOString()}}
+    chk(error);return data},
+  /* what is switched off for a user (admin: for any user); throws before export-control.sql is run */
+  async exportRules(userId){const {data,error}=await sb.from('profiles').select('export_blocked').eq('id',userId||await myId()).maybeSingle();chk(error);return data&&data.export_blocked||[]},
+  async adminSetExportRules(userId,blocked){const {error}=await sb.rpc('admin_set_export_rules',{target:userId,blocked});chk(error)},
+  async auditByCode(code){const {data,error}=await sb.from('audit_log').select('at,actor,actor_email,detail').eq('action','export').eq('detail->>code',code).limit(5);chk(error);return data||[]},
   /* ---- export and account deletion (supabase/account-data.sql) ---- */
   async exportAccount(userId){const {data,error}=await sb.rpc('export_account',userId?{target:userId}:{});chk(error);return data},
   async deletionRequest(){const id=await myId();const {data,error}=await sb.from('deletion_requests').select('requested_at').eq('user_id',id).maybeSingle();chk(error);return data?data.requested_at:null},
