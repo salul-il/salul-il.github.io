@@ -1,7 +1,16 @@
 -- מוסדית: add organization, role and mobile phone to join requests.
 -- Run once in Supabase > SQL Editor. Safe to run again.
 
+-- The secrets were renamed in version 1.5.9. On a project that still has the old names, stop here:
+-- otherwise the emails would stop without a warning.
+do $$ begin
+  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
+    raise exception 'Run supabase/rename-secrets.sql first';
+  end if;
+end $$;
 
+
+alter table public.profiles add column if not exists notify_requests boolean not null default true;
 alter table public.profiles add column if not exists org_name text not null default '';
 alter table public.profiles add column if not exists org_role text not null default '';
 alter table public.profiles add column if not exists phone    text not null default '';
@@ -24,29 +33,7 @@ begin
   return new;
 end $$;
 
-drop function if exists public.admin_list_users();
-create or replace function public.admin_list_users()
-returns table (id uuid, email text, full_name text, request_note text, org_name text, org_role text, phone text,
-               status text, role text,
-               created_at timestamptz, approved_at timestamptz, last_sign_in_at timestamptz, items bigint)
-language plpgsql stable security definer set search_path = '' as $$
-#variable_conflict use_column
-begin
-  if not public.is_admin() then
-    raise exception 'admin with two-factor required' using errcode = '42501';
-  end if;
-  return query
-    select p.id, p.email, p.full_name, p.request_note, p.org_name, p.org_role, p.phone, p.status, p.role,
-           p.created_at, p.approved_at, u.last_sign_in_at,
-           (select count(*) from public.items i where i.user_id = p.id)
-    from public.profiles p
-    left join auth.users u on u.id = p.id
-    order by (p.status = 'pending') desc, p.created_at desc;
-end $$;
-
-revoke all on function public.admin_list_users() from public, anon;
-revoke all on function public.admin_set_status(uuid, text) from public, anon;
-grant execute on function public.admin_list_users() to authenticated;
+-- admin_list_users lives only in schema.sql: the version that was here had no license columns.
 
 create or replace function public.notify_admin_new_request(uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -64,9 +51,9 @@ begin
   -- flood guard
   if (select count(*) from public.profiles where notified_at > now() - interval '1 hour') >= 20 then return; end if;
 
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' then return; end if;
 
   select jsonb_agg(jsonb_build_object('email', email)) into admins
