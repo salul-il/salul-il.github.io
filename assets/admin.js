@@ -34,7 +34,7 @@ function render(m){
   const pend=users.filter(u=>u.status==='pending'&&!partial(u)).length;
   const b=$('#pendBadge');b.hidden=!pend;b.textContent=pend;
   m.innerHTML=`<h1>ניהול משתמשים</h1>
-  <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
+  <p class="lead" id="alead" tabindex="-1">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
    <button id="arf" class="btn g">רענון</button> <button id="apk" class="btn g" hidden>חבילות</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="axw" class="btn g">הורדות חריגות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button> <button id="aval" class="btn g">תוקף שיעורים${MosditValidity.need().length?` (${MosditValidity.need().length})`:''}</button></div>
   <ul class="ulist ${list.length>100?'long':''}">${list.map(u=>`<li class="urow">
@@ -47,9 +47,9 @@ function render(m){
     <span class="pill st-${esc(u.status)}">${esc(STAT[u.status]||u.status)}</span>
     <div class="uact">${u.role==='admin'?'':[
       u.status!=='approved'?`<button class="btn" ${MosditLicense.ready(u)?'data-s="approved" data-u':'data-lic'}="${esc(u.id)}">אישור</button>`:'',
-      u.status==='pending'?'':`<button class="btn g" data-lic="${esc(u.id)}">רישיון</button>`,
+      u.status==='pending'?'':`<button class="btn g" data-lic="${esc(u.id)}" aria-expanded="${openId===u.id&&mode==='license'}">רישיון</button>`,
       u.status!=='blocked'?`<button class="btn g" data-s="blocked" data-u="${esc(u.id)}">${u.status==='pending'?'דחייה':'חסימה'}</button>`:'',
-    ].join('')}${Number(u.items)?`<button class="btn g" data-view="${esc(u.id)}">צפייה בנתונים</button>`:''}<span data-acct="${esc(u.id)}"></span></div>
+    ].join('')}${Number(u.items)?`<button class="btn g" data-view="${esc(u.id)}" aria-expanded="${openId===u.id&&mode==='data'}">צפייה בנתונים</button>`:''}<span data-acct="${esc(u.id)}"></span></div>
     ${openId===u.id?'<div class="udata" id="udata"><p class="note">טוען…</p></div>':''}
   </li>`).join('')||'<li class="empty">אין משתמשים ברשימה הזו.</li>'}</ul>`;
   m.querySelectorAll('#af [data-f]').forEach(x=>x.onclick=()=>{filter=x.dataset.f;openId=null;render(m)});
@@ -66,7 +66,7 @@ function render(m){
   MosditSupport.open().then(n=>{const b=$('#asup');if(b&&n)b.textContent=`פניות (${n})`});
   m.querySelectorAll('[data-s]').forEach(x=>x.onclick=async()=>{
     x.disabled=true;
-    try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m)}
+    try{await Backend.adminSetStatus(x.dataset.u,x.dataset.s);MosditAuth.toast(x.dataset.s==='approved'?'המשתמש אושר':'הגישה נחסמה');await page(m);const l=$('#alead');if(l)l.focus()} // not on the same button of the next user
     catch(e){x.disabled=false;MosditAuth.toast(MosditAuth.heb(e))}});
   const toggle=(id,k)=>{openId=openId===id&&mode===k?null:id;mode=k;render(m);if(openId)(k==='data'?showData:showLicense)(openId,m)};
   m.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>toggle(x.dataset.view,'data'));
@@ -128,7 +128,8 @@ async function audit(m){
   box.innerHTML=`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>בחשבון של</th><th>פרטים</th></tr></thead><tbody>${rows.map(arow).join('')}</tbody></table></div><p><button id="amore" class="btn g">הצגת פעולות ישנות יותר</button></p>`;
   const more=$('#amore');more.hidden=rows.length<PAGE;
   more.onclick=async()=>{more.disabled=true;
-    try{const r=await load();box.querySelector('tbody').insertAdjacentHTML('beforeend',r.map(arow).join(''));more.hidden=r.length<PAGE}
+    try{const n=box.querySelectorAll('tbody tr').length,r=await load();box.querySelector('tbody').insertAdjacentHTML('beforeend',r.map(arow).join(''));more.hidden=r.length<PAGE;
+      const row=box.querySelectorAll('tbody tr')[n];if(row){row.tabIndex=-1;row.focus()}} // the first of the added lines, so reading goes on from there
     catch(e){MosditAuth.toast(MosditAuth.heb(e))}more.disabled=false};
 }
 

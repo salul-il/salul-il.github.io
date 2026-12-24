@@ -42,12 +42,12 @@ async function all(m){
   m.innerHTML=`<h1>${title}</h1><p class="note">טוען…</p>`;
   let list;try{list=await Backend.adminSupportList()}catch(e){if(m.isConnected)failed(m,title,e);return}
   if(!m.isConnected)return;
-  const open=list.filter(x=>!x.closed).length;
+  const open=list.filter(x=>!x.closed).length,who=x=>`: ${x.full_name||x.email||'ללא שם'}, ${TOPICS[x.topic]||x.topic}, ${dt(x.created_at)}`; // the same words in every line, for a screen reader
   m.innerHTML=`<h1>${title}</h1><p class="lead">${open?`${open} פניות פתוחות.`:'אין פניות פתוחות.'} המשתמש רואה את התשובה במסך הפניות שלו. לא נשלח אליו מייל.</p>
   <ul class="ulist">${list.map(x=>`<li class="urow" data-typed><div class="uinfo"><div><b>${esc(x.full_name||'ללא שם')}</b>${x.org_name?' · '+esc(x.org_name):''}</div><span class="uemail" dir="ltr">${esc(x.email||'')}</span>
     <div><b>${esc(TOPICS[x.topic]||x.topic)}:</b> ${text(x.body)}</div><small>נשלחה ${esc(dt(x.created_at))}${x.answered_at?' · עודכנה '+esc(dt(x.answered_at)):''}</small>
     <label class="f">תשובה<textarea rows="2" maxlength="2000" data-r="${Number(x.id)}">${esc(x.reply)}</textarea></label></div>${state(x)}
-    <div class="uact"><button class="btn" type="button" data-a="${Number(x.id)}" data-done="1">${x.closed?'שמירת התשובה':'שמירה וסגירה'}</button><button class="btn g" type="button" data-a="${Number(x.id)}">${x.closed?'פתיחה מחדש':'שמירה, נשארת פתוחה'}</button></div></li>`).join('')||'<li class="empty">עוד אין פניות.</li>'}</ul>`;
+    <div class="uact"><button class="btn" type="button" data-a="${Number(x.id)}" data-done="1" aria-label="${esc((x.closed?'שמירת התשובה':'שמירה וסגירה')+who(x))}">${x.closed?'שמירת התשובה':'שמירה וסגירה'}</button><button class="btn g" type="button" data-a="${Number(x.id)}" aria-label="${esc((x.closed?'פתיחה מחדש':'שמירה, נשארת פתוחה')+who(x))}">${x.closed?'פתיחה מחדש':'שמירה, נשארת פתוחה'}</button></div></li>`).join('')||'<li class="empty">עוד אין פניות.</li>'}</ul>`;
   m.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{b.disabled=true;
     try{await Backend.adminSupportAnswer(+b.dataset.a,m.querySelector(`[data-r="${b.dataset.a}"]`).value,!!b.dataset.done);MosditAuth.toast('נשמר');await all(m)}
     catch(e){b.disabled=false;MosditAuth.toast(MosditAuth.heb(e))}});

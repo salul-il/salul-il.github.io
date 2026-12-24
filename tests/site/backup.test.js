@@ -23,6 +23,7 @@ const fill = p => p.evaluate(async () => {
   await file('sacal', 'קובץ לדוגמה.csv', 'דוגמה,1', '2026-09'); await file('doc:900001:x', 'אישור לדוגמה.txt', 'אישור');
   const audit = await file('audit:case01:tb', 'מאזן לדוגמה.txt', 'מאזן');
   const all = { ...window.MosditDemoData(new Date()).notes, people: await window.MosditPayments.seal({ v: 1, emp: {}, staff: [] }, 'another-password', 'mosdit-people'),
+    'people-more': await window.MosditPayments.seal({ v: 1, emps: {}, no: [], of: {} }, 'another-password', 'mosdit-people'),
     'strength-audit': { cur: 'case01', list: [{ id: 'case01', type: Object.keys(window.MOSDIT_AUDIT.TYPES)[0], kind: Object.keys(window.MOSDIT_AUDIT.KINDS)[0], docs: { tb: { files: [{ key: 'k1', name: 'מאזן לדוגמה.txt', lf: audit, issues: [], years: [] }] } } }] },
     'strength-accounts': { org: { 'א|1|ב': 'x' }, any: {}, tag: {}, cats: [] }, 'vacation-plan': { rate: '100', types: [{ name: 'חופשה לדוגמה' }], vacs: [{ hours: [{}] }] }, menu: { hide: ['loan'], order: {} } };
   for (const [k, v] of Object.entries(all)) await L.setNote(u, k, v);
@@ -70,7 +71,7 @@ test('every note that the site keeps in the browser is in the list of the backup
   }
   assert.deepEqual(odd, []);
   assert.deepEqual([...found].filter(n => !NAMES.includes(n) && !SKIP.includes(n)), [], 'a new note: add a line to NOTES in assets/backup.js (or to SKIP, when it is not data)');
-  assert.deepEqual([...NAMES, ...SKIP].filter(n => !found.has(n)), [], 'listed, but no screen keeps it any more');
+  assert.deepEqual([...NAMES, ...SKIP].filter(n => !found.has(n) && !['timetable-more', 'absence-more'].includes(n)), [], 'listed, but no screen keeps it any more');
 });
 
 /* ---------- a round trip ---------- */
@@ -138,6 +139,33 @@ test('a note from a newer version is kept, and a note of the wrong shape is left
   const body = await p.evaluate(async pass => window.MosditPayments.seal({ v: 1, at: Date.now(), owner: await window.Backend.uid(), left: 0, files: [], notes: [{ name: 'later-screen', ts: 1, data: { a: 1 } }, { name: 'parents', ts: 1, data: { not: 'a list' } }] }, pass, window.MosditBackup.APP), PASS);
   await openFile(p, body); const t = await p.locator('#rs-l').innerText(); assert.match(t, /נתונים נוספים \(later-screen\)/); assert.match(t, /לא מוכר למערכת/);
   await p.click('#rs-go'); await restored(p); assert.deepEqual(await dump(p), { 'note/later-screen': '{"a":1}' }); await c.close(); S.clean();
+});
+
+/* ---------- back to 1.42 and forward ---------- */
+test('what 1.43 added to the timetable, the absences and the staff comes back after 1.42 saved them without it', async () => {
+  const c = await S.context(); let p = await S.signIn(c, user); await fill(p);
+  const now = await p.evaluate(async () => {
+    const L = window.LocalFiles, u = await window.Backend.uid(), seal = d => window.MosditPayments.seal(d, 'password-of-staff', 'mosdit-people');
+    const t = await L.getNote(u, 'timetable'), a = await L.getNote(u, 'absence'), v = t.versions[0], more = { inst: '900001', amuta: '589999993' };
+    Object.assign(v, more, { gan: { w: {}, gans: [{ id: 'g1', name: 'גן לדוגמה', off: 5 }] } }); v.staff[0].card = 'card1'; a.nos = { [v.staff[0].id]: '1001' };
+    const text = JSON.stringify([t, a]); await L.setNote(u, 'timetable', t); await L.setNote(u, 'absence', a);
+    await L.setNote(u, 'people', '', await seal({ v: 1, emps: { 'i:900001': { name: 'מעסיק לדוגמה' } }, no: [], of: { card1: more } }));
+    /* as 1.42 does: only the note itself, without the fields that it does not know */
+    delete v.inst; delete v.amuta; delete v.gan; delete v.staff[0].card; v.staff[0].name = 'שונה ב-1.42'; delete a.nos;
+    const old = await seal({ v: 1, emp: {}, staff: [{ id: 'card1', name: 'עובד לדוגמה', r: {}, pays: [] }] });
+    const db = await new Promise(r => { const o = indexedDB.open('mosdit-files', 1); o.onsuccess = () => r(o.result); }), tx = db.transaction('files', 'readwrite');
+    for (const [name, d] of [['timetable', t], ['absence', a], ['people', old]]) tx.objectStore('files').put({ id: `note:${u}:${name}`, uid: u, month: '', type: 'note', name, mime: 'application/json', size: 0, ts: Date.now() + 5000, blob: new Blob([JSON.stringify(d)]) });
+    await new Promise(r => { tx.oncomplete = r; }); db.close(); return text;
+  });
+  await p.reload(); await p.waitForSelector('#main h1'); const got = await dump(p), [t, a] = JSON.parse(now), T = JSON.parse(got['note/timetable']);
+  assert.equal(T.versions[0].staff[0].name, 'שונה ב-1.42', 'what was changed there stays'); T.versions[0].staff[0].name = t.versions[0].staff[0].name;
+  assert.deepEqual(T, t); assert.deepEqual(JSON.parse(got['note/absence']), a);
+  await S.show(p, 'people'); await p.fill('#g1', 'password-of-staff'); await p.click('#pg button[type=submit]'); await p.waitForSelector('#pt0:not([hidden])'); await p.evaluate(() => window.MosditPeople.flush());
+  const d = await p.evaluate(async () => window.MosditPayments.unseal(await window.LocalFiles.getNote(await window.Backend.uid(), 'people'), 'password-of-staff', 'mosdit-people'));
+  assert.equal(d.emps['i:900001'].name, 'מעסיק לדוגמה'); assert.deepEqual([d.staff[0].name, d.staff[0].inst, d.staff[0].amuta], ['עובד לדוגמה', '900001', '589999993']);
+  /* deleted here: the second notes go with them */
+  await p.evaluate(async () => { const u = await window.Backend.uid(); for (const n of ['timetable', 'absence', 'people']) await window.LocalFiles.delNote(u, n); });
+  assert.deepEqual(await p.evaluate(async () => (await window.LocalFiles.all(await window.Backend.uid())).filter(r => /-more$/.test(r.name)).length), 0); await c.close(); S.clean();
 });
 
 /* ---------- deletion ---------- */

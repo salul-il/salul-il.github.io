@@ -106,7 +106,8 @@ let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setup
 async function unlock(){
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   try{const u=await Backend.user();$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}catch(e){}
-  if(!started){started=true;seenNow();await MosditApp.start()}
+  if(!started){started=true;seenNow();try{if(LocalFiles.heal&&LocalFiles.available())await LocalFiles.heal(await Backend.uid())}catch(e){} // before any screen reads
+    if(!started)return;await MosditApp.start()}
   capTick();
 }
 

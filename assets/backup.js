@@ -12,11 +12,11 @@ const list=Array.isArray,obj=x=>!!x&&typeof x==='object'&&!list(x),sealed=x=>typ
 /* what a screen goes over row by row must be rows */
 const rows=(x,...keys)=>list(x)&&x.every(r=>obj(r)&&keys.every(k=>list(r[k])&&r[k].every(obj)));
 const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudget:['תקציב שנתי ופעילויות',x=>rows(x,'parts','acts')&&x.every(b=>rows(b.acts,'items')&&b.acts.every(a=>a.items.every(i=>typeof i.name==='string')))],cash:['מצב הבנקים ותחזית',x=>obj(x)&&rows(x.accounts||[])&&rows(x.plan||[])&&(x.accounts||[]).every(a=>rows(a.rows||[])&&(a.rows||[]).every(r=>typeof r.date==='string'))],parents:['תשלומי הורים',x=>rows(x,'kids','charges','pays')&&x.every(s=>obj(s.over))],
-  people:['פרטי עובדים',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
+  people:['פרטי עובדים',sealed],'people-more':['פרטי עובדים, מעסיקים ושיוך',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
   absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj],menu:['התאמת התפריט',obj],fundtrack:['מעקב הפקדות לקופות',obj]};
 const known=n=>Object.hasOwn(NOTES,n),label=n=>known(n)?NOTES[n][0]:'נתונים נוספים ('+n+')';
 const fail=t=>Object.assign(new Error(t),{user:t});
-const SKIP=['scope','backup','steps']; // the choice at the top of the screen, when the last backup was made, and whether the first steps are hidden
+const SKIP=['scope','backup','steps','timetable-more','absence-more']; // the choice at the top of the screen, when the last backup was made, whether the first steps are hidden, and what the notes themselves already hold (localfiles.js, heal)
 const AUDIT='audit:'; // files of an audit go with its note, which refers to them
 const L=()=>window.LocalFiles,esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=t=>t?new Date(t).toLocaleDateString('he-IL'):'',files=n=>n===1?'קובץ אחד':n+' קבצים',mb=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';

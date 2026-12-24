@@ -39,4 +39,17 @@ test('the day that was drawn again is read aloud', async () => {
   await S.show(p, 'timetable'); await p.fill('#cn', 'א1'); await press('#ca');
   await S.show(p, 'absence'); await press('#dn'); assert.equal(await on(), 'dn'); assert.match(await p.textContent('#say'), /25\/12\/2026/);
 });
+test('the manager screens: the focus after approving a user, refreshing, and answering a message', async () => {
+  const q = (x, v) => S.server.root.query(x, v), admin = Object.assign(await S.server.addUser({ role: 'admin' }, { full_name: 'מנהל לדוגמה' }), { admin: true });
+  const two = [], one = 'ממתין ' + Date.now(); for (const n of [one, one + ' שני']) { const u = await S.server.addUser({ modules: ['loan'] }, { full_name: n }); await q("update public.profiles set status='pending' where id=$1", [u.id]); two.push(u); }
+  await q("insert into public.support_messages(user_id,topic,body) values($1,'bug','שאלה ראשונה'),($1,'idea','שאלה שנייה')", [two[0].id]);
+  const c2 = await S.context(), a = await S.signIn(c2, admin), at = () => a.evaluate(() => { const e = document.activeElement; return e.id || e.dataset.a || e.tagName; });
+  const go = async sel => { await a.focus(sel); await a.keyboard.press('Enter'); await a.waitForTimeout(700); };
+  await S.show(a, 'admin'); await a.waitForSelector('.urow'); await go('#arf'); assert.equal(await at(), 'arf');
+  /* not on the same button of the next user, where a second press would refuse somebody else */
+  await go(`[data-s=blocked][data-u="${two[0].id}"]`); assert.equal(await at(), 'alead');
+  assert.equal((await q('select status from public.profiles where id=$1', [two[1].id])).rows[0].status, 'pending');
+  await S.show(a, 'support'); const names = await a.$$eval('[data-a]', (l, one) => l.map(b => b.getAttribute('aria-label')).filter(x => x.includes(one)), one); assert.equal(names.length, 4); assert.equal(new Set(names).size, 4);
+  const id = await a.locator('[data-a]').first().getAttribute('data-a'); await go(`[data-a="${id}"][data-done]`); assert.equal(await at(), id); await c2.close();
+});
 test('no errors, and no request to another site', () => S.clean());

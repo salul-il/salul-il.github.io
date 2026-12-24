@@ -19,7 +19,25 @@ if(bus)bus.onmessage=e=>{const d=e.data||{};if(d.name==='*'?[...read].some(k=>k.
 /* Safari cannot keep a Blob in a private window. When it is refused, the bytes themselves are kept, and reading gives a Blob again */
 const plain=async({blob,...x})=>({...x,buf:await blob.arrayBuffer()});
 const whole=o=>{if(!o||!o.buf)return o;const {buf,...x}=o;return {...x,blob:new Blob([buf],{type:x.mime})}};
-const write=async(rows,fn=(s,rows)=>{for(const o of rows)s.put(o)})=>{try{await tx('readwrite',s=>fn(s,rows))}catch(e){const p=await Promise.all(rows.map(plain));await tx('readwrite',s=>fn(s,p))}};
+/* all or nothing: removes the ids in gone and writes the rows. strict: a row that belongs to another user stops everything */
+const write=async(rows,gone=[],strict)=>{const go=rows=>tx('readwrite',s=>{for(const id of gone)s.delete(id);
+  for(const o of rows){if(!strict){s.put(o);continue}const r=s.get(o.id);r.onsuccess=()=>{if(r.result&&r.result.uid!==o.uid)s.transaction.abort();else s.put(o)}}});
+  try{await go(rows)}catch(e){await go(await Promise.all(rows.map(plain)))}};
+/* Going back to 1.42 and forward again. When 1.42 saves the timetable, the absences or the staff, it writes only the fields it
+   knows, and what 1.43 added would be gone. So a second note, <name>-more, holds these additions by the id of what they
+   belong to. It is always written together with the note, with the same time. After the sign-in heal() finds a note that
+   was saved without it, and puts back what is missing. The staff are sealed, so people.js does the same with the password.
+   Once nobody can go back to 1.42 this may be removed: heal, MORE, both, and people-more. */
+const pick=(x,...keys)=>Object.fromEntries(keys.filter(k=>x[k]!==undefined).map(k=>[k,x[k]])),fill=(x,from)=>{for(const k in from||{})if(x[k]===undefined)x[k]=from[k]},any=o=>Object.keys(o).length?o:null;
+const list=x=>Array.isArray(x)?x.filter(y=>y&&typeof y==='object'):[];
+const MORE={
+  timetable:{take:d=>{const o={};for(const v of list(d.versions)){const x=pick(v,'inst','amuta','gan'),c={};for(const p of list(v.staff))if(p.card)c[p.id]=p.card;if(any(c))x.cards=c;if(any(x))o[v.id]=x}return any(o)},
+    give:(d,o)=>{for(const v of list(d.versions))if(Object.hasOwn(o,v.id)){const {cards,...x}=o[v.id];fill(v,x);for(const p of list(v.staff))if(cards&&Object.hasOwn(cards,p.id))fill(p,{card:cards[p.id]})}}},
+  absence:{take:d=>any(pick(d,'nos').nos||{})&&pick(d,'nos'),give:(d,o)=>fill(d,o)}};
+const row=(uid,name,data,ts)=>({id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts,blob:new Blob([JSON.stringify(data)])});
+/* a note as {rows, gone} for write(): itself, and its second note, which is written or removed */
+const both=(uid,name,data,ts,more)=>{const o=Object.hasOwn(MORE,name)?data&&MORE[name].take(data):name==='people'?more:undefined,rows=data===null?[]:[row(uid,name,data,ts)];
+  if(o)rows.push(row(uid,name+'-more',o,ts));return {rows,gone:!o&&(Object.hasOwn(MORE,name)||name==='people')?['note:'+uid+':'+name+'-more']:[]}};
 window.LocalFiles={
   available:()=>!!window.indexedDB,
   async add(uid,meta,blob){const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -27,9 +45,9 @@ window.LocalFiles={
     await write([o]);return id},
   /* small settings kept the same way (month ''), so they go when the user's files are deleted */
   async getNote(uid,name){read.add(uid+':'+name);const o=await this.get(uid,'note:'+uid+':'+name);return o?JSON.parse(await o.blob.text()):null},
-  async setNote(uid,name,data){read.add(uid+':'+name);await write([{id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts:Date.now(),blob:new Blob([JSON.stringify(data)])}]);
+  async setNote(uid,name,data,more){read.add(uid+':'+name);const x=both(uid,name,data,Date.now(),more);await write(x.rows,x.gone);
     if(window.MosditTrail)MosditTrail.kept(name);told(uid,name)},
-  async delNote(uid,name){await this.del(uid,'note:'+uid+':'+name);told(uid,name)},
+  async delNote(uid,name){await write([],['note:'+uid+':'+name,...both(uid,name,null).gone]);told(uid,name)},
   async list(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(({blob,buf,...x})=>x))})},
   async get(uid,id){return tx('readonly',(s,set)=>{const r=s.get(id);r.onsuccess=()=>set(r.result&&r.result.uid===uid?whole(r.result):null)})},
   async download(uid,id){const f=await this.get(uid,id);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');
@@ -38,8 +56,13 @@ window.LocalFiles={
   /* for the backup (backup.js): every row of the user with its content, and a write of many rows that is all or nothing.
      rows: {name, note, ts} for a note, or a file with its id. A row of another user is never replaced. */
   async all(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(whole))})},
-  async putAll(uid,rows,gone){await write(rows.map(x=>'note' in x?{id:'note:'+uid+':'+x.name,uid,month:'',type:'note',name:x.name,mime:'application/json',size:0,ts:x.ts,blob:new Blob([JSON.stringify(x.note)])}:{...x,uid}),(s,all)=>{for(const id of gone||[])s.delete(id);
-    for(const o of all){const r=s.get(o.id);r.onsuccess=()=>{if(r.result&&r.result.uid!==uid)s.transaction.abort();else s.put(o)}}});told(uid,'*')},
+  async putAll(uid,rows,gone){const all=[],out=[...gone||[]];
+    for(const x of rows){if(!('note' in x)){all.push({...x,uid});continue}const b=both(uid,x.name,x.note,x.ts);all.push(...b.rows);if(x.name!=='people')out.push(...b.gone)}
+    await write(all,out,true);told(uid,'*')},
+  async heal(uid){const rows=new Map((await this.all(uid)).filter(r=>r.type==='note').map(r=>[r.name,r])),text=r=>r.blob.text().then(JSON.parse);
+    for(const name of [...Object.keys(MORE),'people']){const a=rows.get(name),b=rows.get(name+'-more');if(!b||a&&a.ts===b.ts||a&&name==='people')continue;
+      if(!a){await this.del(uid,b.id);continue}
+      const d=await text(a);if(!d||typeof d!=='object')continue;MORE[name].give(d,await text(b));const x=both(uid,name,d,a.ts);await write(x.rows,x.gone)}},
   async delAll(uid){const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)});told(uid,'*')}
 };
 })();

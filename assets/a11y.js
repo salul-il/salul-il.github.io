@@ -29,9 +29,11 @@ document.addEventListener('focusout',e=>{const t=e.target;setTimeout(()=>{if(las
 function back(){
   const m=main(),w=last;if(!w||!m||w.m!==m||w.e.isConnected||document.activeElement!==document.body||document.querySelector('dialog[open]'))return;
   const field=/^(INPUT|TEXTAREA)$/.test(w.e.tagName);if(field&&touch>typed){last=null;return} // on a phone the keyboard would jump up again
+  /* the screen shows that it is loading: the control comes back with the next drawing */
+  if(!reach(m).length&&Date.now()-(w.from=w.from||Date.now())<3000){setTimeout(back,3100);return}
   const same=[...m.querySelectorAll(w.e.tagName)].filter(x=>shown(x)&&!x.disabled&&kind(x)===w.kind),all=reach(m);
   let to=w.id&&document.getElementById(w.id);if(to&&(!m.contains(to)||!shown(to)||to.disabled))to=null;
-  to=to||(w.vals&&same.find(x=>vals(x)===w.vals&&(!w.name||x.getAttribute('aria-label')===w.name)))||same[Math.min(Math.max(w.n,0),same.length-1)]||null;
+  to=to||(w.vals&&same.find(x=>vals(x)===w.vals&&(!w.name||x.getAttribute('aria-label')===w.name))||w.vals&&same.find(x=>vals(x)===w.vals))||same[Math.min(Math.max(w.n,0),same.length-1)]||null;
   if(to&&field&&key){const i=all.indexOf(to);to=all[i+(key==='on'?1:-1)]||to} // Tab was already on its way to the next field
   to=to||all[Math.max(0,Math.min(w.at,all.length)-1)]||m;
   to.focus({preventScroll:true});
