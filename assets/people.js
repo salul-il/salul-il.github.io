@@ -123,5 +123,7 @@ function people(m,t,H){
 }
 addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
 Object.assign(window.MosditCalcs,{people});
-window.MosditPeople={reset,clean,blank,contrib};
+/* a copy of the staff for org-vault.js, or null while the screen is locked */
+const list=()=>D&&D.staff.map(p=>({...p}));
+window.MosditPeople={list,reset,clean,blank,contrib};
 })();

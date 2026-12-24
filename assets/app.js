@@ -96,9 +96,11 @@ const T=[
  /* needs: the module of the license that opens the screen, when it is not a module of its own. also: a second field that lists it */
  {id:'audit',cat:'fin',also:'auth',needs:'strength',name:'הכנה לביקורת איתנות',desc:'מעלים את המסמכים לבדיקת האיתנות של משרד החינוך, ורואים מה נמצא, מה חסר, מה תקין ומה לא. כולל חישובי משרות, עלות שכר והפקדות.'},
  {id:'payments',cat:'inst',name:'תשלומים וקובץ מס״ב',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
- /* org: opened by the user's role in an organization (requests.js), not by the personal license */
+ /* org: opened by the user's role in an organization (requests.js, org-vault.js), not by the personal license */
  {id:'expenses',cat:'inst',org:true,name:'אישורים והוצאות',desc:'אישור פעילות לפני ביצוע, רישום הוצאות, אישור לתשלום, אישור פנימי לחוזים ולדיווחים, ומעקב העברות לפי מוסדות.'},
  {id:'upkeep',cat:'inst',org:true,name:'קריאות והזמנות',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
+ {id:'payees',cat:'inst',org:true,name:'ספקים ומוטבים של המוסד',desc:'כרטיסי ספקים ומוטבים משותפים לאנשי המוסד, שמורים מוצפנים בשרת.'},
+ {id:'team',cat:'staff',org:true,name:'עובדי המוסד',desc:'פרטי העובדים, משותפים למי שהורשה במוסד ושמורים מוצפנים בשרת.'},
  {id:'orgbudget',cat:'inst',name:'תקציב שנתי ופעילויות',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
  {id:'cash',cat:'fin',name:'מצב הבנקים ותחזית',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה.'},
  {id:'parents',cat:'inst',name:'תשלומי הורים',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
@@ -126,7 +128,7 @@ function versions(m){const V=window.MOSDIT_VERSIONS||[];
   V.map(x=>`<div class="sec panel"><h2>גרסה ${esc(x.v)} <small class="note">${esc(x.date)}</small></h2><ul class="vlist">${x.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}
 /* Topics outside the user's license are not listed. A screen with tabs opens if the license has any of them. */
 const Lic=window.MosditLicense;
-const allowed=t=>t.org?MosditRequests.has(t.id):Lic.has(t.needs||t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
+const allowed=t=>t.org?MosditRequests.has(t.id)||MosditVault.has(t.id):Lic.has(t.needs||t.id)||T.some(x=>x.inside===t.id&&Lic.has(x.id));
 const catTopics=id=>allTopics().filter(t=>(t.cat===id||t.also===id)&&!t.inside&&allowed(t));
 const cats=()=>CATS.filter(k=>k.id==='mine'?Lic.has('custom'):catTopics(k.id).length);
 const topicById=id=>allTopics().find(t=>t.id===id);
@@ -490,7 +492,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 window.MosditApp={
   async start(){S.items=[];await window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked'))route()});this.bound=true}
-    const org=Promise.all([MosditRequests.load(),MosditMembers.load()]);
+    const org=Promise.all([MosditRequests.load(),MosditMembers.load(),MosditVault.load()]);
     try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">לא ניתן לטעון את הנתונים. רעננו את הדף.</div>';return}
     await Scope.start({items:()=>S.items,changed:scopeChanged});
     MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await org;route()},
@@ -502,7 +504,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
-    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
+    MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditMembers.reset();MosditVault.reset();MosditCash.reset();MosditBankCard.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},

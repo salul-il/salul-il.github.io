@@ -104,6 +104,14 @@ window.Backend=Object.freeze({
   async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
   async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
 
+  /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
+  async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
+  async vaultCall(q){const {data,error}=await sb.functions.invoke('org-vault',{body:q});
+    if(error){let m='failed';try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)}return data},
+  async vaultDelete(org,mod,ids){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids});chk(error)},
+  async vaultErase(org,name){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name});chk(error);return data},
+  async vaultHistory(org,mod){const {data,error}=await sb.rpc('vault_history',{target:org,mod});chk(error);return data||[]},
+
   /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */
   async mailList(){const {data,error}=await sb.rpc('mail_in_list');chk(error);return data},
   async mailBox(inst,act,senders){const {error}=await sb.rpc('mail_box_set',{box_inst:inst,act,box_senders:senders||null});chk(error)},

@@ -45,6 +45,12 @@ function verify(s,v,by,at){
 function undo(s,by,at){if(!s.chg||s.chg.other)return false;
   s.log=(s.log||[]).concat({t:'no',at,from:s.chg.from,to:bankOf(s),by:str(by,60)}).slice(-MAXLOG);Object.assign(s,s.chg.from);delete s.chg;return true}
 
+/* a card that arrives from another place with its own history (the browser, or the shared cards of an institution).
+   s holds phone, chg and log. It waits if it was already waiting there, or if this place pays the same person to another
+   account and nobody has verified this one. */
+function arrive(s,list,at){const g=load(s),held=track(s,null,list,at);s.log=g.log;
+  if(g.chg)s.chg=g.chg;else if(held&&g.log.some(x=>x.t==='ok'&&acc(x.to)===acc(s)))delete s.chg;return !!s.chg}
+
 const day=v=>String(v||'').split('-').reverse().join('/');
 const line=x=>x.t==='phone'?`${day(x.at)}: הטלפון הוחלף מ-${x.from} ל-${x.to||'ריק'}`
   :x.t==='no'?`${day(x.at)}: השינוי לא אושר, והפרטים הקודמים הוחזרו. החשבון שנדחה: ${show(x.to)}${x.by?'. רשם: '+x.by:''}`
@@ -73,5 +79,5 @@ function twins(rows,all,cards,agorot){
       else if(q.month===p.month&&a&&a===agorot(q.amount)&&!(ref(p)&&ref(q)))t.add('תשלום נוסף באותו סכום לאותו מוטב בחודש הזה')}
     if(t.size)out[p.key]=[...t]}
   return out}
-window.MosditPayGuard={SRC,acc,show,track,verify,undo,line,load,twins};
+window.MosditPayGuard={SRC,acc,nameKey,show,track,arrive,verify,undo,line,load,twins};
 })();

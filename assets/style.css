@@ -267,6 +267,10 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .udata{flex-basis:100%;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
 .udata h3{margin:12px 0 6px}
 .udata .hist{box-shadow:none}
+.vdl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 0}
+.vdl dt{color:var(--mut)}
+.vdl dd{margin:0;overflow-wrap:anywhere}
+.vgap{margin-bottom:14px}
 
 /* ---------- narrow screens ---------- */
 @media(max-width:900px){
