@@ -201,5 +201,5 @@ function timetable(m,t,H){
       D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
+window.MosditTimetable={DAYS,slotText,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
 })();

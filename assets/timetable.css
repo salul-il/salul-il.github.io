@@ -30,3 +30,18 @@
 .notice .nt,.notice .nc{text-align:center}
 .notice .ns{display:flex;gap:40px;flex-wrap:wrap;margin-top:28px}
 @media print{.notice{border:0;padding:0;font-size:12px}.notice h3{font-size:13px;margin-top:8px}.notice :is(td,th){padding:3px 6px}.notice h3{break-after:avoid}.notice tr{break-inside:avoid}}
+/* absences: the date line, and the substitute's name instead of the list when printing */
+.abd{align-items:end}
+.abl .link{margin-inline-start:12px}
+.abm td{white-space:nowrap}
+.onphone0{display:none}
+.abh{font-weight:700}
+.abt td select{max-width:22em}
+.onprint{display:none}
+@media print{.onprint{display:inline}}
+@media screen and (max-width:640px){
+  .abt thead{display:none}.abt,.abt tbody{display:block}
+  .abt tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;border-bottom:1px solid var(--line)}
+  .abt td{border:0}.abt td:last-child{grid-column:1/-1;padding-top:0}
+  .abt td select{width:100%;max-width:none}.onphone0{display:inline}
+}
