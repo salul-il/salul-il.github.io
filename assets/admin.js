@@ -32,7 +32,7 @@ function render(m){
   m.innerHTML=`<h1>ניהול משתמשים</h1>
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
-   <button id="arf" class="btn g">רענון</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button></div>
+   <button id="arf" class="btn g">רענון</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button></div>
   <ul class="ulist">${list.map(u=>`<li class="urow">
     <div class="uinfo"><div><b>${esc(u.full_name||'ללא שם')}</b>${u.role==='admin'?' <span class="pill on">מנהל</span>':''}</div>
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
@@ -51,6 +51,7 @@ function render(m){
   m.querySelectorAll('#af [data-f]').forEach(x=>x.onclick=()=>{filter=x.dataset.f;openId=null;render(m)});
   $('#arf').onclick=()=>page(m);
   $('#aud').onclick=()=>audit(m);
+  $('#asig').onclick=()=>window.MosditSignins.page(m,()=>page(m));
   $('#aerr').onclick=()=>window.MosditErrors.page(m,()=>page(m));
   MosditAccountData.adminRows(m,users,()=>page(m));
   $('#asup').onclick=()=>{location.hash='support'};
@@ -84,7 +85,7 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד'};
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד',device_approve:'אישור מכשיר מנהל',device_remove:'הסרת מכשיר מנהל'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'},ROLE={admin:'מנהל',user:'משתמש'};
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
@@ -93,6 +94,7 @@ const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ר�
 function what(r){const d=r.detail||{};
   if(r.action==='account_change')return Object.keys(d).map(k=>`${FIELD[k]||k}: ${val((d[k]||[])[0])} ← ${val((d[k]||[])[1])}`).join(' · ');
   if(r.action==='export')return `${d.what} (${d.how==='print'?'הדפסה':d.rows+' שורות'})${d.code?' · מספר '+d.code:''}`;
+  if(/^device_/.test(r.action))return String(d.device||'');
   if(r.action==='setup_request')return `${FIELD.institutions}: ${val(d.institutions)}`;
   if(/^content_/.test(r.action))return String(d.content||'');
   if(/^request_/.test(r.action)){const s=[].concat(d.status||[]).map(MosditRequests.statusName);return MosditRequests.kindName(d.kind)+' · '+s.reverse().join(' ← ')}
