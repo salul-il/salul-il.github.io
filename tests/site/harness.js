@@ -2,8 +2,9 @@
    reported as a failure, so the tests can never reach the real project or any other site. */
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
-const { chromium } = require('playwright'), stub = require('./supabase-stub.js');
+const playwright = require('playwright'), stub = require('./supabase-stub.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
+const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or webkit (the engine of Safari and of every browser on an iPhone)
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
 const SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, 'config.js'), 'utf8'))[1];
@@ -11,10 +12,11 @@ const SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, '
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
 async function open() {
-  const server = await stub.start(), browser = await chromium.launch();
+  const server = await stub.start(), browser = await playwright[BROWSER].launch();
   const problems = [];                                   // everything that went wrong in any page
 
-  async function context(options = {}) {
+  async function context({ isMobile, ...options } = {}) {
+    if (isMobile && BROWSER !== 'firefox') options.isMobile = true;       // Firefox cannot act as a phone; it gets the same size and touch
     const c = await browser.newContext({ locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options });
     await c.clock.setFixedTime(NOW);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
@@ -76,4 +78,4 @@ async function organisation(server, user, mods) {
   const owner = await add('owner', null, 'בעלות לדוגמה', '2099-01-01'), school = await add('institution', owner, 'מוסד לדוגמה', null);
   await server.root.query("insert into public.org_members(org_id,user_id,role,perms) values($1,$2,'staff',$3)", [school, user.id, JSON.stringify(Object.fromEntries(mods.map(m => [m, 'write'])))]);
 }
-module.exports = { open, modules, topics, organisation };
+module.exports = { BROWSER, open, modules, topics, organisation };
