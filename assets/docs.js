@@ -68,7 +68,7 @@ async function dropFiles(which){for(const f of files.filter(which))await LocalFi
 /* ---------- screens ---------- */
 const pill=([t,c])=>`<span class="pill ${c}">${t}</span>`;
 const srcLink=(d,esc)=>{const s=L.SRC[d.src];return s?`<a href="${esc(s.url)}" target="_blank" rel="noopener">הנוהל</a>, סעיף ${esc(d.sec)}`:d.own?'מסמך שהוספתם':'לא מנוהל הרישוי, לא אומת מול מקור רשמי'};
-const TABS=[['docs','מסמכים ותוקף'],['ready','מד מוכנות'],['all','כל המוסדות']];
+const TABS=[['docs','מסמכים ותוקף'],['ready','מד מוכנות'],['all','כל המוסדות'],['amuta','תיק עמותה']];
 let tab='docs';
 
 async function page(m,t,h){
@@ -76,14 +76,14 @@ async function page(m,t,h){
   if(insts().some(i=>i.inst===MosditScope.inst()))cur=MosditScope.inst();
   const draw=focus=>{const L0=insts();if(!L0.some(i=>i.inst===cur))cur=L0[0]?L0[0].inst:'';
     m.innerHTML=H.topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-dt="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>
-     ${L0.length&&tab!=='all'?`<div class="panel"><div class="fl"><label class="f">מוסד<select id="di">${L0.map(i=>`<option value="${esc(i.inst)}" ${i.inst===cur?'selected':''}>${esc(i.name)} (${esc(i.inst)})</option>`).join('')}</select></label>
+     ${L0.length&&tab!=='all'&&tab!=='amuta'?`<div class="panel"><div class="fl"><label class="f">מוסד<select id="di">${L0.map(i=>`<option value="${esc(i.inst)}" ${i.inst===cur?'selected':''}>${esc(i.name)} (${esc(i.inst)})</option>`).join('')}</select></label>
       <label class="f">רשימת המסמכים<select id="dy">${Object.entries(L.TYPES).map(([k,y])=>`<option value="${k}" ${k===((L0.find(i=>i.inst===cur).rec||{}).type||'school')?'selected':''}>${esc(y.name)}</option>`).join('')}</select></label></div></div>`:''}
      <div class="sec" id="db"></div>`;
     m.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{tab=b.dataset.dt;draw(`[data-dt="${tab}"]`)});
     const di=m.querySelector('#di');if(di)di.onchange=()=>{cur=di.value;draw('#di')};
     const dy=m.querySelector('#dy');if(dy)dy.onchange=async()=>{const v=dy.value;await save(L0.find(i=>i.inst===cur),r=>{r.type=v});draw('#dy')};
     const box=m.querySelector('#db'),i=L0.find(x=>x.inst===cur);
-    if(tab==='all')network(box,draw);else if(!i)empty(box,draw);else if(tab==='ready')meter(box,i);else list(box,i,draw);
+    if(tab==='amuta')MosditAmuta.page(box,H);else if(tab==='all')network(box,draw);else if(!i)empty(box,draw);else if(tab==='ready')meter(box,i);else list(box,i,draw);
     const f=focus&&m.querySelector(focus);if(f)f.focus({preventScroll:true})};
   draw()}
 
@@ -159,8 +159,8 @@ const network=(box,draw)=>{const esc=H.esc,today=Lic().todayIL(),rows=insts().ma
 /* ---------- the dashboard and the search ---------- */
 function notice(items){const today=Lic().todayIL(),esc=H&&H.esc;if(!esc||!Lic().has('docs'))return '';
   const l=items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({r,e:evaluate(r,today)})).filter(x=>x.e.score!==null).sort((a,b)=>ORDER[a.e.level]-ORDER[b.e.level]||a.e.score-b.e.score);
-  if(!l.length)return '';
-  return `<p>${l.slice(0,3).map(({r,e})=>`<span class="pill ${LEVEL[e.level][1]}">${esc(r.name||r.inst)}: מוכנות ${e.score}%, ${LEVEL[e.level][0]}${e.expired.length?' · פגו '+e.expired.length:''}${e.soon.length?' · פגים בחודש הקרוב '+e.soon.length:''}</span>`).join(' ')} <a href="#docs">${l.length>3?`כל ${l.length} המוסדות`:'פרטים'}</a></p>`}
-window.MosditDocs=Object.freeze({evaluate,notice,init:h=>{H=h},clear(){cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
+  const am=MosditAmuta.notice(items);if(!l.length&&!am)return '';
+  return `<p>${am} ${l.slice(0,3).map(({r,e})=>`<span class="pill ${LEVEL[e.level][1]}">${esc(r.name||r.inst)}: מוכנות ${e.score}%, ${LEVEL[e.level][0]}${e.expired.length?' · פגו '+e.expired.length:''}${e.soon.length?' · פגים בחודש הקרוב '+e.soon.length:''}</span>`).join(' ')} <a href="#docs">${l.length>3?`כל ${l.length} המוסדות`:'פרטים'}</a></p>`}
+window.MosditDocs=Object.freeze({evaluate,notice,init:h=>{H=h;MosditAmuta.init(h)},clear(){MosditAmuta.clear();cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.docs=page;
 })();

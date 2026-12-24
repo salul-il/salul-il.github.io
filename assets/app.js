@@ -110,7 +110,7 @@ const T=[
  {id:'ofek',cat:'staff',name:'אופק חדש: פרופיל ודרגות',desc:'משקל הפרופיל של המוסד היום ולפי תכנון, תנאי הקידום בדרגה, והכנת הקובץ לקביעת דרגה למורה שמצטרף.'},
  {id:'people',cat:'staff',name:'פרטי עובדים והודעה לעובד',desc:'פרטים אישיים, דירוג, פנסיה וקרן השתלמות, הפרשות לפי סוג המשרה, והודעה לעובד על תנאי העבודה להורדה. מוצפן ונשמר בדפדפן בלבד.'},
  {id:'salary',cat:'staff',name:'שכר ברוטו, נטו ועלות',desc:'מברוטו לנטו ולעלות שכר למעביד, ומילוי אחוזי ההפרשות לפי סוג המשרה.'},
- {id:'docs',cat:'inst',name:'מסמכים, רישוי ומוכנות',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות.'},
+ {id:'docs',cat:'inst',name:'מסמכים, רישוי ומוכנות',desc:'אילו מסמכים יש לכל מוסד ועד מתי הם בתוקף, מה חסר לפי נוהל הרישוי, ומד מוכנות להשוואה בין המוסדות. כולל תיק עמותה: אסיפה, פרוטוקולים והדיווח לרשם העמותות.'},
  {id:'cohort',cat:'inst',name:'שנתונים לפי שכבה',desc:'שנת הלידה של כל שכבה, מגן טרום חובה ועד יד, לפי שנת הלימודים.'},
  {id:'students',cat:'inst',name:'מצבת תלמידים ותקצוב',desc:'קליטת המצבת מאקסל או בהקלדה, השוואה למספר התלמידים שמשרד החינוך מתקצב, רשימת העדכונים לדיווח, ומעקב אחרי הצהרות בריאות ומסמכים שחסרים. פרטי התלמידים נשארים בדף בלבד.'},
  {id:'ids',cat:'misc',name:'בדיקת מספרי זהות, חברה ועמותה',desc:'בדיקת ספרת ביקורת למספר זהות, ח״פ וע״ר. אותה בדיקה רצה בכל שדה במערכת שמזינים בו מספר כזה.'},
@@ -516,7 +516,7 @@ window.MosditApp={
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
-      {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
+      {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(S.items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too

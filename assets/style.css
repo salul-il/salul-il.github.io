@@ -527,3 +527,16 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* the top bar while scrolling down on a phone: only its first row (app.js) */
 @media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
 @media(prefers-reduced-motion:reduce){.top{transition:none}}
+/* the file of an association (amuta.js). On a phone every line is a small sheet: its name across, then status and date, then state and actions */
+.amw{margin-top:16px}
+.amt .pill{white-space:nowrap}
+.amt td label{position:relative}
+.amt td:last-child>*{margin-inline-end:10px}
+@media(max-width:640px){
+  .amt,.amt tbody{display:block}
+  .amt thead{display:none}
+  .amt tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .amt td{border:0;padding:0;min-width:0;background:none}
+  .amt td:first-child,.amt td:last-child{grid-column:1/-1}
+  table.amt td select,table.amt td input[type=date]{width:100%;max-width:none}
+}
