@@ -177,7 +177,7 @@ function head(m){
     if(x){const prep=list(x.data.prep);
       if(!l){l=document.createElement('p');l.className='lead';h.after(l)}
       /* on the screens of the system the line under the title holds live details, so it stays and the text is added below */
-      const live=['admin','account','activity','support','license'].includes(key);
+      const live=['admin','account','activity','support','license','members'].includes(key);
       if(x.data.text&&!live){l.dataset.was=l.textContent;l.textContent=x.data.text}
       box=document.createElement('div');box.dataset.infoHead=key;box.className='info-head';
       box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
