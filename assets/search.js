@@ -14,7 +14,7 @@ function find(entries,text){
   return entries.map(e=>{const t=norm(e.title),all=t+' '+norm(e.more);
     return words.every(w=>all.includes(w))?{e,s:words.every(w=>t.includes(w))?0:1}:null}).filter(Boolean)
     .sort((a,b)=>a.s-b.s||(b.e.ts||0)-(a.e.ts||0)).map(x=>x.e)}
-const row=e=>`<li><div class="t"><a class="catlink" href="#${esc(e.href)}">${esc(e.title)}</a><small>${esc(e.note||'')}</small></div>${e.value?`<span class="v">${esc(e.value)}</span>`:''}</li>`;
+const row=e=>`<li><div class="t"><a class="catlink" href="#${esc(e.href)}"${e.open?` data-open="${esc(e.open)}"`:''}>${esc(e.title)}</a><small>${esc(e.note||'')}</small></div>${e.value?`<span class="v">${esc(e.value)}</span>`:''}</li>`;
 function results(box){
   if(!norm(q)){box.innerHTML='<div class="empty">הקלידו מילה, שם או סכום בתיבת החיפוש למעלה.</div>';return}
   const groups=MosditApp.searchIndex().map(g=>[g.name,find(g.entries,q)]).filter(g=>g[1].length);

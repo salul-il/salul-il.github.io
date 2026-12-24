@@ -170,8 +170,8 @@ const own=id=>id.startsWith('edit-')?'new-topic':id;
 function head(m){
   const id=location.hash.slice(1)||'dashboard',tab=m.querySelector('[data-bt][aria-pressed=true]'),h=m.querySelector('h1');if(!h)return;
   const key=tab&&tab.dataset.bt!=='calc'?tab.dataset.bt:own(id)==='mitar'?'budget':own(id);
-  let box=m.querySelector('[data-info]');
-  if(!box||box.dataset.info!==key){const x=find('screen:'+key);
+  let box=m.querySelector('[data-info-head]');
+  if(!box||box.dataset.infoHead!==key){const x=find('screen:'+key);
     let l=m.querySelector('.lead');if(box)box.remove();
     if(l&&l.dataset.was!==undefined){l.textContent=l.dataset.was;delete l.dataset.was}
     if(x){const prep=list(x.data.prep);
@@ -179,7 +179,7 @@ function head(m){
       /* on the screens of the system the line under the title holds live details, so it stays and the text is added below */
       const live=['admin','account','activity','support','license'].includes(key);
       if(x.data.text&&!live){l.dataset.was=l.textContent;l.textContent=x.data.text}
-      box=document.createElement('div');box.dataset.info=key;box.className='info-head';
+      box=document.createElement('div');box.dataset.infoHead=key;box.className='info-head';
       box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
       const b=box.querySelector('button');if(b)b.onclick=()=>{const p=box.querySelector('.panel');p.hidden=!p.hidden;b.setAttribute('aria-expanded',!p.hidden)};
       l.after(box)}}

@@ -30,10 +30,26 @@ async function del(key){
   try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה');return false}
   S.items=S.items.filter(x=>x.key!==key);refresh();return true;
 }
+/* ---------- deleting asks first ---------- */
+/* A delete button that has data-ask="what is deleted" does nothing on the first press: a question opens in its place,
+   with the cancel button where the finger already is. Only the delete button of the question runs the button's own
+   action. Works on every screen, so a new delete button needs only the attribute. */
+const unask=()=>{let b=null;document.querySelectorAll('.ask').forEach(a=>{b=a.previousElementSibling;if(b)b.hidden=false;a.remove()});return b};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(!b||b.dataset.sure)return;
+  e.preventDefault();e.stopImmediatePropagation();unask();
+  const a=document.createElement('span');a.className='ask';a.setAttribute('role','group');a.setAttribute('aria-label',`למחוק את ${b.dataset.ask}?`);
+  a.innerHTML='<span>למחוק?</span><button class="btn danger" type="button">מחיקה</button><button class="btn g" type="button">ביטול</button>';
+  const [yes,no]=a.querySelectorAll('button');
+  yes.onclick=()=>{unask();b.focus({preventScroll:true});b.dataset.sure=1;b.click();delete b.dataset.sure};
+  no.onclick=()=>{unask();b.focus({preventScroll:true})};
+  a.onkeydown=k=>{if(k.key==='Escape'){k.stopPropagation();no.click()}};
+  b.after(a);b.hidden=true;no.focus({preventScroll:true});a.scrollIntoView({block:'nearest'})},true);
 async function saveCalc(topic,label,value,detail,inputs){
   /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
   logA('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name);
-  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),ts:Date.now()}))toast('נשמר בתיק');
+  /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
+  let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
+  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),ts:Date.now()}))toast(big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק');
 }
 /* ---------- opening a saved calculation again ---------- */
 /* What the user typed under root, to pass to saveCalc: {field: value}. Files are never included, and empty fields
@@ -43,15 +59,17 @@ const fieldsIn=root=>[...root.querySelectorAll('input:not([type=file]),select,te
 function formState(root){const o={};fieldsIn(root).forEach(e=>{const box=e.type==='checkbox',v=box?e.checked:e.value,d=box?e.defaultChecked:e.defaultValue||'';
   if(v!==d||(v&&!box))o[fieldKey(e)]=v});return o}
 /* Called by a calculator when its screen is ready. If the user opened a saved calculation, fills the fields the same
-   way typing does, and then calls after(saved) for whatever is not a plain field. */
+   way typing does, and then calls after(saved, calc) for whatever is not a plain field. A text that after returns is
+   added to the line at the top of the screen that says which calculation is open. */
 let opening=null;
 function reopen(root,t,after){
-  if(!opening||opening.topic!==t.id)return;const c=opening,o=c.inputs;opening=null;
+  if(!opening||opening.topic!==t.id)return;const c=opening,o=JSON.parse(JSON.stringify(c.inputs));opening=null;
   fieldsIn(root).forEach(e=>{const k=fieldKey(e);if(!(k in o))return;
     if(e.type==='checkbox')e.checked=!!o[k];else if(e.tagName==='SELECT'&&![...e.options].some(x=>x.value===String(o[k])))return;else e.value=o[k];
     e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))});
-  if(after)after(o);
-  toast('נפתח החישוב השמור')}
+  const more=after&&after(o,c),main=$('#main'),p=document.createElement('p');p.className='unote opened';p.setAttribute('role','status');
+  p.innerHTML=`<b>נפתח חישוב שמור:</b> ${esc(c.label)}, <bdi>${esc(c.value)}</bdi>. ${typeof more==='string'?esc(more):'אפשר לשנות ולשמור שוב.'}`;
+  const h=main.querySelector('.lead')||main.querySelector('h1');if(h)h.after(p);else main.prepend(p)}
 function openCalc(key){const c=calcs().find(x=>x.key===key);if(!c||!c.inputs)return;opening=c;
   if(location.hash==='#'+c.topic)route();else location.hash=c.topic}
 
@@ -122,7 +140,7 @@ function renderNav(){
 function taskWin(){const T=tasks();
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src}));
-  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" aria-label="מחיקה">×</button>`}</li>`;
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}</li>`;
   const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
     return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${list.map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
   return `<div class="wins">`+win('מה מחכה לי במייל','החיבור לתיבת המייל ייבנה בשלב הבא. עד אז אפשר לרשום כאן משימה שהגיעה במייל.',pick('mail'),'mail','משימה מהמייל')+
@@ -143,7 +161,7 @@ function catPage(m,k){const cs=calcs();
   <div class="sec"><h2>חישובים אחרונים בקטגוריה</h2>${histList(cs.filter(c=>{const t=topicById(c.topic);return t&&t.cat===k.id}).slice(0,12),true)}</div>`}
 function histList(list,showTopic){
   if(!list.length)return '<div class="empty">עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק״.</div>';
-  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);return `<li><div class="t">${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span>${c.inputs&&t?`<button class="link" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" aria-label="מחיקה">×</button></li>`}).join('')+'</ul>';
+  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}" aria-label="מחיקת ${esc(c.label)}">×</button></li>`}).join('')+'</ul>';
 }
 function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>`}
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${histList(calcs().filter(c=>c.topic===t.id))}</div></div>`}
@@ -254,14 +272,13 @@ const fmtU=(v,u)=>typeof v==='boolean'?(v?'כן':'לא'):(!isFinite(v)?'—':(u=
 function custom(m,t){
   const c=t.custom,fs=parseFields(c.fields);let fn;try{fn=compile(fs,c.formula)}catch(e){fn=()=>NaN}
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">${fs.map(f=>`<label class="f">${esc(f.lab)}<input id="cf-${esc(f.k)}" type="number" inputmode="decimal" value="${esc(f.def)}"></label>`).join('')}</div>
-   <p class="note" style="margin-top:14px">נוסחה: <code>${esc(c.formula)}</code></p><div class="row"><a class="btn g" href="#edit-${esc(c.key)}" style="text-decoration:none">עריכת הנושא</a><button class="btn g" id="cdel">מחיקת הנושא</button></div></div>
+   <p class="note" style="margin-top:14px">נוסחה: <code>${esc(c.formula)}</code></p><div class="row"><a class="btn g" href="#edit-${esc(c.key)}" style="text-decoration:none">עריכת הנושא</a><button class="btn g" type="button" id="cdel" data-ask="הנושא ${esc(t.name)} וכל החישובים השמורים בו">מחיקת הנושא</button></div></div>
    <div class="res"><div class="lab">${esc(c.resLabel||'תוצאה')}</div><div class="big" id="cb"></div><div class="row"><button class="btn l" id="cs">שמור בתיק</button></div></div></div>`+topicHist(t);
   let v;const up=()=>{try{v=fn(...fs.map(f=>num($('#cf-'+f.k).value)))}catch(e){v=NaN}$('#cb').textContent=fmtU(v,c.unit)};
   m.querySelectorAll('input').forEach(i=>i.oninput=up);up();
   $('#cs').onclick=()=>saveCalc(t.id,fs.map(f=>f.lab+' '+$('#cf-'+f.k).value).join(' · '),fmtU(v,c.unit),'',formState(m));
   reopen(m,t);
-  let armed=false;$('#cdel').onclick=async()=>{if(!armed){armed=true;$('#cdel').textContent='ללחוץ שוב למחיקה';return}
-    for(const x of calcs().filter(x=>x.topic===t.id))await del(x.key);await del(c.key);location.hash='dashboard'};
+  $('#cdel').onclick=async()=>{for(const x of calcs().filter(x=>x.topic===t.id))await del(x.key);await del(c.key);location.hash='dashboard'};
 }
 
 /* ---------- monthly budget (MUCARIM + SACAL) ---------- */
@@ -366,10 +383,9 @@ async function budgetFiles(m){
   const draw=async()=>{let fs=[];try{fs=(await L.list(uid)).filter(f=>f.month)}catch(e){q('#lfl').innerHTML='<div class="empty">לא הצלחתי לקרוא את הקבצים השמורים במכשיר.</div>';return}
     if(!fs.length){q('#lfl').innerHTML='<div class="empty">עדיין לא נשמרו קבצים במכשיר הזה.</div>';return}
     const months=[...new Set(fs.map(f=>f.month))].sort().reverse();
-    q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`).join('');
+    q('#lfl').innerHTML=months.map(mo=>`<div class="panel"><h2>${esc(monthName(mo))}</h2><div class="scroll"><table class="rt"><tbody>${fs.filter(f=>f.month===mo).sort((a,b)=>b.ts-a.ts).map(f=>`<tr><td>${esc(FTYPES[f.type]||f.type)}</td><td>${esc(f.name)}</td><td class="n">${size(f.size)}</td><td>${esc(new Date(f.ts).toLocaleDateString('he-IL'))}</td><td><button class="btn l" type="button" data-lfo="${esc(f.id)}">הורדה</button> <button class="btn g" type="button" data-lfd="${esc(f.id)}" data-ask="${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div></div>`).join('');
     m.querySelectorAll('[data-lfo]').forEach(b=>b.onclick=()=>L.download(uid,b.dataset.lfo));
-    m.querySelectorAll('[data-lfd]').forEach(b=>{let armed=false;b.onclick=async()=>{if(!armed){armed=true;b.textContent='ללחוץ שוב למחיקה';return}
-      await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()}})};
+    m.querySelectorAll('[data-lfd]').forEach(b=>b.onclick=async()=>{await L.del(uid,b.dataset.lfd);toast('הקובץ נמחק מהמכשיר');logA('מחיקת קובץ מהמכשיר','');draw()})};
   q('#lfs').onclick=async()=>{const f=q('#lff').files[0],mo=q('#lfm').value,ty=q('#lft').value;
     if(!f)return toast('בחרו קובץ');if(!/^\d{4}-\d{2}$/.test(mo))return toast('בחרו חודש');
     if(f.size>50*1048576)return toast('הקובץ גדול מ-50 MB');
@@ -418,7 +434,7 @@ function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
   if(!e.dataset.wide){e.dataset.wide='1';e.tabIndex=0;e.setAttribute('role','group');e.setAttribute('aria-label','טבלה, אפשר לגלול לצדדים')}})}
 let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
 new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
-document.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b)del(b.dataset.del);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel)});
+document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
 const taskOf=k=>tasks().find(x=>x.key===k);
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.tk){const o=taskOf(el.dataset.tk)||{kind:'task',key:el.dataset.tk,name:el.dataset.tn,src:el.dataset.src||'',ts:Date.now()};put(Object.assign({},o,{done:el.checked}))}
@@ -438,7 +454,7 @@ window.MosditApp={
   /* what search.js looks in: only this user's rows, and only topics their license includes */
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
-      {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
+      {name:'חישובים שמורים',entries:calcs().map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c)].join(' '),ts:c.ts}})},
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['activity','יומן פעילות'],['account','חשבון ואבטחה'],['support','פנייה למנהל המערכת'],...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
