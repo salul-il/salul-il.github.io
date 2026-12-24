@@ -74,7 +74,7 @@ function toTrial(book){
   R.forEach(r=>{const name=plain(r.text);
     /* without the user's own account or category, money in and money out are never set off against each other */
     const key=r.acct?'a'+r.acct:r.cat?'c'+r.cat:(r.net>0?'+':'-')+name;let g=G.get(key);
-    if(!g)G.set(key,g={code:r.acct||'',net:0,n:0,cat:r.acct?'':r.cat,names:{}});g.net-=r.net;g.n++;g.names[name]=(g.names[name]||0)+1});
+    if(!g)G.set(key,g={code:r.acct||'',net:0,n:0,cat:r.acct?'':r.cat,names:Object.create(null)});g.net-=r.net;g.n++;g.names[name]=(g.names[name]||0)+1});
   const accounts=[];let sum=0;
   G.forEach(g=>{const net=r2(g.net);sum+=net;if(!net)return;const name=g.cat||Object.keys(g.names).sort((a,b)=>g.names[b]-g.names[a])[0],a={code:g.code,name,net,sec:net<0?'inc':'act',srt:''},r=RULES.find(x=>x[0].test(name));
     Object.assign(a,r?r[1]:TB.classify(a));if(a.k&&!a.why)a.why='שויך לפי התיאור בבנק בלבד';accounts.push(a)});

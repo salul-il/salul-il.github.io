@@ -16,10 +16,14 @@ async function refreshBadge(){
 }
 
 async function page(m){
+  if(!m.isConnected)return; // the user already moved to another screen
   if(!window.MosditAuth||!MosditAuth.isAdmin()){m.innerHTML='<div class="empty">אין לך הרשאה לעמוד הזה.</div>';return}
   m.innerHTML='<h1>ניהול משתמשים</h1><p class="note">טוען…</p>';
+  const wait=m.firstElementChild,gone=()=>!wait.isConnected; // another screen, or signed out, while loading
   try{users=await Backend.adminListUsers()}catch(e){
+    if(gone())return;
     m.innerHTML=`<h1>ניהול משתמשים</h1><div class="empty">כדי לאשר משתמשים ולצפות בנתונים צריך אימות דו-שלבי פעיל.<br><a href="#account">הפעילו אותו בעמוד „חשבון ואבטחה”</a> וחזרו לכאן.</div>`;return}
+  if(gone())return;
   if(!users.some(u=>u.status===filter)&&filter!=='all')filter=users.some(u=>u.status==='pending')?'pending':'all';
   render(m);
 }
@@ -32,7 +36,7 @@ function render(m){
   m.innerHTML=`<h1>ניהול משתמשים</h1>
   <p class="lead">${pend?`${pend} בקשות ממתינות לאישור.`:'אין בקשות ממתינות.'} משתמש חסום מאבד מיד את הגישה לנתונים שלו.</p>
   <div class="seg" id="af" role="group" aria-label="סינון ופעולות">${['pending','approved','blocked','all'].map(k=>`<button data-f="${k}" aria-pressed="${k===filter}">${k==='all'?'הכול':STAT[k]} (${cnt(k)})</button>`).join('')}
-   <button id="arf" class="btn g">רענון</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button></div>
+   <button id="arf" class="btn g">רענון</button> <button id="apk" class="btn g" hidden>חבילות</button> <button id="aud" class="btn g">יומן פעולות</button> <button id="asig" class="btn g">כניסות והתראות</button> <button id="asup" class="btn g">פניות</button> <button id="aerr" class="btn g">תקלות באתר</button></div>
   <ul class="ulist">${list.map(u=>`<li class="urow">
     <div class="uinfo"><div><b>${esc(u.full_name||'ללא שם')}</b>${u.role==='admin'?' <span class="pill on">מנהל</span>':''}</div>
       ${u.org_name||u.org_role?`<span class="uorg">${esc(u.org_role||'')}${u.org_role&&u.org_name?' · ':''}${esc(u.org_name||'')}</span>`:''}
@@ -51,6 +55,7 @@ function render(m){
   m.querySelectorAll('#af [data-f]').forEach(x=>x.onclick=()=>{filter=x.dataset.f;openId=null;render(m)});
   $('#arf').onclick=()=>page(m);
   $('#aud').onclick=()=>audit(m);
+  MosditPackages.button($('#apk'),()=>{openId=null;return page(m)});
   $('#asig').onclick=()=>window.MosditSignins.page(m,()=>page(m));
   $('#aerr').onclick=()=>window.MosditErrors.page(m,()=>page(m));
   MosditAccountData.adminRows(m,users,()=>page(m));
@@ -70,7 +75,7 @@ async function showLicense(id,m){
   try{users=await Backend.adminListUsers()}catch(e){const b=$('#udata');if(b)b.textContent=MosditAuth.heb(e);return}
   const row=users.find(x=>x.id===id);if(!row)return;
   const u=await MosditSetup.withRequest(row),box=$('#udata');if(!box||openId!==id||mode!=='license')return;
-  MosditLicense.form(box,u,()=>{openId=null;return page(m)});MosditExport.adminForm(box,u);
+  MosditLicense.form(box,u,()=>{openId=null;return page(m)});MosditExport.adminForm(box,u);MosditPackages.attach(box,u);
   if(u.requested){const d=document.createElement('div');box.prepend(d);MosditSetup.check(d,u.institutions)}
 }
 
@@ -85,7 +90,7 @@ async function showData(id){
 }
 
 /* ---------- audit log: written by the database itself, read only ---------- */
-const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא (לפי דיווח)',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד',device_approve:'אישור מכשיר מנהל',device_remove:'הסרת מכשיר מנהל',mail_open:'כתובת מייל לקליטה',mail_close:'ביטול כתובת מייל',mail_senders:'שינוי שולחים מורשים'};
+const ACT={item_add:'שמירה בתיק',item_change:'שינוי בתיק',item_delete:'מחיקה מהתיק',account_add:'חשבון חדש',account_change:'שינוי בחשבון',account_delete:'מחיקת חשבון',export:'ייצוא (לפי דיווח)',setup_request:'בקשה לפתיחת מוסדות',delete_request:'בקשה למחיקת חשבון',delete_cancel:'ביטול בקשת מחיקה',support_add:'פנייה למנהל',support_answer:'מענה לפנייה',support_delete:'מחיקת פנייה',content_add:'פריט מידע חדש',content_change:'עריכת פריט מידע',content_expose:'חשיפת פריט ללקוחות',content_hide:'הסתרת פריט מלקוחות',content_delete:'מחיקת פריט מידע',request_add:'בקשה חדשה במוסד',request_change:'שינוי בבקשה במוסד',request_delete:'מחיקת בקשה במוסד',org_add:'פתיחת בעלות או מוסד',org_change:'שינוי בעלות או מוסד',org_delete:'מחיקת בעלות או מוסד',member_add:'הצטרפות למוסד',member_change:'שינוי הרשאות במוסד',member_delete:'הסרה ממוסד',invite_add:'הזמנה למוסד',invite_change:'עדכון הזמנה למוסד',invite_delete:'מחיקת הזמנה למוסד',org_view:'צפייה של גורם חיצוני',org_item_add:'שמירה במוסד',org_item_change:'שינוי במוסד',org_item_delete:'מחיקה במוסד',device_approve:'אישור מכשיר מנהל',device_remove:'הסרת מכשיר מנהל',package_add:'חבילת רישיון חדשה',package_change:'שינוי בחבילת רישיון',package_delete:'מחיקת חבילת רישיון',mail_open:'כתובת מייל לקליטה',mail_close:'ביטול כתובת מייל',mail_senders:'שינוי שולחים מורשים'};
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'},ROLE={admin:'מנהל',user:'משתמש'};
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
@@ -96,8 +101,10 @@ function what(r){const d=r.detail||{};
   if(r.action==='export')return `${d.what} (${d.how==='print'?'הדפסה':d.rows+' שורות'})${d.code?' · מספר '+d.code:''}`;
   if(/^device_/.test(r.action))return String(d.device||'');
   if(r.action==='setup_request')return `${FIELD.institutions}: ${val(d.institutions)}`;
+  if(/^package_/.test(r.action))return String(d.package||'');
   if(/^content_/.test(r.action))return String(d.content||'');
   if(/^request_/.test(r.action)){const s=[].concat(d.status||[]).map(x=>MosditRequests.statusName(x,d.kind));return MosditRequests.kindName(d.kind)+' · '+s.reverse().join(' ← ')}
+  if(/^(org|member|invite)_/.test(r.action))return MosditMembers.logText(r.action,d);
   if(/^mail_/.test(r.action))return d.inst?'סמל מוסד '+d.inst:'';
   if(/^support_/.test(r.action))return MosditSupport.topicName(d.support);
   if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;
@@ -113,6 +120,7 @@ async function audit(m){
   const load=async()=>{
     const rows=await Backend.auditList(last,PAGE);if(rows.length)last=rows[rows.length-1].id;return rows};
   let rows;try{rows=await load()}catch(e){box.innerHTML='<div class="empty">לא ניתן לטעון את היומן. ייתכן שהוא עוד לא הופעל במסד הנתונים.</div>';return}
+  if(!box.isConnected)return;
   if(!rows.length){box.innerHTML='<div class="empty">עוד אין פעולות ביומן.</div>';return}
   box.innerHTML=`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>מי</th><th>פעולה</th><th>בחשבון של</th><th>פרטים</th></tr></thead><tbody>${rows.map(arow).join('')}</tbody></table></div><p><button id="amore" class="btn g">הצגת פעולות ישנות יותר</button></p>`;
   const more=$('#amore');more.hidden=rows.length<PAGE;

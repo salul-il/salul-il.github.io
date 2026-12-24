@@ -58,7 +58,7 @@ member(A1, 'sec', 'staff', W)
 member(A1, 'teacher', 'staff', '{"expenses":"write"}')
 member(A1, 'clerk', 'staff', '{"expenses":"read"}')
 member(A1, 'fixer', 'staff', '{"upkeep":"write"}')
-member(A1, 'cpa', 'external', '{"expenses":"read"}')
+member(A1, 'cpa', 'external', '{"expenses":"read"}', mfa=True)
 member(A2, 'head2', 'manager', mfa=True)
 member(B, 'topB', 'manager', mfa=True)
 member(S, 'solo', 'manager', mfa=True)
@@ -101,6 +101,7 @@ eq('menu: manager without two-factor has none', as_('head', MODS % 'modules', 'a
 eq('and is told why', as_('head', MODS % 'need_2fa', 'aal1'), 'true')
 eq('with two-factor nothing to tell', as_('head', MODS % 'need_2fa'), 'false')
 eq('staff do not need it', as_('sec', MODS % 'need_2fa'), 'false')
+eq('external without two-factor has none', as_('cpa', MODS % 'modules', 'aal1'), '[]'); eq('and is told why', as_('cpa', MODS % 'need_2fa', 'aal1'), 'true')
 
 # --- activity: approval before it happens --------------------------------------------------------------------
 a1, err = save('sec', A1, 'activity', ACT); check('secretary asks for an activity', not err, err)

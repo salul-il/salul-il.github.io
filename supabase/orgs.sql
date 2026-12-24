@@ -1,6 +1,6 @@
 -- Owners, institutions, roles and invitations (M-061, M-109). Run once, after schema.sql, activity-log.sql and
 -- audit-log.sql; safe to run again. Adds new tables and functions only: no existing table, row, account or
--- permission changes, and the site does not use any of this yet.
+-- permission changes. The site's screens for it (assets/members.js) stay hidden until this is installed.
 --
 -- Rules enforced here, on the server:
 --   * An owner (association) has institutions. A member of an institution reaches that institution only.
@@ -8,6 +8,7 @@
 --   * manager:  everything in the licensed modules, and manages the staff there. Needs two-factor.
 --     staff:    only the modules a manager listed, each for reading or for writing.
 --     external: (payroll, accountant) reads the listed modules only, through org_open(), which logs every opening.
+--               Needs two-factor.
 --   * What anyone reaches is always the overlap of three things: the owner's license, the modules the owner gave
 --     the institution, and the member's own list. Removing a module at the top removes it for everybody below.
 --   * An institution's manager handles staff and external users. Only the owner's manager (or the system admin)
@@ -106,7 +107,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- The signed-in user's memberships that count right now, spread over the institutions under an owner.
--- A manager counts only when signed in with two-factor.
+-- A manager or an external user counts only when signed in with two-factor.
 create or replace function public.org_reach()
 returns table (org_id uuid, via uuid, role text, perms jsonb)
 language sql stable security definer set search_path = '' as $$
@@ -119,7 +120,7 @@ language sql stable security definer set search_path = '' as $$
      and public.mfa_ok()
      and o.active and coalesce(p.active, true)
      and (m.valid_until is null or m.valid_until >= public.today_il())
-     and (m.role <> 'manager' or coalesce(auth.jwt()->>'aal', '') = 'aal2');
+     and (m.role = 'staff' or coalesce(auth.jwt()->>'aal', '') = 'aal2');
 $$;
 
 -- What the signed-in user may do: one row for each organization and module, while the license is valid.
@@ -431,8 +432,9 @@ language plpgsql security definer set search_path = '' as $$
 declare i public.org_invites%rowtype; api_key text; sender text; site text; org text; who text; html text;
 begin
   select * into i from public.org_invites where id = invite;
-  select name into org from public.orgs where id = i.org_id;
-  select nullif(full_name, '') into who from public.profiles where id = i.invited_by;
+  -- Both names were typed by customers, and this mail carries the system's address: nothing in them may turn into a link.
+  select regexp_replace(name, '[.:/\\@[:cntrl:]]+', ' ', 'g') into org from public.orgs where id = i.org_id;
+  select nullif(btrim(regexp_replace(full_name, '[.:/\\@[:cntrl:]]+', ' ', 'g')), '') into who from public.profiles where id = i.invited_by;
   select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
   select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
   select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
@@ -479,6 +481,10 @@ begin
   if not public.is_admin() and (select count(*) from public.org_invites i join public.orgs o on o.id = i.org_id
        where root in (o.id, o.parent) and i.created_at > now() - interval '1 day') >= 50 then
     raise exception 'too many invitations today' using errcode = '42501';
+  end if;
+  if not public.is_admin() and (select count(*) from public.org_invites i join public.orgs o on o.id = i.org_id
+       where root in (o.id, o.parent) and i.email = e and i.created_at > now() - interval '1 day') >= 5 then
+    raise exception 'address invited too often today' using errcode = '42501';
   end if;
   insert into public.org_invites (org_id, email, role, title, perms, valid_until, invited_by)
   values (target, e, new_role, left(btrim(coalesce(new_title, '')), 80), clean, until, auth.uid()) returning id into res;
@@ -569,6 +575,32 @@ drop trigger if exists org_skip_request_notice on public.profiles;
 create trigger org_skip_request_notice before insert on public.profiles
   for each row execute function public.org_skip_request_notice();
 
+-- What the site needs to know about the signed-in user, in one call: may they manage, are they invited, and is
+-- two-factor missing. Works for an account that is still waiting for approval, which may have an invitation.
+-- used = members and open invitations of the whole tree, the same count that org_check_quota() limits.
+create or replace function public.org_state() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'member', public.mfa_ok() and exists (select 1 from public.org_members m where m.user_id = auth.uid()),
+    'need_2fa', public.mfa_ok() and coalesce(auth.jwt()->>'aal', '') <> 'aal2' and exists (
+       select 1 from public.org_members m
+         join public.profiles u on u.id = m.user_id and u.status = 'approved'
+         join public.orgs o on o.id = m.org_id and o.active
+        where m.user_id = auth.uid() and m.role <> 'staff' and (m.valid_until is null or m.valid_until >= public.today_il())),
+    'invites', (select coalesce(jsonb_agg(to_jsonb(i)), '[]') from public.org_my_invites() i),
+    'orgs', (select coalesce(jsonb_agg(jsonb_build_object(
+         'id', o.id, 'kind', o.kind, 'parent', o.parent, 'name', o.name, 'reg_no', o.reg_no, 'code', o.code,
+         'modules', o.modules, 'until', coalesce(q.license_until, o.license_until), 'max_institutions', o.max_institutions,
+         'max_members', coalesce(q.max_members, o.max_members), 'active', o.active, 'top', g.appoints_managers,
+         'used', (select count(*) from public.org_members m join public.orgs t on t.id = m.org_id
+                   where coalesce(o.parent, o.id) in (t.id, t.parent))
+               + (select count(*) from public.org_invites i join public.orgs t on t.id = i.org_id
+                   where coalesce(o.parent, o.id) in (t.id, t.parent)
+                     and i.accepted_at is null and i.cancelled_at is null and i.expires_at > now()))
+         order by coalesce(q.name, o.name), coalesce(o.parent, o.id), o.parent nulls first, o.name), '[]')
+       from public.org_managed() g join public.orgs o on o.id = g.org_id left join public.orgs q on q.id = o.parent));
+$$;
+
 -------------------------------------------------------------------------------
 -- 7. Audit log: every change to organizations, members, invitations and shared records.
 --    As in audit-log.sql: ids, roles, modules and field names, never the names or values that were typed.
@@ -629,7 +661,7 @@ begin
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     if f.proname in ('org_reach','org_access','org_managed','org_open','org_known_modules','admin_save_org',
                      'org_add_institution','org_set_modules','org_list_members','org_set_member','org_remove_member',
-                     'org_invite','org_my_invites','org_accept_invite','org_cancel_invite') then
+                     'org_invite','org_my_invites','org_state','org_accept_invite','org_cancel_invite') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;
