@@ -56,7 +56,8 @@ const changed=e=>e.type==='checkbox'||e.type==='radio'?e.checked!==e.defaultChec
 document.addEventListener('input',e=>typed(e),true);document.addEventListener('change',e=>typed(e),true);
 function typed(e){const x=e.target,b=!filling&&x.closest&&x.closest('#main')&&!x.matches('[type=password],[type=file],[type=search],[autocomplete=one-time-code]')&&boxOf(x);if(b){touched.add(x);sent.delete(b)}}
 document.addEventListener('submit',e=>{sent.add(e.target)});
-document.addEventListener('click',e=>{if(!e.target.closest('dialog')&&!e.target.closest('[type=submit]'))touched.forEach(x=>{const b=boxOf(x);if(b)sent.delete(b)})},true);
+/* isTrusted: a download is started by a click that the page makes itself, and it is not the user doing something else */
+document.addEventListener('click',e=>{if(e.isTrusted&&!e.target.closest('dialog')&&!e.target.closest('[type=submit]'))touched.forEach(x=>{const b=boxOf(x);if(b)sent.delete(b)})},true);
 function risk(){if(SKIP.includes(at))return false;
   for(const x of touched){const b=x.isConnected&&boxOf(x);if(!b){touched.delete(x);continue}if(!b.dataset.kept&&!('free' in b.dataset)&&!sent.has(b)&&changed(x))return true}
   return !!(cur&&cur.root.isConnected&&cur.lose&&cur.lose())}
