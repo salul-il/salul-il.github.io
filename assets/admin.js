@@ -5,7 +5,7 @@
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STAT={pending:'ממתין לאישור',approved:'מאושר',blocked:'חסום'};
-const BUILTIN={budget:'תקציב חודשי (מוכרים + שכ״ל)',vat:'אחוזים ומע״מ',loan:'הלוואה',dates:'תאריכים וימי עבודה'};
+const BUILTIN={budget:'תקציב חודשי (מוכרים + שכ״ל)',vat:'אחוזים ומע״מ',loan:'הלוואה',dates:'תאריכים וימי עבודה',custom:'נושאים אישיים'};
 const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'—';
 let users=[],filter='pending',openId=null,mode='data'; // mode: what the open row shows, 'data' or 'license'
 /* came in with Google and has not filled in the join details yet */
@@ -77,7 +77,7 @@ async function showData(id){
   const box=$('#udata');if(!box)return;
   let items;try{items=await Backend.adminUserItems(id)}catch(e){box.textContent=MosditAuth.heb(e);return}
   const topics=items.filter(x=>x.kind==='topic'),calcs=items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
-  const tname=t=>BUILTIN[t]||(topics.find(x=>'t-'+x.key===t)||{}).name||t;
+  const tname=t=>(topics.find(x=>'t-'+x.key===t)||{}).name||topicName(t);
   box.innerHTML=`<p class="note">צפייה בלבד. השינויים נעשים רק על ידי המשתמש עצמו.</p>
    ${topics.length?`<h3>נושאים מותאמים (${topics.length})</h3><ul class="hist">${topics.map(t=>`<li><div class="t">${esc(t.name)}<small dir="ltr">${esc(t.formula)}</small></div></li>`).join('')}</ul>`:''}
    <h3>חישובים שמורים (${calcs.length})</h3>${calcs.length?`<ul class="hist">${calcs.map(c=>`<li><div class="t">${esc(c.label)}<small>${esc(tname(c.topic))} · ${esc(dt(c.ts))}${c.detail?' · '+esc(c.detail):''}</small></div><span class="v">${esc(c.value)}</span></li>`).join('')}</ul>`:'<p class="note">אין חישובים שמורים.</p>'}`;
@@ -89,7 +89,7 @@ const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'
 const FIELD={email:'אימייל',status:'סטטוס',role:'תפקיד',license_until:'רישיון עד',modules:'מודולים',institutions:'סמלי מוסד',max_institutions:'מספר מוסדות מרבי',notify_requests:'התראות על בקשות',export_blocked:'חסום לשימוש',
   name:'שם',label:'כותרת',value:'תוצאה',detail:'פירוט',done:'בוצע',due:'תאריך יעד',topic:'נושא',formula:'נוסחה',fields:'שדות',desc:'תיאור'};
 const topicName=id=>{const t=window.MosditApp&&MosditApp.topicName&&MosditApp.topicName(id);return t||BUILTIN[id]||(/^t-/.test(id)?'נושא אישי':id)};
-const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ריק':v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(x=>BUILTIN[x]||{download:'הורדה',copy:'העתקה',print:'הדפסה'}[x]||x).join(', '):STAT[v]||ROLE[v]||String(v);
+const val=v=>v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)?'ריק':v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(x=>({download:'הורדה',copy:'העתקה',print:'הדפסה'})[x]||(typeof x==='string'?topicName(x):x)).join(', '):STAT[v]||ROLE[v]||String(v);
 function what(r){const d=r.detail||{};
   if(r.action==='account_change')return Object.keys(d).map(k=>`${FIELD[k]||k}: ${val((d[k]||[])[0])} ← ${val((d[k]||[])[1])}`).join(' · ');
   if(r.action==='export')return `${d.what} (${d.how==='print'?'הדפסה':d.rows+' שורות'})${d.code?' · מספר '+d.code:''}`;
