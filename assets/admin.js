@@ -97,7 +97,7 @@ function what(r){const d=r.detail||{};
   if(/^device_/.test(r.action))return String(d.device||'');
   if(r.action==='setup_request')return `${FIELD.institutions}: ${val(d.institutions)}`;
   if(/^content_/.test(r.action))return String(d.content||'');
-  if(/^request_/.test(r.action)){const s=[].concat(d.status||[]).map(MosditRequests.statusName);return MosditRequests.kindName(d.kind)+' · '+s.reverse().join(' ← ')}
+  if(/^request_/.test(r.action)){const s=[].concat(d.status||[]).map(x=>MosditRequests.statusName(x,d.kind));return MosditRequests.kindName(d.kind)+' · '+s.reverse().join(' ← ')}
   if(/^support_/.test(r.action))return MosditSupport.topicName(d.support);
   if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;
   return [KIND[d.kind]||d.kind,d.topic?topicName(d.topic):'',(d.fields||[]).length?'שונו: '+d.fields.map(k=>FIELD[k]||k).join(', '):''].filter(Boolean).join(' · ')}

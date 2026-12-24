@@ -1,4 +1,4 @@
--- Sign-in log, alerts on suspicious sign-ins, and the list of approved admin devices (version 1.25).
+-- Sign-in log, alerts on suspicious sign-ins, and the list of approved admin devices (version 1.32).
 -- Run once, after schema.sql, audit-log.sql and (on a project that still has the old secret names) rename-secrets.sql.
 -- Safe to run again. Run account-data.sql again too, so that an admin's export of an account includes its sign-ins.
 --

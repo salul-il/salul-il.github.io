@@ -33,6 +33,17 @@ select t.be(:ADM,'aal2'); select public.admin_set_export_rules(:A,'{copy}');
 select t.be(:A); select t.ok(public.export_start('x',1) ? 'code', 'download is open again');
 select t.be(:ADM,'aal2'); select public.admin_set_export_rules(:A,null);
 select t.ok((select export_blocked='{}' from public.profiles where id=:A), 'null opens everything');
+-- a member of an institution, whose personal license is over
+reset role;
+insert into public.orgs(id,kind,name,modules,license_until) values ('22222222-0000-0000-0000-000000000009','owner','Export owner','{expenses}',public.today_il()+30);
+insert into public.org_members(org_id,user_id,role,perms) values ('22222222-0000-0000-0000-000000000009','dddddddd-0000-0000-0000-000000000004','staff','{"expenses":"write"}');
+select t.be('dddddddd-0000-0000-0000-000000000004'); select t.ok(public.export_start('x',1,'print') ? 'code', 'a member of an institution can print without a personal license');
+reset role; update public.profiles set export_blocked='{print}' where id='dddddddd-0000-0000-0000-000000000004';
+select t.be('dddddddd-0000-0000-0000-000000000004'); select t.no($$select public.export_start('x',1,'print')$$, 'and can still be limited', 'export blocked');
+reset role; update public.profiles set export_blocked='{}' where id='dddddddd-0000-0000-0000-000000000004'; update public.orgs set license_until=public.today_il()-1 where id='22222222-0000-0000-0000-000000000009';
+select t.be('dddddddd-0000-0000-0000-000000000004'); select t.no($$select public.export_start('x',1)$$, 'not when the license of the institution is over');
+reset role; delete from public.org_members where org_id='22222222-0000-0000-0000-000000000009'; delete from public.orgs where id='22222222-0000-0000-0000-000000000009';
+select t.be(:ADM,'aal2');
 select t.no('delete from public.audit_log','the record cannot be deleted');
 \o
 reset role;
