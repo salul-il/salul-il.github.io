@@ -509,3 +509,6 @@ summary{cursor:pointer;font-weight:600}
   tr[data-pk] td[data-pi]{grid-column:2/4;grid-row:4;color:var(--ink2)}
   tr[data-pk] td:nth-child(9){grid-column:4;grid-row:2/4;justify-self:end}
 }
+/* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
+.fit td input[type=number]{width:130px}
+@media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
