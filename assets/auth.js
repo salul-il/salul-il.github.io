@@ -164,6 +164,8 @@ async function doEvaluate(){
     lock('pending');$('#pe-setup').hidden=true;
     $('#pe-title').textContent=mem?'אין כרגע גישה דרך המוסד':pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
     $('#pe-text').textContent=mem?'הרישיון של המוסד הסתיים, או שההרשאה שלך נסגרה. פנו למנהל המוסד.':pr.license_until?'הרישיון שלך היה בתוקף עד '+MosditLicense.show(pr.license_until)+'. הנתונים שלך לא נמחקו. לחידוש פנו למנהל המערכת.':'החשבון אושר, אבל עוד אין לו רישיון. פנו למנהל המערכת.';
+    /* the support screen is closed without a license, so the address is given here */
+    if(!mem){const a=document.createElement('a');a.href='mailto:'+MosditSupport.mail;a.dir='ltr';a.textContent=MosditSupport.mail;$('#pe-text').append(' ',a)}
     return;
   }
   isAdmin=pr.role==='admin';profile=pr;

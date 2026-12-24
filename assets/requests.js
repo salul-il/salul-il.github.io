@@ -130,7 +130,7 @@ async function screen(mod,m,t,H){
         ${r.data.file_hash&&a.some(x=>x[0]==='approve')?`<label class="f">בדיקה שקיבלת אותו קובץ (לא חובה)<input type="file" data-fc><small data-fm role="status">הקובץ נבדק בדפדפן ולא נשלח.</small></label>`:''}
         ${people.length?`<label class="f">מי מטפל<select data-as="${id}"><option value="">עוד לא נקבע</option>${people.map(p=>`<option value="${esc(p.id)}" ${p.id===r.handler?'selected':''}>${esc(p.name||'ללא שם')}</option>`).join('')}</select></label>`:''}
         ${a.some(x=>x[2])?`<label class="f">הערה<input data-n maxlength="500"></label>`:''}</div>
-      <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel','record'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}" aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
+      <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel','record'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}"${x[0]==='approve'&&r.amount?` data-ask="${nm}" data-askq="${esc(`לאשר ${ils(r.amount)}, ${title(r)}?`)}" data-asky="אישור"`:''} aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
   const list=(rs,none)=>rs.length?`<ul class="ulist">${rs.map(item).join('')}</ul>`:`<div class="empty">${none}</div>`;
 
   const TABS=()=>{const top=D.orgs.some(o=>mod==='expenses'?o.top:o.manages),wait=D.rows.filter(waiting).length;

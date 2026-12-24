@@ -509,6 +509,21 @@ summary{cursor:pointer;font-weight:600}
   tr[data-pk] td[data-pi]{grid-column:2/4;grid-row:4;color:var(--ink2)}
   tr[data-pk] td:nth-child(9){grid-column:4;grid-row:2/4;justify-self:end}
 }
+table.dct td label{position:relative}
+table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
+/* on a phone a document of the institution is a small sheet: its name across, then status and date, then state and file (docs.js) */
+@media (max-width:640px){
+  .dct,.dct tbody{display:block}
+  .dct thead{display:none}
+  .dct tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .dct td{border:0;padding:0;min-width:0;background:none!important}
+  .dct td:first-child{grid-column:1/-1}
+  table.dct td select,table.dct td input[type=date]{width:100%;max-width:none}
+  .dct td:last-child{text-align:end;overflow-wrap:anywhere}
+}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+/* the top bar while scrolling down on a phone: only its first row (app.js) */
+@media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
+@media(prefers-reduced-motion:reduce){.top{transition:none}}
