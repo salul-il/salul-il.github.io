@@ -106,6 +106,7 @@ insert into t.tables values
   ('task_reminders', 't.who(user_id)', 'due', '{}'),
   ('signin_log', 't.who(user_id)', 'agent', '{}'),
   ('admin_devices', '''a device''', 'name', '{}'),
+  ('job_log', '''a run''', 'job', '{}'),
   ('client_errors', '''an error''', 'hits', '{}'),
   ('site_content', 'substr(key,8)', 'sort', '{}'),
   ('license_packages', '''a package''', 'name', '{}'),
@@ -174,6 +175,7 @@ insert into t.calls (fn, about, q) values
   ('admin_list_packages', '', '(select left(count(*)::text, 0) from public.admin_list_packages())'), ('admin_save_package', '', 'public.admin_save_package(null,''New'',12,''{vat}'',1,true)'),
   ('admin_delete_package', '', 'public.admin_delete_package(''33333333-0000-0000-0000-000000000001'')'),
   ('admin_list_signins', '', '(select left(count(*)::text, 0) from public.admin_list_signins(null,false))'), ('admin_device_checkin', '', 'public.admin_device_checkin(repeat(''c'',64))'),
+  ('admin_jobs', '', 'left(public.admin_jobs()::text, 0)'),
   ('admin_list_devices', '', '(select left(count(*)::text, 0) from public.admin_list_devices(repeat(''d'',64)))'),
   ('admin_set_device', '', 'public.admin_set_device(repeat(''d'',64),''44444444-0000-0000-0000-000000000001'',true,''another name'')'),
   ('admin_save_org', '', 'left(public.admin_save_org(null,''owner'',null,''Owner N'','''','''',''{budget}'',current_date+9,1,5,true)::text, 0)');

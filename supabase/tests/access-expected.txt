@@ -85,6 +85,14 @@ table items, delete
     x: visitor
     -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
     own: user admin
+table job_log, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table job_log, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table job_log, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table job_log, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table license_packages, read
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table license_packages, add
@@ -269,6 +277,9 @@ function admin_device_checkin
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
     yes: admin
 function admin_expose_content
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function admin_jobs
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
     yes: admin
 function admin_list_content
@@ -515,6 +526,12 @@ closed drop_avatar_identity()
 closed drop_avatar_user()
 closed handle_new_user()
 closed items_guard()
+closed job_due(text,timestamp with time zone)
+closed job_every(text)
+closed job_known()
+closed job_link()
+closed job_run(text)
+closed job_watch(text)
 closed log_export(text,integer)
 closed mail_in_clean()
 closed mail_in_setting(text)
@@ -549,4 +566,5 @@ closed signin_locked()
 closed signin_mail(jsonb,text,text[])
 closed signin_net(inet)
 closed support_guard()
+closed task_holder(text)
 closed weekly_mail_switch(boolean)
