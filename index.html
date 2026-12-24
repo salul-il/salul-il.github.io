@@ -7,6 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>מוסדית</title>
+<link rel="preload" href="assets/fonts/assistant-hebrew.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/fonts/fonts.css?v=88">
 <link rel="stylesheet" href="assets/style.css?v=88">
 <link rel="stylesheet" href="assets/timetable.css?v=88">
@@ -153,71 +154,74 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div class="vh" id="say" role="status"></div>
 <div role="alert"><div class="capwarn noprint" id="capwarn" hidden><span id="capwarn-t"></span><button class="btn g" id="capwarn-x" type="button">הבנתי</button></div></div>
 
-<script src="config.js?v=88"></script>
-<script src="assets/vendor/supabase-2.119.2.js"></script>
-<script src="assets/backend.js?v=88"></script>
-<script src="assets/errors.js?v=88"></script>
-<script src="assets/exports.js?v=88"></script>
-<script src="assets/expr.js?v=88"></script>
-<script src="assets/changelog.js?v=88"></script>
-<script src="assets/reforms.js?v=88"></script>
-<script src="assets/readers.js?v=88"></script>
-<script src="assets/xls.js?v=88"></script>
-<script src="assets/ocr.js?v=88"></script>
-<script src="assets/trialbalance.js?v=88"></script>
-<script src="assets/finreport.js?v=88"></script>
-<script src="assets/bankbook.js?v=88"></script>
-<script src="assets/reconcile.js?v=88"></script>
-<script src="assets/ministries.js?v=88"></script>
-<script src="assets/yearcheck.js?v=88"></script>
-<script src="assets/section-picker.js?v=88"></script>
-<script src="assets/fin-import.js?v=88"></script>
-<script src="assets/strength-import.js?v=88"></script>
-<script src="assets/contrib.js?v=88"></script>
-<script src="assets/calcs.js?v=88"></script>
-<script src="assets/vacation.js?v=88"></script>
-<script src="assets/tln.js?v=88"></script>
-<script src="assets/validate.js?v=88"></script>
-<script src="assets/staffrules.js?v=88"></script>
-<script src="assets/ofek.js?v=88"></script>
-<script src="assets/timetable.js?v=88"></script>
-<script src="assets/localfiles.js?v=88"></script>
-<script src="assets/banks.js?v=88"></script>
-<script src="assets/masav.js?v=88"></script>
-<script src="assets/payments.js?v=88"></script>
-<script src="assets/notice.js?v=88"></script>
-<script src="assets/people.js?v=88"></script>
-<script src="assets/scope.js?v=88"></script>
-<script src="assets/newyear.js?v=88"></script>
-<script src="assets/orgbudget.js?v=88"></script>
-<script src="assets/parents.js?v=88"></script>
-<script src="assets/cashflow.js?v=88"></script>
-<script src="assets/bankcard.js?v=88"></script>
-<script src="assets/student-card.js?v=88"></script>
-<script src="assets/students.js?v=88"></script>
-<script src="assets/requests.js?v=88"></script>
-<script src="assets/members.js?v=88"></script>
-<script src="assets/license.js?v=88"></script>
-<script src="assets/search.js?v=88"></script>
-<script src="assets/account-data.js?v=88"></script>
-<script src="assets/support.js?v=88"></script>
-<script src="assets/registry.js?v=88"></script>
-<script src="assets/setup.js?v=88"></script>
-<script src="assets/reminders.js?v=88"></script>
-<script src="assets/info.js?v=88"></script>
-<script src="assets/mailparse.js?v=88"></script>
-<script src="assets/mailin.js?v=88"></script>
-<script src="assets/licensing-docs.js?v=88"></script>
-<script src="assets/docs.js?v=88"></script>
-<script src="assets/audit-docs.js?v=88"></script>
-<script src="assets/audit-check.js?v=88"></script>
-<script src="assets/audit.js?v=88"></script>
-<script src="assets/app.js?v=88"></script>
-<script src="assets/signins.js?v=88"></script>
-<script src="assets/packages.js?v=88"></script>
-<script src="assets/admin.js?v=88"></script>
-<script src="assets/auth.js?v=88"></script>
+<!-- defer: the page has its security policy in a meta tag, and then browsers fetch ordinary scripts one after the other.
+     Deferred scripts are fetched together and still run in this order. -->
+<script defer src="config.js?v=88"></script>
+<script defer src="assets/vendor/supabase-2.119.2.js"></script>
+<script defer src="assets/backend.js?v=88"></script>
+<script defer src="assets/errors.js?v=88"></script>
+<script defer src="assets/exports.js?v=88"></script>
+<script defer src="assets/expr.js?v=88"></script>
+<script defer src="assets/changelog.js?v=88"></script>
+<script defer src="assets/reforms.js?v=88"></script>
+<script defer src="assets/readers.js?v=88"></script>
+<script defer src="assets/xls.js?v=88"></script>
+<script defer src="assets/ocr.js?v=88"></script>
+<script defer src="assets/trialbalance.js?v=88"></script>
+<script defer src="assets/finreport.js?v=88"></script>
+<script defer src="assets/bankbook.js?v=88"></script>
+<script defer src="assets/reconcile.js?v=88"></script>
+<script defer src="assets/ministries.js?v=88"></script>
+<script defer src="assets/yearcheck.js?v=88"></script>
+<script defer src="assets/section-picker.js?v=88"></script>
+<script defer src="assets/fin-import.js?v=88"></script>
+<script defer src="assets/strength-import.js?v=88"></script>
+<script defer src="assets/contrib.js?v=88"></script>
+<script defer src="assets/calcs.js?v=88"></script>
+<script defer src="assets/vacation.js?v=88"></script>
+<script defer src="assets/tln.js?v=88"></script>
+<script defer src="assets/validate.js?v=88"></script>
+<script defer src="assets/staffrules.js?v=88"></script>
+<script defer src="assets/ofek.js?v=88"></script>
+<script defer src="assets/timetable.js?v=88"></script>
+<script defer src="assets/localfiles.js?v=88"></script>
+<script defer src="assets/banks.js?v=88"></script>
+<script defer src="assets/masav.js?v=88"></script>
+<script defer src="assets/payments.js?v=88"></script>
+<script defer src="assets/notice.js?v=88"></script>
+<script defer src="assets/people.js?v=88"></script>
+<script defer src="assets/scope.js?v=88"></script>
+<script defer src="assets/newyear.js?v=88"></script>
+<script defer src="assets/orgbudget.js?v=88"></script>
+<script defer src="assets/parents.js?v=88"></script>
+<script defer src="assets/cashflow.js?v=88"></script>
+<script defer src="assets/bankcard.js?v=88"></script>
+<script defer src="assets/student-card.js?v=88"></script>
+<script defer src="assets/students.js?v=88"></script>
+<script defer src="assets/requests.js?v=88"></script>
+<script defer src="assets/members.js?v=88"></script>
+<script defer src="assets/license.js?v=88"></script>
+<script defer src="assets/search.js?v=88"></script>
+<script defer src="assets/account-data.js?v=88"></script>
+<script defer src="assets/support.js?v=88"></script>
+<script defer src="assets/registry.js?v=88"></script>
+<script defer src="assets/setup.js?v=88"></script>
+<script defer src="assets/reminders.js?v=88"></script>
+<script defer src="assets/info.js?v=88"></script>
+<script defer src="assets/mailparse.js?v=88"></script>
+<script defer src="assets/mailin.js?v=88"></script>
+<script defer src="assets/licensing-docs.js?v=88"></script>
+<script defer src="assets/docs.js?v=88"></script>
+<script defer src="assets/audit-docs.js?v=88"></script>
+<script defer src="assets/audit-check.js?v=88"></script>
+<script defer src="assets/audit.js?v=88"></script>
+<script defer src="assets/app.js?v=88"></script>
+<script defer src="assets/signins.js?v=88"></script>
+<script defer src="assets/packages.js?v=88"></script>
+<script defer src="assets/admin.js?v=88"></script>
+<script defer src="assets/auth.js?v=88"></script>
 </body>
 </html>

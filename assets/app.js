@@ -148,6 +148,15 @@ function renderNav(){
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
 $('#nav').addEventListener('click',e=>{const out=e.target.closest('#navOut');if(out||e.target.closest('a'))menu(false);if(out)$('#logout').click()});
+/* Firefox and Safari on a computer show a month field as plain text: 9/2026, 09.2026 and 2026-9 all become 2026-09 */
+document.addEventListener('change',e=>{const x=e.target;if(x.getAttribute('type')!=='month'||x.type==='month')return;
+  const v=x.value.trim(),r=/^(\d{1,2})[./-](\d{4})$/.exec(v),l=/^(\d{4})[./-](\d{1,2})$/.exec(v),y=r?r[2]:l&&l[1],n=r?+r[1]:l&&+l[2];
+  if(y&&n>0&&n<13)x.value=y+'-'+String(n).padStart(2,'0')},true);
+/* a screen reader hears the result once the person stops typing, and only when it changed */
+let sayT=0,said='';
+const sayResult=()=>{clearTimeout(sayT);sayT=setTimeout(()=>{const r=$('#main .res'),b=r&&r.querySelector('.big'),l=r&&r.querySelector('.lab');if(!b)return;
+  const v=(l?l.textContent.trim()+': ':'')+b.textContent.trim();if(v===said||/(^|: )—?$/.test(v))return;said=v;$('#say').textContent=v},900)};
+for(const k of ['input','click'])document.addEventListener(k,e=>{if(e.target.closest&&e.target.closest('#main'))sayResult()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
@@ -404,7 +413,7 @@ const monthName=k=>{const [y,mo]=String(k).split('-');return mo?new Date(+y,+mo-
 async function budgetFiles(m){
   const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
   m.innerHTML=`<div class="calc"><div class="panel"><h2>שמירת דוחות לפי חודש</h2>
-   <div class="fl"><label class="f">חודש<input id="lfm" type="month" value="${cur}"></label>
+   <div class="fl"><label class="f">חודש<input id="lfm" type="month" placeholder="למשל 09/2026" value="${cur}"></label>
    <label class="f">סוג<select id="lft">${Object.entries(FTYPES).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</select></label>
    <label class="f">קובץ<input id="lff" type="file" accept=".csv,.xlsx,.xls,.pdf,image/*"></label></div>
    <div class="row"><button class="btn" id="lfs" type="button">שמירה</button></div>
@@ -501,7 +510,7 @@ window.MosditApp={
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:(t.done?'בוצע':'פתוח')+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:'',ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['account','חשבון ואבטחה'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
-  stop(){S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
+  stop(){clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{}}); // loaded files too
     MosditDocs.clear();MosditPayments.reset();MosditPeople.reset();OrgBudget.reset();MosditRequests.reset();MosditMembers.reset();MosditCash.reset();MosditBankCard.reset();MosditParents.reset();MosditStudents.reset();MosditAudit.reset();MosditMailIn.reset();window.MosditSearch.clear();MosditInfo.stop();Scope.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',
   /* may this user open the screen? used by the guide (info.js) */

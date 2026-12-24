@@ -15,12 +15,13 @@
   --mut:light-dark(#475569,#9dacc0);
   --line:light-dark(#E2E8F0,#223044);
   --line2:light-dark(#aebccb,#42546d);
+  --field:light-dark(#7e8da2,#5d7291); /* the edge of a field: 3:1 or more */
   /* navy surfaces, and what is written on them */
   --frame:light-dark(#0F2540,#12294a);
   --frame2:light-dark(#1c3657,#1f3a61);
   --frame3:light-dark(#24374f,#223c60);
   --fline:#40536b;
-  --fline2:#6a7f99;
+  --fline2:#7489a4;
   --fink:#ffffff;
   --fmut:#d3deea;
   /* links, focus, the chosen item */
@@ -42,11 +43,17 @@
   --r:16px;
   --r2:10px;
 }
+/* browsers without light-dark() (before Safari 17.5, Chrome 123, Firefox 120): the light colours only */
+@supports not (color:light-dark(#000,#fff)){
+  :root{color-scheme:light;--bg:#F4F6F9;--surface:#ffffff;--sunk:#F8FAFC;--ink:#0F172A;--ink2:#334155;--mut:#475569;--line:#E2E8F0;--line2:#aebccb;--field:#7e8da2;
+    --frame:#0F2540;--frame2:#1c3657;--frame3:#24374f;--acc:#0F2540;--acc-soft:#eaeff5;--warn-soft:#FFFBEB;--warn:#8a5a00;--danger:#BE123C;--ok:#0f6b3f}
+}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
+html{scroll-padding-block:84px 16px} /* a field reached with the keyboard stays clear of the bar */
 body{background:var(--bg);color:var(--ink);font:16.5px/1.6 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 ::placeholder{color:var(--mut);opacity:1}
 h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em;text-wrap:balance;color:light-dark(#0F2540,#e7ecf3)}
@@ -70,7 +77,7 @@ code{background:var(--sunk);border:1px solid var(--line);padding:1px 6px;border-
 .top input,.top select{background-color:var(--frame3);color:var(--fink);border-color:var(--fline2)}
 .top select option{background:var(--surface);color:var(--ink)}
 .top input::placeholder{color:#cbd5e1;opacity:1}
-.top input:focus,.top select:focus{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
+.top :is(input,select):is(:focus,:focus-within){border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25)}
 .top :is(a,button):focus-visible{outline-color:#fff}
 .who{margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:14.5px;flex-wrap:wrap}
 .who .nm{color:var(--fmut);margin-inline-end:8px;direction:ltr}
@@ -101,9 +108,13 @@ main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%
 .calc{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px}
 label.f{display:grid;gap:6px;font-size:14px;color:var(--ink2);font-weight:500}
-input,select,textarea{font-size:16px;min-height:42px;padding:8px 12px;border:1px solid var(--line2);border-radius:var(--r2);background:var(--surface);width:100%;transition:border-color .15s,box-shadow .15s}
+input,select,textarea{font-size:16px;min-height:42px;padding:8px 12px;border:1px solid var(--field);border-radius:var(--r2);background-color:var(--surface);width:100%;transition:border-color .15s,box-shadow .15s}
 input:hover,select:hover,textarea:hover{border-color:var(--mut)}
-input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
+/* own arrow: Safari ignores the background of a native select, and white text on the navy bar disappeared */
+select:not([multiple]){overflow:hidden;appearance:none;-webkit-appearance:none;padding-inline-end:30px;background-repeat:no-repeat;background-position:left 10px center;background-size:12px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237e8da2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E")}
+/* :focus-within: the calendar button inside a date field. The outline shows only in high contrast mode */
+:is(input,select,textarea):is(:focus,:focus-within){outline:2px solid transparent;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 input[type=number]{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
 input[type=file]{padding:7px 8px;font-size:13.5px}
@@ -190,7 +201,7 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 .drawer.add small:last-child{border:0;padding:0}
 
 /* ---------- tables & lists ---------- */
-.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.scroll{position:relative;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th{font-weight:600;color:var(--mut);font-size:14px;text-align:start;background:var(--surface);border-bottom:1.5px solid var(--acc);padding:10px 12px;white-space:nowrap}
 td{border-bottom:1px solid var(--line);padding:9px 12px;vertical-align:middle}
@@ -309,7 +320,7 @@ h2 a.catlink{color:inherit;text-decoration:none}
 h2 a.catlink:hover{text-decoration:underline}
 table.rt tr.hd th{background:var(--sunk);color:var(--ink);font-weight:600;padding-top:10px}
 table.rt tr.tot td{font-weight:600;border-top:1px solid var(--line2)}
-table.rt td select{min-height:34px;padding:4px 8px;width:auto;max-width:15em}
+table.rt td select{min-height:34px;padding-block:4px;padding-inline-start:8px;width:auto;max-width:15em}
 table.rt td input{width:8.5em}
 
 .vlist{margin:0;padding-inline-start:20px;line-height:1.8}
@@ -322,7 +333,7 @@ table.rt td input{width:8.5em}
 /* a task on its own line, its date under it; without a date only a calendar button */
 .tlist .check{font-size:16px;color:var(--ink)}
 .tlist .due{width:auto;min-height:32px;padding:2px 6px;font-size:14.5px;color:var(--mut);background:transparent;border-color:transparent}
-.tlist .due:is(:hover,:focus){border-color:var(--line2)}
+.tlist .due:hover{border-color:var(--line2)}
 .tlist .due[value=""]{position:relative;width:38px;color:transparent;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%2364748b' stroke-width='1.6'%3E%3Cpath d='M2.5 4h13v11.5h-13zM2.5 7.5h13M6 2v3.5M12 2v3.5'/%3E%3C/svg%3E") center no-repeat}
 .tlist .due[value=""]::-webkit-datetime-edit{display:none}
 .tlist .due[value=""]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
@@ -419,16 +430,17 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 @media(max-width:700px){.who{flex-basis:0}.find{flex-basis:100%}}
 /* ---------- the body and the year, in the top bar ---------- */
 .ctx{display:flex;gap:8px;min-width:0}
-.ctx select{min-height:38px;padding:4px 10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
+.ctx select{min-height:38px;padding-block:4px;padding-inline-start:10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
 @media(max-width:1100px){.ctx select{max-width:150px}}
 @media(max-width:900px){.ctx{flex:1 1 30%;order:4}.ctx select{flex:1 1 0;max-width:none}}
 @media(max-width:700px){.ctx{flex-basis:100%}}
+@media(max-width:900px){html{scroll-padding-top:176px}}
 .hist li:has(.assign){flex-wrap:wrap}
 .assign{flex:1 1 100%;align-items:end}
 
 
 /* ---------- accessibility and phones (Dec 2026) ---------- */
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.vh,table.rt td input.vh{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:absolute;top:8px;inset-inline-start:8px;z-index:20;background:var(--surface);color:var(--ink);border:2px solid var(--acc);border-radius:var(--r2);padding:8px 16px}
 .skip:not(:focus){clip-path:inset(50%);width:1px;height:1px;padding:0;overflow:hidden}
 #main:focus{outline:0}
