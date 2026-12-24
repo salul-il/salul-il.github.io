@@ -100,7 +100,7 @@ grant select, insert, update, delete on public.org_items to authenticated;
 -- Keep equal to the list in admin_set_license (schema.sql).
 create or replace function public.org_known_modules() returns text[]
 language sql immutable set search_path = '' as $$
-  select array['budget','mitar','staff','salary','strength','vat','loan','dates','custom'];
+  select array['budget','mitar','strength','vacation','tln','staff','timetable','ofek','salary','loan','vat','dates','custom'];
 $$;
 
 -- The signed-in user's memberships that count right now, spread over the institutions under an owner.
@@ -431,9 +431,9 @@ begin
   select * into i from public.org_invites where id = invite;
   select name into org from public.orgs where id = i.org_id;
   select nullif(full_name, '') into who from public.profiles where id = i.invited_by;
-  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'cnet_brevo_api_key';
-  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'cnet_notify_sender';
-  select decrypted_secret into site    from vault.decrypted_secrets where name = 'cnet_site_url';
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key, '') = '' or coalesce(sender, '') = '' or coalesce(site, '') = '' then return false; end if;
   html := '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px">'
        || '<h2 style="color:#0e1726">הזמנה להצטרף למערכת מוסדית</h2>'
