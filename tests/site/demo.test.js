@@ -92,7 +92,7 @@ test('what was added in 1.44 has data that fits the rest of the sample, on ' + n
   await S.show(p, 'students'); await load(p, 'קליטה לרשימה'); await p.click('#main button:has-text("קליטה לרשימה")'); await tab(p, 'אישורים ורשימות'); await p.waitForSelector('#ogo'); await p.click('#ogo'); await p.waitForSelector('#ltr article'); assert.match(await p.innerText('#ltr article'), /בית ספר לדוגמה/);
   await S.show(p, 'people'); await p.click('.demorow button'); assert.match(await p.innerText('.demorow'), /קודם בוחרים כאן סיסמה/);
   for (const i of [0, 1]) await p.locator('#main input[type=password]').nth(i).fill('סיסמה-לדוגמה-1'); await p.click('#main button:has-text("התחלה")'); await p.waitForSelector('#px-f', { state: 'attached' });
-  await load(p, 'ייכנסו: 7'); await p.click('#main button:has-text("הכנסת 7")'); await tab(p, 'אישור העסקה'); await p.waitForSelector('#main select'); assert.match(await choices(p), /שחר דוגמה/); await narrow('letters');
+  await load(p, 'ייכנסו: 8'); await p.click('#main button:has-text("הכנסת 8")'); await tab(p, 'אישור העסקה'); await p.waitForSelector('#main select'); assert.match(await choices(p), /שחר דוגמה/); await narrow('letters');
   S.clean(); await c.close();
 });
 

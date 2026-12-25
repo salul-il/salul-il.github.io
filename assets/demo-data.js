@@ -31,7 +31,8 @@ const parents=[{id:'demoset',name:A,year:HY,kids,charges,over:{'k5|c1':40000},pa
 /* ---------- staff and the timetable ---------- */
 const SUBJ=['עברית','חשבון','תנ״ך','מדעים','אנגלית','ספורט'],classes=CLS.map((name,i)=>({id:'cl'+i,name}));
 const staff=[...SUBJ.map((s,i)=>({id:'t'+i,name:FIRST[i+1]+' דוגמה',table:'12',base:'',others:i===4?'20':'',roles:[{id:'class',name:'מחנך כיתה',pct:'10',hours:'0'}],bagrut:[]})),
-  {id:'t6',name:'שחר דוגמה',table:'-1',base:'36',others:'',roles:[],bagrut:[]}];
+  {id:'t6',name:'שחר דוגמה',table:'-1',base:'36',others:'',roles:[],bagrut:[]},
+  {id:'t7',name:'ארבל דוגמה',table:'-1',base:'40',others:'',roles:[],bagrut:[],clock:[0,1,2,3,4,5].map(d=>d<5?{a:'07:30',b:d===2?'14:00':'15:30',r:'30'}:{a:'',b:'',r:''})}];
 const slots={},left=SUBJ.map(()=>({ind:5,stay:5}));
 for(let d=0;d<5;d++)for(let h=1;h<=8;h++)SUBJ.forEach((s,i)=>{const k=`t${i}|${d}|${h}`;
   if(h<=5)slots[k]={t:'front',c:'cl'+(i+d+h)%6,b:s};else if(h===6+(i+d)%2&&left[i].ind){left[i].ind--;slots[k]={t:'ind',c:'',b:''}}else if(left[i].stay&&h>=6){left[i].stay--;slots[k]={t:'stay',c:'',b:''}}});
