@@ -81,7 +81,8 @@ test('files for some of the users: not downloaded by others, and loaded when the
   await S.show(p, 'loan'); assert.deepEqual(await some(), []); assert.equal(await p.evaluate(() => typeof window.MosditVault), 'undefined');
   /* sharing was turned on while the site is open: the next screen waits for the files, once */
   await sharing(c); await p.evaluate(() => window.MosditShared.load()); assert.equal(await p.evaluate(() => window.MosditLater.done), false);
-  await S.show(p, 'payees'); await S.loaded(p); assert.equal((await some()).length, 10); assert.equal(await p.evaluate(() => window.MosditVault.has('payees')), true);
+  /* the screen is what asks for the files, so it is opened before show(), which waits until nothing is missing */
+  await p.evaluate(() => { location.hash = 'payees'; }); await S.loaded(p); await S.show(p, 'payees'); assert.equal((await some()).length, 10); assert.equal(await p.evaluate(() => window.MosditVault.has('payees')), true);
   await c.close();
   const a = await S.context(), admin = await S.server.addUser({ role: 'admin' }), q = await S.signIn(a, { ...admin, admin: true });
   await S.show(q, 'activity'); assert.deepEqual(await q.evaluate(() => [typeof window.MosditJobs, typeof window.MosditExportWatch, typeof window.MosditVault]), ['object', 'object', 'undefined']);
