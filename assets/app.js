@@ -29,12 +29,14 @@ const rows=()=>MosditShared.docs.over(S.items);
 const tasks=()=>S.items.filter(x=>x.kind==='task');
 /* Recurring tasks of an institution manager. Each user can tick them, and add tasks of their own. */
 const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמידים','ציוד מורים לאופק חדש','קביעת דרגות למורים','סגירת דוחות שנתיים','הכנת מסמכים לביקורת פיננסית'];
-const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
+/* with what was saved for an institution that opened the calculator to the user (shared.js): such a row has org */
+const calcs=()=>S.items.filter(x=>x.kind==='calc').concat(MosditShared.calc.all()).sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
   const mine=visit,slow=setInterval(()=>toast('עוד שומר. כדאי לחכות.'),3000);
-  try{await Backend.put(obj)}catch(e){toast(MosditAuth.offline(e)?'אין תשובה מהשרת. בדקו את החיבור ונסו שוב.':/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':/row-level security/.test(e.message)?`אי אפשר לשמור בלי רישיון ${obj.kind==='task'?'':'אישי '}בתוקף. לפתיחה או לחידוש פונים למנהל המערכת.`:/daily limit/.test(e.message)?'הגעת למספר השמירות המרבי ביום. אפשר להמשיך מחר.':'השמירה נכשלה. נסו שוב.');return false}finally{clearInterval(slow)}
+  try{await (obj.org?MosditOrgSave.put(obj):Backend.put(obj))}catch(e){toast(MosditAuth.offline(e)?'אין תשובה מהשרת. בדקו את החיבור ונסו שוב.':obj.org&&/row-level security/.test(e.message)?'ההרשאה שלך במוסד השתנתה, והחישוב לא נשמר.':/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':/row-level security/.test(e.message)?`אי אפשר לשמור בלי רישיון ${obj.kind==='task'?'':'אישי '}בתוקף. לפתיחה או לחידוש פונים למנהל המערכת.`:/daily limit/.test(e.message)?'הגעת למספר השמירות המרבי ביום. אפשר להמשיך מחר.':'השמירה נכשלה. נסו שוב.');return false}finally{clearInterval(slow)}
   if(mine!==visit)return true;
+  if(obj.org){refresh();return true}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   /* a new calculation is written in the journal by saveCalc */
   if(obj.kind==='docs')Trail.once('עדכון מסמכים','','docs');else if(obj.kind==='topic')Trail.log(i>=0?'עדכון הנושא':'יצירת הנושא','','t-'+obj.key);else if(obj.kind==='calc'&&i>=0)Trail.log('שינוי השיוך של חישוב','',obj.topic);
@@ -48,6 +50,8 @@ async function putNew(o){const {key,ts,...c}=o,sig=JSON.stringify(c),w=made;
   if(w&&w.sig===sig&&w.ok&&performance.now()-w.at<1500)return 'again';
   const n=made={sig,key:w&&w.sig===sig&&!w.ok?w.key:key};n.wait=put({...o,key:n.key});n.ok=await n.wait;n.wait=null;n.at=performance.now();return n.ok}
 async function del(key){
+  const sh=MosditShared.calc.all().find(x=>x.key===key);
+  if(sh){try{await MosditShared.calc.del(key)}catch(e){toast(/row-level security/.test(e.message)?'אין לך הרשאה למחוק את החישוב הזה.':'המחיקה נכשלה. נסו שוב');return false}Trail.log('מחיקת חישוב','',sh.topic);refresh();return true}
   try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה. נסו שוב');return false}
   const o=S.items.find(x=>x.key===key);if(o&&o.kind!=='task')Trail.log(o.kind==='calc'?'מחיקת חישוב':o.kind==='docs'?'מחיקת מסמכים':'מחיקת הנושא','',o.kind==='calc'?o.topic:o.kind==='docs'?'docs':'t-'+o.key);
   S.items=S.items.filter(x=>x.key!==key);refresh();return true;
@@ -85,12 +89,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(
   b.after(a);b.hidden=true;no.focus({preventScroll:true});a.scrollIntoView({block:'nearest'})},true);
 async function saveCalc(topic,label,value,detail,inputs,tag=Scope.tag()){
   /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
+  const at=Lic.own(topic)?null:MosditOrgSave.to(topic,tag);if(at&&at.no){toast(at.no);return false}
   const typed=MosditDrafts.mark(topic);let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
-  const ok=await putNew({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...tag,ts:Date.now()});if(ok==='again')return true;
+  const ok=await putNew({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...tag,...(at?{org:at.id}:{}),ts:Date.now()});if(ok==='again')return true;
   if(ok){
     /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
     Trail.log('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name,topic);
-    MosditDrafts.saved(topic,typed);const w=Scope.label(tag);toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''));return true}
+    MosditDrafts.saved(topic,typed);const w=at?at.name:Scope.label(tag);toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':at?'נשמר למוסד':'נשמר בתיק')+(w?': '+w:''));return true}
   return false
 }
 const Scope=window.MosditScope;
@@ -290,11 +295,12 @@ function catPage(m,k){const cs=calcs().filter(Scope.fits);
 function histList(all,showTopic,limit,none){
   const fit=all.filter(Scope.fits),list=limit?fit.slice(0,limit):fit,n=all.length-fit.length;
   const rest=n?`<p class="note">${n===1?'חישוב אחד לא מוצג':n+' חישובים לא מוצגים'}, לפי הבחירה של הגוף והשנה בראש המסך. <button class="link" type="button" data-scope-all>הצגת הכול</button></p>`:'';
-  if(!list.length)return (n?'<div class="empty">אין חישובים שמורים לבחירה הזו.</div>':`<div class="empty">${none||'עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק”.'}</div>`)+rest;
-  return '<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small><small>${esc(Scope.label(c)||'ללא שיוך')} <button class="link" type="button" data-assign="${esc(c.key)}" aria-label="שינוי השיוך: ${esc(c.label)}">שינוי</button></small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}" aria-label="מחיקת ${esc(c.label)}">×</button></li>`}).join('')+'</ul>'+rest;
+  const miss=MosditShared.calc.missing()?'<p class="warnline">החישובים ששמורים למוסד לא נטענו. כדי לראות אותם, רעננו את הדף.</p>':'';
+  if(!list.length)return miss+(n?'<div class="empty">אין חישובים שמורים לבחירה הזו.</div>':`<div class="empty">${none||'עוד לא נשמרו חישובים. פתחו נושא ולחצו „שמור בתיק”.'}</div>`)+rest;
+  return miss+'<ul class="hist">'+list.map(c=>{const t=topicById(c.topic);const op=c.inputs&&t;return `<li><div class="t"${op?` data-open="${esc(c.key)}"`:''}>${esc(c.label)}<small>${showTopic&&t?esc(t.name)+' · ':''}${esc(new Date(c.ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}))}${c.detail?' · '+esc(c.detail):''}${op?'':' · נשמרה רק התוצאה, בלי הנתונים לפתיחה'}</small><small>${c.org?esc(['משותף לאנשי '+c.orgName,Scope.label({year:c.year})].filter(Boolean).join(' · ')):`${esc(Scope.label(c)||'ללא שיוך')} <button class="link" type="button" data-assign="${esc(c.key)}" aria-label="שינוי השיוך: ${esc(c.label)}">שינוי</button>`}</small></div><span class="v">${esc(c.value)}</span>${op?`<button class="btn g" type="button" data-open="${esc(c.key)}" aria-label="פתיחה: ${esc(c.label)}">פתיחה</button>`:''}${c.org&&!c.can?'':`<button class="x" data-del="${esc(c.key)}" data-ask="${esc(c.label)}"${c.org?` data-askq="${esc('למחוק לכל אנשי '+c.orgName+'?')}"`:''} aria-label="מחיקת ${esc(c.label)}">×</button>`}</li>`}).join('')+'</ul>'+rest;
 }
-function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>${MosditValidity.notice(t.id)}`}
-const topicList=id=>histList(calcs().filter(c=>c.topic===id),false,0,'עוד לא נשמרו חישובים בנושא הזה.');
+function topicHead(t){if(t.sub)return '';return `<h1>${esc(t.name)}</h1><p class="lead">${esc(t.desc)}</p>${Lic.own(t.id)||!MosditShared.calc.has(t.id)?'':`<p class="note" data-orgcalc>${esc(MosditOrgSave.note(t.id))}</p>`}${MosditValidity.notice(t.id)}`}
+const topicList=id=>{const n=MosditShared.calc.cut(id);return histList(calcs().filter(c=>c.topic===id),false,0,'עוד לא נשמרו חישובים בנושא הזה.')+(n?`<p class="note">כאן ${n} החישובים האחרונים של כל מוסד. לישנים יותר, מוחקים חישובים שכבר לא צריך.</p>`:'')};
 function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><div id="hist" data-t="${esc(t.id)}">${topicList(t.id)}</div></div>`}
 /* A screen that is drawn again keeps the keyboard focus: on the same control, or on the screen itself if it is gone. */
 function refresh(){const a=document.activeElement,inMain=!!(a&&a.closest&&a.closest('#main')),d=a&&a.dataset||{},f=a&&a.closest&&a.closest('.tadd');
@@ -578,7 +584,7 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,opens:id=>!!(opening&&opening.topic===id),readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>rows().filter(x=>x.kind===kind),own:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
+const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,opens:id=>!!(opening&&opening.topic===id),readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>kind==='calc'?calcs():rows().filter(x=>x.kind===kind),own:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
 window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.when(()=>{MosditDocs.init(H());MosditNewYear.init(H());const v=$('#nav .ver');if(v)v.textContent='גרסה '+version();MosditFiles.init(H())});
 /* Screens whose code is all in the files that load first. Every other screen waits for the files that load later */
 const AT_ONCE=['dashboard','support','license'],atOnce=id=>AT_ONCE.includes(id)||id.startsWith('cat-')||MosditInfo.has(id);
@@ -618,6 +624,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   }catch(e){window.MosditErrors.failed(m,e)}
   arrived(m);MosditDemo.screen(m,id);if(window.MosditFiles)MosditFiles.arrived(m,id);if(window.MosditTakeout)MosditTakeout.watch(m,topicById(id));MosditInfo.watch(m);Scope.watch(m,id);
   View.check().then(x=>{if(!x)return;if(location.hash.slice(1)==='dashboard'||!location.hash.slice(1))refresh();else renderNav()});
+  if(MosditShared.calc.has(id))MosditOrgSave.open(id).then(x=>{const h=x&&m.isConnected&&$('#hist');if(h)h.innerHTML=topicList(h.dataset.t)}).catch(()=>{const h=m.isConnected&&$('#hist');if(h)h.insertAdjacentHTML('afterbegin','<p class="warnline">מה שאנשים אחרים שמרו למוסד לא נטען. כדי לנסות שוב, פתחו את המסך מחדש.</p>')});
   const t=topicById(id),top=t&&(t.inside?topicById(t.inside):t),own=t&&allowed(top)?[top,...T.filter(x=>x.inside===top.id)]:null;
   Trail.show(m,id,own&&{ids:own.map(x=>x.id),names:own.filter(x=>!x.custom).map(x=>x.name)});
   window.scrollTo(0,0)}
@@ -666,10 +673,10 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 window.MosditApp={
   async start(){S.items=[];const rules=window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked')&&!MosditDrafts.hold())route()});this.bound=true}
-    const org=Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load(),MosditShared.docs.load().catch(()=>{})]);
+    const org=Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load(),MosditShared.docs.load().catch(()=>{}),MosditShared.calc.load().then(MosditShared.calc.rows).catch(()=>{})]);
     asked=Date.now();try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">אי אפשר לטעון את הנתונים. רעננו את הדף.</div>';return}
     await org;   // the institutions of the shared lists are in the choice at the top
-    await Scope.start({items:()=>S.items,changed:scopeChanged,
+    await Scope.start({items:()=>S.items.concat(MosditShared.calc.all()),changed:scopeChanged,
       hold:(go,stay)=>FOLLOW.includes(location.hash.slice(1))&&MosditDrafts.guard(go,stay)});
     try{MosditDrafts.start(await Backend.uid())}catch(e){MosditDrafts.start(null)}
     await View.start({fields:()=>cats().map(k=>({id:k.id,name:k.name,own:ownField(k),topics:catTopics(k.id).map(t=>({id:t.id,name:t.name}))})),items:rows,changed:renderNav,toast});

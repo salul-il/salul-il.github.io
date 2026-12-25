@@ -42,7 +42,7 @@ if(on){
     list:async()=>{await ready;return copy(data.items)},
     put:async o=>{await ready;const i=data.items.findIndex(x=>x.key===o.key);if(i<0)data.items.push(copy(o));else data.items[i]=copy(o)},
     del:async k=>{await ready;data.items=data.items.filter(x=>x.key!==k)},
-    orgDocs:async()=>({orgs:[],rows:[]}),
+    orgDocs:async()=>({orgs:[],rows:[]}),orgCalcs:async()=>[],
     reqModules:async()=>{if(!lic)return {};await ready;return data.req.modules()},
     reqList:async mod=>{await ready;return copy(data.req.list(mod))},
     reqSave:async(...a)=>{await ready;return data.req.save(...copy(a))},

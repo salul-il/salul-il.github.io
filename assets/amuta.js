@@ -54,7 +54,7 @@ function list(){const l=new Map();
     return {...a,name:a.name||'עמותה '+a.no,rec,o,org,ro:org&&!o.can,old:org?own:null}})}
 /* Edits are saved one after the other, each on top of the previous one. */
 let line=Promise.resolve();
-function save(a,change){const run=async()=>{if(a.org)return Sh().save(a.o.id,change);const o=recs().find(r=>r.amuta===a.no)||{kind:'docs',key:'amuta-'+a.no,topic:'docs',amuta:a.no,name:a.name};
+function save(a,change){const run=async()=>{if(a.org)return MosditOrgSave.doc(a.o.id,change);const o=recs().find(r=>r.amuta===a.no)||{kind:'docs',key:'amuta-'+a.no,topic:'docs',amuta:a.no,name:a.name};
     const r=JSON.parse(JSON.stringify({y:{},docs:{},ev:{},mt:{},...o,ts:Date.now()}));change(r);return H.put(r)};
   return line=line.then(run,run)}
 /* The personal file into the shared one: only what is not there yet. L: what was added, D: what is different and stays as it is */
@@ -76,7 +76,7 @@ function moveHtml(a){const esc=H.esc,two=a.o&&a.o.twice?'<p class="note">יש ע
      <div class="row">${L.length&&!a.ro?'<button class="btn" type="button" id="mvg">הוספת מה שחסר לתיק המשותף</button>':''}<button class="btn g" type="button" id="mvd" data-ask="התיק הקודם של ${esc(a.name)}, מהתיק האישי שלך בלבד">מחיקת התיק הקודם</button></div></div>`}
   return h}
 function bindMove(box,a,draw){const g=box.querySelector('#mvg'),d=box.querySelector('#mvd'),p=a.old||a.rec;
-  if(g)g.onclick=async()=>{g.disabled=true;await line;const now=mine().find(r=>r.amuta===a.no)||p;if(await Sh().save(a.o.id,r=>{merge(r,now)}))H.toast('התיק עודכן אצל כל אנשי הבעלות');draw('#am')};
+  if(g)g.onclick=async()=>{g.disabled=true;await line;const now=mine().find(r=>r.amuta===a.no)||p;if(await MosditOrgSave.doc(a.o.id,r=>{merge(r,now)}))H.toast('התיק עודכן אצל כל אנשי הבעלות');draw('#am')};
   if(d)d.onclick=async()=>{if(await H.del('amuta-'+a.no)!==false)H.toast('התיק הקודם נמחק מהתיק האישי');draw('#am')}}
 const mark=(r,y,id)=>{const o=r.y[y]=r.y[y]||{};o.m=o.m||{};return o.m[id]=o.m[id]||{}};
 

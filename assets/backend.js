@@ -73,6 +73,11 @@ async function itemsOf(id){
   for(;;){const {data,error}=await sb.from('items').select('key,kind,data,ts,updated_at').eq('user_id',id).gt('key',last).order('key').limit(1000);chk(error);
     out=out.concat(data);if(data.length<SHORT)break;last=data[data.length-1].key}
   return out.sort((a,b)=>a.ts-b.ts)}
+/* what the institutions of the user opened for them, and the institutions. Asked for by two screens at the same moment, it is one request.
+   null: orgs.sql is not installed */
+let reach=null;
+const reachOf=()=>reach||(reach=(async()=>{const {data,error}=await sb.rpc('org_access');if(error&&error.code==='PGRST202')return null;chk(error);const access=data||[];if(!access.length)return {access,orgs:[]};
+  const o=await sb.from('orgs').select('id,kind,name,reg_no,code');chk(o.error);return {access,orgs:o.data||[]}})().finally(()=>{reach=null}));
 const plain=l=>l.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}));
 /* when the server last changed each item, as this page knows it: a later time means another device or tab */
 let known=new Map(),newest='';
@@ -204,16 +209,24 @@ window.Backend=Object.freeze({
 
   /* ---- the licensing documents of an institution, shared by its people (org_items, module docs) ---- */
   /* null: orgs.sql is not installed. An external person has no rows here: each opening is asked for by itself and recorded */
-  async orgDocs(){const {data,error}=await sb.rpc('org_access').eq('module','docs');if(error&&error.code==='PGRST202')return null;chk(error);
-    const may=new Map((data||[]).filter(a=>a.module==='docs').map(a=>[a.org_id,a]));if(!may.size)return {orgs:[],rows:[]};
-    const [o,r]=await Promise.all([sb.from('orgs').select('id,kind,name,reg_no,code'),sb.from('org_items').select('org_id,key,data').eq('module','docs').in('key',['docs','amuta'])]);chk(o.error);chk(r.error);
-    return {orgs:(o.data||[]).filter(x=>may.has(x.id)).map(x=>({...x,can:may.get(x.id).can_write,direct:may.get(x.id).direct})),rows:(r.data||[]).filter(x=>may.has(x.org_id))}},
+  async orgDocs(){const w=await reachOf();if(!w)return null;const may=new Map(w.access.filter(a=>a.module==='docs').map(a=>[a.org_id,a]));if(!may.size)return {orgs:[],rows:[]};
+    const {data,error}=await sb.from('org_items').select('org_id,key,data').eq('module','docs').in('key',['docs','amuta']);chk(error);
+    return {orgs:w.orgs.filter(x=>may.has(x.id)).map(x=>({...x,can:may.get(x.id).can_write,direct:may.get(x.id).direct})),rows:(data||[]).filter(x=>may.has(x.org_id))}},
   async orgDocsOpen(org){const {data,error}=await sb.rpc('org_open',{target:org,module_id:'docs'});chk(error);return (data||[]).map(r=>({org_id:r.org_id,key:r.key,data:r.data}))},
   async orgDoc(org,key){const {data,error}=await sb.from('org_items').select('org_id,key,data').eq('org_id',org).eq('key',key).eq('module','docs');chk(error);return (data||[])[0]||null},
   /* v: the mark of the version that was seen, or null for a new row. Returns the new mark, or null when somebody else saved first */
   async orgDocSave(org,key,d,v){const data={...d,v:crypto.randomUUID().slice(0,13)};
     if(v===null){const {error}=await sb.from('org_items').insert({org_id:org,key,module:'docs',data});if(error&&error.code==='23505')return null;chk(error);return data.v}
     const q=sb.from('org_items').update({data}).eq('org_id',org).eq('key',key),{data:r,error}=await (v?q.eq('data->>v',v):q.is('data->>v',null)).select('key');chk(error);return r.length?data.v:null},
+
+  /* ---- calculators that an institution opened for its people (org_items, a row for each calculation) ---- */
+  async orgCalcs(mods){const w=await reachOf();return w?w.orgs.map(o=>({...o,mods:Object.fromEntries(w.access.filter(a=>a.org_id===o.id&&mods.includes(a.module)).map(a=>[a.module,{can:a.can_write,direct:a.direct}]))})).filter(o=>Object.keys(o.mods).length):[]},
+  /* the newest rows, up to max: somebody who may write in one institution cannot make the entrance of everybody slow */
+  async orgCalcRows(orgs,mods,max){const {data,error}=await sb.from('org_items').select('org_id,module,key,data,created_at').in('org_id',orgs).in('module',mods).order('created_at',{ascending:false}).order('key').limit(max);chk(error);return data||[]},
+  async orgOpen(org,module,max){const {data,error}=await sb.rpc('org_open',{target:org,module_id:module}).limit(max);chk(error);return data||[]},
+  /* the key is made once for a calculation, so the same key again means that it was saved and only the answer was lost */
+  async orgCalcSave(org,module,key,data){const {error}=await sb.from('org_items').insert({org_id:org,module,key,data});if(error&&error.code!=='23505')chk(error)},
+  async orgCalcDel(org,key){const {data,error}=await sb.from('org_items').delete().eq('org_id',org).eq('key',key).select('key');chk(error);if(!data.length)throw new Error('row-level security')},
 
   /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},

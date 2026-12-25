@@ -15,9 +15,9 @@ const can=(id,org)=>orgsOf(id).some(o=>o.id===org);
 /* institutions where the user may write, each with what may be written there */
 const writable=()=>{const by=new Map();S.orgs.filter(o=>o.can_write&&o.module!=='myschedule').forEach(o=>{if(!by.has(o.id))by.set(o.id,{id:o.id,name:o.name,code:o.code||'',mods:[]});by.get(o.id).mods.push(o.module)});return [...by.values()]};
 const moves=()=>writable().filter(o=>o.mods.some(x=>MOVE.includes(x)));
-const reset=()=>{run++;S=OFF;drun++;visit++;D={orgs:[],rows:new Map()}};
+const reset=()=>{run++;S=OFF;drun++;visit++;D={orgs:[],rows:new Map()};C={orgs:[],rows:new Map(),bad:false}};
 
-/* ---------- the documents and the licensing of an institution (M-132) ---------- */
+/* ---------- the documents and the licensing of an institution (M-132). Saving them: org-save.js ---------- */
 /* One list for all the people of the institution, in org_items: for an institution a row 'docs', for an association a row 'amuta'.
    Only a type, a status and a date, as in the personal list; the files stay in the browser. Who may read and write is decided by
    org_access() in the database. A shared row looks like a personal one, with org, so every screen that reads items('docs') shows it.
@@ -45,16 +45,30 @@ async function openDocs(){for(const o of D.orgs)if(!o.direct&&!o.opened){(await 
 const docRow=o=>{const x=D.rows.get(o.id);return x&&o.no?{kind:'docs',topic:'docs',key:docKey(o)+'-'+o.no,...(o.kind==='owner'?{amuta:o.no}:{inst:o.no}),name:o.name,ts:0,org:o.id,...x.data}:null};
 /* the user's own rows with the shared ones: where the institution has a list, it is the one that counts */
 function over(items){const l=D.orgs.map(docRow).filter(Boolean),k=new Set(l.map(r=>r.key));return l.length?items.filter(x=>x.kind!=='docs'||!k.has(x.key)).concat(l):items}
-/* change(row) is run on the newest row, again if somebody else saved in between, so what they marked is kept. The answer is told
-   to the user here, and true means that it was saved */
-async function saveDoc(org,change){
-  const me=visit,A=MosditAuth,slow=setInterval(()=>A.toast('עוד שומר. כדאי לחכות.'),3000),no=t=>{if(me===visit)A.toast(t);return false};
-  try{const o=D.orgs.find(x=>x.id===org),key=o&&docKey(o),gone='הרשימה או ההרשאה שלך השתנו, והשינוי לא נשמר. פתחו את המסך שוב.';if(!o||!o.can)return no(gone);
-    for(let i=0;i<5;i++){const x=D.rows.get(org),data=cleanDoc(key,JSON.parse(JSON.stringify(x?x.data:{type:'school'})));change(data);const d=cleanDoc(key,data),v=await Backend.orgDocSave(org,key,d,x?x.v:null);
-      if(me!==visit)return false;if(v){D.rows.set(org,{v,data:d});MosditTrail.once('עדכון מסמכים','','docs');return true}
-      const now=await Backend.orgDoc(org,key);if(me!==visit)return false;if(!now){D.rows.delete(org);return no(gone)}keep(now)}
-    return no(gone)}
-  catch(e){return no(A.offline(e)?'אין תשובה מהשרת. בדקו את החיבור ונסו שוב.':/row-level security/.test(e.message)?'אין לך הרשאה לעדכן את הרשימה הזו.':'השמירה נכשלה. נסו שוב.')}finally{clearInterval(slow)}}
-const docs=Object.freeze({load:loadDocs,open:openDocs,over,save:saveDoc,has:()=>D.orgs.length>0,orgs:kind=>D.orgs.filter(o=>o.kind===kind),saved:id=>D.rows.has(id)});
-window.MosditShared=Object.freeze({docs,load,has,can,orgsOf,writable,moves,MOVE,any:()=>MODS.some(has)||D.orgs.length>0,live:()=>S.on?MODS:[],reset});
+const docs=Object.freeze({load:loadDocs,open:openDocs,over,has:()=>D.orgs.length>0,orgs:kind=>D.orgs.filter(o=>o.kind===kind),saved:id=>D.rows.has(id),org:id=>D.orgs.find(o=>o.id===id),key:docKey,clean:cleanDoc,rows:()=>D.rows,keep});
+
+/* ---------- calculators that an institution opened for its people (M-061). Opening and saving them: org-save.js ---------- */
+/* Someone without a personal license for a calculator saves its results for the institution, in org_items, and whoever may use that
+   calculator there sees them. UNKEPT: opens and is never saved, because the pay of a person is kept on the server only encrypted.
+   The database decides who reads and writes, by org_access(). Rows were typed by somebody else, so only known fields come in. */
+const CALCS=['budget','mitar','staff','timetable','ofek','vacation','tln','loan','vat','dates','salary'],UNKEPT=['salary'],KEPT=CALCS.filter(m=>!UNKEPT.includes(m)),MAX=500;   // MAX: rows read at once, the newest
+let C={orgs:[],rows:new Map(),bad:false};   // of an institution: at[module] is when all its rows were read, cut[module] that there are older ones
+const txt=(v,n)=>(typeof v==='string'?v:typeof v==='number'?String(v):'').slice(0,n),calcId=(org,key)=>'o-'+org+'-'+key;
+function calcRow(r){const o=C.orgs.find(o=>o.id===r.org_id),d=r.data&&typeof r.data==='object'?r.data:{};if(!o||!o.mods[r.module]||!KEPT.includes(r.module))return;
+  const i=d.inputs&&typeof d.inputs==='object'&&!Array.isArray(d.inputs)?Object.fromEntries(Object.entries(d.inputs).filter(([k])=>!k.startsWith('__'))):null,id=calcId(o.id,r.key),no=docNo(o);
+  C.rows.set(id,{kind:'calc',key:id,topic:r.module,label:txt(d.label,300),value:txt(d.value,100),detail:txt(d.detail,500),...(i?{inputs:i}:{}),
+    ...(o.kind==='institution'&&no?{inst:no}:{}),...(o.kind==='owner'&&no?{amuta:no}:/^\d{1,12}$/.test(d.amuta)?{amuta:d.amuta}:{}),...(/^[st]20\d\d$/.test(d.year)?{year:d.year}:{}),
+    ts:Date.parse(r.created_at)||0,org:o.id,orgName:o.name,row:r.key,can:o.mods[r.module].can})}
+/* which calculators are open, and where. The sign-in checks this again on every return to the tab, so what is already here stays, unless its permission ended */
+async function loadCalcs(){const v=visit,l=await Backend.orgCalcs(CALCS);if(v!==visit)return;
+  C.orgs=l.map(o=>({...o,...(({at={},cut={}})=>({at,cut}))(C.orgs.find(x=>x.id===o.id)||{})}));
+  for(const [k,x] of C.rows){const o=C.orgs.find(o=>o.id===x.org),p=o&&o.mods[x.topic];if(p)x.can=p.can;else C.rows.delete(k)}}
+/* The newest rows that the user may read without asking for them; the rest of a calculator comes when it is opened. A failure does not stop the system: the lists say that something is missing */
+async function calcRows(){const v=visit,l=C.orgs.filter(o=>KEPT.some(m=>o.mods[m]&&o.mods[m].direct));C.bad=false;if(!l.length)return;
+  try{const r=await Backend.orgCalcRows(l.map(o=>o.id),KEPT,MAX);if(v!==visit)return;r.forEach(calcRow);if(r.length<MAX)l.forEach(o=>KEPT.forEach(m=>{o.at[m]=Date.now()}))}catch(e){if(v===visit)C.bad=true}}
+async function calcDel(id){const x=C.rows.get(id);if(!x)return;await Backend.orgCalcDel(x.org,x.row);C.rows.delete(id)}
+const calc=Object.freeze({LIST:CALCS,UNKEPT,load:loadCalcs,rows:calcRows,all:()=>[...C.rows.values()],has:m=>C.orgs.some(o=>o.mods[m]),missing:()=>C.bad,cut:m=>C.orgs.some(o=>o.cut[m])?MAX:0,del:calcDel,orgs:m=>KEPT.includes(m)||UNKEPT.includes(m)?C.orgs.filter(o=>o.mods[m]):[],add:calcRow,map:()=>C.rows,MAX});
+/* institutions with a number that reached the user through any of the two, for the choice in the top bar */
+const bodies=()=>{const l=[];D.orgs.concat(C.orgs).forEach(o=>{if(o.kind==='institution'&&o.code&&!l.some(x=>x.code===o.code))l.push({code:o.code,name:o.name})});return l};
+window.MosditShared=Object.freeze({docs,calc,bodies,visit:()=>visit,load,has,can,orgsOf,writable,moves,MOVE,any:()=>MODS.some(has)||D.orgs.length>0||C.orgs.length>0,live:()=>S.on?MODS:[],reset});
 })();

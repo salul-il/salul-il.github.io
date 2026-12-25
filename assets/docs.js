@@ -59,7 +59,7 @@ function insts(){
     return {...i,name:i.name||'מוסד '+i.inst,rec,o,org,ro:org&&!o.can,old:org?own:null}})}
 /* Edits are saved one after the other, each on top of the previous one. */
 let line=Promise.resolve(),cur='';
-function save(i,change){const run=async()=>{if(i.org)return Sh().save(i.o.id,change);const old=recs().find(r=>r.inst===i.inst)||{kind:'docs',key:'docs-'+i.inst,topic:'docs',inst:i.inst,name:i.name,type:'school',docs:{},own:{}};
+function save(i,change){const run=async()=>{if(i.org)return MosditOrgSave.doc(i.o.id,change);const old=recs().find(r=>r.inst===i.inst)||{kind:'docs',key:'docs-'+i.inst,topic:'docs',inst:i.inst,name:i.name,type:'school',docs:{},own:{}};
     const r={...old,docs:{...old.docs},own:{...old.own},ts:Date.now()};change(r);return H.put(r)};
   return line=line.then(run,run)}
 /* The personal list into the shared one: only what is not marked there yet. L: what was added, D: what is different and stays as it is */
@@ -78,7 +78,7 @@ function oldHtml(i){if(!i.old)return '';const esc=H.esc,{L,D}=merge(copyOf(i.rec
    <div class="row">${L.length&&!i.ro?'<button class="btn" type="button" id="mvg">הוספת מה שחסר לרשימת המוסד</button>':''}<button class="btn g" type="button" id="mvd" data-ask="הרשימה הקודמת של ${esc(i.name)}, מהתיק האישי שלך בלבד">מחיקת הרשימה הקודמת</button></div></div>`}
 function bindMove(box,i,redraw){const g=box.querySelector('#mvg'),d=box.querySelector('#mvd'),p=i.old||i.rec;
   if(g)g.onclick=async()=>{g.disabled=true;await line;const now=mine().find(r=>r.inst===i.inst)||p,first=!Sh().saved(i.o.id);
-    if(await Sh().save(i.o.id,r=>{if(first&&!Sh().saved(i.o.id))r.type=now.type||r.type;merge(r,now)}))H.toast('הרשימה עודכנה אצל כל אנשי המוסד');redraw('#di')};
+    if(await MosditOrgSave.doc(i.o.id,r=>{if(first&&!Sh().saved(i.o.id))r.type=now.type||r.type;merge(r,now)}))H.toast('הרשימה עודכנה אצל כל אנשי המוסד');redraw('#di')};
   if(d)d.onclick=async()=>{if(await H.del('docs-'+i.inst)!==false)H.toast('הרשימה הקודמת נמחקה מהתיק האישי');redraw('#di')}}
 
 /* ---------- files on this device ---------- */

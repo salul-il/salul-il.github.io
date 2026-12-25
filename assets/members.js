@@ -5,9 +5,11 @@
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ROLE={manager:'מנהל',staff:'איש צוות',external:'גורם חיצוני'},KIND={owner:'בעלות',institution:'מוסד'},PERM={read:'צפייה',write:'עריכה'};
-/* The modules that already have a screen shared by the people of an institution. The database knows the others too, but
-   permission for them would open nothing, so they are not offered here. A new shared screen is added to this list. */
-const LIVE=()=>['docs','expenses','upkeep',...MosditShared.live()];
+/* What may be opened for the people of an institution: screens with shared data, and the calculators, whose results are saved for
+   the institution (MosditShared.calc). The database knows other modules too, but permission for them would open nothing, so they
+   are not offered here. A new shared screen is added to FIRST. */
+const FIRST=['docs','expenses','upkeep'],CALC=()=>MosditShared.calc.LIST,once=m=>m==='myschedule'||MosditShared.calc.UNKEPT.includes(m); // once: one kind of permission only
+const LIVE=()=>[...FIRST,...CALC(),...MosditShared.live()];
 const name=id=>window.MosditApp&&MosditApp.topicName(id)||id;
 const L=()=>window.MosditLicense,toast=t=>MosditAuth.toast(t);
 const day=v=>v?L().show(v):'';
@@ -56,7 +58,7 @@ function fields(o,x={}){const role=x.role||'staff',roles=['staff','external',...
   return `<div class="fl" style="margin-top:14px"><label class="f">סוג המשתמש<select data-k="role">${roles.map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLE[r]}${r==='manager'?' של '+(o.kind==='owner'?'הבעלות':'המוסד'):''}</option>`).join('')}</select></label>
     <label class="f">תפקיד, לתצוגה בלבד (לא חובה)<input data-k="title" maxlength="80" value="${esc(x.title)}" placeholder="למשל: מזכירות"></label>
     <label class="f">בתוקף עד (לא חובה)<input data-k="until" type="date" min="${L().todayIL()}" value="${esc(x.valid_until)}"></label></div>
-   <div data-perms><div class="fl" style="margin-top:14px">${live(o).map(m=>`<label class="f">${esc(name(m))}<select data-p="${m}"><option value="">בלי גישה</option>${(m==='myschedule'?['read']:['read','write']).map(p=>`<option value="${p}" ${(x.perms||{})[m]===p?'selected':''}>${PERM[p]}</option>`).join('')}</select></label>`).join('')||'<p class="note">עוד לא נפתחו כאן תחומים, ולכן אפשר להזמין רק מנהל.</p>'}</div></div>
+   <div data-perms><div class="fl" style="margin-top:14px">${live(o).map(m=>`<label class="f">${esc(name(m))}<select data-p="${m}"><option value="">בלי גישה</option>${(once(m)?['read']:['read','write']).map(p=>`<option value="${p}" ${(x.perms||{})[m]===p?'selected':''}>${PERM[p]}</option>`).join('')}</select></label>`).join('')||'<p class="note">עוד לא נפתחו כאן תחומים, ולכן אפשר להזמין רק מנהל.</p>'}</div>${live(o).some(m=>CALC().includes(m))?'<p class="note">במחשבונים, „עריכה” היא שמירה של חישובים למוסד. חישוב שכר פתוח לשימוש בלבד ולא נשמר.</p>':''}</div>
    <p class="note" data-hint></p>`}
 function wireFields(b,o,x={}){const role=b.querySelector('[data-k=role]'),upd=()=>{const r=role.value;
     b.querySelector('[data-perms]').hidden=r==='manager';
@@ -151,7 +153,7 @@ function orgForm(box,o,done){
     <label class="f">שם<input data-k="name" maxlength="120" value="${esc(o&&o.name)}"></label>
     <label class="f">מספר עמותה או חברה (לא חובה)<input data-k="reg" data-check="amuta" inputmode="numeric" maxlength="12" dir="ltr" value="${esc(o&&o.reg_no)}"></label>
     <label class="f" data-only="institution">סמל מוסד<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr" value="${esc(o&&o.code)}"></label></div>
-    <h3>תחומים</h3>${boxes(LIVE(),o?o.modules:LIVE().filter(x=>!MosditShared.live().includes(x)),'m')}
+    <h3>תחומים</h3>${boxes(LIVE(),o?o.modules:FIRST,'m')}
     <div data-top><h3>רישיון</h3><div class="fl"><label class="f">בתוקף עד<input data-k="until" type="date" max="${L().addDays(t0,3650)}" value="${esc(o&&o.until||L().addDays(t0,365))}"></label>
      <label class="f">כמה משתמשים מותר<input data-k="memb" type="number" min="1" max="1000" value="${o&&!own?o.max_members:10}"></label>
      <label class="f" data-only="owner">כמה מוסדות מותר<input data-k="inst" type="number" min="0" max="200" value="${o?o.max_institutions:1}"></label></div></div>

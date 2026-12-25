@@ -163,11 +163,11 @@ async function start() {
     if (none) return [400, method === 'GET' ? { code: '42703', message: `column ${path}.${none} does not exist` } : { code: 'PGRST204', message: `Could not find the '${none}' column` }];
     const table = 'public.' + name(path), filter = where.length ? ' where ' + where.join(' and ') : '';
     if (method === 'GET') {
-      const o = q.get('order'), order = o ? ` order by ${name(o.split('.')[0])}${/desc/.test(o) ? ' desc' : ''}` : '';
+      const o = q.get('order'), order = o ? ' order by ' + o.split(',').map(x => name(x.split('.')[0]) + (/desc/.test(x) ? ' desc' : '')).join(',') : '';
       return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order}${page}`, values)).rows];
     }
     if (method === 'PATCH') { const k = Object.keys(body); return [200, (await asCaller(claims, `update ${table} set ${k.map((x, i) => `${name(x)}=$${values.length + i + 1}`)}${filter} returning ${(q.get('select') || 'org_id').split(',').map(name)}`, [...values, ...k.map(x => json(body[x]))])).rows]; }
-    if (method === 'DELETE') { await asCaller(claims, `delete from ${table}${filter}`, values); return [204, null]; }
+    if (method === 'DELETE') { const back = q.get('select'), r = await asCaller(claims, `delete from ${table}${filter}${back ? ' returning ' + back.split(',').map(name) : ''}`, values); return back ? [200, r.rows] : [204, null]; }
     if (method === 'POST') {
       const k = Object.keys(body), on = q.get('on_conflict');
       const back = q.get('select');
