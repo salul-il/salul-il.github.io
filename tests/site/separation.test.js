@@ -5,7 +5,9 @@
    database itself, so a new one is tried without adding it here (a new argument needs a line in values(), and the test says so).
    Everything is invented, runs in one transaction, and is rolled back. */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('assert/strict'), pg = require('pg'), crypto = require('crypto');
+const node = require('node:test'), { before, after } = node, assert = require('assert/strict'), pg = require('pg'), crypto = require('crypto');
+/* no browser is opened here, so the checks of the other two browsers do not repeat these minutes */
+const skip = (process.env.BROWSER || 'chromium') !== 'chromium' && 'the database only, once', test = (name, f) => node.test(name, { skip }, f);
 const GATE = 'made up', NEVER = '42501';
 const uuid = () => crypto.randomUUID();
 const mark = tag => `CNRYz${tag}z`, MARK = /CNRYz([A-Za-z0-9]+)z/g;
@@ -186,6 +188,7 @@ function values(fn, name, type, u, P) {
 const mix = lists => lists.reduce((a, l) => a.flatMap(x => l.map(v => [...x, v])), [[]]);
 
 before(async () => {
+  if (skip) return;
   const host = process.env.PGHOST || 'localhost'; if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
   c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
   await c.connect(); await q('begin'); await world();
