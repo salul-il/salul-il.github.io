@@ -428,8 +428,9 @@ table.rt td input{width:8.5em}
 :is(h2,h3)+.scroll{margin-top:12px}
 .row+.vlist{margin-top:14px}
 p:has(>.pill+.pill)>.pill{margin-bottom:6px}
-.stf :is(th,td){padding-inline:8px}
+.stf :is(th,td){padding-inline:5px}
 .stf td input{width:5.1em;padding-inline:5px}
+.stf td select{width:auto;min-height:34px;padding:4px 6px 4px 24px;font-size:14px;background-position:left 7px center}
 input.bad{border-color:var(--danger)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 18%,transparent)}
 .vmsg{font-size:13.5px;line-height:1.35;color:var(--mut)}
 .vmsg:empty{display:none}
@@ -703,7 +704,7 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   .rqi,.rqi tbody{display:block}
   .rqi thead{display:none}
   .rqi tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:end;padding:12px;border-bottom:1px solid var(--line)}
-  .rqi td{border:0;padding:0;min-width:0;background:none!important}
+  .rqi td{border:0;padding:0;min-width:0;background:none!important;box-shadow:none!important}
   .rqi td[data-l]{grid-column:1}
   .rqi td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--mut)}
   table.rqi td input{width:100%!important;min-width:0!important}
