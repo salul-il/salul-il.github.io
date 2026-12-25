@@ -101,28 +101,54 @@ function promo(m,t,H){
 /* The columns of the user's sheet, in order. The site only prepares the file; the grade itself is set by the conversion. */
 const CONV=['סמל מוטב','מספר זהות','שם מורה','כתובת המורה','עיר המורה','מיקוד המורה','חודש המרה','חודש הצטרפות לרפורמה','סמל המוסד בחודש ההצטרפות','שם המוסד בחודש ההצטרפות','סמל מוסד בחודש ההמרה','ותק בהוראה בחודש ההמרה','ותק צבאי בחודשים','ותק בניהול בחודש ההמרה','קביעות בניהול כן/לא','קביעות בייעוץ כן/לא','דרגת השכלה (דרגה של העולם הישן) בחודש ההמרה','דרגת השכלה (דרגה של העולם הישן) בחודש ההצטרפות','דרגת השכלה(דרגה של העולם הישן) נוכחית ואחרונה','תפקיד בחודש ההמרה','אחוז המשרה ביסודי בחודש ההמרה','אחוז משרה בחטיבת ביניים בחודש ההמרה','אחוז משרה ביסודי בבסיס 24 בחודש ההמרה','אחוז משרה בגן בחודש ההמרה','אחוז משרה בחינוך מיוחד בחודש ההמרה','אחוז משרה כללי בחודש ההמרה','אחוז משרה בהדרכה בחודש ההמרה','אחוז משרה בחטיבה צעירה בחודש ההצטרפות','יחידות גמולי השתלמות בחודש ההמרה','יחידות גמולי השתלמות בחודש דצמבר של שנת ההצטרפות','זכאות למקדם אם בחודש ההמרה','מחנך כיתה / רב בחודש ההמרה','לא בשימוש','שכר משולב בחודש ההמרה','הסכם שכר 87 בחודש ההמרה','תגבור 94 בחודש ההמרה','תוספת שכר 2001 בחודש ההמרה','תוספת שכר 2008 בחודש ההמרה','תוספת שכר 2011 בחודש ההמרה','גמול השתלמות בחודש ההמרה','שכר מינימום בחודש ההמרה','גמול פיצול בחודש ההמרה','גמול הכשרה בחודש ההמרה','גמול ניהול בחודש ההמרה','גמול יעוץ בחודש ההמרה','גמול חינוך כיתה בחודש ההמרה','גמול בגרות בחודש ההמרה','גמול בטחון בחודש ההמרה','גמול ריכוז בחודש ההמרה','גמול תואר בחודש ההמרה','גמול חינוך מיוחד בחודש ההמרה','הורדה למקסימום בחודש ההמרה','גמול רכוז השתלמות בחודש ההמרה','גמול רכוז סמים בחודש ההמרה*'];
 const TEXTCOLS=10; /* columns up to here are identity and place; the rest are numbers */
+/* What each field may hold, by its place in CONV, from the Ministry circular (SRC.conv in staffrules.js). An empty field goes out as 0. */
+const LEN={0:9,1:9,2:30,3:25,4:20,5:9,8:6,9:20,10:6},YESNO=[14,15,30,31],ZERO=[26,27,32,40],WHOLE=[11,12,13],UNITS=[28,29],
+  EDUCODE=[1,2,3,4,5,6,7,8,9,10,11,12,13,17,18,19],ROLECODE=[0,1,3,4,5,9,22,601];
+const share=i=>i>=20&&i<=27; /* percentages of a job, up to three decimals; amounts and units have two */
+/* One cell in the form the circular asks for. A value that breaks a rule stays as it is, and convCheck names it. */
+function convCell(v,i){
+  if(i<=TEXTCOLS){if(i===1)v=window.MosditValidate.check('id',v).value||v; // Excel drops the leading zero of an identity number
+    v=v.replace(/\s+/g,' ');return [2,3,4,9].includes(i)?v.replace(/['’]/g,''):v}
+  if(YESNO.includes(i)&&/^(כן|לא|true|false)$/i.test(v))return /^(כן|true)$/i.test(v)?'1':'0';
+  if(!/^-?[\d,]+(\.\d+)?$/.test(v))return v;
+  v=v.replace(/,/g,'');return i>=20?String(+(+v).toFixed(share(i)?3:2)):String(+v)}
 function convRows(rows,H){
   const {findCol}=H,h=rows.findIndex(r=>findCol(r,[CONV[1]])>=0);if(h<0)return null;
   const ix=CONV.map(c=>findCol(rows[h],[c,c.replace('*','')])),ready=findCol(rows[h],['מוכן לשליחה']);
   const list=rows.slice(h+1).filter(r=>String(r[ix[1]]??'').trim());
   const on=r=>/^(true|1|כן|v|✓)$/i.test(String(r[ready]??'').trim());
   return {missing:CONV.filter((c,i)=>ix[i]<0),ready:ready>=0,skipped:ready>=0?list.filter(r=>!on(r)).length:0,
-    rows:list.filter(r=>ready<0||on(r)).map(r=>ix.map((i,k)=>{const v=i<0?'':String(r[i]??'').trim();return k===1?window.MosditValidate.check('id',v).value||v:v}))}} // Excel drops the leading zero of an identity number
+    rows:list.filter(r=>ready<0||on(r)).map(r=>ix.map((i,k)=>convCell(i<0?'':String(r[i]??'').trim(),k)))}}
 function convCheck(r,num){
   const e=[],id=window.MosditValidate.check('id',r[1]);
   if(!id.ok)e.push('מספר זהות לא תקין');
   [6,7].forEach(i=>{if(!/^(19|20)\d{2}(0[1-9]|1[0-2])$/.test(r[i]))e.push(CONV[i]+': צריך שנה וחודש, למשל 202609')});
-  [0,2,8,10,11,16,25,33].forEach(i=>{if(r[i]==='')e.push('חסר: '+CONV[i])});
-  r.forEach((v,i)=>{if(i>=TEXTCOLS&&v!==''&&!/^-?[\d,]+(\.\d+)?$/.test(v))e.push(CONV[i]+': לא מספר');if(v.includes('|'))e.push(CONV[i]+': אסור שיופיע בו הסימן |')});
+  [0,2,8,10,11,16,17,18,25,33].forEach(i=>{if(r[i]==='')e.push('חסר: '+CONV[i])});
+  r.forEach((v,i)=>{const say=x=>e.push(CONV[i].replace('*','')+': '+x);
+    if(v.includes('|'))say('אסור שיופיע בו הסימן |');
+    if(v==='')return;
+    if(LEN[i]&&v.length>LEN[i])say(`ארוך מדי, עד ${LEN[i]} תווים`);
+    if(i<=TEXTCOLS){if([0,5,8,10].includes(i)&&!/^\d+$/.test(v))say('ספרות בלבד');return}
+    if(!/^-?[\d,]+(\.\d+)?$/.test(v)){say('לא מספר');return}
+    const n=num(v);
+    if(n<0)say('צריך ערך חיובי');
+    else if(YESNO.includes(i)){if(n>1||n%1)say('כן או לא (1 או 0)')}
+    else if(ZERO.includes(i)){if(n)say('לא בשימוש, צריך 0')}
+    else if(WHOLE.includes(i)){if(n>99||n%1)say(i===12?'חודשים שלמים, עד 99':'שנים שלמות, עד 99')}
+    else if(i>=16&&i<=18){if(!EDUCODE.includes(n))say('הקוד לא מופיע ברשימת דרגות ההשכלה')}
+    else if(i===19){if(!ROLECODE.includes(n))say('הקוד לא מופיע ברשימת התפקידים')}
+    else if(UNITS.includes(i)){if(n>24.75)say('עד 24.75 יחידות')}
+    else if(n>=(share(i)?1000:1e5))say(share(i)?'עד שלוש ספרות לפני הנקודה':'עד חמש ספרות לפני הנקודה')});
   return e}
 function conv(m,t,H){
   const {esc,num,toast,readFile}=H,$=s=>m.querySelector(s);let good=[];
-  m.innerHTML=`<div class="panel"><p>הכנת הקובץ שממנו נקבעת הדרגה למורה שמצטרף לאופק חדש. המערכת בודקת את הנתונים ומסדרת אותם לשליחה, <b>ולא קובעת את הדרגה עצמה</b>.</p>
+  m.innerHTML=`<div class="panel"><p>הכנת הקובץ שממנו נקבעת הדרגה למורה שמצטרף לאופק חדש. המערכת בודקת את הנתונים ומסדרת אותם לפי המבנה של משרד החינוך, <b>ולא קובעת את הדרגה עצמה</b>.</p>
    <div class="row"><button class="btn g" id="ct" type="button">הורדת תבנית ריקה</button></div>
    <label class="f">הקובץ המלא (אקסל או CSV)<input id="cf" type="file" accept=".xlsx,.csv,.xls"></label>
    <p class="note" id="cm" role="status">בקובץ יש מספרי זהות ונתוני שכר. הוא נקרא בדפדפן בלבד, ולא נשמר ולא נשלח.</p>
-   <div class="row"><button class="btn" id="cd" type="button" disabled>הורדת הקובץ לשליחה</button></div>
-   <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי התבנית „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
+   <div class="row"><button class="btn" id="cd" type="button" disabled>הורדת הקובץ</button></div>
+   <p class="note">מקור המבנה: ${S.cite('conv')}. 54 עמודות מופרדות בסימן |, שדה ריק נרשם כ-0, וגרש נמחק משמות ומכתובות. <b>לפי החוזר, את הקובץ שנשלח מכינה תוכנת השכר.</b> הקובץ מכאן משמש להכנה ולהשוואה. לא נמצא חוזר חדש יותר, ולכן כדאי לשאול את תוכנת השכר אם המבנה השתנה.</p>
+   <details><summary>הקודים של השכלה ותפקיד</summary><p class="note">השכלה: 1 דוקטור, 2 תואר שני, 3 תואר ראשון, 4 ביניים ג׳, 5 ביניים ב׳, 6 ביניים א׳, 7 בכיר, 8 מוסמך, 9 גננת מוסמכת, 10 בלתי מוסמך אא, 11 א+, 12 א, 13 ב, 17 ביניים בין תואר ראשון למוסמך, 18 מתמחה תואר ראשון, 19 מתמחה בכיר.</p><p class="note">תפקיד: 0 מורה, 1 מנהל, 3 סגן ראשון, 4 סגן שני, 5 סגן שלישי, 9 מנהל חטיבה צעירה, 22 רב, 601 רכז סמים.</p></details></div><div id="cr" class="sec"></div>`;
   $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.xlsx',table:[CONV],text:CONV.map((c,i)=>i).slice(0,TEXTCOLS),form:true});
   $('#cf').onchange=async e=>{const f=e.target.files[0];good=[];$('#cd').disabled=true;$('#cr').innerHTML='';if(!f)return;
     try{const d=convRows(await readFile(f,1e4),H);
@@ -130,10 +156,10 @@ function conv(m,t,H){
       if(d.missing.length){$('#cm').textContent='חסרות בקובץ עמודות: '+d.missing.join(', ')+'.';return}
       const ch=d.rows.map((r,i)=>[r,convCheck(r,num),i]),bad=ch.filter(x=>x[1].length);good=ch.filter(x=>!x[1].length).map(x=>x[0]);
       $('#cm').textContent=`${d.rows.length} מורים בקובץ, ${good.length} תקינים.`+(d.skipped?` ${d.skipped} שורות לא מסומנות „מוכן לשליחה” ולא נכללות.`:'');
-      $('#cr').innerHTML=bad.length?`<h2>לתיקון לפני שליחה</h2><div class="scroll"><table class="rt"><thead><tr><th>מורה</th><th>מה לתקן</th></tr></thead><tbody>${bad.map(([r,er,i])=>`<tr><td>${esc(r[2]||'שורה '+(i+1))}</td><td>${er.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'';
-      $('#cd').disabled=!good.length;$('#cd').textContent=bad.length&&good.length?`הורדת ${good.length} התקינים לשליחה`:'הורדת הקובץ לשליחה'
+      $('#cr').innerHTML=bad.length?`<h2>לתיקון</h2><div class="scroll"><table class="rt"><thead><tr><th>מורה</th><th>מה לתקן</th></tr></thead><tbody>${bad.map(([r,er,i])=>`<tr><td>${esc(r[2]||'שורה '+(i+1))}</td><td>${er.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'';
+      $('#cd').disabled=!good.length;$('#cd').textContent=bad.length&&good.length?`הורדת ${good.length} התקינים`:'הורדת הקובץ'
     }catch(er){$('#cm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
-  $('#cd').onclick=async()=>{await window.MosditExport.file({what:'קובץ המרה לאופק חדש',count:good.length,name:'המרה לאופק חדש.txt',type:'text/plain;charset=utf-8',body:'\uFEFF'+[CONV.join('|'),...good.map(r=>r.join('|'))].join('\r\n')})};
+  $('#cd').onclick=async()=>{await window.MosditExport.file({what:'קובץ המרה לאופק חדש',count:good.length,name:'המרה לאופק חדש.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+[CONV.join('|'),...good.map(r=>r.map(v=>v||'0').join('|'))].join('\r\n')})};
 }
 
 function ofek(m,t,H){
