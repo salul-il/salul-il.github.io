@@ -75,6 +75,7 @@ insert into public.vault_records(id,org_id,module,body,secret,created_by,updated
 insert into public.vault_trash(id,org_id,module,rev,body,secret,idx,nidx,created_by,created_at,updated_by,updated_at,deleted_by,batch) values (gen_random_uuid(),:S1,'team',1,'x','x','','',:GONE,now(),:GONE,now(),:GONE,gen_random_uuid());
 insert into public.vault_log(org_id,module,actor,action) values (:S1,'team',:GONE,'open');
 insert into public.vault_people(org_id,user_id,person,set_by) values (:S1,:GONE,'p1',:MGR),(:S1,:STAFF,'p2',:GONE);
+insert into public.vault_people_pupils(org_id,user_id,person,set_by) values (:S1,:GONE,'p1',:MGR),(:S1,:STAFF,'p2',:GONE);
 insert into public.vault_erasures(org_id,module,asked_by) values (:S1,'team',:GONE);
 
 -- 2. Through the site's own functions: requests, an approval in the history, and two organizations on their way out
@@ -121,7 +122,7 @@ create temp table keeps(place text); insert into keeps select unnest(array[
   'public.org_items.created_by','public.org_items.updated_by','public.org_members.added_by','public.org_invites.invited_by',
   'public.org_requests.created_by','public.org_requests.changed_by','public.org_requests.handler','public.org_request_steps.by_user','public.org_closures.asked_by',
   'public.vault_records.created_by','public.vault_records.updated_by','public.vault_trash.created_by','public.vault_trash.updated_by','public.vault_trash.deleted_by',
-  'public.vault_log.actor','public.vault_people.set_by','public.vault_erasures.asked_by']);
+  'public.vault_log.actor','public.vault_people.set_by','public.vault_people_pupils.set_by','public.vault_erasures.asked_by']);
 create function pg_temp.odd() returns text language sql as $$ select string_agg(place||' ('||n||')', ', ') from after where place not in (select place from keeps) $$;
 select t.ok(pg_temp.odd() is null, 'nothing else stays: '||coalesce(pg_temp.odd(),''));
 select t.ok(not exists (select 1 from keeps where place not in (select place from after)), 'and the list has no place that is already empty');
