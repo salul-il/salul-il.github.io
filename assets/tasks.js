@@ -4,7 +4,7 @@
    inst + amuta, or amuta alone. A task saved before this has none of them and is simply open.
    A task that repeats: rep 'month' | 'year', with a due date. It stays one row: done moves due to the next time and keeps the
    one that was done in last, so nothing piles up and reminders, which look at due, go on by themselves. from: the date the
-   repeat counts from, so that the 31st comes back after a short month. The dates are counted by MosditInfo.next, as in the calendar.
+   repeat counts from (was: the status it had, for undo), so that the 31st comes back after a short month. The dates are counted by MosditInfo.next, as in the calendar.
    The codes of WAIT are also in supabase/weekly-mail.sql: the mail names a fixed kind of body and never what was typed. */
 (function(){
 "use strict";
@@ -21,10 +21,11 @@ const following=t=>window.MosditInfo.next({from:isDay(t.from)&&t.from<=t.due?t.f
 /* how many times of a repeating task passed and were not done */
 function missed(t,today){let n=0,x=t;if(!repOf(t))return 0;while(x.due<today&&n<99){n++;x={...x,due:following(x)}}return n}
 /* the fields to change when a task is ticked. Only the next time that is due moves, so a month that was skipped stays in sight */
-function tick(t,on){if(!repOf(t))return {done:on};return on?{due:following(t),last:t.due,from:isDay(t.from)&&t.from<=t.due?t.from:t.due,done:false,st:undefined,wait:undefined}:{}}
-const undo=t=>repOf(t)&&isDay(t.last)?{due:t.last,last:undefined}:{};
+function tick(t,on){if(!repOf(t))return {done:on};return on?{due:following(t),last:t.due,from:isDay(t.from)&&t.from<=t.due?t.from:t.due,done:false,was:t.st?[t.st,t.wait||'']:undefined,st:undefined,wait:undefined}:{}}
+/* the status comes back too, unless another was chosen since */
+const undo=t=>{if(!repOf(t)||!isDay(t.last))return {};const w=Array.isArray(t.was)&&!t.st&&t.was[0]&&ST[t.was[0]]?t.was:null;return {due:t.last,last:undefined,was:undefined,...(w?{st:w[0],wait:w[0]==='wait'?w[1]||'other':undefined}:{})}};
 /* a date set by hand is the one the repeat counts from now on */
-const setDue=(t,due)=>t.rep?isDay(due)?{due,from:due}:{due,rep:undefined,from:undefined,last:undefined}:{due};
+const setDue=(t,due)=>t.rep?isDay(due)?{due,from:due}:{due,rep:undefined,from:undefined,last:undefined,was:undefined}:{due};
 const lastLine=t=>repOf(t)&&isDay(t.last)?`<small>בוצע למועד ${show(t.last)}. <button class="link" type="button" data-tundo="${esc(t.key)}" aria-label="ביטול הסימון האחרון: ${esc(t.name)}">ביטול הסימון</button></small>`:'';
 const stOf=t=>t.done?'done':t.st==='wait'?'wait':t.st==='work'?'work':'';
 const waitOf=t=>WAIT[t.wait]?t.wait:'other';
@@ -42,7 +43,7 @@ function details(t,open,today){const s=stOf(t),r=repOf(t),late=today?missed(t,to
    ${mayRepeat(t)?`<label class="f">חזרה${isDay(t.due)?'':' (אחרי שבוחרים תאריך)'}<select ${at('rep')}${isDay(t.due)?'':' disabled'}><option value="">לא חוזרת</option>${opts(REP,r)}</select></label>`:''}</div>${lastLine(t)}</details>`}
 /* what a changed field does to the task: the fields to put in it. undefined takes a field out */
 function change(field,value,t){
-  if(field==='rep')return REP[value]&&t&&isDay(t.due)?{rep:value,from:t.due}:{rep:undefined,from:undefined,last:undefined};
+  if(field==='rep')return REP[value]&&t&&isDay(t.due)?{rep:value,from:t.due}:{rep:undefined,from:undefined,last:undefined,was:undefined};
   if(field==='st')return {st:ST[value]&&value?value:undefined,wait:value==='wait'?'other':undefined};
   if(field==='wait')return {st:'wait',wait:WAIT[value]?value:'other'};
   if(field==='by')return {by:value.trim().slice(0,60)||undefined};

@@ -63,3 +63,11 @@ test('the file for a calendar carries the repeat, and the last day of a short mo
   assert.deepEqual(r, ['RRULE:FREQ=MONTHLY;BYMONTHDAY=-1', 'RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30;BYSETPOS=-1', 'RRULE:FREQ=MONTHLY;BYMONTHDAY=10', 'RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1', '']);
   S.clean(); await c.close();
 });
+
+test('undo brings back who holds the task up', async () => {
+  const c = await S.context(), p = await S.signIn(c, user);
+  const r = await p.evaluate(() => { const T = MosditTasks, t = { key: 'k', name: 'א', due: '2026-12-10', from: '2026-12-10', rep: 'month', st: 'wait', wait: 'cpa' }, put = (o, ch) => JSON.parse(JSON.stringify({ ...o, ...ch }));
+    const a = put(t, T.tick(t, true)), work = put(a, { st: 'work' }); return [!!a.st, put(a, T.undo(a)), put(work, T.undo(work)).st, 'was' in put(a, T.setDue(a, ''))]; });
+  assert.deepEqual(r, [false, { done: false, key: 'k', name: 'א', due: '2026-12-10', from: '2026-12-10', rep: 'month', st: 'wait', wait: 'cpa' }, 'work', false]);
+  await c.close();
+});
