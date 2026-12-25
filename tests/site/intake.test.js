@@ -23,7 +23,7 @@ async function example(p, id, find) {
   await p.setInputFiles(`#${id}-f`, { name: 'x.xlsx', mimeType: 'application/octet-stream', buffer: fs.readFileSync(await d.path()) });
   await p.waitForSelector(`#${id}-n`);
   assert.equal(await p.locator(`#${id}-r .warnline`).count(), 0, 'every column of the example is known');
-  assert.match(await preview(p, id), /ייכנסו: 0/); assert.doesNotMatch(await preview(p, id), /לא ייכנסו/);
+  assert.match(await preview(p, id), /ייכנסו: 0/); assert.match(await preview(p, id), /שורת הדוגמה שבקובץ לא נכנסת/, 'and says why'); assert.doesNotMatch(await preview(p, id), /לא ייכנסו/);
   for (const k of find) assert.notEqual(await p.locator(`#${id}-r [data-qc="${k}"]`).inputValue(), '', k);
   await p.click(`#${id}-n`);
 }
@@ -132,7 +132,7 @@ test('payees: known ones are not doubled, and another bank account waits for ver
   const load = async rows => { await p.setInputFiles('#sx', file('s.csv', rows)); await p.waitForSelector('#iy'); return text(p, '#sxr'); };
   const list = () => p.locator('#pbody tbody tr').count();
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#sxs')]); await p.setInputFiles('#sx', { name: 'x.xlsx', mimeType: 'application/octet-stream', buffer: fs.readFileSync(await d.path()) });
-  await p.waitForSelector('#iy'); assert.match(await text(p, '#sxr'), /בקובץ 0 שורות/); await p.click('#in');
+  await p.waitForSelector('#iy'); assert.match(await text(p, '#sxr'), /שורת הדוגמה שבקובץ לא נכנסת[\s\S]*בקובץ 0 שורות/); await p.click('#in');
   assert.match(await load(cards), /ייכנסו: 2 כרטיסים חדשים ו-2 תשלומים/); await p.click('#iy'); await p.click('[data-pt=list]');
   const again = await load(cards); assert.match(again, /ייכנסו: 0 כרטיסים חדשים ו-0 תשלומים/); assert.match(again, /2 תשלומים כבר רשומים/); assert.equal(await p.locator('#iy').isDisabled(), true); await p.click('#in');
   const other = [cards[0], ['ספק א', '123456782', '10', '600', '999999', '70', '9']], t = await load(other);

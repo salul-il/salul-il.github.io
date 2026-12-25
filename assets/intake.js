@@ -26,6 +26,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const norm=s=>String(s??'').replace(/["'״׳`”“’‘]/g,'').replace(/[\s\-–]+/g,' ').trim();
 /* the row of the example that stayed in the file, and a line of totals, are not data */
 const example=s=>/^דוגמה( |:|$)/.test(norm(s)),total=s=>/^(סהכ|סך הכל|סך הכול)( |:|$)/.test(norm(s));
+/* somebody tries the example as it was downloaded, and has to know why nothing enters */
+const ONLY='שורת הדוגמה שבקובץ לא נכנסת לרשימה. כותבים בקובץ שורות משלכם במקומה, שומרים ומעלים שוב.';
 /* "1,234.50" -> 123450 agorot, "(50)" and "50-" are negative. null: empty, NaN: not an amount */
 function agorot(v){let s=MosditExport.signed(v),sign=1;if(!s)return null;if(!MosditExport.thousands(v))return NaN;
   const m=/^\((.+)\)$/.exec(s)||/^-(.+)$/.exec(s)||/^(.+)-$/.exec(s);if(m){s=m[1];sign=-1}
@@ -76,12 +78,12 @@ function box(host,spec,H){
 
   function preview(rows,at,map,ans){
     const gone=missing(spec,map),name=c=>c.split('+').map(k=>`„${names[k]}”`).join(' ו'),heads=rows[at],width=Math.max(...rows.slice(at,at+50).map(r=>r.length));
-    const to=dest(spec.into),R=gone.length||to.stop?null:spec.read(objects(rows,at,map),ans);
+    const to=dest(spec.into),objs=objects(rows,at,map),R=gone.length||to.stop?null:spec.read(objs,ans);
     const cols=`<details ${gone.length?'open':''}><summary>העמודות שזוהו בקובץ</summary><div class="fl">${spec.cols.map(c=>`<label class="f">${esc(c.name)}<select data-qc="${c.k}"><option value="">אין בקובץ</option>${Array.from({length:width},(_,i)=>`<option value="${i}" ${map[i]===c.k?'selected':''}>${esc(String(heads[i]??'').trim().slice(0,40)||'עמודה '+(i+1))}</option>`).join('')}</select></label>`).join('')}</div></details>`;
     const table=(L,mark)=>`<div class="scroll"><table><thead><tr>${mark?`<th><label class="check"><input type="checkbox" id="${id}-all"><span class="vh">לסמן הכול</span></label></th>`:''}${spec.head.map(h=>`<th>${esc(h)}</th>`).join('')}${L.some(x=>x.why)?`<th>${mark?'מה ישתנה':'הערה'}</th>`:''}</tr></thead><tbody>${L.slice(0,mark?MAX:SHOWN).map((x,i)=>`<tr>${mark?`<td><input type="checkbox" data-qd="${i}" aria-label="${esc(x.show[0])}: ${esc(x.why)}"></td>`:''}${x.show.map(c=>`<td>${esc(c)}</td>`).join('')}${L.some(y=>y.why)?`<td>${esc(x.why||'')}</td>`:''}</tr>`).join('')}</tbody></table></div>${!mark&&L.length>SHOWN?`<p class="note">ועוד ${L.length-SHOWN} שורות.</p>`:''}`;
     const asks=(spec.ask||[]).length?`<div class="fl">${spec.ask.map(a=>`<label class="f">${esc(a.label)}<input type="date" data-qa="${a.k}" value="${esc(ans[a.k])}"></label>`).join('')}</div>`:'';
     out.innerHTML=to.html+cols+(to.stop?'':gone.length?`<p class="warnline">חסרה בקובץ עמודה: ${gone.map(g=>g.map(name).join(' או ')).join(', ')}. אם היא קיימת בשם אחר, בוחרים אותה כאן למעלה.</p>`:
-     `${asks}<h3>ייכנסו: ${R.add.length}</h3>${R.add.length?table(R.add):'<p class="note">אין שורות חדשות.</p>'}${R.same?`<p>${R.same===1?'שורה אחת כבר רשומה, והיא לא תיכנס שוב.':R.same+' שורות כבר רשומות, והן לא ייכנסו שוב.'}</p>`:''}
+     `${asks}<h3>ייכנסו: ${R.add.length}</h3>${R.add.length?table(R.add):`<p class="note">${objs.some(o=>['name','full','last','act'].some(k=>example(o[k])))?ONLY:'אין שורות חדשות.'}</p>`}${R.same?`<p>${R.same===1?'שורה אחת כבר רשומה, והיא לא תיכנס שוב.':R.same+' שורות כבר רשומות, והן לא ייכנסו שוב.'}</p>`:''}
       ${R.diff.length?`<h3>שונה ממה שכבר רשום: ${R.diff.length}</h3><p>השורות האלה לא ייכנסו, אלא אם תסמנו אותן.</p>${table(R.diff,true)}`:''}
       ${R.bad.length?`<h3>לא ייכנסו: ${R.bad.length}</h3><ul class="vlist">${R.bad.slice(0,SHOWN).map(x=>`<li>${esc(x.who||'שורה בלי שם')}: ${esc(x.why)}</li>`).join('')}</ul>${R.bad.length>SHOWN?`<p class="note">ועוד ${R.bad.length-SHOWN} שורות.</p>`:''}`:''}`)+
      `<div class="row">${R?`<button class="btn" type="button" id="${id}-y"></button>`:''}<button class="btn g" type="button" id="${id}-n">ביטול</button></div>`;
@@ -95,5 +97,5 @@ function box(host,spec,H){
     yes.onclick=()=>{const L=chosen();let undo=()=>{};last={main,id,seen:false,text:`נקלטו ${spec.unit}: ${L.length}.${R.bad.length?` לא נקלטו: ${R.bad.length}.`:''}`,undo:()=>undo()};
       undo=spec.take(L.map(x=>x.o))||undo;const m=main.querySelector(`#${id}-m`);if(m)m.focus()}}
 }
-window.MosditIntake={box,dest,index,sample,norm,example,total,agorot,reset(){last=null}};
+window.MosditIntake={ONLY,box,dest,index,sample,norm,example,total,agorot,reset(){last=null}};
 })();
