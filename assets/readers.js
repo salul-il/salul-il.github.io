@@ -165,4 +165,6 @@ function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCo
   return s.startsWith('PK')?'xlsx':s.includes('%PDF-')?'pdf':b[0]===0xD0&&b[1]===0xCF?'xls':'text'}
 
 window.MosditReaders={kind,xlsx,pdfLines,toLines,imageLines,fail,bytes,textOf,gauge,tags,rest,MAX};
+/* the text of a Word file, or null for another zip. For the number hidden in a file (exports.js) */
+window.MosditReaders.docText=async buf=>{const f=(await unzip(buf))['word/document.xml'];return f?(await f()).replace(/<[^>]*>/g,''):null};
 })();

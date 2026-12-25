@@ -792,3 +792,8 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   #main .tlist .due{min-height:44px}
   #main .tlist .due[value=""]{width:44px}
 }
+/* ---------- export of a screen (takeout.js): beside the title, and a small list under it ---------- */
+.tout{float:left;position:relative;margin-inline-start:12px}
+#tout-list{position:absolute;top:calc(100% + 6px);left:0;z-index:4;width:min(270px,calc(100vw - 40px));display:grid;gap:8px;padding:14px;background:var(--surface);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--shadow)}
+#tout-list[hidden]{display:none}
+#tout-list .note{margin:4px 0 0}

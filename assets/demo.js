@@ -89,6 +89,6 @@ async function screen(m,id){if(!on)return;try{await ready}catch(e){return}if(!m.
 
 window.MosditDemo=Object.freeze({on,link,off,screen,
   /* a table and a document that carry the visible line may leave; any other file may not */
-  canExport:o=>!on||!!o.table||typeof o.body==='function',
+  canExport:o=>!on||!!o.table||!!o.sheets||typeof o.body==='function',
   mark:on?' · מוסד לדוגמה, נתונים בדויים':'',prefix:on?'לדוגמה-':''});
 })();
