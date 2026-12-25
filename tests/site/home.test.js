@@ -24,7 +24,14 @@ test('a new user: no list of problems, and the first steps', async () => {
 });
 
 test('the list: late first and then by date, one line for each matter, and the task opens', async () => {
-  const c = await S.context(), p = await S.signIn(c, await person({ license_until: '2027-01-10' }));
+  const c = await S.context(); let soon = '2027-01-10';
+  /* the license ends soon only in what the site reads. The database goes by the real date, and once this one has passed it refuses to save and to show */
+  await c.route(u => u.pathname === '/rest/v1/profiles', async r => {
+    const q = r.request(); if (q.method() !== 'GET') return r.fallback();
+    const [status, body] = await S.server.answer('GET', q.url(), null, q.headers().authorization); for (const x of [body].flat()) if (soon) x.license_until = soon;
+    return r.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  });
+  const p = await S.signIn(c, await person());
   await p.evaluate(async () => {
     const u = await window.Backend.uid(), put = window.Backend.put, N = window.LocalFiles.setNote.bind(window.LocalFiles), T = window.MOSDIT_AUDIT.TYPES;
     await put({ kind: 'docs', key: 'd1', inst: '123456', name: 'מוסד <b>א</b>', docs: { license: { s: 'have', x: '2026-12-01' } }, ts: 1 });
@@ -41,7 +48,7 @@ test('the list: late first and then by date, one line for each matter, and the t
   assert.match(rows[1], /באיחור משימה: משימה שעברה 20\/12\/2026/);
   assert.match(rows[2], /באיחור תשלומי הורים/);
   assert.match(rows[3], /בקרוב הרישיון שלך: .* 10\/01\/2027, בעוד 17 ימים/);
-  assert.match(rows[4], /מחכה לך גיבוי הדפדפן/);
+  assert.match(rows[4], /מחכה לך גיבוי הדפדפן/); assert.doesNotMatch(rows.join(), /\$\{/, 'code that is shown as text');
   assert.doesNotMatch(rows.join(), /שם של ילד|₪|רחוקה|שבוצעה/);
   await p.click('[data-attn=k1]'); assert.equal(await p.evaluate(() => document.activeElement.dataset.tk), 'k1');
   await p.keyboard.press('Space'); await p.waitForFunction(() => !/משימה שעברה/.test(document.querySelector('#attn').innerText));
@@ -55,7 +62,7 @@ test('the list: late first and then by date, one line for each matter, and the t
   await again(p); assert.match(await text(p, '#attn'), /מסמך שפג/);
   /* the list of one user is gone for the next one on the same computer */
   await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email', { state: 'visible' });
-  const q = await S.signIn(c, await person({ license_until: '2099-01-01' })); await S.settle(q);
+  soon = ''; const q = await S.signIn(c, await person()); await S.settle(q);
   assert.equal(await q.locator('#attn section').count(), 0);
   await c.close();
 });
