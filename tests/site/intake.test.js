@@ -147,7 +147,7 @@ test('payees: known ones are not doubled, and another bank account waits for ver
 });
 
 test('payees: another spelling of a known name is the same payee', async () => {
-  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForSelector('#iy'); return text(p, '#sxr'); };
+  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForFunction(l => { const c = [...document.querySelectorAll('#sxr td')].map(x => x.textContent); return document.querySelector('#iy') && l.every(x => c.includes(x)); }, rows[0]); return text(p, '#sxr'); };
   await load([['ספק בדוי', '10', '600', '123456']]); await p.click('#iy'); await p.click('[data-pt=list]');
   for (const name of ['ספק\u200f בדוי', 'ספק\u200b בדוי', 'ספק-בדוי', 'סֵפק  בדוי.']) {
     assert.match(await load([[name, '10', '600', '654321']]), /החשבון בקובץ שונה/, escape(name));

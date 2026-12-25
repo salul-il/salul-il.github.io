@@ -18,7 +18,12 @@ after(async () => { if (S) await S.stop(); fs.rmSync(temp, { recursive: true, fo
 /* ---------- helpers ---------- */
 /* the real clock: a note that 1.42 saved is known by its time */
 const enter = async (root, who = user) => { S.files.root = root; const c = await S.context({ realClock: true, ...(H.BROWSER === 'webkit' ? { profile: fs.mkdtempSync(path.join(temp, 'p-')) } : {}) }); return S.signIn(c, who); };
-const move = async (p, root) => { S.files.root = root; await p.reload(); await p.waitForSelector('#main h1'); await S.settle(p); if (root === SITE) await S.loaded(p); };
+/* gives the page to go on with. After a refresh Safari takes files from its memory, and as both versions have the same addresses here
+   it would mix them, so there it is another tab */
+const move = async (p, root) => {
+  S.files.root = root; if (H.BROWSER === 'webkit') { const c = p.context(); await p.close(); p = await c.newPage(); await p.goto(S.HOME); } else await p.reload();
+  await p.waitForSelector('#main h1'); await S.settle(p); if (root === SITE) await S.loaded(p); return p;
+};
 /* what 1.42 knows, as an institution that worked in it; and with later: what was added since, in every note that has something new */
 const fill = async (p, later) => { await p.evaluate(fs.readFileSync(path.join(SITE, 'assets/demo-data.js'), 'utf8')); return p.evaluate(async ([later, BODY, STAFF]) => {
   const L = window.LocalFiles, u = await window.Backend.uid(), n = window.MosditDemoData(new Date()).notes, t = n.timetable;
@@ -53,9 +58,9 @@ test('made by 1.42, opened here in another browser: everything comes back, and e
 
 test('made here, opened by 1.42 in another browser: what 1.42 knows opens there, and all the rest is back after coming forward', { skip }, async () => {
   const a = await enter(SITE); await fill(a, true); const was = await dump(a), file = await download(a); await a.context().close();
-  const b = await enter(OLD); await openFile(b, file); assert.equal(await b.getByText('לא מוכר למערכת').count(), 1, 'the second note of the staff, and 1.42 says so'); await b.click('#rs-go'); await restored(b);
+  let b = await enter(OLD); await openFile(b, file); assert.equal(await b.getByText('לא מוכר למערכת').count(), 1, 'the second note of the staff, and 1.42 says so'); await b.click('#rs-go'); await restored(b);
   const { 'note/people-more': _, ...rest } = was; assert.deepEqual(await dump(b), rest); for (const id of SCREENS) await S.show(b, id);
-  await move(b, SITE); assert.deepEqual(await dump(b), rest); for (const id of NEW) await S.show(b, id);
+  b = await move(b, SITE); assert.deepEqual(await dump(b), rest); for (const id of NEW) await S.show(b, id);
   await openStaff(b); const d = await staffIn(b); assert.equal(d.emps['i:900001'].name, 'מעסיק לדוגמה'); assert.equal(d.staff[0].inst, '900001'); await b.context().close(); S.clean();
 });
 
@@ -73,13 +78,13 @@ test('an old backup over newer data: nothing is replaced without a tick and a se
 
 /* ---------- back to 1.42, work there, and forward ---------- */
 test('what was added since 1.42 comes back after 1.42 saved the same notes without it', { skip }, async () => {
-  const p = await enter(SITE); await fill(p, true); const was = await dump(p); await move(p, OLD);
+  let p = await enter(SITE); await fill(p, true); const was = await dump(p); p = await move(p, OLD);
   /* each screen of 1.42 saves its note as it knows it */
   await S.show(p, 'timetable'); await p.click('[data-tt=staff]'); await p.fill('#sn', 'נוסף ב-1.42'); await p.click('#sa');
   await S.show(p, 'monthly'); await p.locator('#main input[type=text]:visible, #main input:not([type]):visible').first().fill('שונה ב-1.42');
   await S.show(p, 'absence'); await p.evaluate(async () => { const u = await window.Backend.uid(), L = window.LocalFiles; await L.setNote(u, 'absence', window.MosditAbsence.clean(await L.getNote(u, 'absence'))); });
   await p.waitForTimeout(1200); const mid = await dump(p); assert.ok(!/"close"/.test(mid['note/monthly']) && !/"pub"/.test(mid['note/timetable']) && !/"nos"/.test(mid['note/absence']), 'otherwise this checks nothing');
-  await move(p, SITE); const got = await dump(p), n = (x, k) => JSON.parse(x['note/' + k]);
+  p = await move(p, SITE); const got = await dump(p), n = (x, k) => JSON.parse(x['note/' + k]);
   assert.deepEqual(n(got, 'monthly').close, n(was, 'monthly').close); assert.match(got['note/monthly'], /שונה ב-1\.42/); assert.deepEqual(n(got, 'absence').nos, n(was, 'absence').nos);
   const v = n(got, 'timetable').versions[0]; assert.deepEqual([v.pub, v.inst, v.staff[0].card], [true, '900001', 'card0']); assert.ok(n(got, 'timetable').versions.some(x => x.staff.some(s => s.name === 'נוסף ב-1.42')));
   for (const k of ['cash', 'parents', 'orgbudget', 'scenarios', 'fundtrack']) assert.equal(got['note/' + k], was['note/' + k], k); await p.context().close(); S.clean();
@@ -87,7 +92,7 @@ test('what was added since 1.42 comes back after 1.42 saved the same notes witho
 
 /* ---------- deletion ---------- */
 test('after a restore, going back and forward, the deletion leaves no row of the user', { skip }, async () => {
-  const p = await enter(SITE); await fill(p, true); await move(p, OLD); await move(p, SITE); await p.evaluate(async o => window.LocalFiles.setNote(o, 'cash', { accounts: [] }), other.id);
+  let p = await enter(SITE); await fill(p, true); p = await move(p, OLD); p = await move(p, SITE); await p.evaluate(async o => window.LocalFiles.setNote(o, 'cash', { accounts: [] }), other.id);
   await S.show(p, 'delete-data'); await p.click('#wipe'); await p.locator('dialog[open] .danger').click({ delay: 50 }); await p.waitForFunction(() => /כל הנתונים נמחקו/.test(document.querySelector('#toast').textContent)); await restored(p); await p.waitForTimeout(1200);
   assert.deepEqual(await p.evaluate(async () => (await window.LocalFiles.all(await window.Backend.uid())).filter(r => r.name !== 'scope').map(r => r.name)), []); assert.deepEqual(await dump(p, other.id), { 'note/cash': '{"accounts":[]}' }); await p.context().close(); S.clean();
 });
