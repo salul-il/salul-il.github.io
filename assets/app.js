@@ -114,7 +114,7 @@ const CATS=[
  {id:'fin',name:'כספים ואיתנות',desc:'מודל האיתנות והכנה לביקורת, מצב הבנקים ותחזית, והלוואות.'},
  {id:'auth',name:'דיווחים לרשויות',desc:'הכנת החומר שמגישים למשרד החינוך ולרשויות אחרות.'},
  {id:'misc',name:'מחשבונים שונים',desc:'אחוזים ומע״מ, תאריכים וימי עבודה, ובדיקת מספרי זהות.'},
- {id:'mine',name:'נושאים אישיים',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
+ {id:'mine',name:'נושאים אישיים',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלך.'}
 ];
 const T=[
  {id:'institution',cat:'inst',name:'עמוד המוסד',desc:'כל מוסד בעמוד אחד: רישוי, תקציב, שעות, הורים וספקים. העמוד מתמלא לבד ממה שהוזן במסכים האחרים.'},
@@ -377,7 +377,7 @@ function compile(fields,formula){const ast=Expr.parse(formula,fields.map(f=>f.k)
 function newTopic(m,edit){
   const me=edit?'edit-'+edit.key:'new-topic';
   const e=edit||{name:'',desc:'',fields:'hours|שעות עבודה|160\nrate|תעריף לשעה|85\nbonus|תוספת %|10',formula:'hours*rate*(1+bonus/100)',unit:'₪',resLabel:'שכר ברוטו'};
-  m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלכם עם מגירה במסך הראשי.</p>
+  m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלך עם מגירה במסך הראשי.</p>
   <div class="calc"><form class="panel" id="nf"><div class="fl"><label class="f">שם הנושא<input id="nn" required value="${esc(e.name)}" placeholder="למשל: שכר שעתי"></label><label class="f">תיאור קצר<input id="nd" value="${esc(e.desc)}"></label></div>
    <label class="f" style="margin-top:14px">שדות: שורה לכל שדה, בפורמט <span dir="ltr">משתנה|תווית|ברירת מחדל</span><textarea id="nfl" rows="5" dir="ltr">${esc(e.fields)}</textarea></label>
    <label class="f" style="margin-top:14px">נוסחה (באנגלית, לפי שמות המשתנים)<input id="nfo" dir="ltr" value="${esc(e.formula)}"></label>

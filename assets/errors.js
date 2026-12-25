@@ -84,6 +84,6 @@ async function page(m,back){
 async function recent(){try{const t=Date.now()-864e5;return new Set((await window.Backend.errorList()).filter(r=>new Date(r.last_at)>t).map(r=>r.screen)).size}catch(e){return 0}}
 /* a line on the admin's dashboard */
 function notice(at){if(!at||!window.MosditAuth.isAdmin())return;
-  recent().then(n=>{if(n&&at.isConnected)at.insertAdjacentHTML('beforebegin',`<p class="note" data-faults>ביממה האחרונה נרשמו תקלות אצל משתמשים ${n===1?'במסך אחד':`ב-${n} מסכים`}. <a href="#errors">לרשימה</a></p>`)})}
+  recent().then(n=>{if(n&&at.isConnected)at.insertAdjacentHTML('beforebegin',`<p class="note" data-faults>ב-24 השעות האחרונות נרשמו תקלות אצל משתמשים ${n===1?'במסך אחד':`ב-${n} מסכים`}. <a href="#errors">לרשימה</a></p>`)})}
 window.MosditErrors=Object.freeze({page,failed,server,missing,recent,notice});
 })();
