@@ -9,9 +9,10 @@ const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supab
 const whose=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return ''}};   // never with the session of another account
 const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Authorization');
   if(!/\/rest\/v1\//.test(String(url))||!/JWT expired/.test(await r.clone().text().catch(()=>'')))return r;
-  let s=(await sb.auth.getSession()).data.session;
-  if(s&&'Bearer '+s.access_token===was){const {data,error}=await sb.auth.refreshSession();s=data.session;
-    if(error&&error.status>=400&&error.status<500&&error.status!==429)await sb.auth.signOut({scope:'local'}).catch(()=>{})}
+  const now=async()=>(await sb.auth.getSession()).data.session,same=x=>x&&'Bearer '+x.access_token===was;let s=await now();
+  /* read again after the refresh: another tab may have put a newer session there meanwhile, or signed in to another account, and that one stays */
+  if(same(s)){const {error}=await sb.auth.refreshSession();s=await now();
+    if(same(s)){if(error&&error.status>=400&&error.status<500&&error.status!==429)await sb.auth.signOut({scope:'local'}).catch(()=>{});return r}}
   if(!s||whose(s.access_token)!==whose(was))return r;h.set('Authorization','Bearer '+s.access_token);return fetch(url,{...o,headers:h})};
 /* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
    clock is an hour ahead every session looked expired, and new ones were asked for without end. */
