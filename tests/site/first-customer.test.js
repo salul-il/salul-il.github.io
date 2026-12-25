@@ -25,7 +25,9 @@ const text = async (p, s) => { await p.locator(s).first().scrollIntoViewIfNeeded
 /* the answer of the server may arrive a moment later */
 const shows = async (p, s, want) => {
   let v = '';
-  for (let i = 0; i < 100; i++) { v = await p.locator(s).first().isVisible() ? await text(p, s) : '(not on the screen)'; if (want.test(v)) return v; await p.waitForTimeout(100); }
+  for (let i = 0; i < 100; i++) { v = await p.locator(s).first().isVisible() ? await text(p, s) : '(not on the screen)'; if (want.test(v)) return v;
+    if (!v) await p.locator(s).first().scrollIntoViewIfNeeded().catch(() => {});   // a list of more than 100 users writes only the rows that are on the screen
+    await p.waitForTimeout(100); }
   assert.fail(`${s}: expected ${want}, the screen shows "${v}"`);
 };
 /* mail that would have been sent to an address, newest first */

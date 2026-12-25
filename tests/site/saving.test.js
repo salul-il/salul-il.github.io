@@ -22,9 +22,9 @@ test('every saved item is loaded once, oldest first, and the newest is there', a
 test('an admin sees all the items of a user, and all the users', async () => {
   await S.server.root.query(`insert into auth.users(id,email) select gen_random_uuid(), 'many'||i||'-'||gen_random_uuid()||'@example.com' from generate_series(1,1100) i`);
   const c = await S.context(), a = await S.signIn(c, { ...(await S.server.addUser({ role: 'admin' })), admin: true });
+  const count = async () => +(await S.server.root.query('select count(*) from public.profiles')).rows[0].count, from = await count();   // other files add users at the same time
   const r = await a.evaluate(async id => { const u = await Backend.adminListUsers(), t = u.map(x => x.id); return [(await Backend.adminUserItems(id)).length, u.length, new Set(t).size, t.includes(id)]; }, user.id);
-  const n = +(await S.server.root.query('select count(*) from public.profiles')).rows[0].count;
-  assert.deepEqual(r, [N, n, n, true]); assert.ok(n > 1100); await c.close();
+  const n = r[1]; assert.deepEqual(r, [N, n, n, true]); assert.ok(n > 1100 && n >= from && n <= await count(), n + ' users, there were ' + from); await c.close();
 });
 
 test('a change on another device is announced, and shown without a new sign-in', async () => {

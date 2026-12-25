@@ -16,12 +16,12 @@ test('done moves the task to its next time, in one row, and can be undone', asyn
   await put(p, { key: 'k1', name: 'דיווח שעות', due: '' });
   await p.locator('[data-tmore=k1] > summary').click(); assert.ok(await p.locator(F('k1')).isDisabled(), 'no date yet');
   await p.fill('[data-td=k1]', '2027-01-31'); await p.waitForSelector(F('k1') + ':not([disabled])'); await p.selectOption(F('k1'), 'month');
-  await until(async () => (await row('k1'))?.rep, 'saved'); assert.match(await p.locator('[data-tmore=k1] > summary').innerText(), /חוזרת כל חודש/);
+  await until(async () => (await row('k1'))?.rep, 'saved'); await p.waitForFunction(() => /חוזרת כל חודש/.test(document.querySelector('[data-tmore=k1] > summary').innerText));   // the row is in the database a moment before the screen has the answer
   /* two quick clicks are one: February, not March */
   await p.evaluate(() => { const b = () => document.querySelector('[data-tk=k1]'); b().click(); setTimeout(() => b().click(), 200); });
   await until(async () => (await row('k1')).due === '2027-02-28', 'the last day of February'); await p.waitForTimeout(500);
   assert.deepEqual(await row('k1'), { name: 'דיווח שעות', src: 'self', done: false, due: '2027-02-28', last: '2027-01-31', rep: 'month', from: '2027-01-31' });
-  assert.ok(!await p.locator('[data-tk=k1]').isChecked()); assert.match(await p.locator('#toast').innerText(), /המועד הבא: 28\/02\/2027/);
+  assert.ok(!await p.locator('[data-tk=k1]').isChecked()); await p.waitForFunction(() => /המועד הבא: 28\/02\/2027/.test(document.querySelector('#toast').innerText));
   await p.click('[data-tundo=k1]'); await until(async () => (await row('k1')).due === '2027-01-31', 'undone'); assert.ok(!('last' in await row('k1')));
   await p.click('[data-tk=k1]'); await until(async () => (await row('k1')).due === '2027-02-28', 'again');
   assert.equal((await rows()).length, 1, 'one row all along');

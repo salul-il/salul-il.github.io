@@ -95,7 +95,7 @@ const registry = c => c.route('https://data.gov.il/**', r => { const f = new URL
   return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { records: n.map(x => ({ [k]: x, SHEM_MOSAD: NAME, SHEM_RASHUT: NAME, ISV_SHEM_ISHUV: NAME, TEUR_MAMAD: NAME, 'שם עמותה בעברית': NAME, 'סטטוס עמותה': NAME, 'שם חברה': NAME })) } }) }); });
 const start = async (u, options) => { const c = await S.context(options); await registry(c); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
 /* like S.settle, but does not wait for tables to be measured: the watcher goes on looking anyway */
-const settle = p => p.evaluate(() => new Promise(done => { let last = '', same = 0; const end = performance.now() + 3000;
+const settle = p => S.settle(p, quiet), quiet = p => p.evaluate(() => new Promise(done => { let last = '', same = 0; const end = performance.now() + 3000;
   const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 1 || performance.now() > end ? done() : setTimeout(look, 15); }; look(); }));
 /* several pages at once, each taking the next screen of the list */
 async function each(list, u, run) { const left = [...list]; await Promise.all(Array.from({ length: 4 }, async () => { const [c, p] = await start(u); p.on('dialog', d => d.dismiss().catch(() => {})); while (left.length) await run(p, left.shift()); await c.close(); })); }

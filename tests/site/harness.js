@@ -51,10 +51,12 @@ async function open() {
     /* the list of bank branches does not answer here. A test that needs it routes data.gov.il by itself (bank-branches.test.js) */
     await c.route(u => u.hostname === 'data.gov.il' && u.search.includes('2202bada'), r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"success":false}' }));
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
+    c.asked = 0; c.answered = 0;                         // what the server was asked and has not answered yet, for settle()
     await c.route(SUPABASE + '/**', async r => {
       const q = r.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
-      const [status, body] = await server.answer(q.method(), q.url(), q.postData() ? q.postDataJSON() : null, q.headers().authorization);
+      let status, body; c.asked++;
+      try { [status, body] = await server.answer(q.method(), q.url(), q.postData() ? q.postDataJSON() : null, q.headers().authorization); } finally { c.asked--; c.answered++; }
       return r.fulfill({ status, headers: { ...headers, 'content-type': 'application/json' }, body: body === null ? '' : JSON.stringify(body) }).catch(() => {}); // the page may be closed by now
     });
     c.setDefaultTimeout(15000);
@@ -84,8 +86,10 @@ async function open() {
     await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
     await settle(p);
   }
-  /* until nothing on the screen changed for a moment: answers of the server arrived, and tables were measured */
-  const settle = p => p.evaluate(() => new Promise(done => {
+  /* until every answer of the server arrived, and nothing on the screen changed for a moment after it: tables were measured.
+     A quiet screen alone is not enough: with a slow answer the screen is quiet before it. look: another way to see that the screen is quiet */
+  const settle = async (p, look = quiet) => { const c = p.context(), end = Date.now() + 15000; for (let n = -1; (n !== c.answered || c.asked) && Date.now() < end;) { n = c.answered; await look(p); } };
+  const quiet = p => p.evaluate(() => new Promise(done => {
     const end = performance.now() + 5000; let last = '', same = 0;
     const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
     look();

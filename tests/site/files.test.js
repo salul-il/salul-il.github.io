@@ -77,7 +77,8 @@ for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
     await openPeople(p, true); await p.fill('#pn', 'עובד לדוגמה'); await p.click('#pa'); await p.waitForTimeout(2500);
     await c.close();
     c = await S.context(o); p = c.pages()[0] || await c.newPage(); await p.goto(S.HOME);
-    await p.waitForSelector('#app:not([hidden]), #li-email:visible'); if (await p.locator('#li-email').isVisible()) p = await S.signIn(c, user);
+    await S.loaded(p);     // starts only after the site found whether someone is signed in; the form is seen until then
+    if (await p.locator('#li-email').isVisible()) p = await S.signIn(c, user);
     await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('[data-lfo]');
     const d = await download(p, () => p.click('[data-lfo]')); assert.equal(d.name, 'דוח.csv'); assert.equal(d.data.toString(), 'א,1');
     await openPeople(p); assert.equal(await field(p, 'name').inputValue(), 'עובד לדוגמה');

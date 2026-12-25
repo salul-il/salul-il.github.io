@@ -45,7 +45,7 @@ test('the list of bodies: search by a part of a name, by a code and by the numbe
   assert.equal(await chosen(p), 'a:580000008'); await p.waitForFunction(() => document.activeElement.id === 'ctxBody');
   /* it is remembered, and nothing of it stays after signing out with the list open */
   await p.reload(); await p.waitForSelector('#ctxBody'); await p.waitForFunction(() => document.querySelector('#ctxBody').value === 'a:580000008');
-  await p.click('#ctxBody'); await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#v-login:not([hidden])'); assert.equal(await p.locator('dialog.bodies, #ctxBody').count(), 0);
+  await p.click('#ctxBody'); await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#v-login:not([hidden])'); await p.waitForSelector('dialog.bodies, #ctxBody', { state: 'detached' });   // the browser tells that a dialog was closed a moment later
   S.clean(); await c.close();
 });
 

@@ -12,7 +12,7 @@ const set = b => p.evaluate(async b => { OrgBudget.reset(); await LocalFiles.set
 const kept = async () => { await p.waitForTimeout(450); return p.evaluate(async () => (await LocalFiles.getNote(await Backend.uid(), 'orgbudget'))[0]); };
 const open = async () => { await S.show(p, 'dashboard'); await p.evaluate(() => OrgBudget.reset()); await S.show(p, 'orgbudget'); };
 const left = () => p.locator('#ol').innerText(), box = () => p.locator('#opd').innerText();
-const status = (title, s, amount) => q("update public.org_requests set status=$2, paid_on=case when $2='paid' then date '2026-11-25' end, amount=coalesce($3,amount) where data->>'title'=$1 and kind='expense'", [title, s, amount || null]);
+const status = (title, s, amount) => q("update public.org_requests set status=$2, paid_on=case when $2='paid' then date '2026-11-25' end, amount=coalesce($3,amount) where data->>'title'=$1 and kind='expense' and created_by=$4", [title, s, amount || null, user.id]);   // of this user only: other files run on the same database
 const shot = n => process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}.png`, fullPage: true }) : 0;
 
 before(async () => {
@@ -23,7 +23,7 @@ before(async () => {
     const org = (await Backend.reqList('expenses')).orgs.find(o => o.name === A).id;
     await Backend.reqSave(null, null, org, 'activity', { title: 'מסיבת חנוכה', category: 'מסיבה', part: 'פעילות חברתית', date: '2026-12-10', items: [{ name: 'אולם', supplier: '', plan: '3000' }] }, true);
   }, A);
-  await q("update public.org_requests set status='approved' where kind='activity'");
+  await q("update public.org_requests set status='approved' where kind='activity' and created_by=$1", [user.id]);
   await p.evaluate(async A => {
     const r = await Backend.reqList('expenses'), org = r.orgs.find(o => o.name === A).id, activity = r.rows.find(x => x.kind === 'activity').id;
     const add = (title, supplier, amount, date, doc_no, more) => Backend.reqSave(null, null, org, 'expense', { title, supplier, amount, date, doc_kind: 'invoice', doc_no, pay_to: 'supplier', ...more }, true);
@@ -76,7 +76,7 @@ test('a deleted item keeps the expense in its part, and a deleted line offers it
 });
 
 test('a closed year is not changed', async () => {
-  const [{ id }] = (await q("select id from public.org_requests where data->>'title'='תיקון ברז'")).rows, link = { id, t: 'תיקון ברז', sum: 500, on: '2026-11-25', part: 'אחזקה' };
+  const [{ id }] = (await q("select id from public.org_requests where data->>'title'='תיקון ברז' and created_by=$1", [user.id])).rows, link = { id, t: 'תיקון ברז', sum: 500, on: '2026-11-25', part: 'אחזקה' };
   await status('תיקון ברז', 'approved'); await set(budget({ lock: '2020-01-01', paid: [link] })); await open();
   assert.match(await left(), /25,600/); assert.match(await box(), /בוטל[\s\S]*השנה סגורה לעריכה/); assert.equal(await p.locator('[data-pb],[data-pd],[data-pm]').count(), 0); assert.equal((await kept()).paid.length, 1);
   await status('תיקון ברז', 'paid', 500);
