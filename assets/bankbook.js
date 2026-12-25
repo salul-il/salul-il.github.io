@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const r2=n=>Math.round(n*100)/100,flat=s=>String(s??'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
-const amt=v=>{const s=MosditExport.signed(v);if(!s)return null;const n=Number(s);return isFinite(n)?n:NaN};
+const amt=v=>{const s=MosditExport.signed(v);if(!s)return null;const n=MosditExport.thousands(v)?Number(s):NaN;return isFinite(n)?n:NaN};
 const iso=(y,m,d)=>{const x=new Date(y,m-1,d);return x.getMonth()===m-1&&x.getDate()===d?`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`:''};
 /* a date in any usual form (Excel serial, 2026-09-01, 1.9.26) as yyyy-mm-dd, or '' */
 function day(v,xlDate){const s=String(v??'').trim(),x=xlDate(s);if(x)return iso(x.getFullYear(),x.getMonth()+1,x.getDate());
@@ -34,17 +34,18 @@ function finish(rows,open,kind,warn){
   return{kind,rows,open:f.open,close:f.close,breaks:f.breaks,checked:f.seen,warn,years}}
 
 function parse(rows,{findCol,xlDate}){
-  const warn=[];let bad=0,open=null;const out=[];
+  const warn=[];let bad=0,comma=0,open=null;const out=[];
   const hi=rows.findIndex(r=>{const h=Array.from(r,flat);return findCol(h,COLS.debit)>=0&&findCol(h,COLS.credit)>=0&&findCol(h,COLS.text)>=0&&(findCol(h,COLS.date)>=0||findCol(h,COLS.vdate)>=0)});
   if(hi>=0){
     const h=Array.from(rows[hi],flat),c={};Object.keys(COLS).forEach(k=>c[k]=findCol(h,COLS[k]));const get=(r,k)=>c[k]>=0?r[c[k]]:'';
-    rows.slice(hi+1).forEach(r=>{
+    rows.slice(hi+1).forEach(r=>{if(['debit','credit','bal'].some(k=>MosditExport.point(get(r,k)))){comma++;return}
       const text=String(get(r,'text')??'').trim(),d=amt(get(r,'debit')),k=amt(get(r,'credit')),b=amt(get(r,'bal')),date=day(get(r,'date'),xlDate)||day(get(r,'vdate'),xlDate);
       if(!date){if(/יתרת? פתיחה/.test(text)&&b!=null&&!isNaN(b)&&!out.length)open=b;else if(text&&(d||k)&&!/^סה/.test(flat(text)))bad++;return}
       if(Number.isNaN(d)||Number.isNaN(k)||Number.isNaN(b)||!d&&!k){if(d||k||Number.isNaN(b))bad++;return}
       out.push({date,net:r2((k||0)-(d||0)),text,ref:String(get(r,'ref')??'').trim(),cat:String(get(r,'cat')??'').trim(),bal:b})});
+    if(!out.length&&comma)throw window.MosditReaders.fail('comma','דף הבנק לא נקלט. '+MosditExport.pointNote(comma));
     if(!out.length)return null;if(out.length>5e4)throw window.MosditReaders.fail('big','בקובץ יותר מ-50,000 תנועות. שמרו קובץ לתקופה קצרה יותר ונסו שוב.');
-    if(bad)warn.push(`${bad} שורות עם סכום לא נקלטו, כי התאריך או הסכום לא ברור.`);
+    if(comma)warn.push(MosditExport.pointNote(comma));if(bad)warn.push(`${bad} שורות עם סכום לא נקלטו, כי התאריך או הסכום לא ברור.`);
     return finish(out,open,'bank',warn)}
   /* debit account, credit account, description, reference, date, amount, balance. Accepted only when the balance proves it */
   const L=rows.filter(r=>/^\d+$/.test(flat(r[0]))&&/^\d+$/.test(flat(r[1]))&&day(r[4],xlDate)&&amt(r[5])>0&&!Number.isNaN(amt(r[6])));

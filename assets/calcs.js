@@ -22,13 +22,14 @@ function monthOf(v,xlDate){
 function mitarRows(rows,H){
   const {num,xlDate,findCol}=H,h=rows[0]||[],ci={y:findCol(h,['חודש תחולה']),c:findCol(h,['חודש חישוב']),s:findCol(h,['סמל מוטב']),t:findCol(h,['תאור נושא','תיאור נושא']),due:findCol(h,['סך הכל מגיע']),paid:findCol(h,['שולם']),ex:findCol(h,['יתרת ביצוע החודש'])};
   if(ci.y<0||ci.t<0||ci.ex<0)return null;
+  if(rows.slice(1).some(r=>[ci.due,ci.paid,ci.ex].some(i=>i>=0&&MosditExport.point(r[i]))))throw Object.assign(new Error('comma'),{code:'comma'});
   const yr=s=>monthOf(s,xlDate).y,mo=s=>monthOf(s,xlDate).m;
   return rows.slice(1).map(r=>({y:yr(r[ci.y]),m:mo(r[ci.y]),cy:ci.c>=0?yr(r[ci.c]):'',cm:ci.c>=0?mo(r[ci.c]):0,sym:ci.s>=0?String(r[ci.s]||'').trim():'',topic:String(r[ci.t]||'').trim(),due:ci.due>=0?num(r[ci.due]):0,paid:ci.paid>=0?num(r[ci.paid]):0,exec:num(r[ci.ex])})).filter(r=>r.topic)}
 /* several monthly files together; a month that repeats in another file is counted once.
    Codes are compared without leading zeros, which Excel drops */
 async function mitarLoad(files,H){
-  const o={rows:[],files:0,dup:0,bad:[],big:false},seen=new Set(),key=r=>[r.cy,r.cm,r.sym.replace(/^0+/,'')].join('|');
-  for(const f of files){let rows=null,big='';try{rows=mitarRows(await H.readFile(f),H)}catch(e){if(e.code==='big'||e.code==='slow'){big=' (גדול מדי)';o.big=true}}
+  const o={rows:[],files:0,dup:0,bad:[],big:false,comma:false},seen=new Set(),key=r=>[r.cy,r.cm,r.sym.replace(/^0+/,'')].join('|');
+  for(const f of files){let rows=null,big='';try{rows=mitarRows(await H.readFile(f),H)}catch(e){if(e.code==='big'||e.code==='slow'){big=' (גדול מדי)';o.big=true}else if(e.code==='comma'){o.comma=true;big=' (סכומים עם פסיק במקום נקודה, כמו 1234,50. לתקן ל-1234.50 ולהעלות שוב)'}}
     if(rows&&new Set(rows.map(r=>r.topic)).size>1000)rows=null; // the Ministry has a few dozen topics
     if(!rows||!rows.length||files.length>1&&!rows[0].cy){o.bad.push(f.name+big);continue}
     const ks=[...new Set(rows.map(key))];if(rows[0].cy&&ks.every(k=>seen.has(k))){o.dup++;continue}
@@ -57,7 +58,7 @@ function mitar(m,t,H){
   const fillYears=()=>{const ys=[...new Set(st.rows.map(r=>r.y))].filter(Boolean).sort();const w=ys.find(y=>String(y)===String(want));if(w)st.year=w;want='';if(!ys.includes(st.year))st.year=ys[ys.length-1]||'';$('#my').innerHTML=ys.map(y=>`<option ${String(y)===String(st.year)?'selected':''}>${y}</option>`).join('');calc()};
   let load=0;
   $('#mf').onchange=async e=>{const fs=[...e.target.files],id=++load;e.target.value='';if(!fs.length)return;
-    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(fs.length>1?'אף קובץ לא נקרא':d.big?'הקובץ גדול מדי':'לא נמצאו בקובץ הכותרות של מיתר. בחרו את הקובץ כפי שירד ממיתר');return}
+    const d=await mitarLoad(fs,H);if(id!==load||!m.isConnected)return;if(!d.files){toast(d.comma?'בקובץ יש סכומים עם פסיק במקום נקודה, כמו 1234,50. תקנו ל-1234.50 והעלו שוב':fs.length>1?'אף קובץ לא נקרא':d.big?'הקובץ גדול מדי':'לא נמצאו בקובץ הכותרות של מיתר. בחרו את הקובץ כפי שירד ממיתר');return}
     st.rows=d.rows;$('#msrc').textContent=`נטענו ${d.rows.length} שורות מ-${d.files===1?'קובץ אחד':d.files+' קבצים'}. הנתונים בדפדפן בלבד.`+(d.dup?` ${d.dup===1?'קובץ כפול אחד לא נספר':d.dup+' קבצים כפולים לא נספרו'}.`:'')+(d.bad.length?` לא נקראו: ${d.bad.join(', ')}.`:'');fillYears();cmp.refresh();rec.refresh();toast('הנתונים נטענו')};
   $('#my').onchange=e=>{st.year=e.target.value;calc()};
   m.addEventListener('change',e=>{const k=e.target.dataset.k;if(k!=null){if(e.target.value==='לא מסווג')delete st.cls[k];else st.cls[k]=e.target.value;calc()}});

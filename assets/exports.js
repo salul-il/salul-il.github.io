@@ -32,6 +32,10 @@ const signed=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e
   return s==='-'?'':s.replace(/^[()]-?([\d.]+)-?[()]$/,'-$1').replace(/^([\d.]+)-$/,'-$1')};
 /* false: a comma that does not stand before thousands, as in 1234,50 or 1,5. Without the comma it would be read as 100 times the amount */
 const thousands=v=>!/\d,(?!\d{3}(?!\d))/.test(String(v??'').replace(/\s/g,''));
+/* true: a whole amount whose agorot come after a comma, as 1234,50 or (1.234,50). A list such as 1,2 is not one */
+const point=v=>!thousands(v)&&/^[()]?-?\d[\d.,]*,\d\d-?[()]?$/.test(signed(String(v??'').replace(/,/g,'~')).replace(/~/g,','));
+/* the one sentence for a file that has such amounts. n: how many */
+const pointNote=n=>`סכומים שכתובים עם פסיק במקום נקודה, כמו 1234,50, ולא נקלטו: ${n}. תקנו אותם בקובץ, כמו 1234.50, והעלו אותו שוב.`;
 const bare=s=>String(s??'').replace(/[\u200c\u200d]/g,'');
 /* Way 2: which cells are written inside quotes. The values are the same either way, and any part of the file will do.
    The bits go round and round; before each round comes START, which tells where a round begins. */
@@ -178,5 +182,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,signed,thousands,strip,csv,book,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,signed,thousands,point,pointNote,strip,csv,book,decode});
 })();

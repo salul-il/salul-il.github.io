@@ -6,7 +6,7 @@
 (function(){
 "use strict";
 const r2=n=>Math.round(n*100)/100,flat=s=>String(s??'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
-const amt=v=>{const s=MosditExport.signed(v);if(!s)return null;const n=Number(s);return isFinite(n)?r2(n):NaN};
+const amt=v=>{const s=MosditExport.signed(v);if(!s)return null;const n=MosditExport.thousands(v)?Number(s):NaN;return isFinite(n)?r2(n):NaN};
 const MAXPAY=2000,MAXNOTE=20; // more rows than a payer sends in a few years: probably another file
 const mi=(y,m)=>y*12+m-1,days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5),dmy=d=>d.split('-').reverse().join('/');
 const KNOWN={inc_dat:'משרד הדתות',inc_welfare:'משרד הרווחה',inc_local:'רשויות מקומיות'},MOE=['inc_moe','inc_services'];

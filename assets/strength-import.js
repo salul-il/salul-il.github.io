@@ -174,7 +174,7 @@ function mount({m,H,fields,Y,changed}){
   $('#gr').addEventListener('change',e=>{const t=e.target.dataset.gt;if(t!=null&&e.target.value){mit.cls[t]=e.target.value;showMit()}});
   $('#gf').onchange=async e=>{const fs=[...e.target.files],id=++gload;e.target.value='';if(!fs.length)return;mit=null;$('#gr').innerHTML='';$('#gs').textContent='קורא את הקבצים…';
     const D=window.MitarData,o=await D.load(fs,H);o.rows=o.rows.filter(r=>r.cy);o.cls={...D.CLASS};
-    if(id!==gload||!live())return;if(!o.rows.length){$('#gs').textContent=o.big?`אף קובץ לא נקרא: ${o.bad.join(', ')}.`:'אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV או אקסל.';return}
+    if(id!==gload||!live())return;if(!o.rows.length){$('#gs').textContent=o.big||o.comma?`אף קובץ לא נקרא: ${o.bad.join(', ')}.`:'אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV או אקסל.';return}
     mit=o;showMit();if(o.bad.length)$('#gs').textContent+=` לא נקראו: ${o.bad.join(', ')}.`};
   /* the Mitar section follows the chosen year */
   $('#ty').addEventListener('change',()=>{showMit()});

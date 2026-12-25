@@ -17,7 +17,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
   const map=()=>{const f=y=>+field(y,'year').value||0,cur=f('cur')||(f('prev')?f('prev')+1:rep.years[0]),prev=f('prev')||cur-1;
     return [['cur',cur],['prev',prev]].filter(x=>rep.years.includes(x[1]))};
   const use=()=>map().filter(x=>!only||x[0]===only),amount=(r,yr)=>r.vals[yr]||0;
-  const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&use().some(([,yr])=>amount(r,yr)));
+  const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&(r.pts||use().some(([,yr])=>amount(r,yr))));
   const pairs=()=>{const ks=new Set(rep.rows.filter(r=>r.ok).map(r=>r.k)),U=use();
     return Object.keys(PAIR).filter(k=>ks.has(k)&&!ks.has(PAIR[k][0])&&U.some(([y])=>filled(y)&&form(y,PAIR[k][0]))).map(k=>`${PAIR[k][1]}. כדי שלא ייספר פעמיים, בדקו גם את „${label(PAIR[k][0])}”.`)};
   const CHECK={balance:['סך הנכסים שווה לסך ההתחייבויות והנכסים נטו','סכומי המאזן שנקראו לא מסתדרים עם הסך הכולל שבדוח'],surplus:['ההכנסות פחות ההוצאות שוות לעודף או לגירעון שבדוח','ההכנסות פחות ההוצאות שנקראו לא שוות לעודף או לגירעון שבדוח']};
