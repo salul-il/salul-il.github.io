@@ -145,10 +145,10 @@ insert into t.calls (fn, about, q) values
   ('mail_receive', 'wrong secret', 'left(public.mail_receive(''wrong'',''x@test.invalid'',''{}'')::text, 0)'),
   -- organizations
   ('org_known_modules', '', 'left(array_to_string(public.org_known_modules(),'',''), 0)'),
-  ('org_reach', '', '(select string_agg(distinct t.org(org_id), '','' order by t.org(org_id)) from public.org_reach())'),
-  ('org_access', '', '(select string_agg(distinct t.org(org_id), '','' order by t.org(org_id)) from public.org_access())'),
-  ('org_managed', '', '(select string_agg(distinct t.org(org_id), '','' order by t.org(org_id)) from public.org_managed())'),
-  ('org_state', 'organizations it manages', '(select string_agg(t.org((o->>''id'')::uuid), '','' order by t.org((o->>''id'')::uuid)) from jsonb_array_elements(public.org_state()->''orgs'') o)'),
+  ('org_reach', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_reach())'),
+  ('org_access', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_access())'),
+  ('org_managed', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_managed())'),
+  ('org_state', 'organizations it manages', '(select string_agg(t.org((o->>''id'')::uuid), '','' order by t.org((o->>''id'')::uuid) collate "C") from jsonb_array_elements(public.org_state()->''orgs'') o)'),
   ('org_my_invites', '', '(select count(*)||'' invitation'' from public.org_my_invites() having count(*) > 0)'),
   ('org_accept_invite', 'sent to pending', 'left(public.org_accept_invite(''11111111-0000-0000-0000-000000000001'')::text, 0)'),
   ('org_list_members', 'A1', '(select ''sees ''||count(*) from public.org_list_members({A1}))'), ('org_list_members', 'B', '(select ''sees ''||count(*) from public.org_list_members({B}))'),
@@ -166,13 +166,13 @@ insert into t.calls (fn, about, q) values
   ('org_add_institution', 'under A', 'left(public.org_add_institution({A},''New one'',''55'',''{budget}'')::text, 0)'), ('org_add_institution', 'under B', 'left(public.org_add_institution({B},''New one'',''55'',''{budget}'')::text, 0)'),
   ('org_set_modules', 'of A1', 'public.org_set_modules({A1},''{budget}'')'), ('org_set_modules', 'of B', 'public.org_set_modules({B},''{budget}'')'),
   ('req_modules', '', '(select string_agg(m, '','') from jsonb_array_elements_text(public.req_modules()->''modules'') m)'),
-  ('req_list', 'expenses', '(select string_agg(r->''data''->>''title'', '','' order by r->''data''->>''title'') from jsonb_array_elements(public.req_list(''expenses'',null)->''rows'') r)'),
-  ('req_list', 'upkeep', '(select string_agg(r->''data''->>''title'', '','' order by r->''data''->>''title'') from jsonb_array_elements(public.req_list(''upkeep'',null)->''rows'') r)'),
+  ('req_list', 'expenses', '(select string_agg(r->''data''->>''title'', '','' order by (r->''data''->>''title'') collate "C") from jsonb_array_elements(public.req_list(''expenses'',null)->''rows'') r)'),
+  ('req_list', 'upkeep', '(select string_agg(r->''data''->>''title'', '','' order by (r->''data''->>''title'') collate "C") from jsonb_array_elements(public.req_list(''upkeep'',null)->''rows'') r)'),
   ('req_save', 'a call in A1', 'left(public.req_save(null,null,{A1},''repair'',''{"title":"x"}'',true)::text, 0)'), ('req_save', 'a call in B', 'left(public.req_save(null,null,{B},''repair'',''{"title":"x"}'',true)::text, 0)'),
   ('req_act', 'approves a contract in A1', 'public.req_act(''22222222-0000-0000-0000-000000000001'',1,''approve'','''',''{}'')'),
   ('req_act', 'approves a contract in B', 'public.req_act(''22222222-0000-0000-0000-000000000002'',1,''approve'','''',''{}'')'),
   -- a customer who leaves (org-leave.sql). t.closing() first puts a closing in the state that the line is about
-  ('leave_state', '', '(select string_agg(t.org((o->>''org'')::uuid), '','' order by t.org((o->>''org'')::uuid)) from jsonb_array_elements(public.leave_state()) o)'),
+  ('leave_state', '', '(select string_agg(t.org((o->>''org'')::uuid), '','' order by t.org((o->>''org'')::uuid) collate "C") from jsonb_array_elements(public.leave_state()) o)'),
   ('leave_copy', 'A', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({A}) x)'), ('leave_copy', 'only A1', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({A1}) x)'),
   ('leave_copy', 'B', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({B}) x)'), ('leave_copy', 'E, license ended', '(select ''sees ''||jsonb_array_length(x->''organizations'') from public.leave_copy({E}) x)'),
   ('leave_ask', 'to close A', 'public.leave_ask({A},''Org A'')'), ('leave_ask', 'to close only A1', 'public.leave_ask({A1},''Org A1'')'), ('leave_ask', 'to close B', 'public.leave_ask({B},''Org B'')'),
@@ -251,12 +251,12 @@ end $$;
 create table t.res (n serial, kind text, name text, act text, who text, got text);
 insert into t.res (kind, name, act, who, got)
   select 'table', x.tab, a.act, u.name, t.try(u.name, case a.act
-      when 'read'   then format('select string_agg(distinct l, '','' order by l) from (select %s l from public.%I) q', x.label, x.tab)
-      when 'change' then format('with q as (update public.%2$I set %3$I = %3$I returning %1$s l) select string_agg(distinct l, '','' order by l) from q', x.label, x.tab, x.col)
-      else               format('with q as (delete from public.%2$I returning %1$s l) select string_agg(distinct l, '','' order by l) from q', x.label, x.tab) end)
+      when 'read'   then format('select string_agg(distinct l collate "C", '','' order by l collate "C") from (select %s l from public.%I) q', x.label, x.tab)
+      when 'change' then format('with q as (update public.%2$I set %3$I = %3$I returning %1$s l) select string_agg(distinct l collate "C", '','' order by l collate "C") from q', x.label, x.tab, x.col)
+      else               format('with q as (delete from public.%2$I returning %1$s l) select string_agg(distinct l collate "C", '','' order by l collate "C") from q', x.label, x.tab) end)
     from t.tables x cross join (values (1, 'read'), (3, 'change'), (4, 'delete')) a(o, act) cross join t.users u order by x.tab, a.o, u.n;
 insert into t.res (kind, name, act, who, got)
-  select 'table', tab, 'add', who, coalesce(string_agg(k, ',' order by k) filter (where got = 'yes'), max(got)) from (
+  select 'table', tab, 'add', who, coalesce(string_agg(k, ',' order by k collate "C") filter (where got = 'yes'), max(got)) from (
     select x.tab, u.n, u.name who, i.key k, case when i.key = '' then t.try(u.name, format('insert into public.%I default values', x.tab)) else
         replace(t.try(u.name, format('with q as (insert into public.%I %s) select ''yes''', x.tab, i.value)), '-', 'yes') end got
       from t.tables x cross join t.users u cross join lateral (select * from jsonb_each_text(x.ins) union all select '', '' where x.ins = '{}') i) q group by tab, n, who;
@@ -266,7 +266,7 @@ insert into t.res (kind, name, act, who, got)
 
 -- Shorter words: "own" and "all" instead of lists of names
 update t.res r set got = 'own' where kind = 'table' and got = who;
-create table t.everything as select tab, (xpath('/row/l/text()', query_to_xml(format('select string_agg(distinct l, '','' order by l) l from (select %s l from public.%I) q', label, tab), false, true, '')))[1]::text l from t.tables;
+create table t.everything as select tab, (xpath('/row/l/text()', query_to_xml(format('select string_agg(distinct l collate "C", '','' order by l collate "C") l from (select %s l from public.%I) q', label, tab), false, true, '')))[1]::text l from t.tables;
 update t.res r set got = 'all' from t.everything e where kind = 'table' and act <> 'add' and tab = name and got = l;
 
 -------------------------------------------------------------------------------
@@ -303,7 +303,7 @@ select '#   ' || rpad(name, 9) || about from t.users order by n;
 \echo
 select kind || ' ' || name || case when act <> '' then ', ' || act else '' end || E'\n' || string_agg('    ' || got || ': ' || whos, E'\n' order by o)
   from (select kind, r.name, act, got, min(r.n) f, min(u.n) o, string_agg(who, ' ' order by u.n) whos from t.res r join t.users u on u.name = who group by 1, 2, 3, 4) q
- group by kind, name, act order by kind desc, name, case act when 'read' then 1 when 'add' then 2 when 'change' then 3 when 'delete' then 4 else min(f) end;
+ group by kind, name, act order by kind desc, name collate "C", case act when 'read' then 1 when 'add' then 2 when 'change' then 3 when 'delete' then 4 else min(f) end;
 \echo
 \echo '# Functions that nobody can call from the site'
 select 'closed ' || oid::regprocedure from pg_proc where pronamespace = 'public'::regnamespace
