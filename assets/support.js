@@ -30,11 +30,13 @@ async function mine(m){
   const $=s=>m.querySelector(s);
   if(draft){$('#sft').value='bug';$('#sfb').value=draft;draft='';$('#sfb').focus()}
   MosditDrafts.track($('#sf'),'support',{again:()=>mine(m),put:o=>MosditApp.fill($('#sf'),o)});
-  $('#sf').onsubmit=async e=>{e.preventDefault();const b=$('#sf button'),v=$('#sfb').value.trim();
+  let lost='';const last=Math.max(0,...list.map(x=>x.id));
+  $('#sf').onsubmit=async e=>{e.preventDefault();const b=$('#sf [type=submit]'),v=$('#sfb').value.trim();
     if(v.length<5){$('#sfe').textContent='כתבו את תוכן הפנייה.';$('#sfb').focus();return}
     b.disabled=true;$('#sfe').textContent='';
-    try{await Backend.supportSend($('#sft').value,v);MosditDrafts.saved('support');MosditAuth.toast('הפנייה נשלחה');await mine(m)}
-    catch(er){b.disabled=false;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעת למספר הפניות המרבי ליום. נסו שוב מחר.':MosditAuth.heb(er)}};
+    const t=$('#sft').value,sig=t+' '+v;
+    try{if(lost!==sig||!(await Backend.supportList()).some(x=>x.id>last&&x.topic===t&&x.body===v))await Backend.supportSend(t,v);MosditDrafts.saved('support');MosditAuth.toast('הפנייה נשלחה');await mine(m)}
+    catch(er){b.disabled=false;if(MosditAuth.offline(er))lost=sig;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעת למספר הפניות המרבי ליום. נסו שוב מחר.':MosditAuth.heb(er)}};
 }
 
 async function all(m){

@@ -4,6 +4,10 @@
 "use strict";
 const C=window.MOSDIT_CONFIG||{};
 const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supabaseUrl));
+/* a request to the database that gets no answer at all ends after 45 seconds. Once an answer began, a slow line may take its time */
+const patient=(url,o={})=>{if(!String(url).includes('/rest/v1/')||o.signal)return fetch(url,o);
+  const c=new AbortController(),t=setTimeout(()=>c.abort(new TypeError('network: no answer')),45000);
+  return fetch(url,{...o,signal:c.signal}).finally(()=>clearTimeout(t))};
 /* The clock of the computer was set back during the visit: the page takes a token that ended for a good one, and the server refuses it
    before anything is done. The request is sent once more with a new token. Without a new one the sign-in is over. */
 const whose=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return ''}};   // never with the session of another account
@@ -13,10 +17,10 @@ const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Author
   /* read again after the refresh: another tab may have put a newer session there meanwhile, or signed in to another account, and that one stays */
   if(same(s)){const {error}=await sb.auth.refreshSession();s=await now();
     if(same(s)){if(error&&error.status>=400&&error.status<500&&error.status!==429)await sb.auth.signOut({scope:'local'}).catch(()=>{});return r}}
-  if(!s||whose(s.access_token)!==whose(was))return r;h.set('Authorization','Bearer '+s.access_token);return fetch(url,{...o,headers:h})};
+  if(!s||whose(s.access_token)!==whose(was))return r;h.set('Authorization','Bearer '+s.access_token);return patient(url,{...o,headers:h})};
 /* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
    clock is an hour ahead every session looked expired, and new ones were asked for without end. */
-const bySeconds=async(url,o)=>{const r=await fetch(url,o);if(r.status===401)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
+const bySeconds=async(url,o)=>{const r=await patient(url,o);if(r.status===401)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
   const b=await r.clone().json().catch(()=>null);if(!b||!b.access_token||!b.expires_in||!b.expires_at)return r;
   delete b.expires_at;return new Response(JSON.stringify(b),{status:r.status,headers:r.headers})};
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{

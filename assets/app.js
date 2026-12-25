@@ -28,12 +28,20 @@ const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמי�
 const calcs=()=>S.items.filter(x=>x.kind==='calc').sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
 async function put(obj){
-  try{await Backend.put(obj)}catch(e){toast(/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':/row-level security/.test(e.message)?`אי אפשר לשמור בלי רישיון ${obj.kind==='task'?'':'אישי '}בתוקף. לפתיחה או לחידוש פונים למנהל המערכת.`:/daily limit/.test(e.message)?'הגעת למספר השמירות המרבי ביום. אפשר להמשיך מחר.':'השמירה נכשלה. נסו שוב.');return false}
+  const slow=setInterval(()=>toast('עוד שומר. כדאי לחכות.'),3000);
+  try{await Backend.put(obj)}catch(e){toast(MosditAuth.offline(e)?'אין תשובה מהשרת. בדקו את החיבור ונסו שוב.':/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':/row-level security/.test(e.message)?`אי אפשר לשמור בלי רישיון ${obj.kind==='task'?'':'אישי '}בתוקף. לפתיחה או לחידוש פונים למנהל המערכת.`:/daily limit/.test(e.message)?'הגעת למספר השמירות המרבי ביום. אפשר להמשיך מחר.':'השמירה נכשלה. נסו שוב.');return false}finally{clearInterval(slow)}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
   /* a new calculation is written in the journal by saveCalc */
   if(obj.kind==='docs')Trail.once('עדכון מסמכים','','docs');else if(obj.kind==='topic')Trail.log(i>=0?'עדכון הנושא':'יצירת הנושא','','t-'+obj.key);else if(obj.kind==='calc'&&i>=0)Trail.log('שינוי השיוך של חישוב','',obj.topic);
   refresh();changes();return true;
 }
+/* A new row: the same content again (a double press, or after an answer that was lost) is the same row, under its first key.
+   A repeat gives 'again'. */
+let made=null;
+async function putNew(o){const {key,ts,...c}=o,sig=JSON.stringify(c),w=made;
+  if(w&&w.sig===sig&&w.wait)return await w.wait&&'again';
+  if(w&&w.sig===sig&&w.ok&&performance.now()-w.at<1500)return 'again';
+  const n=made={sig,key:w&&w.sig===sig&&!w.ok?w.key:key};n.wait=put({...o,key:n.key});n.ok=await n.wait;n.wait=null;n.at=performance.now();return n.ok}
 async function del(key){
   try{await Backend.del(key)}catch(e){toast('המחיקה נכשלה. נסו שוב');return false}
   const o=S.items.find(x=>x.key===key);if(o&&o.kind!=='task')Trail.log(o.kind==='calc'?'מחיקת חישוב':o.kind==='docs'?'מחיקת מסמכים':'מחיקת הנושא','',o.kind==='calc'?o.topic:o.kind==='docs'?'docs':'t-'+o.key);
@@ -73,7 +81,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ask]');if(
 async function saveCalc(topic,label,value,detail,inputs,tag=Scope.tag()){
   /* a copy, so that typing goes on without changing what was saved. The database refuses very large rows. */
   const typed=MosditDrafts.mark(topic);let big=false;if(inputs){const j=JSON.stringify(inputs);big=new Blob([j]).size>15000;inputs=big?null:JSON.parse(j)}
-  if(await put({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...tag,ts:Date.now()})){
+  const ok=await putNew({kind:'calc',key:'c'+Date.now()+Math.random().toString(36).slice(2,6),topic,label,value,detail:detail||'',...(inputs?{inputs}:{}),...tag,ts:Date.now()});if(ok==='again')return true;
+  if(ok){
     /* the journal gets the kind of calculation only: labels hold amounts and names, and so may a custom topic's name */
     Trail.log('שמירת חישוב',topic.startsWith('t-')?'נושא אישי':(topicById(topic)||{}).name,topic);
     MosditDrafts.saved(topic,typed);const w=Scope.label(tag);toast((big?'נשמרה התוצאה בלבד. החישוב גדול מדי לפתיחה מחדש':'נשמר בתיק')+(w?': '+w:''));return true}
@@ -392,7 +401,7 @@ function newTopic(m,edit){
     try{compile(fs,$('#nfo').value)}catch(er){$('#nerr').textContent='אי אפשר לשמור: '+er.message;return}
     if(!fs.length){$('#nerr').textContent='צריך לפחות שדה אחד עם שם משתנה באנגלית';return}
     const key=edit?edit.key:'t'+Date.now().toString(36),typed=MosditDrafts.mark(me);
-    if(!await put({kind:'topic',key,name:$('#nn').value.trim(),desc:$('#nd').value.trim(),fields:$('#nfl').value,formula:$('#nfo').value,unit:$('#nu').value,resLabel:$('#nrl').value,ts:edit?edit.ts:Date.now()}))return;
+    if(!await (edit?put:putNew)({kind:'topic',key,name:$('#nn').value.trim(),desc:$('#nd').value.trim(),fields:$('#nfl').value,formula:$('#nfo').value,unit:$('#nu').value,resLabel:$('#nrl').value,ts:edit?edit.ts:Date.now()}))return;
     MosditDrafts.saved(me,typed);location.hash='t-'+key};
   MosditDrafts.track($('#nf'),me,{again:route,put:o=>fillFields($('#nf'),o)});
 }
@@ -633,7 +642,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tundo]');i
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.tmore;if(k&&e.target.isConnected)openTasks[e.target.open?'add':'delete'](k)},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-hold]');if(b){const id=b.dataset.hold;holdBy=id===holdBy?'':id;refresh()}});
 document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;
-  put({kind:'task',key:'k'+Date.now().toString(36),name:v,src:f.dataset.src||'self',done:false,due:'',...Scope.bodyTag(),ts:Date.now()})});
+  putNew({kind:'task',key:'k'+Date.now().toString(36),name:v,src:f.dataset.src||'self',done:false,due:'',...Scope.bodyTag(),ts:Date.now()})});
 
 
 
@@ -656,7 +665,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['file-drop','קליטת קבצים, זיהוי קובץ אקסל או CSV'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditShared.moves().length?[['org-move','העברה מהדפדפן לשרת']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
-  stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=0;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
+  stop(timedOut){MosditDrafts.reset(timedOut);made=null;hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=0;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();MosditShared.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
     ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankTrial','MosditBankCard','MosditAttention','MosditOverview','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});
@@ -665,7 +674,7 @@ window.MosditApp={
   /* may this user open the screen? used by the guide (info.js) */
   canOpen:id=>{const t=topicById(id);return id==='new-topic'?Lic.has('custom'):!t||allowed(t.inside?topicById(t.inside):t)},
   /* used by the calendar (info.js) */
-  tasks:()=>tasks(),putTask:o=>put(o),delTask:k=>del(k),
+  tasks:()=>tasks(),putTask:o=>put(o),newTask:o=>putNew(o),delTask:k=>del(k),
   route:()=>route()
 };
 
