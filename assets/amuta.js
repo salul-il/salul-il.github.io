@@ -1,6 +1,7 @@
 /* amuta.js: the file of an association (M-203): the yearly round of reports, meetings, changes to report and documents to keep.
    A tab of the documents screen (docs.js). The server keeps one row per association (kind 'docs', key 'amuta-<number>', without
    inst): its number and name, and for each line a status and dates. No names of people, no amounts. Files stay in this browser.
+   An association whose people share its file (shared.js) has that row in org_items instead, as in docs.js.
    What is required, and by when, is only in amuta-docs.js. Everything on screen is computed from the row. */
 (function(){
 "use strict";
@@ -43,16 +44,40 @@ function evaluate(r,today){
 
 /* ---------- saved rows ---------- */
 let H=null,cur='',yr=0,uid='',files=[];
-const recs=()=>H?H.items('docs').filter(x=>x.amuta&&!x.inst):[];
+const only=l=>l.filter(x=>x.amuta&&!x.inst),recs=()=>H?only(H.items('docs')):[],mine=()=>H?only(H.own('docs')):[],Sh=()=>MosditShared.docs; // mine: the personal file only
 function list(){const l=new Map();
   if(!MosditAuth.isAdmin())((MosditAuth.profile()||{}).institutions||[]).forEach(i=>{const n=String(i.amuta||'');if(n&&!(l.get(n)||{}).name)l.set(n,{no:n,name:i.amuta_name||''})});
   recs().forEach(r=>l.set(r.amuta,{no:r.amuta,name:(l.get(r.amuta)||{}).name||r.name||''}));
-  return [...l.values()].map(a=>({...a,name:a.name||'עמותה '+a.no,rec:recs().find(r=>r.amuta===a.no)}))}
+  const O=Sh().orgs('owner').filter(o=>o.no);O.forEach(o=>{if(!(l.get(o.no)||{}).name)l.set(o.no,{no:o.no,name:o.name})});
+  /* org: the file on the screen is the shared one. ro: only to look at. old: the personal file, which the shared one replaced */
+  return [...l.values()].map(a=>{const rec=recs().find(r=>r.amuta===a.no),own=mine().find(r=>r.amuta===a.no),o=O.find(x=>x.no===a.no),org=!!o&&(!!rec&&!!rec.org||!own);
+    return {...a,name:a.name||'עמותה '+a.no,rec,o,org,ro:org&&!o.can,old:org?own:null}})}
 /* Edits are saved one after the other, each on top of the previous one. */
 let line=Promise.resolve();
-function save(a,change){const run=async()=>{const o=recs().find(r=>r.amuta===a.no)||{kind:'docs',key:'amuta-'+a.no,topic:'docs',amuta:a.no,name:a.name};
+function save(a,change){const run=async()=>{if(a.org)return Sh().save(a.o.id,change);const o=recs().find(r=>r.amuta===a.no)||{kind:'docs',key:'amuta-'+a.no,topic:'docs',amuta:a.no,name:a.name};
     const r=JSON.parse(JSON.stringify({y:{},docs:{},ev:{},mt:{},...o,ts:Date.now()}));change(r);return H.put(r)};
   return line=line.then(run,run)}
+/* The personal file into the shared one: only what is not there yet. L: what was added, D: what is different and stays as it is */
+function merge(r,p){const L=[],D=[],nm=l=>Object.fromEntries(l.map(x=>[x.id,x.name])),Y=nm(A.YEARLY),K=nm(A.KEEP),as=(s,d)=>VIEW[s][0]+(d?' '+show(d):'');
+  const put=(to,id,m,k,name)=>{if(!m||!Object.hasOwn(VIEW,m.s))return;const h=to[id];if(!h){to[id]={s:m.s,...(okD(m[k])||k==='x'?{[k]:okD(m[k])}:{})};L.push(name)}
+    else if(h.s!==m.s||(h[k]||'')!==(m[k]||''))D.push(`${name}: אצלך ${as(m.s,okD(m[k]))}, בתיק המשותף ${as(h.s,h[k])}`)};
+  objs(p.y).forEach(([y,s])=>{const o=r.y[y]=r.y[y]||{};o.m=o.m||{};if(okD(s.a)&&!o.a){o.a=s.a;L.push('מועד האסיפה, '+y)}else if(okD(s.a)&&o.a!==s.a)D.push(`מועד האסיפה, ${y}: אצלך ${show(s.a)}, בתיק המשותף ${show(o.a)}`);
+    objs(s.m).forEach(([id,m])=>put(o.m,id,m,'d',`${Y[id]||id} ${y}`))});
+  objs(p.docs).forEach(([id,m])=>put(r.docs,id,m,'x',K[id]||id));
+  [['ev',A.CHANGES,'d','דווח'],['mt',A.MEETS,'p','יש פרוטוקול']].forEach(([k,N,f,w])=>objs(p[k]).forEach(([id,x])=>{if(!okD(x.on))return;const n=`${N[x.k]||x.k}, ${show(x.on)}`,h=Object.values(r[k]).find(e=>e.k===x.k&&e.on===x.on);
+    if(!h){r[k][r[k][id]?newId():id]={...x};L.push(n)}else if((h[f]||'')!==(x[f]||''))D.push(`${n}: ${x[f]?'אצלך '+w:'בתיק המשותף '+w}`)}));
+  return {L,D}}
+const copyOf=r=>JSON.parse(JSON.stringify({y:{},docs:{},ev:{},mt:{},...(r?{y:r.y,docs:r.docs,ev:r.ev,mt:r.mt}:{})}));
+function moveHtml(a){const esc=H.esc,two=a.o&&a.o.twice?'<p class="note">יש עוד גוף במערכת עם אותו מספר, והתיק שלו לא מוצג כאן. פנו למנהל המערכת.</p>':'';
+  if(!a.org)return a.o&&a.o.can&&a.rec?`<div class="panel sec" id="mv"><h2>תיק משותף לאנשי הבעלות</h2><p>התיק הזה שמור רק בתיק האישי שלך, ואנשים אחרים בבעלות לא רואים אותו. בהעברה עולים סטטוסים ותאריכים בלבד. הקבצים נשארים בדפדפן.</p><div class="row"><button class="btn" type="button" id="mvg">העברה לתיק המשותף</button></div></div>`+two:two;
+  let h=`<p class="note">התיק משותף לאנשי הבעלות: כל מי שהורשה רואה אותו${a.ro?'. ההרשאה שלך היא לצפייה בלבד.':', וכל סימון כאן מתעדכן אצל כולם.'}</p>`+two;
+  if(a.old){const {L,D}=merge(copyOf(a.rec),a.old);
+    h+=`<div class="panel sec" id="mv"><h2>התיק הקודם שלך</h2><p>בתיק האישי שלך נשאר תיק של העמותה הזו. מוצג כאן התיק המשותף.</p>${L.length?`<p>לא נמצאים בתיק המשותף: ${esc(L.join(', '))}.</p>`:''}${D.length?`<p>סומנו אחרת, ולא ישתנו מכאן:</p><ul class="vlist">${D.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}${L.length||D.length?'':'<p>הכול כבר נמצא בתיק המשותף.</p>'}
+     <div class="row">${L.length&&!a.ro?'<button class="btn" type="button" id="mvg">הוספת מה שחסר לתיק המשותף</button>':''}<button class="btn g" type="button" id="mvd" data-ask="התיק הקודם של ${esc(a.name)}, מהתיק האישי שלך בלבד">מחיקת התיק הקודם</button></div></div>`}
+  return h}
+function bindMove(box,a,draw){const g=box.querySelector('#mvg'),d=box.querySelector('#mvd'),p=a.old||a.rec;
+  if(g)g.onclick=async()=>{g.disabled=true;await line;const now=mine().find(r=>r.amuta===a.no)||p;if(await Sh().save(a.o.id,r=>{merge(r,now)}))H.toast('התיק עודכן אצל כל אנשי הבעלות');draw('#am')};
+  if(d)d.onclick=async()=>{if(await H.del('amuta-'+a.no)!==false)H.toast('התיק הקודם נמחק מהתיק האישי');draw('#am')}}
 const mark=(r,y,id)=>{const o=r.y[y]=r.y[y]||{};o.m=o.m||{};return o.m[id]=o.m[id]||{}};
 
 /* ---------- files on this device ---------- */
@@ -109,7 +134,7 @@ function body(box,a,draw){
     (uid?`<label class="link">צירוף קובץ<input class="vh" type="file" data-fa="${esc(id)}" aria-label="צירוף קובץ: ${esc(name)}"></label>`:'');
   const desc=l=>`<b>${esc(l.name)}</b><div class="note">${l.rule?esc(l.rule)+' ':''}${source(l)}</div>`;
   const li=t=>`<li>${esc(t.title)} · עד ${esc(show(t.due))}</li>`;
-  box.innerHTML=`<div class="kpis"><div><b>${e.late.length}</b><span>באיחור</span></div><div><b>${e.soon.length}</b><span>בחודש הקרוב</span></div><div><b>${e.gaps.length}</b><span>חסרים</span></div><div><b>${e.next?esc(show(e.next.due)):'—'}</b><span>${e.next?esc(e.next.title):'אין מועד קרוב'}</span></div></div>
+  box.innerHTML=`${moveHtml(a)}<div class="kpis"><div><b>${e.late.length}</b><span>באיחור</span></div><div><b>${e.soon.length}</b><span>בחודש הקרוב</span></div><div><b>${e.gaps.length}</b><span>חסרים</span></div><div><b>${e.next?esc(show(e.next.due)):'—'}</b><span>${e.next?esc(e.next.title):'אין מועד קרוב'}</span></div></div>
   ${e.late.length||e.soon.length||e.gaps.length?`<div class="panel"><h2>מה דורש טיפול</h2>${e.late.length?`<h3>באיחור</h3><ul class="vlist">${e.late.map(li).join('')}</ul>`:''}${e.soon.length?`<h3>בחודש הקרוב</h3><ul class="vlist">${e.soon.map(li).join('')}</ul>`:''}${e.gaps.length?`<h3>חסרים</h3><ul class="vlist">${e.gaps.map(g=>`<li>${esc(g)}</li>`).join('')}</ul>`:''}</div>`:''}
   <p class="note sec">בשרת נשמרים רק הסטטוסים והתאריכים. לא כותבים כאן שמות של אנשים או סכומים. קובץ שמצרפים נשאר בדפדפן הזה בלבד. הרשימה נבדקה מול המקורות ב-${esc(A.SRC.law.checked)}, היא לא ייעוץ משפטי, והקובעים הם החוק, הרשם והתקנון שלכם.</p>
 
@@ -139,8 +164,11 @@ function body(box,a,draw){
   <div class="scroll amw"><table class="rt amt"><thead><tr><th>מה</th><th>סטטוס</th><th>בתוקף עד</th><th>מצב</th><th>קובץ במכשיר</th></tr></thead><tbody>
   ${e.keep.map(k=>`<tr><td>${desc(k)}</td><td><select data-ks="${k.id}" aria-label="סטטוס: ${esc(k.name)}">${opts({'':'לא סומן',have:'יש',missing:'חסר',na:'לא רלוונטי'},k.s)}</select></td>
    <td>${k.exp?`<input ${DATE} data-kx="${k.id}" value="${esc(k.x)}" aria-label="בתוקף עד: ${esc(k.name)}" ${k.s==='have'?'':'disabled'}>`:'—'}</td><td>${pill(k.st==='soon'?['פג בקרוב','st-pending']:VIEW[k.st])}</td><td>${fileCell('k-'+k.id,k.name)}</td></tr>`).join('')}</tbody></table></div></section>
-  <div class="row"><button class="btn l" type="button" id="acp">העתקת סיכום</button>${a.rec?`<button class="btn g" type="button" id="adl" data-ask="תיק העמותה ${esc(a.name)} והקבצים שלו במכשיר הזה">מחיקת התיק</button>`:''}</div>`;
+  <div class="row"><button class="btn l" type="button" id="acp">העתקת סיכום</button>${a.rec&&!a.org?`<button class="btn g" type="button" id="adl" data-ask="תיק העמותה ${esc(a.name)} והקבצים שלו במכשיר הזה">מחיקת התיק</button>`:''}</div>`;
 
+  bindMove(box,a,draw);
+  /* only to look at: the year may be chosen, and a file of this browser may be attached */
+  if(a.ro){box.querySelectorAll('#mf,#cf,[data-md],[data-cx]').forEach(x=>x.hidden=true);box.querySelectorAll('#ap,[data-ys],[data-yd],[data-ks],[data-kx],[data-mp],[data-cd],#mf *,#cf *').forEach(x=>x.disabled=true)}
   const q=s=>box.querySelector(s),each=(s,fn)=>box.querySelectorAll(s).forEach(fn);
   const put=async(change,focus,typed)=>{if(await save(a,change)||!typed)draw(focus)}; // a form that was not saved keeps what was typed
   q('#ay').onchange=ev=>{yr=+ev.target.value;draw('#ay')};

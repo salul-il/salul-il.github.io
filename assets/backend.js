@@ -202,6 +202,19 @@ window.Backend=Object.freeze({
   async adminSaveOrg(o){const a={org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active};
     const save=async()=>{const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,...a});chk(error);return data};return o.id?save():once('new org','org',a,save)},
 
+  /* ---- the licensing documents of an institution, shared by its people (org_items, module docs) ---- */
+  /* null: orgs.sql is not installed. An external person has no rows here: each opening is asked for by itself and recorded */
+  async orgDocs(){const {data,error}=await sb.rpc('org_access').eq('module','docs');if(error&&error.code==='PGRST202')return null;chk(error);
+    const may=new Map((data||[]).filter(a=>a.module==='docs').map(a=>[a.org_id,a]));if(!may.size)return {orgs:[],rows:[]};
+    const [o,r]=await Promise.all([sb.from('orgs').select('id,kind,name,reg_no,code'),sb.from('org_items').select('org_id,key,data').eq('module','docs').in('key',['docs','amuta'])]);chk(o.error);chk(r.error);
+    return {orgs:(o.data||[]).filter(x=>may.has(x.id)).map(x=>({...x,can:may.get(x.id).can_write,direct:may.get(x.id).direct})),rows:(r.data||[]).filter(x=>may.has(x.org_id))}},
+  async orgDocsOpen(org){const {data,error}=await sb.rpc('org_open',{target:org,module_id:'docs'});chk(error);return (data||[]).map(r=>({org_id:r.org_id,key:r.key,data:r.data}))},
+  async orgDoc(org,key){const {data,error}=await sb.from('org_items').select('org_id,key,data').eq('org_id',org).eq('key',key).eq('module','docs');chk(error);return (data||[])[0]||null},
+  /* v: the mark of the version that was seen, or null for a new row. Returns the new mark, or null when somebody else saved first */
+  async orgDocSave(org,key,d,v){const data={...d,v:crypto.randomUUID().slice(0,13)};
+    if(v===null){const {error}=await sb.from('org_items').insert({org_id:org,key,module:'docs',data});if(error&&error.code==='23505')return null;chk(error);return data.v}
+    const q=sb.from('org_items').update({data}).eq('org_id',org).eq('key',key),{data:r,error}=await (v?q.eq('data->>v',v):q.is('data->>v',null)).select('key');chk(error);return r.length?data.v:null},
+
   /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
   /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is

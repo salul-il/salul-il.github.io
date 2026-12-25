@@ -24,6 +24,8 @@ const fd=d=>d.toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'s
 
 /* ---------- storage: everything goes through Backend (assets/backend.js) ---------- */
 const S={items:[]},Trail=window.MosditTrail;
+/* the user's own rows, with the documents lists that the user's institutions share (shared.js) */
+const rows=()=>MosditShared.docs.over(S.items);
 const tasks=()=>S.items.filter(x=>x.kind==='task');
 /* Recurring tasks of an institution manager. Each user can tick them, and add tasks of their own. */
 const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמידים','ציוד מורים לאופק חדש','קביעת דרגות למורים','סגירת דוחות שנתיים','הכנת מסמכים לביקורת פיננסית'];
@@ -273,9 +275,9 @@ function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.quer
   ask()}
 /* the parts of the dashboard that come from files that load later. They are added when they come, so the dashboard does not wait */
 function dashLater(m){
-  MosditOverview.show(m.querySelector('#over'),{open:id=>{const t=topicById(id);return allowed(t)&&(!View.topicOff(id)||View.hot(id))},items:S.items,tasks:tasks()});
-  MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:S.items,tasks:tasks()});
-  MosditSteps.show(m.querySelector('#steps'),{may:id=>{const t=topicById(id);return !t||allowed(t)&&!View.topicOff(id)},items:S.items,toast});
+  MosditOverview.show(m.querySelector('#over'),{open:id=>{const t=topicById(id);return allowed(t)&&(!View.topicOff(id)||View.hot(id))},items:rows(),tasks:tasks()});
+  MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:rows(),tasks:tasks()});
+  MosditSteps.show(m.querySelector('#steps'),{may:id=>{const t=topicById(id);return !t||allowed(t)&&!View.topicOff(id)},items:rows(),toast});
   window.MosditErrors.notice(m.querySelector('.dtop'));
   if(allowed(topicById('cash'))&&(!View.topicOff('cash')||View.hot('cash')))MosditBankCard.show(m.querySelector('.wins'),H());
 }
@@ -576,7 +578,7 @@ function budgetPage(m,t,tab){
     else budgetFiles(b)};
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
-const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,opens:id=>!!(opening&&opening.topic===id),readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
+const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,opens:id=>!!(opening&&opening.topic===id),readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>rows().filter(x=>x.kind===kind),own:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
 window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.when(()=>{MosditDocs.init(H());MosditNewYear.init(H());const v=$('#nav .ver');if(v)v.textContent='גרסה '+version();MosditFiles.init(H())});
 /* Screens whose code is all in the files that load first. Every other screen waits for the files that load later */
 const AT_ONCE=['dashboard','support','license'],atOnce=id=>AT_ONCE.includes(id)||id.startsWith('cat-')||MosditInfo.has(id);
@@ -664,18 +666,19 @@ document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)r
 window.MosditApp={
   async start(){S.items=[];const rules=window.MosditExport.load();$('#main').innerHTML='<p class="note">טוען את הנתונים שלך…</p>';
     if(!this.bound){addEventListener('hashchange',()=>{if(!document.body.classList.contains('locked')&&!MosditDrafts.hold())route()});this.bound=true}
-    const org=Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load()]);
+    const org=Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load(),MosditShared.docs.load().catch(()=>{})]);
     asked=Date.now();try{S.items=await Backend.list()}catch(e){$('#main').innerHTML='<div class="empty">אי אפשר לטעון את הנתונים. רעננו את הדף.</div>';return}
+    await org;   // the institutions of the shared lists are in the choice at the top
     await Scope.start({items:()=>S.items,changed:scopeChanged,
       hold:(go,stay)=>FOLLOW.includes(location.hash.slice(1))&&MosditDrafts.guard(go,stay)});
     try{MosditDrafts.start(await Backend.uid())}catch(e){MosditDrafts.start(null)}
-    await View.start({fields:()=>cats().map(k=>({id:k.id,name:k.name,own:ownField(k),topics:catTopics(k.id).map(t=>({id:t.id,name:t.name}))})),items:()=>S.items,changed:renderNav,toast});
+    await View.start({fields:()=>cats().map(k=>({id:k.id,name:k.name,own:ownField(k),topics:catTopics(k.id).map(t=>({id:t.id,name:t.name}))})),items:rows,changed:renderNav,toast});
     MosditInfo.start(()=>{renderNav();MosditInfo.head($('#main'))});await Promise.all([org,rules]);route()},
   /* what search.js looks in: only this user's rows, and only topics their license includes */
   searchIndex(){const may=t=>allowed(t.inside?topicById(t.inside):t),cat=t=>(CATS.find(k=>k.id===t.cat)||{}).name||'',when=x=>new Date(x.ts).toLocaleDateString('he-IL');
     return [{name:'מחשבונים ונושאים',entries:allTopics().filter(may).map(t=>({href:t.id,title:t.name,note:t.desc,more:t.desc+' '+cat(t)}))},
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
-      {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(S.items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
+      {name:'מסמכים ורישוי',entries:Lic.has('docs')?rows().filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(rows().filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['file-drop','קליטת קבצים, זיהוי קובץ אקסל או CSV'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditShared.moves().length?[['org-move','העברה מהדפדפן לשרת']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,

@@ -17,8 +17,12 @@ const valid=p=>p.role==='admin'||!!p.license_until&&p.license_until>=todayIL();
 const mine=()=>window.MosditAuth&&MosditAuth.profile()||{};
 /* the license is in force on that day (a new school year needs its first day, newyear.js) */
 const covers=d=>{const p=mine();return p.role==='admin'||valid(p)&&p.license_until>=d};
-function has(topic){const p=mine(),m=String(topic).startsWith('t-')?'custom':topic;
+/* own: by the personal license. has: also what an institution opened for its people (the documents list, shared.js) */
+function own(topic){const p=mine(),m=String(topic).startsWith('t-')?'custom':topic;
   return p.role==='admin'||!MODULES.includes(m)||valid(p)&&(p.modules||[]).includes(m)}
+/* two-factor is missing and no other screen says what it would open: the screen of the documents says it */
+const waits=()=>MosditMembers.need2fa()&&!['expenses','upkeep'].some(MosditRequests.has)&&!MosditShared.any();
+const has=topic=>own(topic)||topic==='docs'&&(MosditShared.docs.has()||waits());
 
 /* ---------- institutions ---------- */
 const clean=v=>String(v||'').replace(/[\s\-–\/]/g,'');
@@ -103,5 +107,5 @@ function form(box,u,done){
     catch(e){b.disabled=false;say(MosditAuth.heb(e))}};
 }
 
-window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,covers,valid,show,page,notIncluded,ends,summary,ready,form});
+window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,own,covers,valid,show,page,notIncluded,ends,summary,ready,form});
 })();

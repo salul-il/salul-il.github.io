@@ -17,7 +17,7 @@ select
     and p.proname not in ('keepalive','mail_receive','today_il','html_escape')) as no_function_for_visitors,
   -- the functions that only the server itself runs are closed to users too
   not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
-    and p.proname in ('log_export','org_send_invite','weekly_mail_switch','send_docs_summary','send_license_reminders','send_task_reminders',
+    and p.proname in ('log_export','org_send_invite','weekly_mail_switch','send_docs_summary','docs_lists','send_license_reminders','send_task_reminders',
                       'send_weekly_mail','check_signins','mail_in_clean','admin_device_hash','notify_admin_new_request')) as helpers_closed,
   -- the triggers on Supabase's own account tables: they create profiles and write the sign-in log
   (select count(*) from pg_trigger t join pg_proc p on p.oid = t.tgfoid

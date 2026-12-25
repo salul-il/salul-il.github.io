@@ -24,8 +24,9 @@ async function outside(p, says) {
   for (const id of ['vat', 'budget', 'expenses', 'payees', 'cash', 'people', 'members', 'account', 'backup']) { await p.evaluate(h => { location.hash = h; }, id); await p.waitForTimeout(60); assert.ok(await p.locator('#app').isHidden(), id + ' stays closed'); }
 }
 const enter = async (c, u) => { const p = await c.newPage(); await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.fill('#li-email', u.email); await p.fill('#li-pass', require('./supabase-stub.js').PASSWORD); await p.click('#v-login button[type=submit]'); return p; };
-/* the topics that should be open, from the catalog of the site: own modules, modules of the body, and what is known to be open to all */
-const should = (own, org) => T.filter(t => t.org ? org.includes(t.id) : OPEN.includes(t.id) || own.includes(t.needs || t.id) || T.some(x => x.inside === t.id && own.includes(x.id))).map(t => t.id).sort();
+/* the topics that should be open, from the catalog of the site: own modules, modules of the body, and what is known to be open to all.
+   The documents are both: a personal list, and the list that the people of the body share */
+const should = (own, org) => T.filter(t => t.org ? org.includes(t.id) : OPEN.includes(t.id) || t.id === 'docs' && org.includes('docs') || own.includes(t.needs || t.id) || T.some(x => x.inside === t.id && own.includes(x.id))).map(t => t.id).sort();
 /* the menu, the search and the address agree with each other and with the license */
 async function inside(p, own, org, name) {
   const want = should(own, org), offered = (await H.topics(p)).map(h => h.replace(/^#/, '')).filter(id => T.some(t => t.id === id)).sort();

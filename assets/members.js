@@ -7,7 +7,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ROLE={manager:'מנהל',staff:'איש צוות',external:'גורם חיצוני'},KIND={owner:'בעלות',institution:'מוסד'},PERM={read:'צפייה',write:'עריכה'};
 /* The modules that already have a screen shared by the people of an institution. The database knows the others too, but
    permission for them would open nothing, so they are not offered here. A new shared screen is added to this list. */
-const LIVE=()=>['expenses','upkeep',...MosditShared.live()];
+const LIVE=()=>['docs','expenses','upkeep',...MosditShared.live()];
 const name=id=>window.MosditApp&&MosditApp.topicName(id)||id;
 const L=()=>window.MosditLicense,toast=t=>MosditAuth.toast(t);
 const day=v=>v?L().show(v):'';
@@ -201,5 +201,5 @@ const say=(k,v)=>v===null||v===undefined||v===''?'ריק':k==='role'?ROLE[v]||v:
 function logText(action,d){const ch=/_change$/.test(action);
   return [orgName(d.org),d.module?name(d.module):'',...Object.keys(F).filter(k=>k in d&&(ch||d[k]!==null)).map(k=>F[k]+': '+(ch?say(k,d[k][0])+' ← '+say(k,d[k][1]):say(k,d[k])))].filter(Boolean).join(' · ')}
 
-window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,nameless,invited,gate,pending,access,page,logText});
+window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,need2fa:()=>on&&S.need_2fa,reset,signedOut,nameless,invited,gate,pending,access,page,logText});
 })();

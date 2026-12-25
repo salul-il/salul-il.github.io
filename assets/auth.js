@@ -182,7 +182,7 @@ async function doEvaluate(){
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
   // Someone who works in an organization needs no personal license: its license opens the organization's screens.
-  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load()]),MosditRequests.any()||MosditShared.any()||MosditMembers.inside())){
+  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load(),MosditShared.docs.load().catch(()=>{})]),MosditRequests.any()||MosditShared.any()||MosditMembers.inside())){
     const mem=MosditMembers.member();
     lock('pending');$('#pe-setup').hidden=true;
     $('#pe-title').textContent=mem?'אין כרגע גישה דרך המוסד':pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
