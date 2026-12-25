@@ -491,19 +491,48 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
   .pk-g{grid-template-columns:1fr}
   .pk-h{min-height:58px}
 }
-/* ---------- search box in the top bar ---------- */
-.find{flex:0 1 240px;min-width:110px}
-.find input{min-height:38px;padding:4px 12px;font-size:14px}
-@media(max-width:1100px){.top{padding-block:8px;row-gap:8px}.who .nm{display:none}}
-@media(max-width:900px){.top{gap:8px}.who{flex:1 1 50%;justify-content:flex-end}.find{flex:1 1 60%;order:3}}
-@media(max-width:700px){.who{flex-basis:0}.find{flex-basis:100%}}
-/* ---------- the body and the year, in the top bar ---------- */
+/* ---------- the body, the year and the search: one line in the top bar ---------- */
 .ctx{display:flex;gap:8px;min-width:0}
-.ctx select{min-height:38px;padding-block:4px;padding-inline-start:10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
-@media(max-width:1100px){.ctx select{max-width:150px}}
-@media(max-width:900px){.ctx{flex:1 1 30%;order:4}.ctx select{flex:1 1 0;max-width:none}}
-@media(max-width:700px){.ctx{flex-basis:100%}}
-@media(max-width:900px){html{scroll-padding-top:176px}}
+.top :is(.ctx select,.find input){min-height:40px;padding-block:4px;font-size:14px}
+.ctx select{padding-inline-start:10px;width:auto;max-width:170px;min-width:0;text-overflow:ellipsis}
+#ctxBody{display:flex;align-items:center;min-width:0;max-width:220px;min-height:40px;padding-inline:10px;border:1px solid var(--fline2);border-radius:var(--r2);background:var(--frame3);color:var(--fink);font:inherit;font-size:14px;text-align:start;cursor:pointer}
+#ctxBody span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctxBody::after{content:"";flex:none;width:7px;height:7px;margin-inline-start:10px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:translateY(-2px) rotate(45deg)}
+.find{flex:0 1 240px;min-width:110px}
+.find input{padding-inline:12px}
+@media(max-width:1100px){
+  .top{padding-block:8px;row-gap:8px}
+  .who .nm{display:none}
+  .ctx select{max-width:130px}
+  #ctxBody{max-width:180px}
+  /* the search is a magnifying glass, and opens over the line when it is chosen */
+  .find{position:relative;flex:none;width:44px;min-width:44px;height:44px}
+  .find::before{content:"";position:absolute;z-index:2;inset:0;margin:auto;width:12px;height:12px;border:2px solid var(--fink);border-radius:50%;transform:translate(-2px,-2px);pointer-events:none}
+  .find::after{content:"";position:absolute;z-index:2;inset:0;margin:auto;width:7px;height:0;border-top:2px solid var(--fink);transform:translate(6px,6px) rotate(45deg);pointer-events:none}
+  .top .find input{position:absolute;z-index:1;inset-block-start:0;inset-inline-end:0;width:44px;min-height:44px;padding-inline:0;color:transparent;cursor:pointer}
+  .top .find input:not(:focus)::placeholder{color:transparent}
+  .find:focus-within::before,.find:focus-within::after{display:none}
+  .top .find input:focus{width:300px;padding-inline:12px;color:var(--fink);font-size:16px;cursor:text}
+}
+@media(max-width:900px){
+  .top{gap:8px}
+  .who{flex:1 1 0;justify-content:flex-end}
+  .ctx{flex:1 1 calc(100% - 52px);order:3}
+  .find{order:4}
+  .top .find input:focus{width:min(420px,calc(100vw - 2*max(2.5vw,16px)))}
+  .top .ctx select{min-height:44px}
+  #ctxBody{min-height:44px;flex:1 1 0;max-width:none;justify-content:space-between}
+  .ctx select{flex:0 1 auto;max-width:45%}
+  .ctx select:only-child{flex:1 1 0;max-width:none}
+  html{scroll-padding-top:128px}
+}
+/* the dialog that chooses the body (scope.js) */
+@media(min-width:641px){.bodies{width:460px}}
+.bodies .pk-t{flex-wrap:wrap;align-items:center}
+.bodies .pk-t input{flex:1 1 100%;font-size:16px}
+.bodies .pk-l{padding:0 0 12px}
+.bodies .pk-l b{font-size:13.5px;color:var(--mut)}
+.bodies .pk-i small{display:block;color:var(--mut);font-size:13px;font-weight:400}
 .hist li:has(.assign){flex-wrap:wrap}
 .assign{flex:1 1 100%;align-items:end}
 

@@ -177,7 +177,7 @@ test('commitments and staff', async () => {
 test('the same file for two institutions, and what has no institution', async () => {
   const c = await S.context(), own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' }, A = 'i:111111', B = 'i:222222';
   const p = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [{ code: '111111', name: 'מוסד ראשון', ...own }, { code: '222222', name: 'מוסד שני', ...own }] }));
-  const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+  const choose = async v => { await S.body(p, v); await S.settle(p); };
   const note = k => p.waitForTimeout(450).then(() => p.evaluate(async n => LocalFiles.getNote(await Backend.uid(), n), k));
 
   /* staff: a card without an institution is assigned only when it is marked, and the other institution gets a card of its own */

@@ -73,9 +73,9 @@ test('a new request waits with its items, and is gone after it was sent', async 
 test('a form that is not kept: a link, the back button and a choice of institution ask first', async () => {
   await go(p, 'dashboard'); await go(p, 'cash'); await p.click('[data-ct=bank]'); await p.fill('#can', 'חשבון בדוי'); assert.equal(await stored(p), null);
   await p.goBack(); await p.waitForSelector('dialog.sure'); assert.equal(await hash(p), '#cash'); await p.locator('dialog.sure .btn').first().click(); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
-  await p.selectOption('#ctxBody', 'i:222222'); await p.waitForSelector('dialog.sure'); await p.keyboard.press('Escape'); await p.waitForSelector('dialog.sure', { state: 'detached' });
-  assert.equal(await p.inputValue('#ctxBody'), ''); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
-  await p.selectOption('#ctxBody', 'i:222222'); await p.locator('dialog.sure .danger').click(); await S.settle(p); assert.equal(await p.inputValue('#ctxBody'), 'i:222222');
+  await S.body(p, 'i:222222'); await p.waitForSelector('dialog.sure'); await p.keyboard.press('Escape'); await p.waitForSelector('dialog.sure', { state: 'detached' });
+  assert.equal(await p.getAttribute('#ctxBody', 'value'), ''); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
+  await S.body(p, 'i:222222'); await p.locator('dialog.sure .danger').click(); await S.settle(p); assert.equal(await p.getAttribute('#ctxBody', 'value'), 'i:222222');
   /* what was sent does not ask */
   await p.click('[data-ct=bank]'); await p.fill('#can', 'חשבון בדוי'); await p.click('#ca [type=submit]'); await S.settle(p); await go(p, 'vat'); assert.equal(await p.locator('dialog').count(), 0);
   assert.equal(await refresh(p), false);
@@ -111,8 +111,8 @@ test('staying, and at once another link: asked again, and never moved or stuck i
 });
 
 test('a calculator says for which institution it was typed', async () => {
-  await go(p, 'salary'); await p.fill('#gr', '10000'); await p.selectOption('#ctxBody', 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
-  await p.waitForTimeout(30); await go(p, 'vat'); await p.selectOption('#ctxBody', 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));
+  await go(p, 'salary'); await p.fill('#gr', '10000'); await S.body(p, 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
+  await p.waitForTimeout(30); await go(p, 'vat'); await S.body(p, 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));
 });
 
 test('the strength form is not touched', async () => {

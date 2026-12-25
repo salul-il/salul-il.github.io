@@ -37,12 +37,12 @@ test('a task: responsible, status, who holds it up, and body', async () => {
 
 test('what is typed in a task is text only, and a new task belongs to the chosen body', async () => {
   const c = await S.context(), p = await S.signIn(c, user);
-  await p.selectOption('#ctxBody', 'i:654321'); await p.fill('.tadd[data-src=self] input', '"><img src=x onerror=window.bad=1>'); await p.keyboard.press('Enter');
+  await S.body(p, 'i:654321'); await p.fill('.tadd[data-src=self] input', '"><img src=x onerror=window.bad=1>'); await p.keyboard.press('Enter');
   const li = p.locator('.tlist li', { hasText: 'onerror' }); await li.waitFor(); await li.locator('summary').click();
   await li.locator('[data-tf=by]').fill('<b onclick=1>x"'); await li.locator('[data-tf=by]').press('Tab');
   await until(async () => /אחראי: <b onclick=1>x"/.test(await li.locator('summary').innerText()), 'shown as typed');
   assert.match(await li.locator('summary').innerText(), /מוסד ב/); assert.equal(await p.evaluate(() => window.bad), undefined);
-  assert.equal(await p.locator('.tlist summary b').count(), 0); await p.selectOption('#ctxBody', ''); await c.close();
+  assert.equal(await p.locator('.tlist summary b').count(), 0); await S.body(p, ''); await c.close();
 });
 
 test('the open parts fit the narrowest phone and pass the accessibility checks', async () => {

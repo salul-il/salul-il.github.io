@@ -14,7 +14,7 @@ const NOTES = {
 };
 const note = (name, data) => p.evaluate(async ([n, d]) => { const u = await Backend.uid(); if (d) await LocalFiles.setNote(u, n, d); return LocalFiles.getNote(u, n); }, [name, data]);
 const kept = name => p.waitForTimeout(450).then(() => note(name));
-const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+const choose = async v => { await S.body(p, v); await S.settle(p); };
 const main = async () => (await p.locator('#main').innerText()).replace(/\s+/g, ' ');
 
 before(async () => {

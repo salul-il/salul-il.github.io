@@ -86,8 +86,10 @@ async function open() {
     const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
     look();
   }));
+  /* the institution or association at the top: opens the list and chooses. v as in scope.js: 'i:<code>', 'a:<number>', '-' or '' */
+  const body = async (p, v) => { await p.click('#ctxBody'); await p.click(`dialog.bodies [data-v="${v}"]`); await p.waitForSelector('dialog.bodies', { state: 'detached' }); };
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, files, context, signIn, loaded, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
+  return { server, files, context, signIn, loaded, show, settle, body, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */

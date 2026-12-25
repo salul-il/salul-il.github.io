@@ -18,7 +18,7 @@ const OLD = {
 };
 const note = (name, data) => p.evaluate(async ([n, d]) => { const u = await Backend.uid(); if (d) await LocalFiles.setNote(u, n, d); return LocalFiles.getNote(u, n); }, [name, data]);
 const kept = name => p.waitForTimeout(450).then(() => note(name));
-const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+const choose = async v => { await S.body(p, v); await S.settle(p); };
 /* with the options of the lists: Firefox leaves them out of innerText */
 const main = async () => (await p.locator('#main').evaluate(e => e.innerText + ' ' + [...e.querySelectorAll('option')].map(o => o.textContent).join(' '))).replace(/\s+/g, ' ');
 const free = async () => (await p.locator('[data-loose]').count()) ? p.locator('[data-loose] summary').first().innerText() : '';
@@ -118,7 +118,7 @@ test('absences follow the timetable of the chosen institution', async () => {
   await S.show(p, 'absence'); await choose(A); assert.ok((await main()).includes('חסר עובד אחד'));
   await choose(B); assert.ok((await main()).includes('לא נרשמו היעדרויות')); assert.ok(!(await main()).includes('עובד שהוסר'));
   await choose(''); assert.ok((await main()).includes('את מי להציג'));
-  await p.click('[data-body="' + A + '"]'); await S.settle(p); assert.equal(await p.inputValue('#ctxBody'), A); assert.ok((await main()).includes('חסר עובד אחד'));
+  await p.click('[data-body="' + A + '"]'); await S.settle(p); assert.equal(await p.getAttribute('#ctxBody', 'value'), A); assert.ok((await main()).includes('חסר עובד אחד'));
   /* deleting everything of one institution leaves the absences of the other */
   await choose(B); await p.click('[data-ab=set]'); await p.click('#oz'); await p.click('.ask button >> nth=0');
   assert.equal((await kept('absence')).rows.length, 1);
