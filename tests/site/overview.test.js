@@ -13,7 +13,7 @@ const dates = async (p, next = null) => { await p.evaluate(n => { window.MosditI
 const card = async (p, k) => { await p.waitForFunction(k => { const a = document.querySelector(`[data-ov="${k}"]`); return a && a.className !== 'wait'; }, k); return (await p.locator(`[data-ov="${k}"]`).innerText()).replace(/\s+/g, ' ').trim(); };
 const state = p => p.evaluate(() => { const s = document.querySelector('.wswipe'), w = [...document.querySelectorAll('.win')];
   return { sel: [...document.querySelectorAll('.ttabs [role=tab]')].findIndex(b => b.getAttribute('aria-selected') === 'true'), at: Math.round(Math.abs(s.scrollLeft) / s.clientWidth * 100) / 100, free: w.map(x => !x.inert), focus: document.activeElement.id || document.activeElement.dataset.tk || '' }; });
-const until = async (p, i) => { for (let k = 0; k < 120; k++) { const s = await state(p); if (s.sel === i && s.at === i) return s; await p.waitForTimeout(75); } assert.fail('list ' + i + ' is not open: ' + JSON.stringify(await state(p))); };
+const until = async (p, i) => { for (let k = 0; k < 40; k++) { const s = await state(p); if (s.sel === i && s.at === i) return s; await p.waitForTimeout(75); } assert.fail('list ' + i + ' is not open: ' + JSON.stringify(await state(p))); };
 
 test('a new user: every card says that there is nothing yet, and opens its screen', async () => {
   const c = await S.context(), p = await S.signIn(c, await person()); await S.settle(p); await dates(p);
@@ -63,6 +63,9 @@ test('on a phone: a press, the arrows and a swipe open the same three lists', as
   /* right to left: the left arrow goes on, and it goes around */
   await p.focus('#wt-1'); await p.keyboard.press('ArrowLeft'); assert.equal((await until(p, 2)).focus, 'wt-2');
   await p.keyboard.press('ArrowLeft'); await until(p, 0); await p.keyboard.press('End'); await until(p, 2); await p.keyboard.press('ArrowRight'); await until(p, 1); await p.keyboard.press('Home'); await until(p, 0);
+  /* the end of the last scroll is told after the next press: the press decides. With nothing after it, the place decides */
+  assert.equal(await p.evaluate(() => { document.querySelector('#wt-1').click(); document.querySelector('.wswipe').dispatchEvent(new Event('scrollend')); return document.querySelector('#wt-1').getAttribute('aria-selected'); }), 'true'); await until(p, 1);
+  await p.evaluate(() => { const s = document.querySelector('.wswipe'); s.scrollTo({ left: -2 * s.clientWidth, behavior: 'instant' }); }); await until(p, 2); await p.click('#wt-0'); await until(p, 0); await p.focus('#wt-0');
   /* Tab goes from the tab into the open list, and never into a list that is out of sight */
   for (let i = 0; i < 4; i++) { await p.keyboard.press('Tab'); assert.ok(await p.evaluate(() => { const a = document.activeElement, w = a.closest('.win'); return !w || w.id === 'win-mail'; })); }
   /* a screen reader gets one named list */

@@ -63,12 +63,17 @@ const note=t=>{const s=stOf(t);return [s==='done'?'בוצע':s==='wait'?'מחכ�
    the arrows do the same. The strip scrolls by itself (style.css), so here is only which list is open. The lists that are out of
    sight are inert, so the Tab key and a screen reader do not wander into them. On a wide screen all are in sight, without tabs. */
 const WIDE='(min-width:1160px)';let jump=()=>{};
-function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1;
+function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1,want=-1,late=0;
   const mark=i=>{cur=i;keep(i);const all=matchMedia(WIDE).matches;B.forEach((b,j)=>{b.setAttribute('aria-selected',j===i);b.tabIndex=j===i?0:-1;const p=P[j];p.inert=!all&&j!==i;p.classList.toggle('on',j===i);
     if(all)p.removeAttribute('role');else p.setAttribute('role','tabpanel')})};
   /* right to left: the first list is at 0, and the next ones are at negative places */
-  const go=(i,now)=>{mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
-  const rest=()=>{if(!s.isConnected||matchMedia(WIDE).matches||!s.clientWidth)return;const i=Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/s.clientWidth));if(i!==cur)mark(i)};
+  /* want: the list that a press is scrolling to. The end of the scroll before it may be told only now, with the old place, and the
+     browser may then not tell of the new end: so until the strip is there the press decides. A finger takes over at once */
+  const free=()=>{want=-1;clearTimeout(late)};
+  const go=(i,now)=>{free();want=i;mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
+  const rest=()=>{if(!s.isConnected||matchMedia(WIDE).matches||!s.clientWidth)return;const i=Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/s.clientWidth));
+    if(want>=0&&i!==want){clearTimeout(late);late=setTimeout(()=>{want=-1;rest()},800);return}free();if(i!==cur)mark(i)};
+  for(const e of ['pointerdown','wheel'])s.addEventListener(e,free,{passive:true});
   if('onscrollend' in window)s.addEventListener('scrollend',rest);else s.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(rest,150)},{passive:true});
   B.forEach((b,i)=>{b.onclick=()=>go(i);b.onkeydown=e=>{const n=B.length,k={ArrowLeft:(i+1)%n,ArrowRight:(i+n-1)%n,Home:0,End:n-1}[e.key];if(k==null)return;e.preventDefault();go(k);B[k].focus({preventScroll:true})}});
   jump=p=>{if(P.includes(p))go(P.indexOf(p),true)};
