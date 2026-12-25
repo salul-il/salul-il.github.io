@@ -84,7 +84,7 @@
 | `csv(text)` | מפרק טקסט CSV לשורות |
 | `xlDate(s)` | מספר תאריך של אקסל (למשל 45658) ל-`Date`, או `null` |
 | `findCol(hdr, names)` | מוצא עמודה לפי כותרת (אחת מכמה אפשרויות), או ‎-1 |
-| `sacalRows(rows)` | שורות קובץ SACAL: `{m, cls, trk, st, h, cost, sum}`. `m` בצורה MM/YYYY |
+| `sacalRows(rows)` | שורות קובץ SACAL: `{inst, iname, m, cls, trk, st, h, cost, sum}`. `m` בצורה MM/YYYY. בקובץ של בעלות יש כמה מוסדות |
 | `saveCalc(topic, label, value, detail, inputs, tag)` | שמירת תוצאה בתיק המשתמש (דרך `Backend`). `tag` רק כשהמסך משתמש ב-`MosditScope.target`. `inputs` הם הערכים שהוקלדו, ובלעדיהם אין כפתור „פתיחה” ליד החישוב |
 | `formState(root)` | הערכים שהוקלדו בשדות שבתוך `root`, בשביל `inputs`. קבצים לא נכללים. מצב שאינו שדה מוסיפים במפתח שמתחיל ב-`_` |
 | `reopen(root, t, after, read, lose)` | נקרא בסוף כל מחשבון ששומר: אם המשתמש פתח חישוב שמור, ממלא את השדות, ואז קורא ל-`after(inputs, calc)`. טקסט ש-`after` מחזיר מופיע בראש המסך, ליד שם החישוב שנפתח |

@@ -464,7 +464,7 @@ function mk(s){s=String(s||'').trim();let m;const xd=xlDate(s);
   if(m=s.match(/^(\d{4})-(\d{1,2})/))return m[2].padStart(2,'0')+'/'+m[1];
   if(m=s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})/))return m[2].padStart(2,'0')+'/'+(m[3].length===2?'20'+m[3]:m[3]);
   if(m=s.match(/^(\d{1,2})[\/.](\d{4})/))return m[1].padStart(2,'0')+'/'+m[2];return s}
-const sacalRows=rows=>rows.slice(1).map(r=>({m:mk(r[10]),cls:(r[11]||'').trim(),trk:(r[12]||'').trim(),st:num(r[15]),h:num(r[16]),cost:num(r[17]),sum:num(r[20])}));
+const sacalRows=rows=>{const h=rows[0]||[],si=findCol(h,['סמל מוסד']),sn=findCol(h,['שם מוסד']);return rows.slice(1).map(r=>({inst:si<0?'':String(r[si]||'').trim().replace(/^0+/,''),iname:sn<0?'':String(r[sn]||'').trim(),m:mk(r[10]),cls:(r[11]||'').trim(),trk:(r[12]||'').trim(),st:num(r[15]),h:num(r[16]),cost:num(r[17]),sum:num(r[20])}))};
 const mucRows=rows=>rows.slice(1).map(r=>({m:mk(r[1]),code:Math.round(num(r[6])),subj:(r[8]||'').trim(),units:num(r[11]),cost:num(r[13]),sum:num(r[14]),ud:(r[17]||'').trim()}));
 function budget(m,t){
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><div class="fl">
