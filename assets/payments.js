@@ -12,6 +12,9 @@ const shift=(mo,n)=>{const [y,m]=mo.split('-').map(Number);return iso(new Date(y
 /* "1,234.50" -> 123450 agorot; NaN when it is not a positive amount with up to two decimals */
 const agorot=v=>{const s=String(v??'').replace(/[₪,\s]/g,'');if(!s||!/^\d{0,11}(\.\d+)?$/.test(s)||s==='.')return NaN;
   const x=+s*100,n=Math.round(x);return n>0&&Math.abs(x-n)<1e-3?n:NaN};
+/* a change of account that nobody verified yet (payguard.js) */
+const HELD='פרטי הבנק השתנו ועוד לא אומתו בטלפון. מאמתים בלשונית „ספקים ומוטבים”';
+const G=window.MosditPayGuard,me=()=>{const x=window.MosditAuth&&MosditAuth.profile();return x&&x.full_name||''};
 const idOk=v=>{const s=String(v??'').replace(/[\s\-]/g,'').replace(/\.0+$/,'');return MosditValidate.israeliId(s)?s.padStart(9,'0'):null};
 
 /* problems of a supplier card: {errors, warns, bank} */
@@ -19,10 +22,10 @@ function checkSupplier(s){const b=MosditBanks.check(s),errors=b.errors.slice(),w
   if(!Masav.clean(s.name))errors.unshift('חסר שם');else if(Masav.clean(s.name).length>16)warns.push('השם יקוצר ל-16 תווים בקובץ');
   if(!String(s.id||'').trim())errors.push('חסר מספר מזהה');else if(!idOk(s.id))errors.push('מספר מזהה: ספרת הביקורת לא מתאימה');
   return {errors,warns,b}}
-/* two cards with the same account and different numbers, or the same number twice, are worth a second look */
+/* two cards with the same account and different numbers, the same number twice, or the same name with another number and account, are worth a second look */
 function clashes(list){const by={},out={};const add=(k,s)=>{(by[k]=by[k]||[]).push(s)};
-  for(const s of list){const b=MosditBanks.check(s),id=idOk(s.id);if(!b.errors.length)add('a'+b.bank+b.branch+b.account,s);if(id)add('i'+id,s)}
-  for(const k in by)if(by[k].length>1)by[k].forEach(s=>{(out[s.key]=out[s.key]||[]).push(k[0]==='a'?'אותו חשבון בנק מופיע אצל עוד מוטב':'אותו מספר מזהה מופיע פעמיים')});
+  for(const s of list){const b=MosditBanks.check(s),id=idOk(s.id);if(!b.errors.length)add('a'+b.bank+b.branch+b.account,s);if(id)add('i'+id,s);if(G.nameKey(s))add('n'+G.nameKey(s),s)}
+  for(const k in by)if(by[k].length>1&&(k[0]!=='n'||new Set(by[k].map(s=>idOk(s.id)||s.key)).size>1&&new Set(by[k].map(G.acc)).size>1))by[k].forEach(s=>{(out[s.key]=out[s.key]||[]).push(k[0]==='a'?'אותו חשבון בנק מופיע אצל עוד מוטב':k[0]==='i'?'אותו מספר מזהה מופיע פעמיים':'יש כרטיס נוסף באותו שם, עם מספר מזהה וחשבון אחרים')});
   return out}
 
 /* ---------- encrypted file ---------- */
@@ -38,14 +41,14 @@ async function unseal(text,pass,app='mosdit-payments'){const o=JSON.parse(text);
 const str=(v,n)=>String(v??'').slice(0,n||200);
 /* a file is input like any other: only known fields come in, as text */
 function load(o){if(o.kind)throw new Error('format');const p=fresh(),keys=new Set(); // a file of another screen
-  for(const s of o.suppliers||[]){const key=str(s.key,40);if(!key||keys.has(key))continue;keys.add(key);p.suppliers.push({key,kind:KINDS[s.kind]?s.kind:'other',name:str(s.name),id:str(s.id,20),address:str(s.address),bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.account,20),iban:str(s.iban,40)})}
+  for(const s of o.suppliers||[]){const key=str(s.key,40);if(!key||keys.has(key))continue;keys.add(key);p.suppliers.push({key,kind:KINDS[s.kind]?s.kind:'other',name:str(s.name),id:str(s.id,20),address:str(s.address),bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.account,20),iban:str(s.iban,40),...G.load(s)})}
   for(const x of o.pays||[])if(keys.has(x.sid)&&/^\d{4}-\d{2}$/.test(x.month))p.pays.push({key:uid(),sid:x.sid,month:x.month,amount:str(x.amount,20),ref:str(x.ref,20),on:x.on!==false,req:str(x.req,40),filed:/^\d{4}-\d{2}-\d{2}$/.test(x.filed)?x.filed:''});
   const s=o.set||{};p.set={inst:str(s.inst,8),sender:str(s.sender,5),name:str(s.name),enc:Masav.ENC[s.enc]?s.enc:'cp862',order:s.order==='logical'?'logical':'visual'};
   return p}
 
 /* ---------- file import ---------- */
-const COLS=[['','לא לקלוט'],['name','שם'],['id','מספר מזהה'],['bank','בנק'],['branch','סניף'],['account','חשבון'],['iban','IBAN'],['address','כתובת'],['amount','סכום'],['ref','אסמכתה']];
-const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת[."]?ז|ח[."]?פ|ע[."]?ר|ע[."]?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
+const COLS=[['','לא לקלוט'],['name','שם'],['id','מספר מזהה'],['bank','בנק'],['branch','סניף'],['account','חשבון'],['iban','IBAN'],['phone','טלפון'],['address','כתובת'],['amount','סכום'],['ref','אסמכתה']];
+const ALIAS={name:/^(שם|שם ה?(מוטב|ספק|זכאי|מקבל|חשבון|תלמיד|עובד|מלא)|מוטב|ספק|name)$/,id:/(ת[."]?ז|ח[."]?פ|ע[."]?ר|ע[."]?מ|זהות|מזהה|עוסק|מס(פר)? (חברה|עמותה))/,iban:/iban/i,phone:/^(מס(פר)? )?(טל(פון)?|נייד|סלולרי|phone)( נייד)?$/i,bank:/^(קוד |מס(פר)? |שם )?ה?בנק$/,branch:/סניף/,account:/חשבון/,address:/כתובת/,amount:/(סכום|לתשלום|סה"?כ|amount)/,ref:/(אסמכת|חשבונית|מס(פר)? ספק|קוד ספק)/};
 const hn=h=>String(h??'').replace(/[״”“]/g,'"').replace(/[׳’:*]/g,'').replace(/\s+/g,' ').trim();
 /* finds the header row in the first rows and maps each column by its title. alias: {field: pattern}, must: the field
    without which a row is not a header. max: longest title that still counts as one */
@@ -65,27 +68,29 @@ function payments(m,t,H){
   if(!P.month)P.month=iso(new Date()).slice(0,7);
   m.innerHTML=topicHead(t)+`<p class="note">פרטי הבנק והזהות נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>
    <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-pt="${k}">${esc(n)}</button>`).join('')}</div><div id="pbody"></div>`;
-  let edit=null;
+  let edit=null,ver='';   // ver: the card whose change is being verified
   const body=()=>m.querySelector('#pbody'),sup=k=>P.suppliers.find(s=>s.key===k),touch=()=>{P.dirty=true};
   const go=k=>{m.querySelectorAll('[data-pt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pt===k));const o=body(),b=o.cloneNode(false);o.replaceWith(b);({list,pay,file,check:checker})[k](b)};
   const issues=(e,w)=>e.length||w.length?e.map(x=>`<div><b>לתקן:</b> ${esc(x)}</div>`).join('')+w.map(x=>`<div class="note">לבדוק: ${esc(x)}</div>`).join(''):'תקין';
 
-  function list(b){const $=s=>b.querySelector(s),e=edit||{kind:'supplier'},bad=clashes(P.suppliers);
+  function list(b){const $=s=>b.querySelector(s),e=edit||{kind:'supplier'},bad=clashes(P.suppliers),held=P.suppliers.filter(s=>s.chg),V=ver&&held.find(s=>s.key===ver);
     const f=(k,n,x)=>`<label class="f">${n}<input data-s="${k}" value="${esc(e[k]||'')}" autocomplete="off" ${x||''}></label>`,ltr='dir="ltr" inputmode="numeric"';
-    b.innerHTML=`<form class="panel" id="sf" novalidate><h2>${edit?'עריכת כרטיס':'כרטיס חדש'}</h2><div class="fl"><label class="f">סוג<select data-s="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}" ${k===e.kind?'selected':''}>${n}</option>`).join('')}</select></label>
-      ${f('name','שם המוטב','maxlength="100"')}${f('id','מספר זהות, ח״פ או ע״ר',ltr+' maxlength="12" data-check="any"')}${f('address','כתובת (לא חובה)','maxlength="150"')}${f('bank','קוד בנק',ltr+' maxlength="3"')}${f('branch','סניף',ltr+' maxlength="4"')}${f('account','מספר חשבון',ltr+' maxlength="14"')}${f('iban','IBAN (לא חובה)','dir="ltr" maxlength="30"')}</div>
-      <p class="note">אם יש IBAN באישור ניהול החשבון, כדאי להזין אותו: הוא מגלה טעות הקלדה. אפשר גם להזין אותו לבד, והבנק, הסניף והחשבון יתמלאו ממנו.</p><div id="sfm" role="status"></div>
+    b.innerHTML=(V?verifyBox(V):held.length?`<div class="unote" role="status"><b>${held.length===1?'חשבון הבנק של מוטב אחד השתנה':'חשבון הבנק של '+held.length+' מוטבים השתנה'} ועוד לא אומת.</b> התשלומים שלהם לא ייכנסו לקובץ עד האימות: ${held.map(s=>`<button class="link" type="button" data-sv="${esc(s.key)}">${esc(s.name)}</button>`).join(', ')}</div>`:'')+`<form class="panel${held.length||V?' sec':''}" id="sf" novalidate><h2>${edit?'עריכת כרטיס':'כרטיס חדש'}</h2><div class="fl"><label class="f">סוג<select data-s="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}" ${k===e.kind?'selected':''}>${n}</option>`).join('')}</select></label>
+      ${f('name','שם המוטב','maxlength="100"')}${f('id','מספר זהות, ח״פ או ע״ר',ltr+' maxlength="12" data-check="any"')}${f('phone','טלפון מוכר של המוטב','dir="ltr" inputmode="tel" maxlength="20"')}${f('address','כתובת (לא חובה)','maxlength="150"')}${f('bank','קוד בנק',ltr+' maxlength="3"')}${f('branch','סניף',ltr+' maxlength="4"')}${f('account','מספר חשבון',ltr+' maxlength="14"')}${f('iban','IBAN (לא חובה)','dir="ltr" maxlength="30"')}</div>
+      <p class="note">אם יש IBAN באישור ניהול החשבון, כדאי להזין אותו: הוא מגלה טעות הקלדה. אפשר גם להזין אותו לבד, והבנק, הסניף והחשבון יתמלאו ממנו.</p><p class="note">הטלפון משמש לאימות אם החשבון ישתנה בעתיד. כשהחשבון משתנה, עורכים את הכרטיס ולא מוחקים אותו: בכרטיס חדש אין למה להשוות.</p><div id="sfm" role="status"></div>
       <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה לרשימה'}</button>${edit?'<button class="btn g" type="button" id="sfc">ביטול</button>':''}</div></form>
      <div class="sec panel"><h2>קליטה מאקסל או CSV</h2><label class="f">קובץ<input id="sx" type="file" accept=".xlsx,.xls,.csv,text/csv"></label><p class="note">העמודות מזוהות לפי הכותרות ואפשר לתקן. אם יש עמודת סכום, השורות נכנסות גם לתשלומים של החודש הנבחר (${esc(P.month)}).</p><div id="sxr"></div></div>
-     <div class="sec"><h2>הרשימה <small class="note">${P.suppliers.length} כרטיסים</small></h2>${P.suppliers.length?`<div class="scroll"><table><thead><tr><th>שם</th><th>סוג</th><th>מזהה</th><th>בנק</th><th>סניף</th><th>חשבון</th><th>בדיקה</th><th></th></tr></thead><tbody>${P.suppliers.map(s=>{const c=checkSupplier(s);return `<tr class="${c.errors.length?'ch':''}"><td>${esc(s.name)}</td><td>${KINDS[s.kind]}</td><td class="n">${esc(s.id)}${MosditValidate.badge('any',s.id)}</td><td>${esc(c.b.bank?c.b.bank+' '+c.b.name:s.bank)}</td><td class="n">${esc(c.b.branch||s.branch)}</td><td class="n">${esc(s.account||c.b.account)}</td><td>${issues(c.errors,c.warns.concat(bad[s.key]||[]))}</td><td><button class="btn g" type="button" data-se="${esc(s.key)}">עריכה</button> <button class="btn g" type="button" data-sd="${esc(s.key)}" data-ask="${esc(s.name)} וכל התשלומים שלו">מחיקה</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">עוד אין כרטיסים.</div>'}</div>
+     <div class="sec"><h2>הרשימה <small class="note">${P.suppliers.length} כרטיסים</small></h2>${P.suppliers.length?`<div class="scroll"><table><thead><tr><th>שם</th><th>סוג</th><th>מזהה</th><th>בנק</th><th>סניף</th><th>חשבון</th><th>בדיקה</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${P.suppliers.map(s=>{const c=checkSupplier(s);return `<tr class="${c.errors.length||s.chg?'ch':''}"><td>${esc(s.name)}</td><td>${KINDS[s.kind]}</td><td class="n">${esc(s.id)}${MosditValidate.badge('any',s.id)}</td><td>${esc(c.b.bank?c.b.bank+' '+c.b.name:s.bank)}</td><td class="n">${esc(c.b.branch||s.branch)}</td><td class="n">${esc(s.account||c.b.account)}</td><td>${issues(c.errors,c.warns.concat(bad[s.key]||[]))}${s.chg?`<div><b>החשבון השתנה ועוד לא אומת</b></div>`:''}${(s.log||[]).length?`<details><summary>היסטוריית שינויים (${s.log.length})</summary><ul class="vlist">${s.log.slice().reverse().map(x=>`<li>${esc(G.line(x))}</li>`).join('')}</ul></details>`:''}</td><td>${s.chg?`<button class="btn" type="button" data-sv="${esc(s.key)}">אימות השינוי</button> `:''}<button class="btn g" type="button" data-se="${esc(s.key)}">עריכה</button> <button class="btn g" type="button" data-sd="${esc(s.key)}" data-ask="${esc(s.name)} וכל התשלומים שלו">מחיקה</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">עוד אין כרטיסים.</div>'}</div>
      <div class="sec panel"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את הכרטיסים, התשלומים וקודי המוסד, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p>
       <div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="ep" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב, לשמירה<input id="ep2" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">קובץ לפתיחה<input id="ef" type="file" accept=".mosdit"></label></div>
       <div class="row"><button class="btn" type="button" id="es">שמירת קובץ מוצפן</button><button class="btn g" type="button" id="eo">פתיחת הקובץ</button></div><p id="em" role="status"></p></div>`;
     $('#sf').onsubmit=ev=>{ev.preventDefault();const s={key:edit?edit.key:uid()};b.querySelectorAll('[data-s]').forEach(i=>s[i.dataset.s]=i.value.trim());
       const c=checkSupplier(s);if(c.errors.length){$('#sfm').innerHTML=issues(c.errors,c.warns);return}
       s.id=idOk(s.id);if(!s.bank&&!s.account){s.bank=c.b.bank;s.branch=c.b.branch;s.account=c.b.account.replace(/^0+/,'')}
+      const wait=G.track(s,edit,P.suppliers,iso(new Date()));
       if(edit)P.suppliers[P.suppliers.findIndex(x=>x.key===edit.key)]=s;else P.suppliers.push(s);
-      edit=null;touch();toast('הכרטיס נשמר בדף');go('list')};
+      edit=null;ver=wait?s.key:'';touch();toast(wait?'הכרטיס נשמר. החשבון שונה מהקודם, וצריך לאמת אותו':'הכרטיס נשמר בדף');go('list');if(wait)focusVer()};
+    if(V)bindVer(b,V);b.querySelectorAll('[data-sv]').forEach(x=>x.onclick=()=>{ver=x.dataset.sv;edit=null;go('list');focusVer()});
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     b.querySelectorAll('[data-se]').forEach(x=>x.onclick=()=>{edit=sup(x.dataset.se);go('list');body().querySelector('[data-s=name]').focus()});
     b.querySelectorAll('[data-sd]').forEach(x=>x.onclick=()=>{const k=x.dataset.sd;P.suppliers=P.suppliers.filter(s=>s.key!==k);P.pays=P.pays.filter(p=>p.sid!==k);if(edit&&edit.key===k)edit=null;touch();go('list')});
@@ -98,26 +103,44 @@ function payments(m,t,H){
       em.textContent='פותח…';try{const p=load(await unseal(await fl.text(),$('#ep').value));if(!m.isConnected)return;p.month=P.month;P=p;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}};
     if(P.imp)preview($('#sxr'))}
 
+  /* verifying a change: who was called, on which number, and where the number came from */
+  const focusVer=()=>{const h=body().querySelector('#vh');if(h){h.focus({preventScroll:true});h.scrollIntoView({block:'center'})}};
+  function verifyBox(s){const c=s.chg,ph=(s.log||[]).filter(x=>x.t==='phone').pop();
+    return `<form class="panel" id="vf" novalidate><h2 id="vh" tabindex="-1">אימות שינוי חשבון: ${esc(s.name)}</h2>
+     <dl><dt>החשבון הקודם${c.other?' (בכרטיס אחר של אותו מוטב)':''}</dt><dd>${esc(G.show(c.from))}</dd><dt>החשבון החדש</dt><dd>${esc(G.show(s))}</dd></dl>
+     <p>הודעה על שינוי חשבון היא דרך מוכרת להונאה, גם כשהיא נראית אמיתית. מתקשרים למוטב במספר שהכרתם לפני ההודעה, ומבקשים ממנו להקריא את החשבון החדש. לא מתקשרים למספר שכתוב בהודעה עצמה.</p>
+     ${ph?`<p class="note"><b>שימו לב:</b> הטלפון בכרטיס ${ph.from?'הוחלף':'נוסף'} ב-${esc(ph.at.split('-').reverse().join('/'))}. ${ph.from?`המספר הקודם: <bdi>${esc(ph.from)}</bdi>`:'אם הוא נלקח מההודעה על השינוי, לא מתקשרים אליו.'}</p>`:''}
+     <div class="fl"><label class="f">מאיפה המספר<select id="vs"><option value="">בחירה</option>${Object.entries(G.SRC).filter(([k])=>k!=='card'||c.phone).map(([k,n])=>`<option value="${k}">${esc(n)}${k==='card'?': '+esc(c.phone):''}</option>`).join('')}</select></label>
+      <label class="f" id="vpl">מספר הטלפון<input id="vp" dir="ltr" inputmode="tel" maxlength="20" autocomplete="off"></label><label class="f">עם מי דיברתם<input id="vw" maxlength="60" autocomplete="off"></label><label class="f">עובד נוסף שאישר (מומלץ בסכום גבוה)<input id="v2" maxlength="60" autocomplete="off"></label></div>
+     <label class="check"><input type="checkbox" id="vk"><span>המספר לא נלקח מההודעה על השינוי, והמוטב אישר את החשבון החדש</span></label><p id="vm" role="alert"></p>
+     <div class="row"><button class="btn" type="submit">רישום שהשינוי אומת</button>${c.other?'':'<button class="btn g" type="button" id="vu" data-ask="החשבון החדש, ולהחזיר את הקודם">השינוי לא נכון</button>'}<button class="btn g" type="button" id="vc">אחר כך</button></div>${c.other?'<p class="note">אם החשבון החדש לא נכון, מוחקים את הכרטיס הזה ברשימה. הכרטיס הקודם נשאר.</p>':''}</form>`}
+  function bindVer(b,s){const $=x=>b.querySelector(x),now=iso(new Date());
+    $('#vs').onchange=()=>{$('#vpl').hidden=$('#vs').value==='card'};
+    $('#vc').onclick=()=>{ver='';go('list')};
+    if($('#vu'))$('#vu').onclick=()=>{G.undo(s,me(),now);ver='';touch();toast('החשבון הקודם הוחזר');go('list')};
+    $('#vf').onsubmit=e=>{e.preventDefault();const x=G.verify(s,{src:$('#vs').value,phone:$('#vp').value.trim(),who:$('#vw').value.trim(),second:$('#v2').value.trim(),known:$('#vk').checked},me(),now);
+      if(x){$('#vm').textContent=x;return}ver='';touch();toast('האימות נרשם');go('list')}}
+
   function preview(el){const I=P.imp,rows=readRows(I.rows,I.at,I.map),has=k=>I.map.includes(k),width=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<width)I.map.push('');
     const res=rows.map(r=>({r,c:checkSupplier(r),a:has('amount')?agorot(r.amount):0})),bad=res.filter(x=>x.c.errors.length||Number.isNaN(x.a)).length;
     el.innerHTML=`<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${COLS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('any',String(r[i]??'').replace(/\.0+$/,'')):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <p>${rows.length} שורות, ${bad} עם בעיה לתיקון.</p>${bad?`<ul class="vlist">${res.filter(x=>x.c.errors.length||Number.isNaN(x.a)).slice(0,30).map(x=>`<li>${esc(x.r.name)}: ${esc(x.c.errors.concat(Number.isNaN(x.a)?['סכום לא תקין']:[]).join(', '))}</li>`).join('')}</ul>`:''}
-      <div class="row"><button class="btn" type="button" id="iy" ${rows.length?'':'disabled'}>קליטת ${rows.length} שורות</button><button class="btn g" type="button" id="in">ביטול</button></div><p class="note">שורה עם בעיה נקלטת ומסומנת, אבל לא נכנסת לקובץ מס״ב עד שמתקנים. מוטב שכבר ברשימה לפי מספר מזהה לא משתנה, ואם פרטי הבנק שונים נוסף לו כרטיס נפרד לבדיקה.</p>`;
+      <div class="row"><button class="btn" type="button" id="iy" ${rows.length?'':'disabled'}>קליטת ${rows.length} שורות</button><button class="btn g" type="button" id="in">ביטול</button></div><p class="note">שורה עם בעיה נקלטת ומסומנת, אבל לא נכנסת לקובץ מס״ב עד שמתקנים. מוטב שכבר ברשימה לפי מספר מזהה לא משתנה, ואם פרטי הבנק שונים נוסף לו כרטיס נפרד, והתשלום מחכה עד שמאמתים את החשבון בטלפון. ההשוואה היא רק למה שכבר נמצא בדף, ולכן פותחים קודם את הקובץ המוצפן.</p>`;
     el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el)});
     el.querySelector('#in').onclick=()=>{P.imp=null;go('list')};
-    el.querySelector('#iy').onclick=()=>{let nw=0,py=0;for(const {r,c} of res){const id=idOk(r.id)||r.id||'';
+    el.querySelector('#iy').onclick=()=>{let nw=0,py=0,ch=0;for(const {r,c} of res){const id=idOk(r.id)||r.id||'';
         const acc=x=>{const q=MosditBanks.check(x);return q.bank+q.branch+q.account};
         let s=id&&P.suppliers.find(x=>x.id===id&&(acc(x)===acc(r)||(!r.account&&!r.iban)));
-        if(!s){const u=!r.bank&&!r.account&&c.b.iban;s={key:uid(),kind:'supplier',name:r.name,id,address:r.address||'',bank:u?c.b.bank:r.bank||'',branch:u?c.b.branch:r.branch||'',account:u?c.b.account.replace(/^0+/,''):r.account||'',iban:r.iban||''};P.suppliers.push(s);nw++}
+        if(!s){const u=!r.bank&&!r.account&&c.b.iban;s={key:uid(),kind:'supplier',name:r.name,id,address:r.address||'',bank:u?c.b.bank:r.bank||'',branch:u?c.b.branch:r.branch||'',account:u?c.b.account.replace(/^0+/,''):r.account||'',iban:r.iban||'',phone:r.phone||''};if(G.track(s,null,P.suppliers,iso(new Date())))ch++;P.suppliers.push(s);nw++}
         if(has('amount')&&r.amount){P.pays.push({key:uid(),sid:s.key,month:P.month,amount:r.amount.replace(/[₪,\s]/g,''),ref:/^\d{1,20}$/.test(r.ref||'')?r.ref:'',on:true,filed:''});py++}}
-      P.imp=null;touch();toast(`נקלטו ${nw} כרטיסים ו-${py} תשלומים`);go(py?'pay':'list')}}
+      P.imp=null;touch();toast(`נקלטו ${nw} כרטיסים ו-${py} תשלומים${ch?`. ב-${ch} מהם החשבון שונה ממה שהיה, וצריך לאמת`:''}`);go(py?'pay':'list')}}
 
   function pay(b){const $=s=>b.querySelector(s),rows=P.pays.filter(p=>p.month===P.month),prev=P.pays.filter(p=>p.month===shift(P.month,-1));
-    b.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">חודש<input id="pm" type="month" value="${esc(P.month)}"></label></div><form id="pf" class="fl sec" novalidate><label class="f">מוטב<select id="ps">${P.suppliers.map(s=>`<option value="${esc(s.key)}">${esc(s.name)}</option>`).join('')||'<option value="">אין עדיין כרטיסים</option>'}</select></label><label class="f">סכום לתשלום (₪)<input id="pa" inputmode="decimal" dir="ltr" autocomplete="off"></label><label class="f">אסמכתה, ספרות בלבד (לא חובה)<input id="pr" inputmode="numeric" dir="ltr" maxlength="20" autocomplete="off"></label><button class="btn" type="submit" style="align-self:end">הוספה</button></form>
+    b.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">חודש<input id="pm" type="month" placeholder="למשל 09/2026" value="${esc(P.month)}"></label></div><form id="pf" class="fl sec" novalidate><label class="f">מוטב<select id="ps">${P.suppliers.map(s=>`<option value="${esc(s.key)}">${esc(s.name)}</option>`).join('')||'<option value="">אין עדיין כרטיסים</option>'}</select></label><label class="f">סכום לתשלום (₪)<input id="pa" inputmode="decimal" dir="ltr" autocomplete="off"></label><label class="f">אסמכתה, ספרות בלבד (לא חובה)<input id="pr" inputmode="numeric" dir="ltr" maxlength="20" autocomplete="off"></label><button class="btn" type="submit" style="align-self:end">הוספה</button></form>
       <div class="row"><button class="btn g" type="button" id="pc" ${prev.length?'':'disabled'}>העתקת ${prev.length} תשלומים מהחודש הקודם</button></div></div><div class="res"><div class="lab">סה״כ מסומן לתשלום</div><div class="big" id="pt"></div><dl id="pd"></dl></div></div>
-      <div class="sec">${rows.length?`<div class="scroll"><table><thead><tr><th>לשלם</th><th>מוטב</th><th>בנק</th><th>סניף</th><th>חשבון</th><th>סכום</th><th>אסמכתה</th><th>בדיקה</th><th></th></tr></thead><tbody>${rows.map(p=>{const s=sup(p.sid),c=checkSupplier(s);return `<tr data-pk="${esc(p.key)}"><td><input type="checkbox" data-pf="on" ${p.on?'checked':''} aria-label="לשלם ל${esc(s.name)}"></td><td>${esc(s.name)}</td><td>${esc(c.b.bank+' '+c.b.name)}</td><td class="n">${esc(c.b.branch)}</td><td class="n">${esc(s.account)}</td><td><input data-pf="amount" inputmode="decimal" dir="ltr" value="${esc(p.amount)}" aria-label="סכום ל${esc(s.name)}"></td><td><input data-pf="ref" inputmode="numeric" dir="ltr" maxlength="20" value="${esc(p.ref)}" aria-label="אסמכתה ל${esc(s.name)}"></td><td data-pi></td><td><button class="x" type="button" data-px="${esc(p.key)}" data-ask="התשלום ל${esc(s.name)}" aria-label="מחיקת התשלום ל${esc(s.name)}">×</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">אין תשלומים בחודש הזה.</div>'}</div>`;
-    const upd=()=>{const R=problems(rows);$('#pt').textContent=money(R.total);$('#pd').innerHTML=`<dt>תשלומים מסומנים</dt><dd>${R.on.length}</dd><dt>עם בעיה לתיקון</dt><dd>${R.bad}</dd><dt>סה״כ בחודש הקודם</dt><dd>${money(prev.reduce((s,p)=>s+(p.on&&agorot(p.amount)||0),0))}</dd>`;
-      b.querySelectorAll('[data-pk]').forEach(tr=>{const x=R.by[tr.dataset.pk];tr.classList.toggle('ch',!!x.errors.length);tr.querySelector('[data-pi]').innerHTML=issues(x.errors,x.warns)})};
+      <div class="sec">${rows.length?`<div class="scroll"><table><thead><tr><th>לשלם</th><th>מוטב</th><th>בנק</th><th>סניף</th><th>חשבון</th><th>סכום</th><th>אסמכתה</th><th>בדיקה</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${rows.map(p=>{const s=sup(p.sid),c=checkSupplier(s);return `<tr data-pk="${esc(p.key)}"><td><input type="checkbox" data-pf="on" ${p.on?'checked':''} aria-label="לשלם ל${esc(s.name)}"></td><td>${esc(s.name)}</td><td>${esc(c.b.bank+' '+c.b.name)}</td><td class="n">${esc(c.b.branch)}</td><td class="n">${esc(s.account)}</td><td><input data-pf="amount" inputmode="decimal" dir="ltr" value="${esc(p.amount)}" aria-label="סכום ל${esc(s.name)}"></td><td><input data-pf="ref" inputmode="numeric" dir="ltr" maxlength="20" value="${esc(p.ref)}" aria-label="אסמכתה ל${esc(s.name)}"></td><td data-pi></td><td><button class="x" type="button" data-px="${esc(p.key)}" data-ask="התשלום ל${esc(s.name)}" aria-label="מחיקת התשלום ל${esc(s.name)}">×</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">אין תשלומים בחודש הזה.</div>'}</div>`;
+    const upd=()=>{const R=problems(rows);$('#pt').textContent=money(R.total);$('#pd').innerHTML=`<dt>תשלומים מסומנים</dt><dd>${R.on.length}</dd><dt>עם בעיה לתיקון</dt><dd>${R.bad}</dd><dt>חשד לתשלום כפול</dt><dd>${R.dups.length}</dd><dt>סה״כ בחודש הקודם</dt><dd>${money(prev.reduce((s,p)=>s+(p.on&&agorot(p.amount)||0),0))}</dd>`;
+      b.querySelectorAll('[data-pk]').forEach(tr=>{const x=R.by[tr.dataset.pk];tr.classList.toggle('ch',!!x.errors.length);tr.querySelector('[data-pi]').innerHTML=issues(x.errors,x.dup.map(y=>'ייתכן תשלום כפול: '+y).concat(x.warns))})};
     $('#pm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('pay')}};
     $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=$('#pa').value.replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();if(!sid)return toast('קודם מוסיפים כרטיס');if(Number.isNaN(agorot(amount)))return toast('סכום לא תקין');if(ref&&!/^\d+$/.test(ref))return toast('אסמכתה: ספרות בלבד');
       P.pays.push({key:uid(),sid,month:P.month,amount,ref,on:true,filed:''});touch();go('pay')};
@@ -126,27 +149,27 @@ function payments(m,t,H){
     b.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{P.pays=P.pays.filter(p=>p.key!==x.dataset.px);touch();go('pay')});
     upd()}
   /* errors keep a payment out of the file; warnings are only shown */
-  function problems(rows){const on=rows.filter(p=>p.on),by={},seen={},cl=clashes(P.suppliers);let bad=0,total=0;
-    for(const p of rows){const c=checkSupplier(sup(p.sid)),a=agorot(p.amount),errors=c.errors.slice(),warns=c.warns.concat(cl[p.sid]||[]);
+  function problems(rows){const on=rows.filter(p=>p.on),by={},seen={},cl=clashes(P.suppliers),tw=G.twins(rows,P.pays,P.suppliers,agorot);let bad=0,total=0;
+    for(const p of rows){const s=sup(p.sid),c=checkSupplier(s),a=agorot(p.amount),errors=c.errors.slice(),dup=tw[p.key]||[],warns=c.warns.concat(cl[p.sid]||[]);if(s.chg)errors.push(HELD);
       if(Number.isNaN(a))errors.push('סכום לא תקין');if(p.ref&&!/^\d{1,20}$/.test(p.ref))errors.push('אסמכתה: ספרות בלבד');
-      if(p.filed)warns.push('כבר נכלל בקובץ שהופק ב-'+p.filed.split('-').reverse().join('/'));
-      if(p.on){if(seen[p.sid])warns.push('יש עוד תשלום לאותו מוטב בחודש הזה');seen[p.sid]=1;if(errors.length)bad++;total+=a||0}
-      by[p.key]={errors,warns,c,a}}
-    return {on,by,bad,total}}
+      if(p.on){if(seen[p.sid]&&!dup.length)warns.push('יש עוד תשלום לאותו מוטב בחודש הזה');seen[p.sid]=1;if(errors.length)bad++;total+=a||0}
+      by[p.key]={errors,warns,dup,c,a}}
+    return {on,by,bad,total,dups:on.filter(p=>by[p.key].dup.length)}}
 
   function file(b){const $=s=>b.querySelector(s),S=P.set,rows=P.pays.filter(p=>p.month===P.month),R=problems(rows),now=iso(new Date());
     const w=R.on.flatMap(p=>R.by[p.key].warns.map(x=>sup(p.sid).name+': '+x)),er=R.on.flatMap(p=>R.by[p.key].errors.map(x=>sup(p.sid).name+': '+x));
     b.innerHTML=`<div class="unote"><b>לניסיון בלבד.</b> הקובץ בנוי לפי המפרט שמס״ב מפרסמת, אבל עוד לא נבדק מולה. לא לשדר אותו לתשלום אמיתי לפני שמס״ב אישרה קובץ ניסיון.</div>
-     <div class="calc sec"><div class="panel"><div class="fl"><label class="f">חודש<input id="fm" type="month" value="${esc(P.month)}"></label><label class="f">תאריך התשלום<input id="fd" type="date" min="${now}"></label><label class="f">קוד מוסד/נושא ממס״ב (8 ספרות)<input id="fi" inputmode="numeric" maxlength="8" dir="ltr" value="${esc(S.inst)}"></label><label class="f">מספר מוסד שולח ממס״ב (5 ספרות)<input id="fs" inputmode="numeric" maxlength="5" dir="ltr" value="${esc(S.sender)}"></label><label class="f">שם המוסד המשלם<input id="fn" maxlength="60" value="${esc(S.name)}"></label>
+     <div class="calc sec"><div class="panel"><div class="fl"><label class="f">חודש<input id="fm" type="month" placeholder="למשל 09/2026" value="${esc(P.month)}"></label><label class="f">תאריך התשלום<input id="fd" type="date" min="${now}"></label><label class="f">קוד מוסד/נושא ממס״ב (8 ספרות)<input id="fi" inputmode="numeric" maxlength="8" dir="ltr" value="${esc(S.inst)}"></label><label class="f">מספר מוסד שולח ממס״ב (5 ספרות)<input id="fs" inputmode="numeric" maxlength="5" dir="ltr" value="${esc(S.sender)}"></label><label class="f">שם המוסד המשלם<input id="fn" maxlength="60" value="${esc(S.name)}"></label>
       <label class="f">קידוד העברית<select id="fe">${Object.entries(Masav.ENC).map(([k,x])=>`<option value="${k}" ${k===S.enc?'selected':''}>${esc(x[0])}</option>`).join('')}</select></label><label class="f">סדר האותיות בשם<select id="fo"><option value="visual">מימין לשמאל, צמוד לימין</option><option value="logical" ${S.order==='logical'?'selected':''}>סדר הקלדה רגיל</option></select></label></div>
       <p class="note">המפרט לא אומר באיזה קידוד לכתוב עברית, ולכן אפשר לבחור. ברירת המחדל היא הנחה שלנו, ומס״ב צריכה לאשר אותה.</p><div class="row"><button class="btn" type="button" id="fg">הפקת קובץ לניסיון</button></div><p id="fx" role="status"></p></div>
-     <div class="res"><div class="lab">סה״כ בקובץ</div><div class="big">${money(R.total)}</div><dl><dt>תשלומים</dt><dd>${R.on.length}</dd><dt>לתיקון לפני ההפקה</dt><dd>${er.length}</dd><dt>לבדיקה</dt><dd>${w.length}</dd></dl></div></div>
+     <div class="res"><div class="lab">סה״כ בקובץ</div><div class="big">${money(R.total)}</div><dl><dt>תשלומים</dt><dd>${R.on.length}</dd><dt>לתיקון לפני ההפקה</dt><dd>${er.length}</dd><dt>חשד לתשלום כפול</dt><dd>${R.dups.length}</dd><dt>לבדיקה</dt><dd>${w.length}</dd></dl></div></div>
+     ${R.dups.length?`<div class="sec panel"><h2>חשד לתשלום כפול</h2><ul class="vlist">${R.dups.map(p=>`<li>${esc(sup(p.sid).name)}, ${money(R.by[p.key].a||0)}: ${esc(R.by[p.key].dup.join('. '))}</li>`).join('')}</ul><label class="check"><input type="checkbox" id="fk"><span>בדקתי את הרשימה, ואלה לא תשלומים כפולים</span></label></div>`:''}
      ${er.length?`<div class="sec panel"><h2>לתיקון לפני ההפקה</h2><ul class="vlist">${er.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${w.length?`<div class="sec panel"><h2>לבדיקה</h2><ul class="vlist">${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}`;
     $('#fm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('file')}};
     const keep=()=>{Object.assign(S,{inst:$('#fi').value.trim(),sender:$('#fs').value.trim(),name:$('#fn').value.trim(),enc:$('#fe').value,order:$('#fo').value});touch()};
     ['fi','fs','fn','fe','fo'].forEach(i=>$('#'+i).onchange=keep);
     $('#fg').onclick=async()=>{keep();const x=$('#fx'),d=$('#fd').value;x.textContent='';
-      if(R.bad){x.textContent='יש תשלומים לתיקון. הרשימה למטה.';return}if(d&&d<now){x.textContent='תאריך התשלום כבר עבר.';return}
+      if(R.bad){x.textContent='יש תשלומים לתיקון. הרשימה למטה.';return}if(R.dups.length&&!$('#fk').checked){x.textContent='יש חשד לתשלום כפול. בדקו את הרשימה למטה וסמנו שבדקתם.';$('#fk').focus();return}if(d&&d<now){x.textContent='תאריך התשלום כבר עבר.';return}
       let o;try{o=Masav.build({...S,payDate:d,created:now,from:P.month,to:P.month,rows:R.on.map(p=>{const {c,a}=R.by[p.key],s=sup(p.sid);return {bank:c.b.bank,branch:c.b.branch,account:c.b.account,id:idOk(s.id),name:s.name,agorot:a,ref:p.ref}})})}catch(e){x.textContent=e.user||'ההפקה נכשלה.';return}
       $('#fg').disabled=true;
       if(!await MosditExport.file({what:'קובץ מס״ב לניסיון',count:o.count,name:'NISAYON-masav-'+d+'.txt',body:o.data})){x.textContent='הקובץ לא הופק.';$('#fg').disabled=false;return}

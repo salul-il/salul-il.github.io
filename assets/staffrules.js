@@ -9,6 +9,9 @@ const SRC={
   ofek:{t:'משרד החינוך, הצטרפות לאופק חדש',u:'https://poh.education.gov.il/administrative/salary-agreements/new-ofek/joining-ofek-hadash/',d:'נבדק 24.12.2026'},
   oz:{t:'משרד החינוך, רפורמת עוז לתמורה',u:'https://poh.education.gov.il/administrative/salary-agreements/oz-letmura/oz-litmura-reform/',d:'נבדק 24.12.2026'},
   scope:{t:'משרד החינוך, נוהל חריגות העסקה תשפ״ז',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/deviation-employment-tashpaz.pdf',d:'24.05.2026'},
+  oztab:{t:'משרד החינוך, נספח א׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-a.pdf',d:'נבדק 24.12.2026'},
+  ozage:{t:'משרד החינוך, נספח ג׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-c.pdf',d:'נבדק 24.12.2026'},
+  midtab:{t:'משרד החינוך, מבנה שבוע העבודה באופק חדש בחט״ב',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/ofek-middle-school-teacher.PDF',d:'נבדק 24.12.2026'},
   bagrut:{t:'תקנון שירות עובדי הוראה, סעיף 6.6.4',u:'https://cms.education.gov.il/EducationCMS/Units/Sherut/Takanon/Perek6/Gmul/bagrut.htm',d:'עודכן 12.01.2014'}
 };
 
@@ -134,5 +137,8 @@ function job(o){
   return {kind,base,total,scope,all,need,cap,over:over!=null&&over>1e-6?over:0}}
 /* link to a source, for a note under a table */
 const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel="noopener">${s.t}</a>`:s.t)+` (${s.d})`};
-window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,bagrut,groupShare,tables,composition,job,cite};
+/* the official table that a table of reforms.js was compared with, row by row, by its place in the list. '' = not compared */
+const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
+window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,bagrut,groupShare,tables,composition,job,cite,tableSource};
+window.MosditStaff.SRC=SRC; // read by validity.js
 })();

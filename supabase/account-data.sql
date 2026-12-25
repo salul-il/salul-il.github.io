@@ -57,8 +57,16 @@ create or replace function public.export_account(target uuid default null) retur
 language plpgsql security definer set search_path = '' as $$
 declare t uuid := coalesce(target, auth.uid()); res jsonb; runs jsonb;
 begin
-  if not (public.is_admin() or (t = auth.uid() and public.is_approved() and public.mfa_ok())) then
+  if t is null or not (public.is_admin() or (t = auth.uid() and public.mfa_ok())) then
     raise exception 'not allowed' using errcode = '42501';
+  end if;
+  -- Someone who belongs only to an institution has no personal license, and may still have their own data
+  if not public.is_admin() and not public.is_approved() then
+    if to_regclass('public.org_members') is null then raise exception 'not allowed' using errcode = '42501'; end if;
+    if not exists (select 1 from public.org_members m join public.profiles p on p.id = m.user_id
+                    where m.user_id = auth.uid() and p.status = 'approved' and p.role <> 'admin') then
+      raise exception 'not allowed' using errcode = '42501';
+    end if;
   end if;
   select jsonb_build_object(
     'exported_at', now(),

@@ -18,6 +18,9 @@ select t.no('select public.send_docs_summary()','a user cannot send the summary'
 insert into public.items(key,kind,ts,data) select 'docs-123','docs',1,jsonb_build_object('topic','docs','inst','123','name','<b>מוסד</b>','docs',jsonb_build_object(
   'a',jsonb_build_object('s','have','x',(public.today_il()-5)::text),'b',jsonb_build_object('s','have','x',(public.today_il()+30)::text),
   'c',jsonb_build_object('s','have','x',(public.today_il()+31)::text),'d','{"s":"missing","x":"2020-01-01"}'::jsonb,'e','{"s":"have","x":"2027-02-30"}'::jsonb,'f','{"s":"have","x":""}'::jsonb));
+-- the file of an association has no institution code: saved under the documents module, and not counted in the summary
+insert into public.items(key,kind,ts,data) values ('amuta-580000008','docs',1,'{"topic":"docs","amuta":"580000008","name":"x","docs":{"cert":{"s":"have","x":"2020-01-01"}}}');
+select t.ok((select count(*)=1 from public.items where key='amuta-580000008'), 'a file of an association is saved');
 reset role;
 update vault.secrets set secret='x' where name in ('mosdit_brevo_api_key','mosdit_notify_sender');
 insert into vault.secrets (name,secret) select n,'x' from unnest(array['mosdit_brevo_api_key','mosdit_notify_sender']) n on conflict (name) do nothing;

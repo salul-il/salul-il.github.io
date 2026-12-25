@@ -5,7 +5,8 @@
 (function(){
 "use strict";
 const r2=n=>Math.round(n*100)/100,flat=s=>String(s??'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
-const amt=v=>{const s=String(v??'').replace(/[₪,\s]/g,'');if(!s)return null;const n=Number(s.replace(/^(.*)-$/,'-$1'));return isFinite(n)?n:NaN};
+/* a minus may be -5, 5-, (5), a long dash, or come with hidden direction marks */
+const amt=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–]/g,'-');if(!s)return null;const n=Number(s.replace(/^\(-?(.*)\)$/,'-$1').replace(/^(.*)-$/,'-$1'));return isFinite(n)?n:NaN};
 const iso=(y,m,d)=>{const x=new Date(y,m-1,d);return x.getMonth()===m-1&&x.getDate()===d?`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`:''};
 /* a date in any usual form (Excel serial, 2026-09-01, 1.9.26) as yyyy-mm-dd, or '' */
 function day(v,xlDate){const s=String(v??'').trim(),x=xlDate(s);if(x)return iso(x.getFullYear(),x.getMonth()+1,x.getDate());
