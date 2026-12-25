@@ -151,7 +151,8 @@ function whole(on){
    for the server, so it carries the name and time without a number, and is recorded as soon as it starts. */
 let ready=null,empty=false;
 const mark=k=>{let e=document.querySelector('#pmark');if(!e){e=document.createElement('div');e.id='pmark';e.setAttribute('aria-hidden','true');document.body.appendChild(e)}
-  const s=`<span>${esc(line(k).replace('קובץ מספר','הדפסה מספר'))}</span>`;e.innerHTML=s+s+s};
+  const t=line(k).replace('קובץ מספר','הדפסה מספר'),s=`<span>${esc(t)}</span>`;e.innerHTML=s+s+s;
+  e.style.fontSize=Math.min(15,1020/t.length).toFixed(1)+'pt'};   /* a long name or address must not push the number off the page */
 /* the name of the page is the name that the browser offers for a PDF.
    form:true: an empty form that is handed out, with no detail of anyone, so it goes without the mark, as an empty Excel file does.
    It is recorded, and blocked, like every other print */

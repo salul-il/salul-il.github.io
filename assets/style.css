@@ -567,8 +567,8 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 .nocopy #main{-webkit-user-select:none;user-select:none}
 .nocopy #main :is(input,textarea){-webkit-user-select:text;user-select:text}
 @media print{
-  #pmark{display:flex;position:fixed;inset:0;z-index:99;flex-direction:column;justify-content:space-around;align-items:center;pointer-events:none}
-  #pmark span{transform:rotate(-24deg);font-size:15pt;font-weight:700;white-space:nowrap;color:#000;opacity:.13}
+  #pmark{display:flex;font-size:15pt;position:fixed;inset:0;z-index:99;flex-direction:column;justify-content:space-around;align-items:center;pointer-events:none}
+  #pmark span{transform:rotate(-24deg);font-weight:700;white-space:nowrap;color:#000;opacity:.13}
   .noprint-user>*{display:none!important}
   .noprint-user::after{content:"ההדפסה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.";display:block;padding:40px;font-size:16pt}
 }
@@ -579,14 +579,17 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 @media print{
   :root,:root[data-theme]{color-scheme:light!important}
   :root,body{background:none!important}
-  :is(.top,nav,.toast,.noprint,.info-head,.tbar,.btn,button.x,button.link:not([data-fo],[data-sv],[data-go],[data-ko],[data-attn],[data-net],[data-rd])),.seg button[aria-pressed=false],.sec:has(>#hist),label:has(>input[type=file]),input[type=file]{display:none!important}
+  :is(.top,nav,.toast,.noprint,.info-head,.tbar,.btn:not([id^=bt-k]),button.x,button.link:not([data-fo],[data-og],[data-sv],[data-go],[data-ko],[data-attn],[data-net],[data-rd])),.seg button[aria-pressed=false],.sec:has(>#hist),label:has(>input[type=file]),input[type=file]{display:none!important}
   /* a name that also opens something (a file, a supplier, an employee) is printed as plain text; only actions are left out */
   button.link{color:inherit;text-decoration:none}
+  .btn[id^=bt-k]{all:unset}.btn[id^=bt-k]::after{content:none}   /* the section that was chosen for an account (bank-trial.js) */
   .wrap{display:block;min-height:0}
   main{padding:0;max-width:none;font-size:10.5pt}
-  .pwide body{page:wide}
+  body.pwide{page:wide}
   h1{font-size:18pt;margin-top:0}
-  :is(h1,h2,h3){break-after:avoid}
+  :is(h1,h2,h3,h2+p,h3+p){break-after:avoid}
+  tfoot{display:table-row-group}tfoot tr{break-before:avoid}   /* a total is printed once, at the end and with a line above it, and not on every page */
+  tr.ch td{print-color-adjust:exact;-webkit-print-color-adjust:exact}   /* the note under the table speaks of the yellow rows */
   :is(tr,.res,.hist li){break-inside:avoid}
   :is(.panel,.scroll,.res,.hist){box-shadow:none!important}
   .scroll{overflow:visible;border:0;border-radius:0}
@@ -595,6 +598,7 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
   :is(input,select,textarea){appearance:none;background:none;border-color:var(--line2);color:var(--ink);opacity:1}
   input[type=checkbox],input[type=radio]{appearance:auto}
   td :is(input,select){min-height:0;padding:2px 6px}
+  td input:not([type]){field-sizing:content;width:auto;min-width:100%}   /* a long name is not cut */
   .res{position:static;background:none;border:1px solid var(--ink2);--fink:var(--ink);--fmut:var(--ink2);--fline:var(--line2)}
 }
 

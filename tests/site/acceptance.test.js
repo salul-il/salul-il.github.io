@@ -8,7 +8,7 @@ after(()=>S&&S.stop());
 const pages=async()=>(await p.pdf({format:'A4'})).toString('latin1').match(/\/Type\s*\/Page\b/g).length;
 
 test('a screen that is printed on its side has no empty page before it or after it',async()=>{
-  await S.show(p,'absence');await p.locator('#main .btabs button:visible').nth(1).click();await S.settle(p);assert.equal(await pages(),1,'the month of absences');
+  await S.show(p,'absence');await p.locator('#main .btabs button:visible').nth(1).click();await S.settle(p);assert.equal(await pages(),2,'the month of absences: its table is as wide as the page on its side, and the note under it goes to the next one');
   await S.show(p,'timetable');await p.locator('#main .btabs button:visible').nth(4).click();await S.settle(p);assert.equal(await pages(),3,'the timetable, two days on a page')});
 
 test('the yearly budget opens on the year of today, and not on the first one that was written',async()=>{
