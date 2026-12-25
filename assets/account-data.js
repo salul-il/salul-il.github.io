@@ -115,7 +115,7 @@ async function adminRows(m,users,reload){
       const d=document.createElement('div');d.className='udata';d.dataset.acctbox='';
       d.innerHTML=`${at.has(u.id)?`<p>המשתמש ביקש למחוק את החשבון ב-${esc(dt(at.get(u.id)))}.</p>`:''}
         <h3>ייצוא כל הנתונים</h3><div class="row">${XBTN}</div>${u.role==='admin'?'':`
-        <h3>מחיקת החשבון</h3><p class="note">נמחקים החשבון, ${Number(u.items)||0} הפריטים השמורים, הפניות ויומן הפעילות. אי אפשר לשחזר, ולכן כדאי לייצא קודם. יומן הפעולות נשאר, עם כתובת המייל. קבצים בדפדפן של המשתמש לא נמחקים מכאן.</p>
+        <h3>מחיקת החשבון</h3><p class="note">נמחקים החשבון, ${Number(u.items)||0} הפריטים השמורים, הפניות ויומן הפעילות. אי אפשר לשחזר, ולכן כדאי לייצא קודם. יומן הפעולות נשאר, עם כתובת המייל. בקשות ורשומות של מוסד נשארות אצל המוסד, בלי השם. אם המשתמש הוא המנהל היחיד של מוסד, צריך להזמין אחריו מנהל אחר. קבצים בדפדפן של המשתמש לא נמחקים מכאן.</p>
         <label class="f">כדי לאשר, הקלידו את המייל של החשבון<input type="email" dir="ltr" autocomplete="off" spellcheck="false"></label>
         <div class="row"><button class="btn danger" type="button" data-kill disabled>מחיקה סופית של החשבון</button></div>`}`;
       li.appendChild(d);d.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,u.id));
