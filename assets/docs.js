@@ -107,7 +107,7 @@ function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic(
    <td><select data-s="${esc(d.id)}" aria-label="סטטוס: ${esc(d.name)}">${Object.entries(ST).map(([k,n])=>`<option value="${k}" ${k===d.s?'selected':''}>${n}</option>`).join('')}</select></td>
    <td><input type="date" data-x="${esc(d.id)}" value="${esc(d.x)}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}" ${d.s==='have'?'':'disabled'}></td>
    <td>${pill(d.st==='ok'&&!d.x?['קיים','on']:VIEW[d.st])}</td><td>${fileCell(d)}</td></tr>`).join('')}</tbody></table></div>
-  <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל ״אישור מעלית״. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?'<div class="row"><button class="btn g" type="button" id="dr" data-ask="רשימת המסמכים של ${esc(i.name)}">מחיקת רשימת המסמכים של המוסד</button></div>':''}${addForm()}`;
+  <form class="panel sec" id="do" novalidate><h2>מסמך נוסף</h2><div class="fl"><label class="f">סוג המסמך<input id="don" maxlength="60" aria-describedby="doh"></label></div><p class="note" id="doh">סוג בלבד, למשל ״אישור מעלית״. בלי שמות של אנשים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>${i.rec?`<div class="row"><button class="btn g" type="button" id="dr" data-ask="רשימת המסמכים של ${esc(i.name)}">מחיקת רשימת המסמכים של המוסד</button></div>`:''}${addForm()}`;
   bindAdd(box,draw);
   const redraw=f=>draw(f);
   box.querySelectorAll('[data-s]').forEach(s=>s.onchange=async()=>{const id=s.dataset.s,v=s.value,d=e.rows.find(x=>x.id===id);
