@@ -36,5 +36,9 @@ jobs:
       - run: npx playwright install --with-deps "$BROWSER"
         working-directory: tests/site
       - run: scripts/test-db.sh --keep
+      # on what goes up to Cloudflare, with its headers, as in test-site.yml
+      - run: scripts/build-site.sh
+        env: { CF_PAGES_BRANCH: main }
       - run: npm test
         working-directory: tests/site
+        env: { SITE: "${{ github.workspace }}/dist" }

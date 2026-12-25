@@ -11,8 +11,8 @@ let S;
 before(async () => { S = await H.open(); });
 after(async () => { if (S) { await S.stop(); S.clean(); } fs.rmSync(TMP, { recursive: true, force: true }); });
 
-/* every policy the browser refused something for */
-const watch = c => c.addInitScript(() => { window.refused_ = []; document.addEventListener('securitypolicyviolation', e => window.refused_.push(`${e.effectiveDirective} ${e.blockedURI}`)); });
+/* every policy the browser refused something for. Firefox asks by itself for an icon, which the site does not have */
+const watch = c => c.addInitScript(() => { window.refused_ = []; document.addEventListener('securitypolicyviolation', e => { if (!e.blockedURI.endsWith('/favicon.ico')) window.refused_.push(`${e.effectiveDirective} ${e.blockedURI}`); }); });
 
 test('only the files of the site go up, within the limits of Cloudflare', () => {
   assert.deepEqual(fs.readdirSync(LIVE).filter(f => !/^google\w+\.html$/.test(f)).sort(), ['404.html', '_headers', 'assets', 'config.js', 'index.html', 'privacy.html']);
