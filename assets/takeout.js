@@ -105,7 +105,7 @@ ${B.map(b=>b.h?`<h2>${esc(b.h)}</h2>`:b.p?`<p>${esc(minus(b.p))}</p>`:`<div clas
 <footer>${esc(line)}${code}</footer></body></html>`;
 
 /* ---------- the button ---------- */
-const own=(m,id,k)=>{const q=(OWN[SAME[id]||id]||{})[k],b=q&&[...m.querySelectorAll(q)].find(x=>!x.disabled&&seen(x));return b||null};
+const own=(m,id,k)=>{const q=(OWN[SAME[id]||id]||{})[k],b=q&&[...m.querySelectorAll(q)].find(x=>x.matches('button')&&!x.disabled&&seen(x));return b||null};
 async function go(m,t,k){
   const id=t.id,mine=own(m,id,k==='pdf'?'print':k);
   if(k==='pdf')MosditAuth.toast('בחלון ההדפסה בוחרים „שמירה כ-PDF”');

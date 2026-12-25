@@ -102,6 +102,11 @@ test('PDF and print open the print window once, and a screen with a page of its 
   await p.close();
 });
 
+test('the closing of a month goes to Excel too, although it shares a screen with the monthly report', async () => {
+  const p = await open('monthly'); await p.locator('#main .seg button', { hasText: 'סגירת חודש' }).click(); await p.waitForSelector('#mcl table, #mcl li'); await S.settle(p);
+  const f = await out(p, 'xlsx'); assert.match(f.text, /סגירת/); await p.close();
+});
+
 test('the list opens and closes from the keyboard, and stays inside a phone', async () => {
   const p = await open('salary'); await p.setViewportSize({ width: 320, height: 640 }); await p.focus('.tout > button'); await p.keyboard.press('Enter');
   assert.equal(await p.getAttribute('.tout > button', 'aria-expanded'), 'true'); const b = await p.locator('#tout-list').boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= 320, JSON.stringify(b));
