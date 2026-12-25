@@ -187,8 +187,8 @@ step('the secretary joins from a phone: no wait for the admin, and only the fiel
   await S.show(C, 'upkeep'); await C.click('[data-t=repair]'); await C.fill('#ft', 'ברז דולף'); await C.fill('#fl', 'חדר מורים'); await C.click('#rf button[type=submit]');
   await shows(C, '.ulist', /ברז דולף/);
   /* on a database where member-access.sql was not installed yet, the screen gives the mail address instead of a form that fails */
-  await root.query('alter function public.has_access() rename to has_access_off');
-  try { await S.show(C, 'support'); await shows(C, '#main', /אפשר לפנות למנהל המערכת במייל/); } finally { await root.query('alter function public.has_access_off() rename to has_access'); }
+  S.server.absent.add('has_access');
+  try { await S.show(C, 'support'); await shows(C, '#main', /אפשר לפנות למנהל המערכת במייל/); } finally { S.server.absent.delete('has_access'); }
 });
 
 step('the secretary keeps tasks, writes to the admin and reads the explanations, all without a personal license', async () => {

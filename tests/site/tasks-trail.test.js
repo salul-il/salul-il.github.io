@@ -104,10 +104,10 @@ test('requests of an institution and files that leave the site', async () => {
 });
 
 test('before the database has the column: written and shown all the same', async () => {
-  const q = S.server.root; await q.query('delete from public.activity_log'); await q.query('alter table public.activity_log rename column topic to later');
+  await S.server.root.query('delete from public.activity_log where user_id=$1', [user.id]); S.server.absent.add('activity_log.topic');
   try {
     const c = await S.context(), p = await S.signIn(c, user); await walk(p);
     assert.match(await open(p, 'loan'), /שמירת חישוב/); assert.match(await open(p, 'vat'), /עוד לא נרשמו/); await c.close();
-  } finally { await q.query('alter table public.activity_log rename column later to topic'); }
+  } finally { S.server.absent.delete('activity_log.topic'); }
 });
 test('no errors, and no request to another site', () => S.clean());
