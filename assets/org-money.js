@@ -13,9 +13,10 @@ const locks=(toast,after)=>async(at,fn)=>{const was=at.querySelector('[role=aler
 
 /* ---------- budgets ---------- */
 const txt=v=>String(v??''),pick=(o,ks)=>Object.fromEntries(ks.map(k=>[k,txt((o||{})[k])]));
-/* empty fields are not kept on the server, so they are put back here. pay and paid: orgbudget.js and budgetpaid.js */
+/* empty fields are not kept on the server, so they are put back here. pay, paid and buy: orgbudget.js and budgetpaid.js */
 const plan=o=>({...((o.pay||[]).length?{pay:o.pay.map(x=>({part:txt(x.part),from:x.from,to:x.to,cost:x.cost,gross:x.gross,n:x.n}))}:{}),
   ...((o.paid||[]).length?{paid:o.paid.map(x=>({id:x.id,t:txt(x.t),sum:x.sum,on:txt(x.on).slice(0,10),part:txt(x.part),...(x.item?{item:x.item}:{}),...(typeof x.own==='boolean'?{own:x.own}:{}),...(x.off?{off:true}:{})}))}:{}),
+  ...((o.buy||[]).length?{buy:o.buy.map(x=>pick(x,['name','rent','price','keep','life']))}:{}),
   parts:(o.parts||[]).map(p=>pick(p,['name','amount'])),acts:(o.acts||[]).map(a=>({...pick(a,['id','cat','name','part']),items:(a.items||[]).map(i=>({...(i.id?{id:txt(i.id)}:{}),...pick(i,['name','supplier','plan','actual'])}))}))});
 const toBudget=(x,org)=>({id:x.id,name:org,year:x.data.name,frame:txt(x.data.frame),...(x.data.draft?{draft:true}:{}),...(x.data.lock?{lock:x.data.lock}:{}),...plan(x.hidden)});
 const toRow=(b,rev)=>({...(rev?{id:b.id,rev}:{}),data:{name:b.year,frame:txt(b.frame),...(b.draft?{draft:YES}:{}),...(b.lock?{lock:b.lock}:{})},hidden:plan(b)});
@@ -56,7 +57,7 @@ async function budgets(m,t,H){
     $('#bsr').onclick=again}
   state();bring();
   MosditVault.boss.wire(box,O,'budgets',{act,toast,esc,name:id=>(V.data.find(b=>b.id===id)||{year:'תקציב שנמחק'}).year,dirty:()=>V.dirty.size>0,done:again,file:async()=>{const L=(await MosditVault.boss.all(call,toast)).map(x=>toBudget(x,O.name));
-    return {what:'תקציבים של המוסד',name:'תקציבים',table:[['שנה','סוג','חלק','פעילות','פריט','ספק','תקציב או מתוכנן','בפועל'],...L.flatMap(b=>[[b.year,'מסגרת שנתית','','','','',b.frame,''],...b.parts.map(p=>[b.year,'חלק',p.name,'','','',p.amount,'']),...b.acts.flatMap(a=>a.items.filter(i=>i.name||i.plan||i.actual).map(i=>[b.year,a.cat,a.part,a.name,i.name,i.supplier,i.plan,i.actual])),...(b.pay||[]).map(p=>[b.year,'שכר',p.part,'',mon(p.from)+(p.to===p.from?'':' עד '+mon(p.to)),'','',p.cost]),...(b.paid||[]).map(x=>[b.year,x.off?'הוצאה שהתשלום שלה בוטל':x.own?'הוצאה ששולמה, כבר בתוך העלות של הפריט':'הוצאה ששולמה',x.part,'',x.t,'','',x.sum])])]}}})}
+    return {what:'תקציבים של המוסד',name:'תקציבים',table:[['שנה','סוג','חלק','פעילות','פריט','ספק','תקציב או מתוכנן','בפועל'],...L.flatMap(b=>[[b.year,'מסגרת שנתית','','','','',b.frame,''],...b.parts.map(p=>[b.year,'חלק',p.name,'','','',p.amount,'']),...b.acts.flatMap(a=>a.items.filter(i=>i.name||i.plan||i.actual).map(i=>[b.year,a.cat,a.part,a.name,i.name,i.supplier,i.plan,i.actual])),...(b.buy||[]).flatMap(x=>[['שכירות בשנה',x.rent],['מחיר קנייה',x.price],['תחזוקה בשנה',x.keep],['שנים שהפריט יחזיק',x.life]].filter(z=>z[1]).map(z=>[b.year,'לשכור או לקנות: '+z[0],'','',x.name,'',z[1],''])),...(b.pay||[]).map(p=>[b.year,'שכר',p.part,'',mon(p.from)+(p.to===p.from?'':' עד '+mon(p.to)),'','',p.cost]),...(b.paid||[]).map(x=>[b.year,x.off?'הוצאה שהתשלום שלה בוטל':x.own?'הוצאה ששולמה, כבר בתוך העלות של הפריט':'הוצאה ששולמה',x.part,'',x.t,'','',x.sum])])]}}})}
 
 /* ---------- transfers ---------- */
 const LIST=['name','kind','month','amount','ref','filed','paid','note','src','bk','bd','ba','bc'],HID=['id','bank','branch','account','iban'];

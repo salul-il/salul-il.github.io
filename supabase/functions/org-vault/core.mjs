@@ -74,6 +74,7 @@ const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:da
   /* pay: what salaries cost for a part in some months, as totals. paid: expenses that were paid, by the id of the request (assets/budgetpaid.js) */
   plan:o=>small({...(o.pay?{pay:many(o.pay,2000,p=>({...pick(p,{part:60}),from:has(MONTH,p.from)||bad(),to:has(MONTH,p.to)||bad(),cost:num(p.cost),gross:num(p.gross),n:whole(p.n,1e5)}))}:{}),
     ...(o.paid?{paid:many(o.paid,5000,x=>({id:id(x.id),...pick(x,{t:100,part:60}),sum:num(x.sum),on:day(x.on),...(x.item?{item:id(x.item)}:{}),...(typeof x.own==='boolean'?{own:x.own}:{}),...(x.off===true?{off:true}:{})}))}:{}),
+    ...(o.buy?{buy:many(o.buy,300,x=>pick(x,{name:100,rent:20,price:20,keep:20,life:20}))}:{}),   // renting or buying an item, as typed
     parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{id:40,name:100,supplier:100,plan:20,actual:20}))}))})};
 
 const KEY=/^[a-z0-9]{1,12}$/,CARD=/^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/,LARGEST=290000;
@@ -82,11 +83,13 @@ const key=(v,none)=>KEY.test(v??'')||none&&(v??'')===''?v||'':bad();
 /* the week of a kindergarten in a version: its hours, and the kindergartens by name */
 const gan=o=>{const w=obj(obj(o).w),r={};for(const k of ['t1','t2','tf','a1','a2','a3','af'])r[k]=/^\d\d:\d\d$/.test(w[k])?w[k]:bad();r.edu=String(w.edu??'');if(r.edu.length>5)bad();
   return {w:r,gans:many(o.gans,60,x=>({id:key(x.id),...pick(x,{name:80}),off:whole(x.off,5)}))}};
+/* the days of somebody who works by the clock (clockOf in assets/timetable.js): from, until, and the break in minutes */
+const TIME=/^(([01]\d|2[0-3]):[0-5]\d)?$/,clock=l=>{if(!Array.isArray(l)||l.length!==6)bad();return l.map(x=>({a:has(TIME,obj(x).a),b:has(TIME,x.b),r:has(/^\d{0,3}$/,x.r)}))};
 /* a whole version of the timetable, field by field */
 MORE.hours=o=>{if(!Array.isArray(o.hours)||o.hours.length!==6||!o.hours.every(h=>Number.isInteger(h)&&h>=0&&h<=14))bad();
   const slots=Object.entries(obj(o.slots));if(slots.length>12000)bad();
   return small({vid:key(o.vid),hours:o.hours,...(o.gan?{gan:gan(o.gan)}:{}),classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
-    staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),
+    staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),...(p.clock?{clock:clock(p.clock)}:{}),
       roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8}))})),
     slots:Object.fromEntries(slots.map(([k,s])=>{if(!/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)||!/^(front|ind|stay|role)$/.test(obj(s).t))bad();return [k,{t:s.t,c:key(s.c,true),...pick(s,{b:80})}]})),
     acts:many(o.acts,300,a=>({...pick(a,{name:80,hours:8}),date:day(a.date),who:key(a.who,true)}))})};
@@ -115,8 +118,8 @@ MORE.fees=o=>o.pays!=null?small({pays:many(o.pays,5000,p=>({id:id(p.id),kid:id(p
     charges:many(o.charges,300,c=>({id:id(c.id),...pick(c,{name:80,type:30,cls:200,item:40}),ag:whole(c.ag),due:when(c.due),n:whole(c.n,12)})),
     over:dict(o.over,50000,/^[\w-]{1,40}\|[\w-]{1,40}$/,v=>whole(v))});
 /* what one person may see of a version: their own hours and activities. No name, no hours and no details of anybody else */
-const ownHours=(data,v,person)=>{if(!v.staff.some(p=>p.id===person))return null;const cl=new Map(v.classes.map(c=>[c.id,c.name||'']));
-  return {from:data.name,to:data.to||'',hours:v.hours,
+const ownHours=(data,v,person)=>{const me=v.staff.find(p=>p.id===person);if(!me)return null;const cl=new Map(v.classes.map(c=>[c.id,c.name||'']));
+  return {from:data.name,to:data.to||'',hours:v.hours,...(me.clock?{clock:me.clock}:{}),
     slots:Object.entries(v.slots).map(([k,s])=>[k.split('|'),s]).filter(([[who,d,h],s])=>who===person&&+h<=v.hours[d]&&+h>0&&(s.t!=='front'||cl.has(s.c)))
       .map(([[,d,h],s])=>({d:+d,h:+h,t:s.t,...(s.t==='front'?{cls:cl.get(s.c)}:{}),b:s.b||''})).sort((a,b)=>a.d-b.d||a.h-b.h),
     acts:v.acts.filter(a=>!a.who||a.who===person).map(a=>({name:a.name||'',date:a.date,hours:a.hours||''}))}};

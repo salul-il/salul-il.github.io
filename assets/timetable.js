@@ -298,8 +298,7 @@ function board(m,t,H,X){
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');
   /* the chosen body, when there is also something of others */
   const where=()=>MosditScope.split()&&D.versions.some(x=>!MosditScope.mine(x)&&x.id!==bare)?MosditScope.name():'';
-  /* the shared timetable does not keep clock hours yet: the server drops a field that it does not know, so they are not offered there */
-  const byClock=p=>!X.org&&(+p.table<0||!!p.clock);
+  const byClock=p=>+p.table<0||!!p.clock;
   const stage=p=>+p.table<0?'none':(S.tables()[+p.table]||{}).stage||'none';
   const note=(p,r)=>{const x=S.ROLES.find(y=>y.id===r.id),s=stage(p);if(!x||s==='none')return '';return [x.note,x.old.includes(s)?'האחוז ממקור ישן או לא רשמי, לא אומת':''].filter(Boolean).map(y=>`<br><small class="note">${y}</small>`).join('')};
   /* the body of the version, and the versions that belong to no body */
@@ -336,5 +335,5 @@ function timetable(m,t,H){const L=window.LocalFiles;m.innerHTML=H.topicHead(t)+'
       b.go(v.id,'plan');return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={board,gridOf,TN,DAYS,inForce,slotText,GAN,ganWeek,slotsOf,clashes,planOf,clockOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={board,gridOf,TN,DAYS,inForce,slotText,GAN,ganWeek,slotsOf,clashes,planOf,clockOf,clockWeek,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();

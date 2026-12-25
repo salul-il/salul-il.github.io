@@ -163,6 +163,8 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  const wide={parts:[],acts:Array.from({length:60},(_,i)=>({id:'a'+i,cat:'x',name:'פעילות גדולה',part:'x',items:Array.from({length:25},()=>({name:'פריט לדוגמה',supplier:'ספק לדוגמה',plan:'100.50',actual:'99.90'}))}))};
  r=await put([{id:g,rev:1,data:{name:'תשפ״ז'},hidden:wide}]);check('a large budget fits',!r.error,r);
  r=await put([{data:{name:'x'},hidden:{parts:[],acts:Array(300).fill({...wide.acts[0],items:Array(200).fill({name:'א'.repeat(50)})})}}]);check('one too large is refused',r.error==='too long',r);
+ {const buy=[{name:'הגברה',rent:'1.250,50',price:'5000',keep:'',life:'6'}];r=await put([{data:{name:'קנייה'},hidden:{...plan,buy}}]);const k=r.rows[0].id,b=(await open('v_head',[k],'view','budgets')).rows[0].hidden;check('renting or buying comes back as typed',JSON.stringify(b.buy)===JSON.stringify([{name:'הגברה',rent:'1.250,50',price:'5000',life:'6'}]),b);
+  for(const [n,x,why] of [['that is not a list',{},'bad request'],['with a long text',[{name:'x'.repeat(101)}],'too long']])refused('buying '+n+' is refused',await put([{data:{name:'x'},hidden:{...plan,buy:x}}]),why);db(`delete from public.vault_records where id='${k}'`)}
  for(const [n,x] of [['a budget without parts',{}],['activities that are not a list',{parts:[],acts:{}}],['an activity without items',{parts:[],acts:[{id:'1'}]}]])refused(n+' is refused',await put([{data:{name:'x'},hidden:x}]),'bad request');
  refused('payees permission does not open budgets',await list('v_office','budgets'),'not allowed');refused('nor transfers',await list('v_office','transfers'),'not allowed');
  const T={name:'ספק לדוגמה',month:'2026-12',amount:'1250.5',ref:'77',src:'pay1'};
@@ -187,6 +189,13 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
 
  member(A1,'v_teacher','staff','{"myschedule":"read"}');member(A1,'v_teacher2','staff','{"myschedule":"read"}');member(A1,'v_teacher_weak','staff','{"myschedule":"read"}',false);member(B1,'v_teacher_b','staff','{"myschedule":"read"}');
  const link=(who,m,p,o=A1)=>as(who,`select public.vault_people_set('${o}','${U[m]}',${p?`'${p}'`:'null'})`);
+ /* somebody who works by the clock: kept as typed, checked, and shown only to them */
+ {const day=(a,b,r)=>({a,b,r}),W=[day('08:00','16:00','30'),day('','',''),day('08:00','13:00',''),day('','',''),day('','',''),day('','','')],VC={...V,vid:'vc',staff:[{...V.staff[0],clock:W},V.staff[1]]};
+  for(const [n,c] of [['five days',W.slice(1)],['a time that is not one',[day('25:00','16:00',''),...W.slice(1)]],['text in a break',[day('08:00','16:00','<b>'),...W.slice(1)]],['no day',[null,...W.slice(1)]],['not a list',{length:6}]])
+   refused('clock: '+n,await put('v_head','schedule',[{data:{name:'2025-09-01'},hidden:{...VC,staff:[{...V.staff[0],clock:c}]}}]),'bad request');
+  r=await put('v_head','schedule',[{data:{name:'2025-09-01',pub:'1'},hidden:VC}]);const at=r.rows[0].id;r=await open('v_head',[at],'view','schedule');check('clock hours come back as they were',JSON.stringify(r.rows[0].hidden.staff[0].clock)===JSON.stringify(W)&&!('clock' in r.rows[0].hidden.staff[1]),r);
+  link('v_head','v_teacher','p1');r=await mine('v_teacher');check('a person sees their own days',JSON.stringify(r.rows[0].clock)===JSON.stringify(W),r);
+  link('v_head','v_teacher','p2');r=await mine('v_teacher');check('and nobody else does',r.rows.length===1&&!/clock|16:00/.test(JSON.stringify(r)),r);link('v_head','v_teacher',null);db(`delete from public.vault_records where id='${at}'`)}
  r=await mine('v_teacher');check('a teacher who is not linked gets nothing',r.linked===false&&r.rows.length===0&&Object.keys(r).length===3,r);
  check('a teacher does not link themselves',/not allowed/.test(link('v_teacher','v_teacher','p1').err||''));
  check('nor does staff with other fields',/not allowed/.test(link('v_office','v_teacher','p1').err||'')&&/not allowed/.test(as('v_office',`select public.vault_people_list('${A1}')`).err||''));
