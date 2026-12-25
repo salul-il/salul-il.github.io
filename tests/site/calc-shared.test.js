@@ -21,7 +21,7 @@ const personal = async u => (await q('select count(*)::int n from public.items w
 before(async () => {
   S = await H.open(); root = S.server.root;
   const add = async (kind, parent, name, code, mods) => (await q('insert into public.orgs(kind,parent,name,code,modules,license_until) values($1,$2,$3,$4,$5,$6) returning id', kind, parent, name, code, mods, parent ? null : '2099-01-01'))[0].id;
-  owner = await add('owner', null, 'רשת לדוגמה', '', '{loan,vat,dates,salary,tln,staff,strength}'); school = await add('institution', owner, 'בית ספר משותף', A, '{loan,vat,salary,tln,staff,strength}'); second = await add('institution', owner, 'בית ספר שני', B, '{loan,dates}');
+  owner = await add('owner', null, 'רשת לדוגמה', '', '{loan,vat,dates,salary,tln,staff,strength,vacation}'); school = await add('institution', owner, 'בית ספר משותף', A, '{loan,vat,salary,tln,staff,strength,vacation}'); second = await add('institution', owner, 'בית ספר שני', B, '{loan,dates}');
 });
 after(async () => { if (S) await S.stop(); });
 
@@ -75,14 +75,16 @@ test('a personal license goes on saving in the personal file, and the permission
 });
 
 test('text of a colleague is text, and an answer that was lost does not save twice', async () => {
-  const u = await S.server.addUser(NONE); await join(school, u, 'staff', { loan: 'write', tln: 'write', staff: 'read' });
+  const u = await S.server.addUser(NONE); await join(school, u, 'staff', { loan: 'write', tln: 'write', staff: 'read', vacation: 'read' });
   const X = '<img src=x onerror="window.bad=1">"\'', put = (key, module, data) => q('insert into public.org_items(org_id,key,module,data) values($1,$2,$3,$4)', school, key, module, JSON.stringify(data));
   await put(X, 'loan', { label: X, value: X, detail: X, year: X, inst: X, topic: 'budget', org: X, inputs: { lp: X, lr: X, __rows: [X] } });
   await put('t1', 'tln', { label: 'ת', value: '1', inputs: { _rows: Array(12).fill({ e: Array(6).fill(X), s: X, reg: X, tor: X, p: X, c: X }) } });
   await put('t2', 'staff', { label: ['x'], value: { a: 1 }, inputs: 'x' });
+  await put('t3', 'vacation', { label: 'שנה', value: '1', inputs: { _tab: 'cal', _cal: { y: 3e7, off: [] } } });
   const p = await enter(u); assert.match(await text(p), /<img/); await p.fill('#q', 'img'); await S.settle(p); await p.fill('#q', '');
   await S.show(p, 'loan'); await p.click('#hist .btn[data-open]'); await S.settle(p); await p.click('#hist [data-del]'); assert.match(await text(p, '.ask'), /למחוק לכל אנשי/);
   await S.show(p, 'tln'); await p.click('#hist .btn[data-open]'); await S.settle(p); await S.show(p, 'staff');
+  await S.show(p, 'vacation'); await p.click('#hist .btn[data-open]'); await S.settle(p); assert.ok(await p.locator('#cy option').count() < 20, 'a year that is not one does not fill the page');
   assert.equal(await p.evaluate(() => window.bad), undefined); assert.equal(await p.locator('#app img[src="x"]').count(), 0);
   await wipe();
   /* the row arrives and the answer does not */
@@ -104,7 +106,7 @@ test('an outside accountant looks only with two-factor, and each calculator that
 test('a manager gives a calculator to a member, and pay has one kind of permission', async () => {
   const boss = await S.server.addUser(NONE), u = await S.server.addUser(NONE); await join(school, boss, 'manager', {}); await join(school, u, 'staff', { loan: 'read' });
   const p = await enter(boss); await twoStep(p); await S.show(p, 'members'); const li = p.locator('[data-people] li', { hasText: u.email }); await li.locator('[data-ch]').click();
-  assert.deepEqual(await li.locator('[data-p]').evaluateAll(l => l.map(x => x.dataset.p).sort()), ['loan', 'salary', 'staff', 'tln', 'vat'], 'the strength model is not offered'); assert.equal(await li.locator('[data-p=salary] option').count(), 2);
+  assert.deepEqual(await li.locator('[data-p]').evaluateAll(l => l.map(x => x.dataset.p).sort()), ['loan', 'salary', 'staff', 'tln', 'vacation', 'vat'], 'the strength model is not offered'); assert.equal(await li.locator('[data-p=salary] option').count(), 2);
   await li.locator('[data-p=vat]').selectOption('write'); await li.locator('[data-p=salary]').selectOption('read'); await li.locator('form button[type=submit]').click(); await S.settle(p);
   assert.deepEqual((await q('select perms from public.org_members where user_id=$1', u.id))[0].perms, { loan: 'read', salary: 'read', vat: 'write' });
   const o = await enter(u); assert.deepEqual(await links(o), ['loan', 'vat', 'salary']); await o.context().close(); await p.context().close(); S.clean();
@@ -116,7 +118,7 @@ test('somebody who saves without end does not hide or slow what others have, a l
   await q('insert into public.org_members(org_id,user_id,role,perms) values($1,$2,$3,$4)', second, u.id, 'staff', { loan: 'read' }); await q("insert into public.org_items(org_id,key,module,data) values($1,'old','loan',$2)", second, JSON.stringify({ label: 'החישוב של בית הספר השני', value: '2' }));
   /* the time is set by a trigger, which is off for this connection only */
   await q('set session_replication_role=replica'); await q("update public.org_items set created_at=now()-interval '1 year' where key='old' and org_id=$1", second); await q('set session_replication_role=default');
-  const p = await enter(u), n = () => p.evaluate(() => window.MosditShared.calc.all().length); assert.equal(await n(), 500, 'the entrance reads the newest only');
+  const p = await enter(u), n = () => p.evaluate(() => window.MosditShared.calc.all().length); assert.equal(await n(), 100, 'the entrance reads the newest only');
   await S.show(p, 'loan'); await S.settle(p); assert.equal(await n(), 501); assert.match(await text(p, '#hist'), /החישוב של בית הספר השני/); assert.match(await text(p, '#hist'), /כאן 500 החישובים האחרונים/);
   await p.context().route('**/rest/v1/org_items**', r => r.abort()); await p.reload(); await p.waitForSelector('#main h1'); await S.settle(p); assert.match(await text(p), /ששמורים למוסד לא נטענו/); await p.context().close();
   await q("delete from public.org_items where key<>'m1' and org_id=$1", school);

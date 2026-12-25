@@ -51,7 +51,7 @@ const docs=Object.freeze({load:loadDocs,open:openDocs,over,has:()=>D.orgs.length
 /* Someone without a personal license for a calculator saves its results for the institution, in org_items, and whoever may use that
    calculator there sees them. UNKEPT: opens and is never saved, because the pay of a person is kept on the server only encrypted.
    The database decides who reads and writes, by org_access(). Rows were typed by somebody else, so only known fields come in. */
-const CALCS=['budget','mitar','staff','timetable','ofek','vacation','tln','loan','vat','dates','salary'],UNKEPT=['salary'],KEPT=CALCS.filter(m=>!UNKEPT.includes(m)),MAX=500;   // MAX: rows read at once, the newest
+const CALCS=['budget','mitar','staff','timetable','ofek','vacation','tln','loan','vat','dates','salary'],UNKEPT=['salary'],KEPT=CALCS.filter(m=>!UNKEPT.includes(m)),MAX=500,ENTER=100;   // the newest rows read at once: on opening, and at the sign-in
 let C={orgs:[],rows:new Map(),bad:false};   // of an institution: at[module] is when all its rows were read, cut[module] that there are older ones
 const txt=(v,n)=>(typeof v==='string'?v:typeof v==='number'?String(v):'').slice(0,n),calcId=(org,key)=>'o-'+org+'-'+key;
 function calcRow(r){const o=C.orgs.find(o=>o.id===r.org_id),d=r.data&&typeof r.data==='object'?r.data:{};if(!o||!o.mods[r.module]||!KEPT.includes(r.module))return;
@@ -65,7 +65,7 @@ async function loadCalcs(){const v=visit,l=await Backend.orgCalcs(CALCS);if(v!==
   for(const [k,x] of C.rows){const o=C.orgs.find(o=>o.id===x.org),p=o&&o.mods[x.topic];if(p)x.can=p.can;else C.rows.delete(k)}}
 /* The newest rows that the user may read without asking for them; the rest of a calculator comes when it is opened. A failure does not stop the system: the lists say that something is missing */
 async function calcRows(){const v=visit,l=C.orgs.filter(o=>KEPT.some(m=>o.mods[m]&&o.mods[m].direct));C.bad=false;if(!l.length)return;
-  try{const r=await Backend.orgCalcRows(l.map(o=>o.id),KEPT,MAX);if(v!==visit)return;r.forEach(calcRow);if(r.length<MAX)l.forEach(o=>KEPT.forEach(m=>{o.at[m]=Date.now()}))}catch(e){if(v===visit)C.bad=true}}
+  try{const r=await Backend.orgCalcRows(l.map(o=>o.id),KEPT,ENTER);if(v!==visit)return;r.forEach(calcRow);if(r.length<ENTER)l.forEach(o=>KEPT.forEach(m=>{o.at[m]=Date.now()}))}catch(e){if(v===visit)C.bad=true}}
 async function calcDel(id){const x=C.rows.get(id);if(!x)return;await Backend.orgCalcDel(x.org,x.row);C.rows.delete(id)}
 const calc=Object.freeze({LIST:CALCS,UNKEPT,load:loadCalcs,rows:calcRows,all:()=>[...C.rows.values()],has:m=>C.orgs.some(o=>o.mods[m]),missing:()=>C.bad,cut:m=>C.orgs.some(o=>o.cut[m])?MAX:0,del:calcDel,orgs:m=>KEPT.includes(m)||UNKEPT.includes(m)?C.orgs.filter(o=>o.mods[m]):[],add:calcRow,map:()=>C.rows,MAX});
 /* institutions with a number that reached the user through any of the two, for the choice in the top bar */
