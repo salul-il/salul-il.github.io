@@ -331,7 +331,7 @@ h2 a.catlink{color:inherit;text-decoration:none}
 h2 a.catlink:hover{text-decoration:underline}
 table.rt tr.hd th{background:var(--sunk);color:var(--ink);font-weight:600;padding-top:10px}
 table.rt tr.tot td{font-weight:600;border-top:1px solid var(--line2)}
-table.rt td select{min-height:34px;padding-block:4px;padding-inline-start:8px;width:auto;max-width:15em}
+table.rt td select{min-height:34px;padding:4px 8px 4px 28px;width:auto;max-width:15em} /* the arrow is at the left also in a left-to-right cell */
 table.rt td input{width:8.5em}
 
 .vlist{margin:0;padding-inline-start:20px;line-height:1.8}
