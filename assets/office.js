@@ -61,7 +61,7 @@ function pupils(b,c){const {S,H,today,label,inOn,redraw:back}=c,{esc,nf0,toast}=
       page:inst=>L.map(s=>sheet('אישור לימודים',o.to,studies({name:s.name,cls:label(s.g,s.p),year:yn,id:o.id&&valid(s.id)?s.id:'',birth:o.birth?s.birth:'',inst,today,lang:o.lang}),esc))},H);
     const n=Math.round(H.num(o.cols));if(!(n>=0&&n<=12))return toast('עמודות ריקות: מספר מ-0 עד 12');
     const by=new Map();for(const s of L)by.set(cn(s),[...(by.get(cn(s))||[]),s]);
-    MosditLetters.open(b,{title:'רשימת כיתה',what:'רשימות כיתה',inst:schoolOf(S),count:by.size,plain:true,words:['רשימה אחת','רשימות','כל אחת'],note:'הרשימה לא נשלחת לאף אחד, ומודפסת לפי מי שלומד היום.'+noid,back,
+    MosditLetters.open(b,{title:'רשימת כיתה',what:'רשימות כיתה',inst:schoolOf(S),count:by.size,people:L.length,plain:true,words:['רשימה אחת','רשימות','כל אחת'],note:'הרשימה לא נשלחת לאף אחד, ומודפסת לפי מי שלומד היום.'+noid,back,
       page:()=>[...by].map(([k,P])=>`<h2>${o.title.trim()?esc(o.title.trim())+', ':'רשימת תלמידים, '}${k==='בלי כיתה'?k:'כיתה '+esc(k)}</h2><p>שנת הלימודים ${esc(yn)} · ${P.length===1?'תלמיד אחד':P.length+' תלמידים'}</p><div class="scroll"><table class="olist${P.length>30?' many':''}"><thead><tr><th>מס׳</th><th>שם</th>${o.id?'<th>מספר זהות</th>':''}${o.birth?'<th>תאריך לידה</th>':''}${'<th class="oc"><span class="vh">למילוי</span></th>'.repeat(n)}</tr></thead><tbody>${P.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.name)}</td>${o.id?`<td><bdi>${valid(s.id)?esc(s.id):''}</bdi></td>`:''}${o.birth?`<td>${s.birth?dmy(s.birth):''}</td>`:''}${'<td></td>'.repeat(n)}</tr>`).join('')}</tbody></table></div>`)},H)}}
 
 /* ---------- staff ---------- */

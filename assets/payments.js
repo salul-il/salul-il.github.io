@@ -193,7 +193,8 @@ function payments(m,t,H){
   /* what left the bank against the payments (suppliers-bank.js) */
   const bank=b=>MosditSuppliersBank.panel(b,{P,H,uid,agorot,touch,again:()=>go('bank')});
 
-  function file(b){const $=s=>b.querySelector(s),S=P.set,rows=P.pays.filter(p=>p.month===P.month),R=problems(rows),now=iso(new Date());
+  /* a payment that already left the bank never enters a file. When the money came back, its mark is removed on the bank tab */
+  function file(b){const $=s=>b.querySelector(s),S=P.set,all=P.pays.filter(p=>p.month===P.month),rows=all.filter(p=>!p.bk),gone=all.filter(p=>p.on&&p.bk),R=problems(rows),now=iso(new Date());
     const w=R.on.flatMap(p=>R.by[p.key].warns.map(x=>sup(p.sid).name+': '+x)),er=R.on.flatMap(p=>R.by[p.key].errors.map(x=>sup(p.sid).name+': '+x));
     b.innerHTML=`<div class="unote"><b>לניסיון בלבד.</b> הקובץ בנוי לפי המפרט שמס״ב מפרסמת, אבל עוד לא נבדק מולה. לא לשדר אותו לתשלום אמיתי לפני שמס״ב אישרה קובץ ניסיון.</div>
      <div class="calc sec"><div class="panel"><div class="fl"><label class="f">חודש<input id="fm" type="month" placeholder="למשל 09/2026" value="${esc(P.month)}"></label><label class="f">תאריך התשלום<input id="fd" type="date" min="${now}"></label><label class="f">קוד מוסד/נושא ממס״ב (8 ספרות)<input id="fi" inputmode="numeric" maxlength="8" dir="ltr" value="${esc(S.inst)}"></label><label class="f">מספר מוסד שולח ממס״ב (5 ספרות)<input id="fs" inputmode="numeric" maxlength="5" dir="ltr" value="${esc(S.sender)}"></label><label class="f">שם המוסד המשלם<input id="fn" maxlength="60" value="${esc(S.name)}"></label>
@@ -201,7 +202,7 @@ function payments(m,t,H){
       <p class="note">המפרט לא אומר באיזה קידוד לכתוב עברית, ולכן אפשר לבחור. ברירת המחדל היא הנחה שלנו, ומס״ב צריכה לאשר אותה.</p><div class="row"><button class="btn" type="button" id="fg">הפקת קובץ לניסיון</button></div><p id="fx" role="status"></p></div>
      <div class="res"><div class="lab">סה״כ בקובץ</div><div class="big">${money(R.total)}</div><dl><dt>תשלומים</dt><dd>${R.on.length}</dd><dt>לתיקון לפני ההפקה</dt><dd>${er.length}</dd><dt>חשד לתשלום כפול</dt><dd>${R.dups.length}</dd><dt>לבדיקה</dt><dd>${w.length}</dd></dl></div></div>
      ${R.dups.length?`<div class="sec panel"><h2>חשד לתשלום כפול</h2><ul class="vlist">${R.dups.map(p=>`<li>${esc(sup(p.sid).name)}, ${money(R.by[p.key].a||0)}: ${esc(R.by[p.key].dup.join('. '))}</li>`).join('')}</ul><label class="check"><input type="checkbox" id="fk"><span>בדקתי את הרשימה, ואלה לא תשלומים כפולים</span></label></div>`:''}
-     ${er.length?`<div class="sec panel"><h2>לתיקון לפני ההפקה</h2><ul class="vlist">${er.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${w.length?`<div class="sec panel"><h2>לבדיקה</h2><ul class="vlist">${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}`;
+     ${gone.length?`<div class="sec panel"><h2>לא נכנסים לקובץ</h2><ul class="vlist">${gone.map(p=>`<li>${esc(sup(p.sid).name)}, ${money(agorot(p.amount)||0)}: כבר יצא מהבנק ב-${p.bd.split('-').reverse().join('/')}</li>`).join('')}</ul><p class="note">אם הכסף חזר, מבטלים את הסימון בלשונית „מול הבנק”, והתשלום חוזר לקובץ.</p></div>`:''}${er.length?`<div class="sec panel"><h2>לתיקון לפני ההפקה</h2><ul class="vlist">${er.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${w.length?`<div class="sec panel"><h2>לבדיקה</h2><ul class="vlist">${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}`;
     $('#fm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('file')}};
     const keep=()=>{Object.assign(S,{inst:$('#fi').value.trim(),sender:$('#fs').value.trim(),name:$('#fn').value.trim(),enc:$('#fe').value,order:$('#fo').value});touch()};
     ['fi','fs','fn','fe','fo'].forEach(i=>$('#'+i).onchange=keep);

@@ -48,7 +48,7 @@ test('pupils: a certificate and a class list, without identity numbers until the
   assert.equal(await p.isChecked('[data-o=id]'), false, 'asked for again each time'); await p.check('[data-o=id]'); await opt('who', ''); L = await go(); assert.ok(!L.join().includes('123456789'), 'a wrong number is not certified'); assert.match(await p.textContent('#main'), /לתלמיד אחד אין מספר זהות תקין/);
   await back(); await opt('kind', 'list'); await opt('cls', '*'); await p.fill('[data-o=cols]', '3'); await p.fill('[data-o=title]', 'טיול');
   L = await go(); assert.equal(L.length, 2); assert.match(L[0], /טיול, כיתה ז1/); assert.match(L[1], /כיתה ח2/); assert.ok(!/123456|עזב/.test(L.join()));
-  assert.equal(await p.locator('#ltr article').first().locator('thead th').count(), 5); assert.equal(await p.locator('#lts').count(), 0); await wide(); await journal('רשימות כיתה', 2);
+  assert.equal(await p.locator('#ltr article').first().locator('thead th').count(), 5); assert.equal(await p.locator('#lts').count(), 0); await wide(); await journal('רשימות כיתה', 3);
   await back(); await p.fill('[data-o=cols]', '40'); await p.click('#ogo'); assert.equal(await p.locator('#ltr').count(), 0, 'too many columns');
   await p.check('[data-o=id]');   // left on: must not reach the staff screen
 });

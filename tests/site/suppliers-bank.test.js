@@ -63,6 +63,12 @@ test('an account that was not verified is never chosen, and one payment is not u
   assert.deepEqual([r.rows, r.open, r.back], [[], [], [['2026-11-12', 10000, ['1']]]]);
 });
 
+test('a payee whose new account was not verified is said in every choice', async () => {
+  const sup2 = [sup('h', 'הסעות דקל', { chg: { from: {} } }), sup('g', 'גן ירק שיווק')];
+  const r = await compare([pay('1', 'h', 100), pay('2', 'g', 250)], [row('2026-11-03', 'דקל מערכות', -100), row('2026-11-05', 'העברה מרוכזת', -350)], { sup: sup2 });
+  assert.deepEqual(r.rows.map(x => x.g), ['pick', 'pick']); r.rows.forEach(x => assert.match(x.why, /עוד לא אומת/));
+});
+
 test('on the screen: mark, add what was not written, leave out, undo, and the encrypted file', async () => {
   await p.evaluate(async rows => { await LocalFiles.setNote(await Backend.uid(), 'cash', { accounts: [{ id: 'ac', name: 'חשבון ראשי', rows, manual: null, line: 0 }], plan: [], commits: [], end: 'school', parents: false, rate: '100', supp: false, suppDay: '10' }); },
     [row('2026-11-03', 'העברה להסעות דקל', -4200), row('2026-11-06', 'העברה למשה ברוש', -310), row('2026-11-09', 'חנות לדוגמה', -77.5), row('2026-11-11', 'שיק 5', -60), row('2026-11-12', 'שיק 6', -61)]);
@@ -81,7 +87,7 @@ test('on the screen: mark, add what was not written, leave out, undo, and the en
   assert.equal(s.skip.length, 1); assert.equal(await tr('שיק').count(), 1); assert.match(await p.locator('#pbody').textContent(), /תנועה אחת מ-11\/11\/2026, 60 ₪/);
   assert.match(await p.innerText('.res .big'), /^\D*20\.00/);
   /* a payment that left is marked in the file tab, so that it is not paid again */
-  await p.click('[data-pt=file]'); assert.match(await p.innerText('#pbody'), /הסעות דקל.*כבר יצא מהבנק ב-03\/11\/2026/); await p.click('[data-pt=bank]'); await p.waitForSelector('#sbu');
+  await p.click('[data-pt=file]'); assert.match(await p.innerText('#pbody'), /הסעות דקל.*כבר יצא מהבנק ב-03\/11\/2026/); assert.match(await p.innerText('.res .big'), /^\D*20\.00/); assert.match(await p.innerText('.res dl'), /תשלומים\s*1\b/); await p.click('[data-pt=bank]'); await p.waitForSelector('#sbu');
   /* the file keeps it, and copying to the next month does not */
   const L = await p.evaluate(() => { const x = window.MosditPayments.owner().x, y = window.MosditPayments.load(JSON.parse(JSON.stringify(x))); return [y.pays.map(q => [q.sid, q.amount, q.bd || '', q.ba || 0]), y.skip]; }); assert.deepEqual(L, [s.pays, s.skip]);
   await p.click('#sbu'); await p.waitForSelector('#sbs'); s = await state(); assert.deepEqual(s, { pays: [['h', '4200', '', 0], ['m', '300', '', 0], ['g', '20', '', 0]], skip: [] });

@@ -4,7 +4,7 @@
 (function(){
 "use strict";
 let who='',by='',role='';
-/* o: {title, what (written in the export journal), inst, count, page(inst) -> array of HTML, already escaped, back(),
+/* o: {title, what (written in the export journal), inst, count, people (how many are in the pages, when it is not count), page(inst) -> array of HTML, already escaped, back(),
    words: [one, many, each] and note, instead of those of a letter to parents;
    sign: a certificate, that ends with who signs and a place for the signature; plain: a list, that ends with nothing} */
 function open(box,o,{esc,toast}){
@@ -21,7 +21,7 @@ function open(box,o,{esc,toast}){
   $('#ltb').onclick=o.back;$('#ltp').onclick=()=>{
     /* a certificate that does not say who gives it is worth nothing */
     if(o.sign&&!inst.trim()){toast(`קודם ממלאים את ${o.instLabel||'שם המוסד'}`);return $('#lti').focus()}
-    return MosditExport.print(o.what,o.count)};
+    return MosditExport.print(o.what,o.people||o.count)};
   draw();$('h2').focus({preventScroll:true});$('h2').scrollIntoView({block:'center'})}
 window.MosditLetters=Object.freeze({open,reset(){who=by=role=''}});
 })();

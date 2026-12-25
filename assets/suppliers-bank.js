@@ -60,6 +60,9 @@ function compare(P,movements,month,agorot,acc=''){
     set(r,other?'other':'none',[],'')}
   /* the same movement was marked in another account: the user decides if this is one more */
   out.forEach(r=>{if(twin.has(r.key)){r.g='pick';r.why='תנועה זהה כבר סומנה בחשבון בנק אחר'+(r.why?'. '+r.why:'')}});
+  /* a payee whose new account was not verified is said in every choice that holds one of its payments */
+  const wait=new Set(pays.filter(held).map(p=>p.key)),HOLD='שימו לב: חשבון הבנק של המוטב השתנה ועוד לא אומת';
+  out.forEach(r=>{if(r.opts.flat().some(k=>wait.has(k))&&!r.why.includes(HOLD))r.why=HOLD+(r.why?'. '+r.why:'')});
   const inMonth=new Set(pays.filter(p=>p.month===month).map(p=>p.key));
   const rows=out.filter(r=>r.mo===month||r.opts.flat().some(k=>inMonth.has(k)));
   const back=all.filter(r=>r.ag>0&&r.date>=from&&B().BACK.test(BankBook.plain(clean(r.text)))).map(r=>({...r,who:P.pays.filter(p=>p.bk&&p.bd<=r.date&&days(p.bd,r.date)<=60&&(p.ba||agorot(p.amount))===r.ag)})).filter(r=>r.who.length);
