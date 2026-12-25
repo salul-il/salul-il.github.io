@@ -74,6 +74,13 @@ test('pupils and suppliers wait in the preview of their own screen', async () =>
   await open([file('a.csv', F.mitar)]); await p.click('[data-fgo]'); await p.waitForFunction(() => /2,000/.test((document.querySelector('#mbig') || {}).textContent)); S.clean();
 });
 
+test('an account that was there before the bank screen was ever opened is offered at once', async () => {
+  const c = await S.context(), q = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 1, institutions: [] }));
+  await q.evaluate(async () => LocalFiles.setNote(await Backend.uid(), 'cash', { accounts: [{ id: 'a', name: 'קיים', rows: [], manual: null, line: 0 }], plan: [] }));
+  await S.show(q, 'file-drop'); await q.setInputFiles('#fdi', file('a.csv', F.bank)); await q.click('[data-fgo]'); await q.locator('[data-in]', { hasText: 'קיים' }).click();
+  await q.waitForFunction(() => /3 תנועות חדשות/.test(document.querySelector('#main').textContent)); await c.close();
+});
+
 const accounts = () => p.evaluate(async () => { await new Promise(r => setTimeout(r, 900)); const n = await window.LocalFiles.getNote(await window.Backend.uid(), 'cash'); return ((n || {}).accounts || []).map(a => [a.name, a.rows.length]); });
 test('a bank file waits for an account, and enters only the one that was chosen', async () => {
   await open([file('a.csv', F.bank)]); await p.click('[data-fgo]'); await p.waitForSelector('[data-handed]'); assert.match(await p.locator('[data-handed]').innerText(), /קודם מוסיפים/);

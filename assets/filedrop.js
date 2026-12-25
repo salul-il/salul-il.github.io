@@ -79,8 +79,10 @@ function arrived(m,id){stop();const w=wait;wait=null;if(!w||w.t.topic!==id||!may
   const names=w.files.map(z=>`<bdi>${esc(z.x.name)}</bdi>`).join(', '),back=' <a href="#file-drop">חזרה לקבצים</a>';let done=false,last='';
   const say=(s,btn='')=>{const x=s+btn;if(x===last)return;last=x;p.innerHTML=`<p role="status">${names}: ${s}${back}</p>${btn}`};
   const over=where=>{done=true;stop();w.files.forEach(z=>z.x.sent=t.name);say(where)};
-  /* the tabs too may come later: a screen that waits for its first list has none yet */
-  let tabbed=!t.tab;const toTab=()=>{const b=!tabbed&&m.querySelector(t.tab);if(!b)return;tabbed=true;if(b.getAttribute('aria-pressed')!=='true')b.click()};
+  /* the tabs too may come later: a screen that waits for its first list has none yet, or has buttons that do nothing yet (the
+     bank screen). So a press counts only when the tab has opened, and until then it is tried again after every change */
+  let tabbed=!t.tab,busy=false;const open=()=>{const b=m.querySelector(t.tab);return !!b&&b.getAttribute('aria-pressed')==='true'};
+  const toTab=()=>{if(tabbed||busy)return;const b=m.querySelector(t.tab);if(!b)return;if(!open()){busy=true;b.click();busy=false}tabbed=open()};
   const look=()=>{if(done||!m.isConnected)return stop();toTab();
     const I=[...m.querySelectorAll(t.input)];if(!I.length)return say(esc(t.wait||'המסך נטען…'));
     if(!t.ask){const all=w.files.map(z=>[m.querySelector(z.t.input),z]);if(all.some(a=>!a[0]))return;
