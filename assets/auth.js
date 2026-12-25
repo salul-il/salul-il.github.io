@@ -447,6 +447,9 @@ Backend.onAuth(ev=>{
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');
   evaluate();
 });
+/* In Firefox the message that another tab signed in or out can come before what that tab wrote, and the check above still
+   sees what was there before. This event comes once it can be read. */
+addEventListener('storage',e=>{if(!e.key||/^sb-.+-auth-token$/.test(e.key))evaluate()});
 evaluate().then(async()=>{MosditLater.start(); // the first screen is open: now the rest
   if(urlErr)return msg(heb({message:urlErr}));
   // A mail link opened in another browser, for example on the phone: the address is verified, but only the browser that asked can sign in.

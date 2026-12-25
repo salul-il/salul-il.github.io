@@ -11,7 +11,11 @@ before(async () => {
 after(async () => { if (S) await S.stop(); });
 const row = async key => (await S.server.root.query('select data from public.items where user_id=$1 and key=$2', [user.id, key])).rows[0]?.data;
 const until = async (f, what) => { for (let i = 0; i < 60; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 50)); } assert.fail(what); };
-const tick = (p, k) => p.locator(`[data-tmore="${k}"] > summary`).click();
+/* on a phone the list of the task may be in another tab, and it is opened as a user does: by its tab */
+const tick = async (p, k) => {
+  const t = p.locator(`[data-tmore="${k}"] > summary`), tab = await t.evaluate(e => { const w = e.closest('.win'); return w && w.inert ? w.id : ''; });
+  if (tab) { await p.click(`[role=tab][aria-controls="${tab}"]`); await p.waitForFunction(id => !document.getElementById(id).inert, tab); } await t.click();
+};
 const F = (k, f) => `[data-tk2="${k}"][data-tf="${f}"]`;
 
 test('a task: responsible, status, who holds it up, and body', async () => {
