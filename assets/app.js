@@ -227,26 +227,30 @@ for(const k of ['input','click'])document.addEventListener(k,e=>{if(e.target.clo
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
-const Tasks=window.MosditTasks,openTasks=new Set();let holdBy=''; // whose tasks alone are shown: a code of who holds them up
+const Tasks=window.MosditTasks,openTasks=new Set();let holdBy='',taskTab=0; // whose tasks alone are shown: a code of who holds them up. taskTab: the open tab, 0 to 2
 const dayNow=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))holdBy='';
   const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta,rep:t.rep,from:t.from,last:t.last}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true,...extra(x)}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src,...extra(t)}));
   const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due,repeat:Tasks.repOf(x),first:x.from},'link')}${Tasks.details(x,openTasks.has(x.key),dayNow())}</li>`;
-  const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
-    return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
-  return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',pick('mail'),'mail','משימה מהמייל')+
-    win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
-    win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
+  const L=[['מה מחכה לי',pick('mail')],['המשימות שלי',pick('self')],['גופים אחרים',std.concat(pick('ext'))]],open=l=>l.filter(x=>!x.done).length;
+  if(holdBy&&!shown(L[taskTab][1]).length)taskTab=Math.max(0,L.findIndex(x=>shown(x[1]).length));   // the filter opens the tab that has something in it
+  const win=(title,note,list,src,ph)=>{
+    return `<section class="panel win" id="win-${src}" aria-label="${title}"><h2>${title} <small class="note">${open(list)} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
+  return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins"><div class="ttabs" role="tablist" aria-label="המשימות">${L.map(([n,l],i)=>`<button type="button" role="tab" id="wt-${i}" aria-controls="win-${['mail','self','ext'][i]}">${n} <span class="n">${open(l)}<span class="vh"> פתוחות</span></span></button>`).join('')}</div><div class="wswipe">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',L[0][1],'mail','משימה מהמייל')+
+    win('משימות שקבעתי לעצמי','',L[1][1],'self','משימה חדשה')+
+    win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',L[2][1],'ext','משימה מול גוף אחר')+`</div></div>`}
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>.</p><div id="attn"></div><div id="steps"></div>
-  <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">מצב המוסד, מה דורש טיפול והמשימות, במקום אחד.</p><div id="over"></div>
+  <div class="strip">${[[tp.length,'נושאים'],[cs.length,'חישובים<i> שמורים</i>'],[wk,'<i>נשמרו </i>השבוע'],[cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL',{day:'numeric',month:'numeric',year:'2-digit'})):'—','שמירה<i> אחרונה</i>']].map(([v,n])=>`<div><b>${v}</b> <span>${n}</span></div>`).join('')}</div>
+  <div id="attn"></div><div id="steps"></div>
+  <div class="dtop">${taskWin()}</div><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שכאן.</p>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
-  dashWait(m);
+  Tasks.tabs(m.querySelector('.wins'),taskTab,i=>{taskTab=i});dashWait(m);
 }
 function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.querySelector('#attn');
   if(!MosditLater.done)box().innerHTML='<p class="note" role="status">בודק מה דורש טיפול…</p>';
@@ -255,6 +259,7 @@ function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.quer
   ask()}
 /* the parts of the dashboard that come from files that load later. They are added when they come, so the dashboard does not wait */
 function dashLater(m){
+  MosditOverview.show(m.querySelector('#over'),{open:id=>{const t=topicById(id);return allowed(t)&&(!View.topicOff(id)||View.hot(id))},items:S.items,tasks:tasks()});
   MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:S.items,tasks:tasks()});
   MosditSteps.show(m.querySelector('#steps'),{may:id=>{const t=topicById(id);return !t||allowed(t)&&!View.topicOff(id)},items:S.items,toast});
   window.MosditErrors.notice(m.querySelector('.dtop'));
@@ -648,10 +653,10 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['file-drop','קליטת קבצים, זיהוי קובץ אקסל או CSV'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditShared.moves().length?[['org-move','העברה מהדפדפן לשרת']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
-  stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
+  stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=0;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();MosditShared.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
-    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});
+    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditOverview','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});
     window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',fill:fillFields,
   /* may this user open the screen? used by the guide (info.js) */

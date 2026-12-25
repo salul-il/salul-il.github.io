@@ -208,6 +208,6 @@ const network=(box,draw)=>{const esc=H.esc,today=Lic().todayIL(),rows=insts().ma
   box.querySelector('#dm').onchange=async e=>{const v=e.target.value;if(await H.put({kind:'docs',key:'docs-mail',topic:'docs',mail:v,ts:Date.now()}))H.toast('נשמר');draw('#dm')}};
 
 /* ---------- the dashboard and the search ---------- */
-window.MosditDocs=Object.freeze({evaluate,init:h=>{H=h;MosditAmuta.init(h)},clear(){MosditAmuta.clear();cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
+window.MosditDocs=Object.freeze({evaluate,openAt(k){tab=k},init:h=>{H=h;MosditAmuta.init(h)},clear(){MosditAmuta.clear();cur='';tab='docs';uid='';files=[];line=Promise.resolve()}});
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.docs=page;
 })();

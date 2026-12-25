@@ -59,5 +59,21 @@ function summary(list,today,cur){const H=holders(list,today),n=H.reduce((s,h)=>s
   return `<div class="twho" role="group" aria-label="מי מעכב"><span>${n===1?'משימה אחת מחכה':n+' משימות מחכות'} לגורם אחר:</span> ${H.map(h=>`<button class="link" type="button" data-hold="${h.id}" aria-pressed="${h.id===cur}">${h.name} (${h.n}${h.late?', '+(h.late===1?'אחת':h.late)+' באיחור':''})</button>`).join(' ')}${cur?' <button class="link" type="button" data-hold="">הצגת כל המשימות</button>':''}</div>`}
 const held=(t,id)=>stOf(t)==='wait'&&waitOf(t)===id;
 const note=t=>{const s=stOf(t);return [s==='done'?'בוצע':s==='wait'?'מחכה: '+WAIT[waitOf(t)]:s==='work'?'בטיפול':'פתוח',repOf(t)?'חוזרת '+REP[repOf(t)]:'',t.by?'אחראי: '+t.by:'',body(t)].filter(Boolean).join(' · ')};
-window.MosditTasks=Object.freeze({REP,repOf,missed,tick,undo,setDue,lastLine,details,change,holders,summary,held,note});
+/* The lists of tasks on the first screen are tabs where they do not fit side by side: a finger swipes between them, and a press or
+   the arrows do the same. The strip scrolls by itself (style.css), so here is only which list is open. The lists that are out of
+   sight are inert, so the Tab key and a screen reader do not wander into them. On a wide screen all are in sight, without tabs. */
+const WIDE='(min-width:1160px)';let jump=()=>{};
+function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1;
+  const mark=i=>{cur=i;keep(i);const all=matchMedia(WIDE).matches;B.forEach((b,j)=>{b.setAttribute('aria-selected',j===i);b.tabIndex=j===i?0:-1;const p=P[j];p.inert=!all&&j!==i;p.classList.toggle('on',j===i);
+    if(all)p.removeAttribute('role');else p.setAttribute('role','tabpanel')})};
+  /* right to left: the first list is at 0, and the next ones are at negative places */
+  const go=(i,now)=>{mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
+  const rest=()=>{if(!s.isConnected||matchMedia(WIDE).matches||!s.clientWidth)return;const i=Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/s.clientWidth));if(i!==cur)mark(i)};
+  if('onscrollend' in window)s.addEventListener('scrollend',rest);else s.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(rest,150)},{passive:true});
+  B.forEach((b,i)=>{b.onclick=()=>go(i);b.onkeydown=e=>{const n=B.length,k={ArrowLeft:(i+1)%n,ArrowRight:(i+n-1)%n,Home:0,End:n-1}[e.key];if(k==null)return;e.preventDefault();go(k);B[k].focus({preventScroll:true})}});
+  jump=p=>{if(P.includes(p))go(P.indexOf(p),true)};
+  mark(cur);new ResizeObserver(()=>{if(s.clientWidth!==width){width=s.clientWidth;go(cur,true)}}).observe(s);go(cur,true)}
+/* opens the list that a task is in, before the focus goes to it */
+const reveal=e=>{const p=e.closest('.win');if(p&&p.inert)jump(p)};
+window.MosditTasks=Object.freeze({tabs,reveal,REP,repOf,missed,tick,undo,setDue,lastLine,details,change,holders,summary,held,note});
 })();

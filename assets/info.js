@@ -139,6 +139,8 @@ function helpPage(m){
 const fits=x=>[['types',TYPES],['roles',ROLES]].every(([k,all])=>{const v=list(x.data[k]).filter(c=>all[c]);return !pref[k].length||!v.length||v.some(c=>pref[k].includes(c))});
 const mine=()=>MosditApp.tasks().filter(t=>isDay(t.due));
 const taskKey=(x,n)=>('d-'+x.key.replace(/^date:/,'').slice(0,50)+'-'+n.from);
+/* the dates to report by, without those that the user marked as done */
+const due=(day,span)=>upcoming(day,span).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
 function upcoming(day,span){const r=[];
   for(const x of of('date'))if(fits(x)){const n=next(x.data,day);if(n&&(span==null||days(day,n.from)<=span))r.push({x,n,at:n.from<day?day:n.from})}
   return r.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0)}
@@ -203,12 +205,12 @@ function head(m){
       const gd=box.querySelector('[data-gd]');if(gd)gd.onclick=()=>{helpAt=g.key};
       l.after(box)}}
   if(id==='dashboard'&&!m.querySelector('[data-soon]')&&of('date').length){const day=today();
-    const up=upcoming(day,SOON).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
+    const up=due(day,SOON);
     const s=document.createElement('section');s.className='panel info-soon';s.dataset.soon='1';
     const li=(name,at,hot,note)=>`<li><span class="t">${esc(name)}${note?` <span class="pill st-pending">${esc(note)}</span>`:''}</span><span class="${hot?'pill st-blocked':'note'}">${esc(at)}</span></li>`;
     const R=up.map(({x,n})=>li(x.data.title,left(n,day),days(day,n.from)<=WEEK,x.status==='unverified'?STATUS.unverified:''));
     s.innerHTML=`<h2>מועדים קרובים</h2>${R.length?`<ul class="tlist">${R.slice(0,8).join('')}</ul>`:'<p class="note">אין מועדים ב-30 הימים הקרובים.</p>'}<a href="#calendar">${R.length>8?`לכל המועדים (עוד ${R.length-8} בקרוב)`:'לכל המועדים'}</a>`;
-    const w=m.querySelector('.wins');if(w)w.before(s)}}
+    const w=m.querySelector('.wins');if(w)w.after(s)}}
 let eye=null;
 /* a screen may draw itself again (tabs, a saved item, data that arrived), so the top is put back when that happens */
 function watch(m){if(eye)eye.disconnect();eye=new MutationObserver(()=>head(m));eye.observe(m,{childList:true});head(m)}
@@ -222,6 +224,8 @@ const api=window.MosditInfo={
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
   stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';helpTab='';helpWord='';helpAt='';if(eye)eye.disconnect()},
   watch,head,has:id=>Object.hasOwn(PAGES,id),
+  /* the nearest date to report by, for the first screen: {title, from, left}. page: the calendar is open to this user */
+  async nearest(){await ready;const day=today(),r=due(day)[0];return {page:open().some(([id])=>id==='calendar'),next:r?{title:r.x.data.title,from:r.at,left:left(r.n,day)}:null}},
   nav:a=>open().map(([id,[,n]])=>a(id,n)).join(''),
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},

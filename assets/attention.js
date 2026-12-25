@@ -60,7 +60,7 @@ async function show(box,o){
     box.innerHTML=L.length?`<section class="panel attn" aria-labelledby="attnh" tabindex="-1">${html(L)}</section>`:'';
     if(open&&box.querySelector('details'))box.querySelector('details').open=true;
     if(had&&box.firstElementChild)box.firstElementChild.focus({preventScroll:true});
-    box.querySelectorAll('[data-attn]').forEach(b=>b.onclick=()=>{const t=document.querySelector(`#main [data-tk="${CSS.escape(b.dataset.attn)}"]`);if(t){t.focus();t.scrollIntoView({block:'center'})}});
+    box.querySelectorAll('[data-attn]').forEach(b=>b.onclick=()=>{const t=document.querySelector(`#main [data-tk="${CSS.escape(b.dataset.attn)}"]`);if(t){MosditTasks.reveal(t);t.focus();t.scrollIntoView({block:'center'})}});
     box.querySelectorAll('[data-tab]').forEach(a=>a.onclick=()=>({cash:MosditCash,monthly:MosditMonthly})[a.hash.slice(1)].openAt(a.dataset.tab));
     const l=box.querySelector('[data-later]');if(l)l.onclick=()=>{late();last=last.filter(x=>!x.later);draw([...base,...last])}};
   if(last.length||base.length)draw([...base,...last]);
