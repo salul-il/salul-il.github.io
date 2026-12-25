@@ -35,7 +35,7 @@ const row=(k,e,i)=>`<li data-i="${i}"><div class="t">${e.found?esc(e.name):`<lab
 const over=()=>st.max===1?'הרישיון כולל מוסד אחד. להוספה פונים למנהל המערכת.':`הרישיון כולל עד ${st.max} מוסדות. להוספה פונים למנהל המערכת.`;
 function picker(k){
   const s=STEPS[k],rows=st[k],b=box();
-  b.innerHTML=`<h1>${s.title}</h1><p class="note">${s.lead}</p>
+  b.innerHTML=`<h1>${s.title}</h1><p class="note">${s.lead} השם נלקח ממאגרי המידע הממשלתיים (<span dir="ltr">data.gov.il</span>).</p>
    <form class="view" id="se-add" novalidate><label class="f">${s.label}<textarea id="se-in" rows="1" maxlength="3000" dir="ltr" inputmode="numeric"></textarea></label>
    <button class="btn g wide" type="submit">זיהוי</button></form>
    ${rows.length?`<ul class="hist">${rows.map((e,i)=>row(k,e,i)).join('')}</ul>`:''}
@@ -106,7 +106,7 @@ function license(max,done){st={step:'owners',owners:st?st.owners:[],list:st?st.l
 /* o: {id,kind,name}. b: where to draw. done(saved). later: a button that puts it off */
 function body(b,o,done,later){
   const own=o.kind==='owner',k=own?'owners':'list',s=STEPS[k];let got=null;
-  b.innerHTML=`<${later?'h1':'h3'}>${own?'מספר העמותה או החברה':'סמל המוסד'}: ${esc(o.name)}</${later?'h1':'h3'}><p class="note">מקלידים את המספר, והפרטים מגיעים מהמאגר הציבורי. אחרי השמירה רק מנהל המערכת יכול לשנות את המספר.</p>
+  b.innerHTML=`<${later?'h1':'h3'}>${own?'מספר העמותה או החברה':'סמל המוסד'}: ${esc(o.name)}</${later?'h1':'h3'}><p class="note">מקלידים את המספר, והפרטים מגיעים ממאגרי המידע הממשלתיים (<span dir="ltr">data.gov.il</span>). אחרי השמירה רק מנהל המערכת יכול לשנות את המספר.</p>
    <form class="view" novalidate><label class="f">${s.label}<input data-reg maxlength="12" dir="ltr" inputmode="numeric" autocomplete="off"></label><div data-got></div><p class="msg" role="alert"></p>
    <button class="btn wide" type="submit">זיהוי</button></form>${later?'<button class="link" type="button" data-later>אמלא אחר כך</button>':''}`;
   const q=x=>b.querySelector(x),inp=q('[data-reg]'),z=q('[role=alert]'),btn=q('[type=submit]'),box=q('[data-got]');
@@ -142,7 +142,7 @@ function fill(no,name,kind=()=>'owner'){
     p.textContent='מזהה…';const was=no.value,r=(await (own?MosditRegistry.owners([w]):MosditRegistry.schools([w]))).get(w)||{status:'error'};
     if(no.value!==was||!p.isConnected)return;
     if(r.status==='found'&&!name.value.trim())name.value=auto=r.name.slice(0,120);
-    p.textContent=r.status!=='found'?info(r):[plain(name.value)===plain(r.name)?'זוהה במאגר הציבורי':'במאגר רשום: '+r.name,info(r)].filter(Boolean).join(' · ')})}
+    p.textContent=r.status!=='found'?info(r):[plain(name.value)===plain(r.name)?'זוהה':'במאגר רשום: '+r.name,info(r),'מקור: data.gov.il'].filter(Boolean).join(' · ')})}
 /* Nothing typed here stays on the screen for the next person who signs in on this computer. */
 function reset(){st=null;asking=false;const b=box();if(b)b.innerHTML=''}
 
@@ -159,7 +159,7 @@ async function check(el,list){
   const norm=plain,[own,sch]=await Promise.all([MosditRegistry.owners(nos),MosditRegistry.schools(list.map(e=>e.code))]);
   const line=(no,name,r,tag='')=>`<li><div class="t">${esc(name||no)}<small><span dir="ltr">${esc(no)}</span>${tag} · ${esc(r.status==='found'?(norm(r.name)===norm(name)?['תואם למאגר',r.type,r.city,r.state].filter(Boolean).join(' · '):'במאגר רשום שם אחר: '+r.name):r.status==='none'?'לא נמצא במאגר':'לא נבדק, אין תשובה מהמאגר')}</small></div></li>`;
   const out=nos.map(n=>line(n,list.find(e=>e.amuta===n).amuta_name,own.get(n),MosditValidate.badge('amuta',n))).concat(list.map(e=>line(e.code,e.name,sch.get(e.code))));
-  el.querySelector('.note').outerHTML=`<ul class="hist">${out.join('')}</ul>`;
+  el.querySelector('.note').outerHTML=`<ul class="hist">${out.join('')}</ul><p class="note">המקור: מאגרי המידע הממשלתיים (<span dir="ltr">data.gov.il</span>).</p>`;
 }
 window.MosditSetup=Object.freeze({open,license,licensed:()=>!!st&&st.licensed,entry,asking:()=>asking,body,fill,reset,withRequest,check});
 })();

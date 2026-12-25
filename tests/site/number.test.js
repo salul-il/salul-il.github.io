@@ -56,7 +56,7 @@ test('put off: work goes on, not asked again on a refresh, asked at the next sig
   const u = await S.server.addUser({ modules: ['vat'], max_institutions: 1, institutions: [] }), { c, p } = await enter(u);
   await p.click('#se-later'); await inside(p); await p.reload(); await inside(p); const tab = await c.newPage(); await tab.goto(S.HOME); await inside(tab); await tab.close();
   await S.show(p, 'license'); await p.fill('[data-i=code]', '123456'); await p.press('[data-i=code]', 'Tab'); await p.waitForFunction(n => document.querySelector('[data-i=name]').value === n, SCHOOL);
-  assert.match(await p.locator('#li-add').innerText(), /זוהה במאגר/);
+  assert.match(await p.locator('#li-add').innerText(), /זוהה.*data\.gov\.il/);
   silent = true; await p.fill('[data-i=name]', 'שם שהוקלד'); await p.fill('[data-i=code]', '222222'); await p.press('[data-i=code]', 'Tab'); await p.waitForFunction(() => /אין כרגע תשובה/.test(document.querySelector('#li-add').textContent));
   assert.equal(await p.inputValue('[data-i=name]'), 'שם שהוקלד'); silent = false; await looked(p, 'license page');
   await p.evaluate(() => window.Backend.signOut()); await p.waitForSelector('#v-login:not([hidden])'); await c.close();
