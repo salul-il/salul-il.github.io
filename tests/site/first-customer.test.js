@@ -21,7 +21,7 @@ const one = async (sql, ...v) => (await root.query(sql, v)).rows[0];
 const today = async (n = 0) => (await one('select public.today_il() + $1::int as d', n)).d;
 const shown = d => d.split('-').reverse().join('/');
 /* a row far down a long list has no text until it is on the screen (content-visibility in style.css) */
-const text = async (p, s) => { await p.locator(s).first().scrollIntoViewIfNeeded(); return (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim(); };
+const text = async (p, s) => { await p.locator(s).first().scrollIntoViewIfNeeded().catch(() => 0); return (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim(); };
 /* the answer of the server may arrive a moment later */
 const shows = async (p, s, want) => {
   let v = '';
