@@ -69,6 +69,17 @@ test('bank details and identity numbers never leave in such a file', async () =>
   await p.close();
 });
 
+test('private details of a person stay out of sentences and tables too', async () => {
+  const p = await open('vat');
+  for (const id of ['students', 'people', 'vat']) {
+    const t = await p.evaluate(id => { const m = document.createElement('div'); document.querySelector('#main').append(m);
+      m.innerHTML = '<p>דוגמה, מספר זהות 000001008, passport number AB123456, עמותה 580000008</p><table><tr><th>שם</th><th>לידה</th></tr><tr><td>דוגמה 000001008</td><td>01/02/2015</td></tr></table><label class="f">טלפון<input value="0501234567"></label><label class="f">סכום<input value="1,234,567"></label>';
+      const r = JSON.stringify(MosditTakeout.collect(m, id)); m.remove(); return r; }, id);
+    assert.doesNotMatch(t, /000001008|AB123456/, id); assert.match(t, /580000008/); assert.match(t, /1,234,567/); if (id !== 'vat') assert.doesNotMatch(t, /2015|0501234567/, id);
+  }
+  await p.close();
+});
+
 test('PDF and print open the print window once, and a screen with a page of its own prints that page', async () => {
   const p = await open('monthly'); await p.waitForSelector('#mpr:not([disabled])'); await p.evaluate(() => { window.n = 0; window.print = () => { window.n++; window.t = document.title; }; document.querySelector('#mpr').addEventListener('click', () => { window.own = (window.own || 0) + 1; }); });
   await p.click('.tout > button'); await p.click('[data-out=pdf]'); await p.waitForFunction(() => window.n === 1); assert.equal(await p.evaluate(() => window.own), 1);

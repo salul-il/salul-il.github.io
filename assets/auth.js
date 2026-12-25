@@ -102,7 +102,7 @@ function lock(view){
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
   show(view);
 }
-let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false;
+let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false,setupOf='';
 async function unlock(){
   MosditSetup.reset();
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
@@ -122,9 +122,11 @@ let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden)lock('login');return}
+  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
-  if(started&&idle(IDLE_MIN))return expire();
+  if(entered()&&idle(IDLE_MIN))return expire();
+  /* another account signed in from another tab: what was typed in the wizard belongs to the one before */
+  if(setupOf!==s.user.id){setupOf=s.user.id;if(!$('#v-setup').hidden)lock('login')}
   span=Backend.sessionSpan(s);
   if(capLeft()<=0)return expireCap();
   const a=await Backend.aal();
@@ -178,6 +180,7 @@ async function doEvaluate(){
   /* The number of the institution, for whoever got a license without going through the wizard, or manages an owner or an
      institution that was opened without its number. Asked at the entrance only, never in the middle of work. */
   if(!started&&!MosditDemo.on&&pr.role!=='admin'&&putOff()!==s.user.id){
+    IDLE_MIN=idleOf(s.user);
     const open=!$('#auth').hidden&&!$('#v-setup').hidden,after=t=>sent=>{if(sent)toast(t);else putOff(s.user.id);evaluate()};
     if(lic&&!(pr.institutions||[]).length&&pr.max_institutions>0){
       if(open&&MosditSetup.licensed())return; // on every return to the tab: keep what was typed
@@ -315,6 +318,8 @@ $('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('lo
 const SEEN='mosdit-seen';
 let last=Date.now(),wrote=0;
 const lastSeen=()=>{let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}return Math.min(Date.now(),Math.max(v,last))};
+/* inside the system, or at the question about the number: one press from there opens the system, so the time counts there too */
+const entered=()=>started||!$('#auth').hidden&&!$('#v-setup').hidden&&(MosditSetup.licensed()||MosditSetup.asking());
 const idle=min=>Date.now()-lastSeen()>min*60000;
 function seenNow(){last=Date.now();wrote=last;try{localStorage.setItem(SEEN,String(last))}catch(e){}}
 let expiring=false;
@@ -325,7 +330,7 @@ async function expire(why){
   lock('login');msg(why||'נותקת אחרי '+min+' דקות ללא פעילות.',true);
 }
 // The first click after a long break locks the system; it does not extend the session.
-const touch=()=>{if(started&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
+const touch=()=>{if(entered()&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
 /* On page load: a session left in a closed browser ends once the user's idle time has passed.
    A return from Google or from a mail link (?code=) is a new sign-in, not an old session. */
 async function endStaleSession(){
@@ -336,7 +341,7 @@ async function endStaleSession(){
   if(idle(IDLE_MIN))await expire();
 }
 for(const ev of ['pointerdown','keydown','wheel','touchstart'])addEventListener(ev,touch,{passive:true});
-setInterval(()=>{if(started&&idle(IDLE_MIN))expire()},30000);
+setInterval(()=>{if(entered()&&idle(IDLE_MIN))expire()},30000);
 
 /* ---------- longest sign-in: warnings and the end ---------- */
 /* Seconds left, from the times in the token (server clock) and the device clock. The device's estimate is kept within what

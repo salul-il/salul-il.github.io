@@ -99,6 +99,15 @@ test('the admin: a number brings its name in the form of a license and of an own
   await p.selectOption('[data-k=kind]', 'institution'); await p.fill('[data-k=name]', ''); await p.fill('[data-k=code]', '123456'); await p.press('[data-k=code]', 'Tab'); await p.waitForFunction(n => document.querySelector('[data-k=name]').value === n, SCHOOL); S.clean(); await c.close();
 });
 
+test('the question at the entrance is locked after a break like every screen, and is not handed to another account', async () => {
+  const add = max_institutions => S.server.addUser({ modules: ['vat'], max_institutions, institutions: [] }), a = await add(5), b = await add(1), c = await S.context({ realClock: true }); await registry(c); await c.clock.install();
+  const sign = async (p, u) => { await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.clock.runFor(50); await p.fill('#li-email', u.email); await p.fill('#li-pass', stub.PASSWORD); await p.click('#v-login button[type=submit]'); await p.waitForSelector('#se-later'); };
+  const p = await c.newPage(); await p.goto(S.HOME); await sign(p, a); await p.fill('#se-in', '580000008'); await p.click('#se-add button'); await shows(p, '#setup-box li', OWNER);
+  const tab = await c.newPage(); await tab.goto(S.HOME); await tab.waitForSelector('#se-out'); await tab.click('#se-out'); await tab.waitForSelector('#v-login:not([hidden])'); await sign(tab, b);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForFunction(() => document.querySelector('#se-later') && !document.querySelector('#setup-box li'));
+  await tab.clock.fastForward('01:30:00'); await tab.waitForSelector('#v-login:not([hidden])'); assert.equal(await tab.locator('#se-later').count(), 0); S.clean(); await c.close();
+});
+
 test('without identify-org.sql nobody is stopped', async () => {
   const id = await org('owner', null, 'בעלות בלי קובץ ' + Date.now()), u = await manager(id); const { c, p } = await enter(u); await inside(p); await S.show(p, 'account'); await connect(p, u);
   await c.route(/rpc\/identify_org/, r => r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"PGRST202","message":"Could not find the function"}' }));

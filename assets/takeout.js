@@ -20,7 +20,11 @@ const MONEY=['payments','payees','transfers'],cover=(s,name)=>/סכום|₪/.tes
 /* HIDE: actions, explanations and the list of saved calculations, as on paper (style.css, @media print) */
 const ID=/^(מזהה|מספר מזהה|מס[׳']? מזהה|(מספר |מס[׳'] )?(ה?זהות|ת[״"]?ז|דרכון)|ח[״"]?פ|IBAN)(?![א-ת])/,BANK=/^(בנק|סניף|חשבון|(מספר|מס[׳']) (ה?סניף|ה?חשבון)|קוד (ה?בנק|מוסד))(?![א-ת])/;
 const PAY=['payments','payees','transfers','people','team'];
-const secret=(id,name)=>id!=='ids'&&(ID.test(name)||PAY.includes(id)&&BANK.test(name));
+/* private details of pupils and workers: they stay on the screen, or go in the file with a password */
+const PEOPLE=['students','pupils','people','team'],HOME=/^(לידה|תאריך (ה?לידה)|טלפון|מייל|רחוב|יישוב|מיקוד|כתובת)(?![א-ת])/;
+const secret=(id,name)=>id!=='ids'&&(ID.test(name)||PAY.includes(id)&&BANK.test(name)||PEOPLE.includes(id)&&HOME.test(name));
+/* an identity number inside a sentence, such as a letter: after its name, or 9 digits with a right check digit (not of an association or a company) */
+const noId=s=>s.replace(/((?:זהות|ת[״"]ז|דרכון|\bID(?: number| no\.?)?|\bpassport(?: number| no\.?)?)[:\s]*)[\dA-Z]*\d{4,}/gi,'$1•••').replace(/(?<!\d)\d{9}(?!\d)/g,x=>/^5[0-9]/.test(x)||!MosditValidate.check('id',x).ok?x:'•••');
 const HIDE='script,style,svg,canvas,iframe,.vh,.noprint,.tout,.info-head,.trail,.tbar,.bar,.demorow,[hidden],[type=hidden],[type=file],[type=password],input[type=submit],input[type=button],button.x,.btn:not(.pkb),.sec:has(>#hist),button.link:not([data-fo],[data-sv],[data-go],[data-ko],[data-attn],[data-net],[data-rd])';
 const shown=e=>!e.matches(HIDE)&&(!e.checkVisibility||e.checkVisibility());
 const CTRL='input,select,textarea',BLOCK='h1,h2,h3,h4,table,dl,p,ul,ol,li,div,section,form,fieldset,label,details,article,'+CTRL;
@@ -67,6 +71,7 @@ function collect(m,id){
   walk(m);flush();
   /* the line under the title explains the screen and is not part of the data; a heading with nothing under it is left out */
   const lead=m.querySelector('.lead'),L=lead?squash(text(lead)):'';
+  if(id!=='ids')for(const b of B){for(const k of ['p','h'])if(b[k])b[k]=noId(b[k]);if(b.rows)b.rows=b.rows.map(x=>x.map(noId))}
   if(MONEY.includes(id))for(const b of B){for(const k of ['p','h'])if(b[k])b[k]=cover(b[k],'');
     if(b.rows)b.rows=b.rows.map(x=>x.map((c,i)=>b.pairs?i?cover(c,x[0]):c:cover(c,b.head[i])))}
   return B.filter(b=>!b.p||b.p!==L).filter((b,i,A)=>!b.h||A[i+1]&&!A[i+1].h)}
