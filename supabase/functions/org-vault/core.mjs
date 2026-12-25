@@ -85,10 +85,12 @@ const gan=o=>{const w=obj(obj(o).w),r={};for(const k of ['t1','t2','tf','a1','a2
   return {w:r,gans:many(o.gans,60,x=>({id:key(x.id),...pick(x,{name:80}),off:whole(x.off,5)}))}};
 /* the days of somebody who works by the clock (clockOf in assets/timetable.js): from, until, and the break in minutes */
 const TIME=/^(([01]\d|2[0-3]):[0-5]\d)?$/,clock=l=>{if(!Array.isArray(l)||l.length!==6)bad();return l.map(x=>({a:has(TIME,obj(x).a),b:has(TIME,x.b),r:has(/^\d{0,3}$/,x.r)}))};
+/* the weekly hours that were allotted to the institution, as typed (allotted in assets/timetable.js), and the kinds counted against them */
+const std=o=>({h:/^\d{1,6}(\.\d{1,2})?$/.test(obj(o).h)?String(o.h):bad(),t:Array.isArray(o.t)&&o.t.length<=4&&o.t.every(k=>/^(front|ind|stay|role)$/.test(k))?o.t.map(String):bad()});
 /* a whole version of the timetable, field by field */
 MORE.hours=o=>{if(!Array.isArray(o.hours)||o.hours.length!==6||!o.hours.every(h=>Number.isInteger(h)&&h>=0&&h<=14))bad();
   const slots=Object.entries(obj(o.slots));if(slots.length>12000)bad();
-  return small({vid:key(o.vid),hours:o.hours,...(o.gan?{gan:gan(o.gan)}:{}),classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
+  return small({vid:key(o.vid),hours:o.hours,...(o.gan?{gan:gan(o.gan)}:{}),...(o.std?{std:std(o.std)}:{}),classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
     staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),...(p.clock?{clock:clock(p.clock)}:{}),
       roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8}))})),
     slots:Object.fromEntries(slots.map(([k,s])=>{if(!/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)||!/^(front|ind|stay|role)$/.test(obj(s).t))bad();return [k,{t:s.t,c:key(s.c,true),...pick(s,{b:80})}]})),

@@ -207,6 +207,12 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
   r=await put('v_head','schedule',[{data:{name:'2025-09-01',pub:'1'},hidden:VC}]);const at=r.rows[0].id;r=await open('v_head',[at],'view','schedule');check('clock hours come back as they were',JSON.stringify(r.rows[0].hidden.staff[0].clock)===JSON.stringify(W)&&!('clock' in r.rows[0].hidden.staff[1]),r);
   link('v_head','v_teacher','p1');r=await mine('v_teacher');check('a person sees their own days',JSON.stringify(r.rows[0].clock)===JSON.stringify(W),r);
   link('v_head','v_teacher','p2');r=await mine('v_teacher');check('and nobody else does',r.rows.length===1&&!/clock|16:00/.test(JSON.stringify(r)),r);link('v_head','v_teacher',null);db(`delete from public.vault_records where id='${at}'`)}
+ /* the hours that were allotted to the institution: kept as typed, checked, and never shown to a teacher */
+ {const std={h:'320.5',t:['front','ind']},VS={...V,vid:'vs',std};
+  for(const [n,x] of [['text',{h:'<b>',t:[]}],['a number and not text',{h:-3,t:[]}],['an unknown kind',{h:'5',t:['x']}],['no kinds',{h:'5'}],['not an object',['5']]])
+   refused('allotted hours: '+n,await put('v_head','schedule',[{data:{name:'2025-09-01'},hidden:{...VS,std:x}}]),'bad request');
+  r=await put('v_head','schedule',[{data:{name:'2025-09-01',pub:'1'},hidden:{...VS,std:{...std,extra:'x'}}}]);const at=r.rows[0].id;r=await open('v_head',[at],'view','schedule');check('allotted hours come back as they were',JSON.stringify(r.rows[0].hidden.std)===JSON.stringify(std),r);
+  link('v_head','v_teacher','p1');r=await mine('v_teacher');check('a teacher does not get them',r.rows.length===1&&!/320|std/.test(JSON.stringify(r)),r);link('v_head','v_teacher',null);db(`delete from public.vault_records where id='${at}'`)}
  r=await mine('v_teacher');check('a teacher who is not linked gets nothing',r.linked===false&&r.rows.length===0&&Object.keys(r).length===3,r);
  check('a teacher does not link themselves',/not allowed/.test(link('v_teacher','v_teacher','p1').err||''));
  check('nor does staff with other fields',/not allowed/.test(link('v_office','v_teacher','p1').err||'')&&/not allowed/.test(as('v_office',`select public.vault_people_list('${A1}')`).err||''));

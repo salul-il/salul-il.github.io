@@ -19,6 +19,13 @@ const newData=()=>{const v=newVersion();return {v:1,cur:v.id,versions:[v]}};
 /* Hours that are inside the current days and hours, of staff and classes that exist. */
 function slotsOf(v){const st=new Set(v.staff.map(x=>x.id)),cl=new Set(v.classes.map(x=>x.id));
   return Object.entries(v.slots).map(([k,o])=>{const [s,d,h]=k.split('|');return {s,d:+d,h:+h,...o}}).filter(x=>st.has(x.s)&&x.h<=(v.hours[x.d]||0)&&(x.t!=='front'||cl.has(x.c))).sort((a,b)=>a.d-b.d||a.h-b.h)}
+/* The weekly hours that were allotted to the institution (the standard hours), as typed: v.std is {h: how many, t: the kinds of
+   hour that the user counts against them}. Nothing is calculated about the allotment itself. It belongs to a school year, so
+   every version of the year holds the same (the setup tab writes to all of them), and a new year starts without it.
+   {has, kinds, placed: hours of these kinds in this version, left: what was not placed yet, below zero when more were placed} */
+const KINDS=Object.keys(TN),cleanStd=s=>{const h=Math.round((+(s||{}).h||0)*100)/100;return h>0&&h<1e6?{h:String(h),t:KINDS.filter(k=>Array.isArray(s.t)&&s.t.includes(k))}:null};
+function allotted(v){const s=cleanStd(v.std);if(!s)return null;const placed=slotsOf(v).filter(x=>s.t.includes(x.t)).length;return {has:+s.h,kinds:s.t,placed,left:Math.round((+s.h-placed)*100)/100}}
+const leftText=(a,f)=>!a.kinds.length?'לא נבחר איזה שעות להשוות.':a.left>0?`נותרו לשיבוץ: ${f(a.left)}`:a.left<0?`שובצו מעבר להקצאה: ${f(-a.left)}`:'שובצו בדיוק השעות שהוקצו.';
 /* A class with more than one teacher in the same hour (may be on purpose, when a class is split into groups). */
 function clashes(v){const by={};slotsOf(v).filter(x=>x.t==='front').forEach(x=>{const k=x.c+'|'+x.d+'|'+x.h;(by[k]=by[k]||[]).push(x)});return Object.values(by).filter(a=>a.length>1)}
 /* the hours of each person. Going over all the hours again for every person froze the screen in a large institution */
@@ -90,6 +97,7 @@ function clean(d){
         roles:(p.roles||[]).map(r=>({id:tx(r.id,12),name:tx(r.name),pct:tx(r.pct,8),hours:tx(r.hours,8)})),bagrut:(p.bagrut||[]).map(b=>({subj:tx(b.subj),total:tx(b.total,8),taught:tx(b.taught,8),pupils:tx(b.pupils,8),share:tx(b.share,8),hours:tx(b.hours,8)}))})),
       ...MosditScope.kept(v),...(v.draft===true?{draft:true}:{}),...(v.pub===true?{pub:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),...(v.gan?{gan:cleanGan(v.gan,id,tx)}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
     for(const [k,s] of Object.entries(v.slots||{}))if(/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)&&s&&TN[s.t])o.slots[k]={t:s.t,c:id(s.c)||'',b:tx(s.b)};
+    const std=cleanStd(v.std);if(std)o.std=std;
     return o});
   if(vs.some(x=>!x))return null;return {v:1,cur:vs.some(x=>x.id===d.cur)?d.cur:vs[0].id,versions:vs}}
 
@@ -106,7 +114,7 @@ const yearsOf=(D,y)=>MosditScope.bodies(D.versions.filter(v=>!empty(v))).map(key
 function yearOf(D,y,key){const of=k=>D.versions.filter(v=>yearNum(v)===k&&!empty(v)&&inBody(v,key)),now=of(y),d=now.find(v=>v.draft),src=of(y-1).filter(v=>!v.draft).pop();
   return d?{state:'draft',v:d}:now.length?{state:'on',v:now[now.length-1]}:src?{state:'can',v:src}:{state:'none'}}
 /* a draft version from 1 September, copied from the last version of the previous year, which stays as it is */
-function nextYear(D,y){yearsOf(D,y).filter(x=>x.state==='can').forEach(x=>{const c=JSON.parse(JSON.stringify(x.v));delete c.lock;delete c.pub;
+function nextYear(D,y){yearsOf(D,y).filter(x=>x.state==='can').forEach(x=>{const c=JSON.parse(JSON.stringify(x.v));delete c.lock;delete c.pub;delete c.std;
   Object.assign(c,{id:uid(),from:(y-1)+'-09-01',to:y+'-06-30',acts:[],draft:true});D.versions.push(c)});D.versions.sort((a,b)=>a.from<b.from?-1:1)}
 function activate(D,y,date){const d=D.versions.filter(v=>v.draft&&yearNum(v)===y);if(!d.length)return;d.forEach(v=>{delete v.draft});const B=MosditScope.bodies(d);D.versions.filter(v=>yearNum(v)===y-1&&B.includes(MosditScope.bodyOf(v))).forEach(v=>{v.lock=date})}
 function dropDraft(D,y){const l=D.versions.filter(v=>!(v.draft&&yearNum(v)===y));if(l.length){D.versions=l;if(!l.some(v=>v.id===D.cur))D.cur=l[l.length-1].id}}
@@ -155,16 +163,23 @@ function board(m,t,H,X){
   setup(){const v=V();B().innerHTML=`<div class="panel"><h2>גרסת המערכת</h2><p class="note">המערכת משתנה במהלך השנה. לכל גרסה יש תאריך התחלה וסיום, והגרסאות הקודמות נשמרות.</p>
     <div class="fl"><label class="f">בתוקף מ-<input id="vf" type="date" value="${v.from}"></label><label class="f">עד<input id="vt" type="date" value="${v.to}"></label></div>
     <div class="row"><label class="f">גרסה חדשה מתאריך<input id="vn" type="date"></label><button class="btn g" id="va" type="button">העתקה לגרסה חדשה</button>${A().length>1?'<button class="btn g" id="vd" type="button" data-ask="גרסת המערכת הזו">מחיקה</button>':''}</div><p class="note warnline" id="vw"></p></div>
+    <div class="sec panel"><h2>הקצאת שעות התקן</h2><p class="note">מספר השעות השבועיות שהוקצו למוסד ל${MosditCohort.HEB[yearNum(v)]?'שנת '+MosditCohort.HEB[yearNum(v)]:'שנה הזו'}, כפי שקיבלתם. המערכת לא מחשבת את התקן, ורק מציגה את ההפרש מול השעות ששובצו. המספר משותף לכל הגרסאות של אותה שנה.</p>
+    <div class="fl"><label class="f">שעות שבועיות שהוקצו<input id="sh" inputmode="decimal" maxlength="9" value="${esc((v.std||{}).h||'')}"></label></div><div class="row" role="group" aria-label="איזה שעות ששובצו להשוות להקצאה">${TYPES.map(([k,n])=>`<label class="check"><input type="checkbox" data-sk="${k}" ${!v.std||v.std.t.includes(k)?'checked':''}><span>${n}</span></label>`).join('')}</div>
+    <p id="sl0" role="status"></p><p class="note">מסמנים רק את סוגי השעות שההקצאה כוללת. שעות בגרות ושעות לפי שעון לא נספרות כאן.</p></div>
     <div class="sec panel"><h2>שעות פעילות בכל יום</h2><div class="fl">${DAYS.map((n,i)=>`<label class="f">יום ${n}<input type="number" min="0" max="14" data-hr="${i}" value="${v.hours[i]}"></label>`).join('')}</div></div>
     <div class="sec panel"><h2>כיתות (${v.classes.length})</h2><div class="row"><label class="f">שמות הכיתות, מופרדים בפסיק<input id="cn"></label><button class="btn g" id="ca" type="button">הוספה</button></div>
     <div class="chips">${v.classes.map(c=>`<span class="chip">${esc(c.name)} <button type="button" data-cd="${c.id}" data-ask="${esc(c.name)}" aria-label="הסרת ${esc(c.name)}">×</button></span>`).join('')||'<span class="note">עוד אין כיתות.</span>'}</div></div>
     <div class="sec panel"><h2>פעילות מחוץ לשעות הלימודים</h2><p class="note">מסיבות, אסיפות הורים וכדומה. מופיעה במערכת האישית, ולא נספרת בהיקף המשרה.</p>
     <div class="fl"><label class="f">שם הפעילות<input id="an"></label><label class="f">תאריך<input id="ad" type="date"></label><label class="f">שעות<input id="ah" inputmode="decimal"></label><label class="f">למי<select id="aw"><option value="">כל העובדים</option>${opt(v.staff.map(x=>[x.id,esc(x.name)]))}</select></label></div>
     <div class="row"><button class="btn g" id="aa" type="button">הוספה</button></div>${v.acts.length?`<ul class="vlist">${v.acts.map((a,i)=>`<li>${esc(a.name)}, ${show(a.date)}${num(a.hours)?', '+n2(num(a.hours))+' שעות':''}, ${a.who?esc((v.staff.find(x=>x.id===a.who)||{}).name||''):'כל העובדים'} <button class="link" type="button" data-ax="${i}" data-ask="${esc(a.name)}">הסרה</button></li>`).join('')}</ul>`:''}</div>`;
+    const left=()=>{const a=allotted(v);$('#sl0').textContent=a?(a.kinds.length?`הוקצו ${n2(a.has)}, שובצו ${n2(a.placed)}. `:'')+leftText(a,n2)+(a.kinds.length&&a.left?'.':''):''};left();
+    const keepStd=()=>{const s=cleanStd({h:num($('#sh').value),t:[...B().querySelectorAll('[data-sk]')].filter(x=>x.checked).map(x=>x.dataset.sk)});
+      near(v).filter(x=>yearNum(x)===yearNum(v)).forEach(x=>{if(s)x.std={h:s.h,t:[...s.t]};else delete x.std});save();left()};
+    $('#sh').onchange=e=>{keepStd();e.target.value=(v.std||{}).h||''};B().querySelectorAll('[data-sk]').forEach(i=>i.onchange=()=>{if(v.std)keepStd()});
     const over=()=>{const L1=near(v).filter(x=>x!==v&&x.from<=v.to&&v.from<=x.to);$('#vw').textContent=v.to<v.from?'תאריך הסיום מוקדם מתאריך ההתחלה.':L1.length?'התאריכים חופפים לגרסה אחרת. בימים האלה קובעת הגרסה שהתחילה מאוחר יותר.':''};over();
     $('#vf').onchange=e=>{if(e.target.value){v.from=e.target.value;save();head();over()}};$('#vt').onchange=e=>{if(e.target.value){v.to=e.target.value;save();head();over()}};
     $('#va').onclick=()=>{const d=$('#vn').value;if(!d||d<=v.from){toast('בחרו תאריך אחרי תחילת הגרסה הזו');return}
-      const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;delete c.lock;delete c.pub;if(c.to<d)c.to=d;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
+      const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;delete c.lock;delete c.pub;if(c.to<d)c.to=d;if(yearNum(c)!==yearNum(v))delete c.std;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
     if($('#vd'))$('#vd').onclick=()=>{D.versions=D.versions.filter(x=>x!==v);const l=A();D.cur=l[l.length-1].id;save();draw()};
     B().querySelectorAll('[data-hr]').forEach(i=>i.onchange=()=>{v.hours[+i.dataset.hr]=Math.min(14,Math.max(0,Math.round(num(i.value))));i.value=v.hours[+i.dataset.hr];save()});
     $('#ca').onclick=()=>{const a=$('#cn').value.split(/[,\n]/).map(x=>x.trim().slice(0,80)).filter(x=>x&&!v.classes.some(c=>c.name===x));[...new Set(a)].forEach(x=>v.classes.push({id:uid(),name:x}));if(a.length){save();draw()}};
@@ -338,5 +353,5 @@ function timetable(m,t,H){const L=window.LocalFiles;m.innerHTML=H.topicHead(t)+'
       b.go(v.id,'plan');return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={board,gridOf,TN,DAYS,inForce,slotText,GAN,ganWeek,slotsOf,clashes,planOf,clockOf,clockWeek,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={board,gridOf,TN,DAYS,inForce,slotText,GAN,ganWeek,slotsOf,allotted,leftText,clashes,planOf,clockOf,clockWeek,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();
