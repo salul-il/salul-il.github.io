@@ -31,23 +31,26 @@ async function bytes(file){if(file.size>MAX)throw fail('big','הקובץ גדו�
 /* the text of a chosen file that this site made itself, such as a backup */
 const textOf=async file=>new TextDecoder().decode(await bytes(file));
 
-/* ---- xlsx: a zip of XML files ---- */
-async function unzip(buf){
-  const d=new DataView(buf),u=new Uint8Array(buf),out={};let e=buf.byteLength-22,total=0;
-  const count=n=>{total+=n;if(total>MAXTEXT)throw tooBig()};
+/* ---- zip: the files inside, each as a stream of bytes ---- */
+function entries(buf){
+  const d=new DataView(buf),u=new Uint8Array(buf),out=[];let e=buf.byteLength-22;
   while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;
   if(e<0)throw broken();
   let p=d.getUint32(e+16,true);const n=d.getUint16(e+10,true);
   for(let i=0;i<n;i++){
-    const method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true),at=d.getUint32(p+42,true);
-    out[new TextDecoder().decode(u.subarray(p+46,p+46+nl)).replace(/^\//,'')]=async()=>{
-      const s=at+30+d.getUint16(at+26,true)+d.getUint16(at+28,true),raw=u.subarray(s,s+size);
-      if(!method){count(raw.length);return new TextDecoder().decode(raw)}
-      const rd=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),td=new TextDecoder();let t='';
-      for(;;){const {done,value}=await rd.read();if(done)return t+td.decode();
-        try{count(value.length)}catch(err){rd.cancel().catch(()=>{});throw err}
-        t+=td.decode(value,{stream:true})}};
+    const locked=(d.getUint16(p+8,true)&1)===1,method=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),xl=d.getUint16(p+30,true),cl=d.getUint16(p+32,true),at=d.getUint32(p+42,true);
+    out.push({name:new TextDecoder().decode(u.subarray(p+46,p+46+nl)).replace(/^\//,''),locked,method,
+      stream(){const s=at+30+d.getUint16(at+26,true)+d.getUint16(at+28,true),b=new Blob([u.subarray(s,s+size)]).stream();return method?b.pipeThrough(new DecompressionStream('deflate-raw')):b}});
     p+=46+nl+xl+cl}
+  return out;
+}
+/* ---- xlsx: a zip of XML files ---- */
+function unzip(buf){const out={};let total=0;
+  for(const f of entries(buf))out[f.name]=async()=>{
+    const rd=f.stream().getReader(),td=new TextDecoder();let t='';
+    for(;;){const {done,value}=await rd.read();if(done)return t+td.decode();
+      if((total+=value.length)>MAXTEXT){rd.cancel().catch(()=>{});throw tooBig()}
+      t+=td.decode(value,{stream:true})}};
   return out;
 }
 /* is a cell with this number format a date? id: the number of the format, code: its text when the file has one */
@@ -57,7 +60,7 @@ const els=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
 const kids=(n,t)=>{const o=[];for(let c=n.firstElementChild;c;c=c.nextElementSibling)if(c.localName===t)o.push(c);return o};
 async function xlsx(buf){try{return await workbook(buf)}catch(e){throw e.user?e:broken()}}
 async function workbook(buf){
-  const G=gauge(),z=await unzip(buf),xml=async p=>{if(!z[p])return null;const t=tags(await z[p]());
+  const G=gauge(),z=unzip(buf),xml=async p=>{if(!z[p])return null;const t=tags(await z[p]());
     if(/<!DOCTYPE/i.test(t.slice(0,2000)))throw broken(); // Excel never writes one; it can only be there to blow up the text
     await rest();return new DOMParser().parseFromString(t,'application/xml')};
   const wb=await xml('xl/workbook.xml');if(!wb)throw fail('type','הקובץ אינו קובץ אקסל מסוג xlsx.');
@@ -186,7 +189,7 @@ async function imageLines(file,{side=4000,up=1}={}){
 function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCode(...b);
   return s.startsWith('PK')?'xlsx':s.includes('%PDF-')?'pdf':b[0]===0xD0&&b[1]===0xCF?'xls':'text'}
 
-window.MosditReaders={isDate,MAC,kind,xlsx,pdfLines,toLines,imageLines,fail,bytes,textOf,gauge,tags,rest,MAX};
+window.MosditReaders={isDate,MAC,kind,entries,xlsx,pdfLines,toLines,imageLines,fail,bytes,textOf,gauge,tags,rest,MAX};
 /* the text of a Word file, or null for another zip. For the number hidden in a file (exports.js) */
-window.MosditReaders.docText=async buf=>{const f=(await unzip(buf))['word/document.xml'];return f?(await f()).replace(/<[^>]*>/g,''):null};
+window.MosditReaders.docText=async buf=>{const f=unzip(buf)['word/document.xml'];return f?(await f()).replace(/<[^>]*>/g,''):null};
 })();
