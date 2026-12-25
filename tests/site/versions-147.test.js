@@ -11,7 +11,8 @@ const BODY = { inst: '900001', amuta: '589999993' };
 let S, user, notes;
 before(async () => { if (skip) return; S = await H.open(); user = await S.server.addUser({ modules: (await H.modules(S.server)).filter(m => !['expenses', 'upkeep'].includes(m)), max_institutions: 3, institutions: [{ code: '900001', name: 'בית ספר לדוגמה', amuta: '589999993', amuta_name: 'עמותה לדוגמה' }] }); });
 after(async () => { if (S) await S.stop(); fs.rmSync(temp, { recursive: true, force: true }); });
-const enter = async root => { S.files.root = root; const p = await S.signIn(await S.context({ realClock: true, acceptDownloads: true }), user);
+const enter = async root => { S.files.root = root; const o = H.BROWSER === 'webkit' ? { profile: fs.mkdtempSync(path.join(temp, 'p-')) } : {};   // 1.42 could not save in a private window of Safari
+  const p = await S.signIn(await S.context({ realClock: true, acceptDownloads: true, ...o }), user);
   if (!notes) { await p.evaluate(fs.readFileSync(path.join(SITE, 'assets/demo-data.js'), 'utf8')); notes = await p.evaluate(() => JSON.parse(JSON.stringify(window.MosditDemoData(new Date()).notes))); } return p; };
 const plain = d => { (d.sets || []).forEach(x => x.pays.forEach(y => { delete y.id; })); return d; };
 const APP = { absence: 'mosdit-absence', parents: 'mosdit-payments', payments: 'mosdit-payments', students: 'mosdit-students', people: 'mosdit-people' };
@@ -76,6 +77,9 @@ for (const [name, from, to] of [['saved in 1.42, opened here', () => OLD, () => 
   if (process.env.SHOW) console.log(id, name, was.big.join(' | '), Object.keys(was.f).filter(k => !(k in now.f)).join());
 });
 
+/* another version in the same browser. Safari's engine takes files from its memory after a refresh, also of the version before, so there it is a new page */
+const again = async p => { if (H.BROWSER !== 'webkit') { await p.reload(); return p; } const c = p.context(); await p.close(); const q = await c.newPage(); await q.goto(S.HOME); return q; };
+
 /* ---------- back to 1.42, a change on every screen there, and forward ---------- */
 test('after a change in 1.42 on every screen that keeps data, nothing that was there is gone here', { skip }, async () => {
   let p = await enter(SITE); const u = user.id, rich = sample(true);
@@ -83,7 +87,7 @@ test('after a change in 1.42 on every screen that keeps data, nothing that was t
     await window.LocalFiles.setNote(u, 'people', await s(d), await s({ v: 1, emps: d.emps, no: [], of: { card1: { inst: '900001', amuta: '589999993' } } })); },
   [u, { ...notes, timetable: rich.timetable, absence: rich.absence, parents: rich.parents.sets, cash: { ...notes.cash, accounts: notes.cash.accounts.map(a => ({ ...a, ...BODY, own: '12-600-123456' })) }, people: rich.people }, PASS]);
   const dump = () => p.evaluate(async ([u, w]) => { const o = {}; for (const f of await window.LocalFiles.all(u)) if (f.type === 'note' && !/^(backup|scope|steps)$|-more$/.test(f.name)) { const t = await f.blob.text(); o[f.name] = f.name === 'people' ? await window.MosditPayments.unseal(JSON.parse(t), w, 'mosdit-people') : JSON.parse(t); } return o; }, [u, PASS]);
-  const move = async root => { S.files.root = root; await p.reload(); await p.waitForSelector('#main h1'); await S.settle(p); if (root === SITE) await S.loaded(p); };
+  const move = async root => { S.files.root = root; p = await again(p); await p.waitForSelector('#main h1'); await S.settle(p); if (root === SITE) await S.loaded(p); };
   const staff = async () => { await S.show(p, 'people'); await p.fill('#g1', PASS); await p.click('#pg button[type=submit]'); await p.waitForSelector('#pt0:not([hidden])'); };
   await move(SITE); for (const id of ['timetable', 'absence', 'parents', 'cash', 'orgbudget', 'scenarios', 'monthly', 'funds']) await S.show(p, id); await staff(); await p.evaluate(() => window.MosditPeople.flush()); await p.waitForTimeout(500);
   const was = await dump(); await move(OLD);
@@ -103,7 +107,7 @@ test('after a change in 1.42 on every screen that keeps data, nothing that was t
 });
 
 test('what is deleted in 1.42 does not come back here', { skip }, async () => {
-  const p = await enter(SITE), u = user.id, move = async root => { S.files.root = root; await p.reload(); await p.waitForSelector('#main h1'); await S.settle(p); if (root === SITE) await S.loaded(p); };
+  let p = await enter(SITE); const u = user.id, move = async root => { S.files.root = root; p = await again(p); await p.waitForSelector('#main h1'); await S.settle(p); if (root === SITE) await S.loaded(p); };
   const rich = sample(true); await p.evaluate(async ([u, t, a, m]) => { const L = window.LocalFiles; await L.setNote(u, 'timetable', t); await L.setNote(u, 'absence', a); await L.setNote(u, 'monthly', m); }, [u, rich.timetable, rich.absence, notes.monthly]);
   await move(SITE); await move(OLD); const id = rich.timetable.versions[0].staff[0].id;
   await p.evaluate(async ([u, id]) => { const L = window.LocalFiles, t = window.MosditTimetable.clean(await L.getNote(u, 'timetable')), a = window.MosditAbsence.clean(await L.getNote(u, 'absence')); t.versions[0].staff = t.versions[0].staff.filter(s => s.id !== id); await L.setNote(u, 'timetable', t); a.rows = a.rows.filter(r => r.who !== id); await L.setNote(u, 'absence', a); await L.delNote(u, 'monthly'); }, [u, id]);
@@ -120,5 +124,5 @@ test('1.42 still writes to the server after the scripts of 1.47: a request and a
   const save = () => p.evaluate(async org => { await window.Backend.reqSave(null, null, org, 'repair', { title: 'תקלה לדוגמה' }, false); await window.Backend.supportSend('other', 'פנייה לדוגמה'); }, org);
   const count = async () => (await S.server.root.query('select (select count(*) from public.org_requests)::int r,(select count(*) from public.support_messages)::int s')).rows[0];
   const a = await count(); await save(); const b = await count(); assert.deepEqual([b.r - a.r, b.s - a.s], [1, 1], 'here');
-  S.files.root = OLD; await p.reload(); await p.waitForSelector('#main h1'); await save(); const d = await count(); assert.deepEqual([d.r - b.r, d.s - b.s], [1, 1], 'in 1.42'); await c.close(); S.clean();
+  S.files.root = OLD; p = await again(p); await p.waitForSelector('#main h1'); await save(); const d = await count(); assert.deepEqual([d.r - b.r, d.s - b.s], [1, 1], 'in 1.42'); await c.close(); S.clean();
 });
