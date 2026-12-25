@@ -21,7 +21,7 @@ async function start() {
   const host = process.env.PGHOST || 'localhost';
   if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
   const connect = async () => {
-    const c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: 'mosdit_test' });
+    const c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
     await c.connect(); return c;
   };
   const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights

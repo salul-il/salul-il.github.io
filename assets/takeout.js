@@ -66,7 +66,7 @@ function collect(m,id){
     if(n.classList.contains('seg')){flush();const b=n.querySelector('[aria-pressed=true]');if(b){const s=squash(text(b));if(n.classList.contains('btabs'))B.push({h:s});else pair(n.getAttribute('aria-label')||'בחירה',s)}continue}
     if(n.classList.contains('lab')&&n.nextElementSibling&&n.nextElementSibling.classList.contains('big')){flush();pair(text(n),text(n.nextElementSibling));continue}
     if(n.classList.contains('big')&&n.previousElementSibling&&n.previousElementSibling.classList.contains('lab'))continue;
-    if(T==='LI'&&!n.querySelector('table,dl,'+CTRL)){flush();const s=squash(text(n));if(s)B.push({p:'• '+s});continue}
+    if(T==='LI'&&!n.querySelector('table,dl,'+CTRL)){flush();const s=squash(text(n));if(s)B.push({p:'• '+s,li:!!n.closest('.hist')});continue}
     if(n.querySelector(BLOCK)){flush();walk(n);flush();continue}
     if(/^(inline|contents)/.test(getComputedStyle(n).display))buf+=text(n)+' ';else{flush();buf=text(n);flush()}}};
   walk(m);flush();
@@ -110,21 +110,22 @@ async function go(m,t,k){
   const id=t.id,mine=own(m,id,k==='pdf'?'print':k);
   if(k==='pdf')MosditAuth.toast('בחלון ההדפסה בוחרים „שמירה כ-PDF”');
   if(mine)return mine.click();
-  const h=m.querySelector('h1'),what=t.custom?'נושא אישי':t.name,B=collect(m,id);
+  const h=m.querySelector('h1'),what=t.custom?'נושא אישי':t.name;let B;
+  E().whole(true);try{B=collect(m,id)}finally{E().whole(false)}
   if(!B.some(b=>b.rows))return MosditAuth.toast('אין עדיין מה לייצא במסך הזה');
-  const count=B.reduce((n,b)=>n+(b.rows&&!b.pairs?b.rows.length:0),0);
+  const count=B.reduce((n,b)=>n+(b.rows&&!b.pairs?b.rows.length:b.li?1:0),0);
   if(k==='pdf'||k==='print')return E().print(what,count);
   const title=squash(h&&h.textContent)||what,day=new Date().toLocaleDateString('he-IL').replace(/\./g,'-'),name=`${title} ${day}`.replace(/[\\/:*?"<>|]/g,' ')+'.'+k,o={what:`${what}, ${KINDS.find(x=>x[0]===k)[1]}`,name,count};
   if(k==='xlsx')o.sheets=sheets(title,B);
   else if(k==='docx')o.body=(line,code)=>MosditNotice.docx([{title},...sided(B),{c:line+code}],B.some(b=>b.head&&b.head.length>6));
   else{o.type='text/html;charset=utf-8';o.body=(line,code)=>page(title,B,line,code)}
-  /* a long list is cut on some screens, and then the file has only what is shown */
+  /* cut by the server */
   const cut=B.some(b=>/(^|[.:] )מוצג(ים|ות) [\d,]+ /.test(b.p||''));
   if(await E().file(o))MosditAuth.toast('הקובץ ירד'+(cut?'. יש בו רק השורות שמוצגות במסך, לא כל הרשימה':''))}
 let eye=null;
 function watch(m,t){if(eye)eye.disconnect();eye=null;if(!t||OFF.includes(t.id))return;
   const box=document.createElement('div');box.className='tout noprint';
-  box.innerHTML=`<button class="btn g" type="button" aria-expanded="false" aria-controls="tout-list">ייצוא</button><div id="tout-list" role="group" aria-label="ייצוא המסך" hidden>${KINDS.map(([k,n])=>`<button class="btn g" type="button" data-out="${k}">${n}</button>`).join('')}<p class="note">הקובץ מכיל את מה שמוצג במסך עכשיו.${t.id==='ids'?'':' מספרי זהות ופרטי בנק לא נכנסים לקובץ.'}</p></div>`;
+  box.innerHTML=`<button class="btn g" type="button" aria-expanded="false" aria-controls="tout-list">ייצוא</button><div id="tout-list" role="group" aria-label="ייצוא המסך" hidden>${KINDS.map(([k,n])=>`<button class="btn g" type="button" data-out="${k}">${n}</button>`).join('')}<p class="note">הקובץ מכיל את מה שמוצג במסך עכשיו, ורשימה ארוכה יוצאת כולה.${t.id==='ids'?'':' מספרי זהות ופרטי בנק לא נכנסים לקובץ.'}</p></div>`;
   const [b,list]=box.children,open=v=>{list.hidden=!v;b.setAttribute('aria-expanded',v)};
   b.onclick=()=>open(list.hidden);
   box.onkeydown=e=>{if(e.key==='Escape'&&!list.hidden){e.stopPropagation();open(false);b.focus()}};
