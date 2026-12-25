@@ -286,12 +286,12 @@ test('text in screens that open after some work', async () => {
   await p.fill('[data-s=id]', '123456782'); await p.fill('[data-s=name]', NAME); await p.selectOption('[data-s=g]', '9'); await p.fill('[data-s=track]', '12'); await p.click('#main form [type=submit]'); await look(); await seen();
   await parts(p, look);
   /* the card of one pupil, and the comparison with the files of the ministry */
-  await p.locator('#main .btabs button').nth(3).click(); await look(); await p.locator('[data-ko]').first().click(); await look(); await p.locator('#kc [data-ks]').first().selectOption('have'); await look(); await seen();
-  await p.locator('#main .btabs button').nth(1).click(); await p.setInputFiles('#gf', csv('שכר לימוד', FILES.sacal)); await look(); for (const l of await p.locator('#gl option').evaluateAll(o => o.map(x => x.value))) { await p.selectOption('#gl', l); await look(); }
-  await p.locator('#main .btabs button').nth(2).click(); await p.setInputFiles('#tf', csv('הרשימה של המשרד', FILES.people)); await look(); await p.locator('#tr .btn').first().click(); await look(); await p.waitForSelector('#tc');
+  await p.locator('#main [data-st=cards]').click(); await look(); await p.locator('[data-ko]').first().click(); await look(); await p.locator('#kc [data-ks]').first().selectOption('have'); await look(); await seen();
+  await p.locator('#main [data-st=fund]').click(); await p.setInputFiles('#gf', csv('שכר לימוד', FILES.sacal)); await look(); for (const l of await p.locator('#gl option').evaluateAll(o => o.map(x => x.value))) { await p.selectOption('#gl', l); await look(); }
+  await p.locator('#main [data-st=report]').click(); await p.setInputFiles('#tf', csv('הרשימה של המשרד', FILES.people)); await look(); await p.locator('#tr .btn').first().click(); await look(); await p.waitForSelector('#tc');
   /* the file for the new reform: the headings of its own template, with a teacher that has to be corrected */
   await S.show(p, 'ofek'); await p.locator('#main .btabs button', { hasText: 'המרה' }).click(); const [form] = await Promise.all([p.waitForEvent('download'), p.click('#ct')]);
-  const heads = require('node:fs').readFileSync(await form.path(), 'utf8').replace('\ufeff', '').trim().split('\r\n').pop().split(',').map(x => x.replace(/"/g, '')); await p.setInputFiles('#cf', csv('המרה', [heads, heads.map(() => NAME)])); await look(); await seen();
+  const heads = (await p.evaluate(async b => { const l = (await window.MosditReaders.xlsx(Uint8Array.from(atob(b), x => x.charCodeAt(0)).buffer))[0].rows; return l.filter(r => r.length > 20).pop(); }, require('node:fs').readFileSync(await form.path()).toString('base64'))).map(String); await p.setInputFiles('#cf', csv('המרה', [heads, heads.map(() => NAME)])); await look(); await seen();
   await p.fill('#q', 'data-evil'); await look(); await seen(); await p.fill('#q', '');
   /* a backup of names that carry the text, and what the restore shows of it */
   await p.evaluate(async notes => { const u = await window.Backend.uid(); for (const [k, x] of Object.entries(notes)) await window.LocalFiles.setNote(u, k, x); }, spoil(NOTES));
@@ -299,20 +299,20 @@ test('text in screens that open after some work', async () => {
   const [file] = await Promise.all([p.waitForEvent('download'), p.click('#bk [type=submit]')]); const saved = { name: 'backup.mosdit', mimeType: 'application/json', buffer: require('node:fs').readFileSync(await file.path()) };
   await p.evaluate(async () => { const u = await window.Backend.uid(); for (const k of ['cash', 'parents']) await window.LocalFiles.setNote(u, k, k === 'cash' ? { accounts: [] } : []); });
   await S.show(p, 'loan'); await S.show(p, 'backup'); await p.setInputFiles('#rs-f', saved); await p.fill('#rs-p', 'example-password-1'); await p.click('#rs [type=submit]'); await p.waitForSelector('#rs-l h3'); await look();
-  await p.evaluate(async notes => { const u = await window.Backend.uid(); for (const [k, x] of Object.entries(notes)) await window.LocalFiles.setNote(u, k, x); }, spoil(NOTES));
+  await p.evaluate(async notes => { const u = await window.Backend.uid(); for (const [k, x] of Object.entries(notes)) await window.LocalFiles.setNote(u, k, x); }, spoil(NOTES)); await p.reload(); await p.waitForSelector('#main h1'); await S.loaded(p); // the screens keep in memory what they already read
   for (const id of ['absence', 'parents', 'cash', 'orgbudget', 'scenarios', 'monthly']) { await S.show(p, id); await parts(p, async () => { await look(); for (const b of await p.locator('#main .link:visible').all()) if (/שינוי|פירוט|הודעה|עריכה/.test(await b.textContent().catch(() => ''))) { await b.click({ timeout: 1000 }).catch(() => {}); await look(); break; } }); }
   /* a day with a lesson to fill, and who fills it */
   await S.show(p, 'loan'); await S.show(p, 'absence'); await p.fill('#dd', D0); await p.locator('#dd').blur(); await look(); await p.locator('[data-cv]').first().selectOption('x:e1'); await look(); await seen(); assert.ok(await p.locator('[data-msg]').count());
   /* the timetable of a class, of the institution and of one person */
-  await S.show(p, 'timetable'); await p.locator('#main .btabs button').nth(3).click(); for (const k of ['class', 'inst', 'person', 'all']) { await p.selectOption('#wk', k); await look(); await seen(); }
+  await S.show(p, 'timetable'); await p.click('[data-tt=views]'); for (const k of ['class', 'inst', 'person', 'all']) { await p.selectOption('#wk', k); await look(); await seen(); }
   /* the same kind of activity in every year, and a plan of one institution */
   await S.show(p, 'orgbudget'); const kind = await p.locator('#ox option').first().getAttribute('value') || await p.locator('#ox option').first().textContent();
   await p.evaluate(async k => { (await window.OrgBudget.data(await window.Backend.uid()))[0].acts[0].cat = k; }, kind); await S.show(p, 'loan'); await S.show(p, 'orgbudget'); await look(); assert.match(await p.locator('#oxr').innerText(), /data-evil/);
   /* one pupil with charges and payments; amounts that repeat in the bank; an approval on one page */
   await S.show(p, 'parents'); await p.locator('#main .btabs button').first().click(); await p.locator('[data-k]').first().click(); await look(); await p.locator('[data-o]').first().fill('5'); await p.locator('[data-o]').first().blur(); await look(); await seen();
-  await S.show(p, 'cash'); await p.locator('#main .btabs button').nth(1).click(); await look();
+  await S.show(p, 'cash'); await p.click('[data-ct=bank]'); await look();
   const pays = []; for (const m of ['08', '09', '10', '11']) for (const d of ['01', '30']) pays.push([`${d}/${m}/2026`, `${d}/${m}/2026`, NAME, NAME, '', '100', '']);
-  await p.locator('#main input[type=file]').first().setInputFiles(csv('בנק', [FILES.bank[0], ...pays])); await look(); await p.locator('#main .btabs button').nth(2).click(); await look(); await seen();
+  await p.locator('#main input[type=file]').first().setInputFiles(csv('בנק', [FILES.bank[0], ...pays])); await look(); await p.click('[data-ct=plan]'); await look(); await seen();
   let kept = false; const answer = S.server.answer; S.server.answer = async (m, url, ...x) => { const [s, b] = await answer(m, url, ...x); return [s, s < 300 && /rpc\/req_list/.test(url) ? spoil(b) : b]; };
   try {
     await S.show(p, 'expenses'); for (const t of await p.locator('#main [data-t]').evaluateAll(l => l.map(b => b.dataset.t))) { await p.click(`#main [data-t="${t}"]`); await look(); for (let i = 0; i < await p.locator('#main [data-a=record]').count() && i < 3; i++) { await p.locator('#main [data-a=record]').nth(i).click(); await look(); kept = kept || /data-evil/.test(await p.locator('#kr').innerText()); await p.click('#kb'); await look(); } }
