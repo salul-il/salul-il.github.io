@@ -63,12 +63,14 @@ test('without the files that load later, the first screens work, and any other s
 });
 
 test('signing out while the files are still loading, and a direct link to a screen that waits for them', async () => {
-  const c = await S.context(), p = await S.signIn(c, user);
+  const c = await S.context(); let p = await S.signIn(c, user);
   await c.route(S.HOME + 'assets/calcs.js**', async r => { await new Promise(ok => setTimeout(ok, 1500)); return r.fallback(); });
   await p.goto(S.HOME + '#loan'); await p.reload();
   await p.waitForFunction(() => /הלוואה/.test((document.querySelector('#main h1') || {}).textContent)); await S.loaded(p);
-  await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('#main [role=status]');
-  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); await S.loaded(p);
+  /* the file waits until the user signed out. In another tab, because after a refresh Safari takes the file from its memory */
+  let free; const held = new Promise(ok => { free = ok; }); await c.route(S.HOME + 'assets/calcs.js**', async r => { await held; return r.fallback(); });
+  await p.close(); p = await c.newPage(); await p.goto(S.HOME + '#loan', { waitUntil: 'commit' }); await p.waitForSelector('#main [role=status]');
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); free(); await S.loaded(p);
   assert.equal(await p.locator('#main').evaluate(m => m.innerHTML), '');
   await c.close();
 });
