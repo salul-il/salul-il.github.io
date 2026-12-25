@@ -104,6 +104,7 @@ function lock(view){
 }
 let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false;
 async function unlock(){
+  MosditSetup.reset();
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   const who=Backend.user().then(u=>{$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}).catch(()=>{}); // together with the data, not before it
   if(!started){started=true;seenNow();try{if(LocalFiles.heal&&LocalFiles.available())await LocalFiles.heal(await Backend.uid())}catch(e){} // before any screen reads
@@ -112,12 +113,16 @@ async function unlock(){
   capTick();
 }
 
+/* "later" in the question about the number: asked again at the next sign-in, not at every refresh or new tab. Without a value: who put it off */
+const putOff=v=>{try{if(v===undefined)return localStorage.getItem('mosdit-number');v?localStorage.setItem('mosdit-number',v):localStorage.removeItem('mosdit-number')}catch(e){offNow=v||''}return offNow};
+let offNow='';
+
 /* one evaluation at a time */
 let queue=Promise.resolve();
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();if(started||$('#auth').hidden)lock('login');return}
+  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(started&&idle(IDLE_MIN))return expire();
   span=Backend.sessionSpan(s);
@@ -169,6 +174,16 @@ async function doEvaluate(){
     /* the support screen is closed without a license, so the address is given here */
     const a=document.createElement('a');a.href='mailto:'+MosditSupport.mail;a.dir='ltr';a.textContent=MosditSupport.mail;$('#pe-text').append(' ',a);
     return;
+  }
+  /* The number of the institution, for whoever got a license without going through the wizard, or manages an owner or an
+     institution that was opened without its number. Asked at the entrance only, never in the middle of work. */
+  if(!started&&!MosditDemo.on&&pr.role!=='admin'&&putOff()!==s.user.id){
+    const open=!$('#auth').hidden&&!$('#v-setup').hidden,after=t=>sent=>{if(sent)toast(t);else putOff(s.user.id);evaluate()};
+    if(lic&&!(pr.institutions||[]).length&&pr.max_institutions>0){
+      if(open&&MosditSetup.licensed())return; // on every return to the tab: keep what was typed
+      if(!open)lock('setup');return MosditSetup.license(pr.max_institutions,after('המוסדות נשמרו'))}
+    if(!lic){if(open&&MosditSetup.asking())return;const o=await MosditMembers.nameless();
+      if(o){lock('setup');return MosditSetup.entry(o,after('המספר נשמר'))}}
   }
   isAdmin=pr.role==='admin';profile=pr;
   $('#adminLink').hidden=!isAdmin;

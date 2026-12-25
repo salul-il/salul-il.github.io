@@ -70,6 +70,8 @@ async function open() {
     if (user.admin) {
       await p.click('#en-start'); await p.fill('#en-box input', stub.CODE); await p.click('#en-box button');
     }
+    /* a license without any institution is asked for its number first (number.test.js). Here it is put off */
+    await p.waitForSelector('#app:not([hidden]), #v-setup:not([hidden]) #se-later'); if (await p.locator('#se-later').isVisible()) await p.click('#se-later');
     await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await loaded(p); return p;
   }
   /* the files that load after the first screen (assets/later.js). A version from before 1.43 has none */

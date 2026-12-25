@@ -30,6 +30,11 @@ const reset=()=>{run++;MosditOrgLeave.reset();S=NONE;on=false;view=''};
 const signedOut=()=>{reset();later=false};
 const org=id=>S.orgs.find(o=>o.id===id),orgName=id=>(org(id)||{}).name||'';
 
+/* an owner without its number, or an institution without its code: the manager fills it in (setup.js), once identify-org.sql is installed */
+const missing=o=>o.active&&!(o.kind==='owner'?o.reg_no:o.code);
+let asked=null;const numbers=()=>asked=asked||Backend.identifyOrg().then(()=>true,()=>{asked=null;return false});
+const nameless=async()=>{const o=MosditAuth.isAdmin()?null:S.orgs.find(x=>!org(x.parent)&&missing(x));return o&&await numbers()?o:null};
+
 /* ---------- small pieces ---------- */
 const perms=(role,p)=>role==='manager'?'כל התחומים':Object.keys(p||{}).map(k=>name(k)+': '+(PERM[p[k]]||p[k])).join(' · ')||'בלי הרשאות';
 const live=o=>LIVE().filter(m=>(o.modules||[]).includes(m)&&(!org(o.parent)||org(o.parent).modules.includes(m)));
@@ -86,7 +91,7 @@ async function one(b,o,admin,again){
   b.innerHTML=`<section class="panel sec"><h2>${esc(o.name)}</h2>
     <p><span class="pill ${o.active&&!ended?'on':'st-blocked'}">${!o.active?'סגור':ended?'הרישיון הסתיים '+esc(day(o.until)):'רישיון עד '+esc(day(o.until))}</span> <span class="pill">${o.used} מתוך ${o.max_members} משתמשים${o.parent||kids.length?' בכל הבעלות':''}</span></p>
     <p class="note">${o.code?'סמל מוסד '+esc(o.code)+' · ':''}${o.reg_no?'מספר עמותה או חברה '+esc(o.reg_no)+' · ':''}תחומים פתוחים: ${mods.length?mods.map(x=>esc(name(x))).join(', '):'עוד לא נפתחו'}</p>
-    <div class="row">${admin?'<button class="btn g" type="button" data-edit>שינוי פרטים ורישיון</button>':''}${!admin&&o.parent&&o.top?'<button class="btn g" type="button" data-mods>שינוי התחומים של המוסד</button>':''}</div><div data-box></div></section>
+    <div class="row">${admin?'<button class="btn g" type="button" data-edit>שינוי פרטים ורישיון</button>':''}${!admin&&o.parent&&o.top?'<button class="btn g" type="button" data-mods>שינוי התחומים של המוסד</button>':''}</div><div data-num></div><div data-box></div></section>
    ${o.kind==='owner'?`<section class="sec"><h2>המוסדות של הבעלות (${kids.length<=o.max_institutions?kids.length+' מתוך '+o.max_institutions:kids.length})</h2>${kids.length?`<ul class="ulist">${kids.map(k=>`<li class="urow"><div class="uinfo"><div><b>${esc(k.name)}</b>${k.active?'':' <span class="pill st-blocked">סגור</span>'}</div><small>${k.code?'סמל '+esc(k.code)+' · ':''}${live(k).map(x=>esc(name(x))).join(', ')||'בלי תחומים'}</small></div><div class="uact"><button class="btn g" type="button" data-go="${esc(k.id)}" aria-label="ניהול ${esc(k.name)}">ניהול</button></div></li>`).join('')}</ul>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}
      ${kids.length<o.max_institutions?`<form class="panel sec" data-kid novalidate><h3>הוספת מוסד</h3><div class="fl"><label class="f">שם המוסד<input data-k="name" maxlength="120"></label><label class="f">סמל מוסד (לא חובה)<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr"></label></div>${boxes(mods,mods,'m')}<p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`:'<p class="note">להוספת מוסד נוסף פונים למנהל המערכת.</p>'}</section>`:''}
    <section class="sec"><h2>משתמשים</h2><div data-people><p class="note">טוען…</p></div></section>
@@ -99,6 +104,8 @@ async function one(b,o,admin,again){
   if(q('[data-mods]'))q('[data-mods]').onclick=()=>{const p=org(o.parent),bx=q('[data-box]');
     bx.innerHTML=`<form class="udata" novalidate>${boxes(LIVE().filter(x=>p&&p.modules.includes(x)),mods,'m')}<p class="note">תחום שמסירים נסגר מיד לכל המשתמשים במוסד. הנתונים לא נמחקים.</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שמירה</button></div></form>`;
     bx.firstChild.onsubmit=async e=>{e.preventDefault();if(await act(bx,()=>Backend.orgSetModules(o.id,keep(o,checked(bx,'m'),p)),'התחומים נשמרו'))again()}};
+  if(!admin&&missing(o))numbers().then(ok=>{const n=q('[data-num]');if(ok&&n)MosditSetup.body(n,o,async()=>{await load();toast('המספר נשמר');again()})});
+  if(q('[data-kid]'))MosditSetup.fill(q('[data-kid] [data-k=code]'),q('[data-kid] [data-k=name]'),()=>'institution');
   if(q('[data-kid]'))q('[data-kid]').onsubmit=async e=>{e.preventDefault();const f=q('[data-kid]'),n=f.querySelector('[data-k=name]').value.trim(),c=f.querySelector('[data-k=code]').value.trim(),z=f.querySelector('[role=alert]');
     if(n.length<2){z.textContent='מלאו את שם המוסד.';return}if(c&&!/^\d*[1-9]\d*$/.test(c)){z.textContent='סמל המוסד צריך להיות מספר.';return}
     if(await act(f,()=>Backend.orgAddInstitution(o.id,n,c,checked(f,'m')),'המוסד נוסף'))again()};
@@ -148,6 +155,7 @@ function orgForm(box,o,done){
     <p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">${o?'שמירה':'פתיחה'}</button><button class="btn g" type="button" data-x>ביטול</button></div></form>`;
   const q=k=>box.querySelector(`[data-k=${k}]`),z=box.querySelector('[role=alert]'),kind=()=>o?o.kind:q('kind').value;
   const upd=()=>{const k=kind(),under=k==='institution'&&!!q('parent').value;box.querySelectorAll('[data-only]').forEach(e=>e.hidden=e.dataset.only!==k);box.querySelector('[data-top]').hidden=under;box.querySelector('[data-under]').hidden=!under};
+  MosditSetup.fill(q('reg'),q('name'),()=>kind()==='owner'?'owner':'');MosditSetup.fill(q('code'),q('name'),()=>'institution');
   if(q('kind'))q('kind').onchange=upd;q('parent').onchange=upd;upd();q('name').focus();
   box.querySelector('[data-x]').onclick=()=>{box.innerHTML=''};
   box.querySelector('form').onsubmit=async e=>{e.preventDefault();z.textContent='';
@@ -184,5 +192,5 @@ const say=(k,v)=>v===null||v===undefined||v===''?'ריק':k==='role'?ROLE[v]||v:
 function logText(action,d){const ch=/_change$/.test(action);
   return [orgName(d.org),d.module?name(d.module):'',...Object.keys(F).filter(k=>k in d&&(ch||d[k]!==null)).map(k=>F[k]+': '+(ch?say(k,d[k][0])+' ← '+say(k,d[k][1]):say(k,d[k])))].filter(Boolean).join(' · ')}
 
-window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,pending,page,logText});
+window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,nameless,invited,gate,pending,page,logText});
 })();

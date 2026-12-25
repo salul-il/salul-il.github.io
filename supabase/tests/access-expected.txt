@@ -431,6 +431,14 @@ function has_access
     true: user half staff external manager owner other admin
 function html_escape
     yes: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function identify_org, number of A
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    true: owner admin
+function identify_org, code of A1
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function identify_org, number of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    true: other admin
 function is_admin
     x: visitor
     false: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1

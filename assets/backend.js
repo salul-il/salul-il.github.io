@@ -138,6 +138,8 @@ window.Backend=Object.freeze({
   async orgAcceptInvite(id){const {error}=await sb.rpc('org_accept_invite',{invite:id});chk(error)},
   async orgCancelInvite(id){const {error}=await sb.rpc('org_cancel_invite',{invite:id});chk(error)},
   async orgAddInstitution(owner,name,code,mods){const {data,error}=await sb.rpc('org_add_institution',{owner_id:owner,org_name:name,org_code:code,mods});chk(error);return data},
+  /* the manager fills in the missing number of an owner or an institution (supabase/identify-org.sql). Without an id: is it installed */
+  async identifyOrg(id,number){const {error}=await sb.rpc('identify_org',{target:id||null,reg_number:number||''});chk(error)},
   async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
   async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
 

@@ -8,7 +8,7 @@ const KB = 1024, FIRST = 260 * KB, ALL = 830 * KB;        // compressed, as GitH
 const DRAW = 60;                                          // milliseconds, on a computer. A slow phone takes about six times more
 
 let S, user;
-before(async () => { S = await H.open(); user = await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3 }, { full_name: 'משתמש לדוגמה' }) });
+before(async () => { S = await H.open(); user = await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [{ code: '1', name: 'מוסד לדוגמה' }] }, { full_name: 'משתמש לדוגמה' }) });
 after(async () => { if (S) await S.stop(); });
 
 const list = () => [...fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8').matchAll(/<(script|link)\b[^>]*?\b(data-src|src|href)="((?:assets\/|config\.js)[^"?]*)[^>]*>/g)].map(m => ({ later: m[2] === 'data-src', file: m[3], tag: m[0] }));

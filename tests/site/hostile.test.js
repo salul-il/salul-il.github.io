@@ -86,7 +86,10 @@ before(async () => {
 });
 after(async () => { if (S) await S.stop(); });
 
-const start = async (u, options) => { const c = await S.context(options); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
+/* the public registry of schools and associations is text from outside too */
+const registry = c => c.route('https://data.gov.il/**', r => { const [k, n] = Object.entries(JSON.parse(new URL(r.request().url()).searchParams.get('filters')))[0];
+  return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { records: n.map(x => ({ [k]: x, SHEM_MOSAD: NAME, SHEM_RASHUT: NAME, TEUR_MAMAD: NAME, 'שם עמותה בעברית': NAME, 'סטטוס עמותה': NAME, 'שם חברה': NAME })) } }) }); });
+const start = async (u, options) => { const c = await S.context(options); await registry(c); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
 /* like S.settle, but does not wait for tables to be measured: the watcher goes on looking anyway */
 const settle = p => p.evaluate(() => new Promise(done => { let last = '', same = 0; const end = performance.now() + 3000;
   const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 1 || performance.now() > end ? done() : setTimeout(look, 15); }; look(); }));

@@ -180,6 +180,7 @@ insert into t.calls (fn, about, q) values
   ('org_remove_member', 'manager of B', 'public.org_remove_member({B},{other})'),
   ('org_add_institution', 'under A', 'left(public.org_add_institution({A},''New one'',''55'',''{budget}'')::text, 0)'), ('org_add_institution', 'under B', 'left(public.org_add_institution({B},''New one'',''55'',''{budget}'')::text, 0)'),
   ('org_set_modules', 'of A1', 'public.org_set_modules({A1},''{budget}'')'), ('org_set_modules', 'of B', 'public.org_set_modules({B},''{budget}'')'),
+  ('identify_org', 'number of A', 'public.identify_org({A},''580000008'')::text'), ('identify_org', 'code of A1', 'public.identify_org({A1},''77'')::text'), ('identify_org', 'number of B', 'public.identify_org({B},''580000008'')::text'),
   ('req_modules', '', '(select string_agg(m, '','') from jsonb_array_elements_text(public.req_modules()->''modules'') m)'),
   ('req_list', 'expenses', '(select string_agg(r->''data''->>''title'', '','' order by r->''data''->>''title'') from jsonb_array_elements(public.req_list(''expenses'',null)->''rows'') r)'),
   ('req_list', 'upkeep', '(select string_agg(r->''data''->>''title'', '','' order by r->''data''->>''title'') from jsonb_array_elements(public.req_list(''upkeep'',null)->''rows'') r)'),
