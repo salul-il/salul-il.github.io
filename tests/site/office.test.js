@@ -63,7 +63,8 @@ test('staff: a certificate of employment without salary, and what is missing sto
   await at({ id: 'c', name: 'דוגמה ג', start: '2026-09-01', end: '2025-01-01' }); assert.ok(await p.isDisabled('#ogo'), 'the dates are the wrong way round');
 });
 
-test('a class of forty is one page of paper', async () => {
+/* only Chromium can make a PDF from a test */
+test('a class of forty is one page of paper', { skip: H.BROWSER !== 'chromium' && 'no PDF in this browser' }, async () => {
   await S.show(p, 'students'); await p.click('[data-st=list]');
   const csv = [['מספר זהות', 'שם משפחה', 'שם פרטי', 'כיתה', 'תאריך כניסה'], ...Array.from({ length: 40 }, (_, i) => ['', 'לדוגמה ' + i, 'שם', 'ט3', '1.9.2026'])];
   await p.setInputFiles('#sx', { name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + csv.map(r => r.join(',')).join('\n')) });

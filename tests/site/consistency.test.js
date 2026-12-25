@@ -59,7 +59,7 @@ const plain = s => s.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g,
 /* with the options of the lists: Firefox leaves them out of innerText */
 const text = async (s = '#main') => plain(await p.locator(s).first().evaluate(e => e.innerText + ' ' + [...e.querySelectorAll('option')].map(o => o.textContent).join(' ')));
 const has = async (s, ...want) => { let v = ''; for (let i = 0; i < 30; i++) { v = await text(s); if (want.every(w => v.includes(w))) return v; await p.waitForTimeout(100); } assert.fail(`${s}: missing ${want.filter(w => !v.includes(w)).join(' | ')} in: ${v.slice(0, 1500)}`); };
-const row = async (s, first) => { const l = await p.$$eval(s + ' tr', r => r.map(x => [...x.children].map(c => c.innerText))); const r = l.find(x => plain(x[0] || '') === first); assert.ok(r, `${s}: no row ${first}`); return r.map(plain); };
+const row = async (s, first) => { let r; for (let i = 0; i < 30 && !r; i++) { if (i) await p.waitForTimeout(100); r = (await p.$$eval(s + ' tr', r => r.map(x => [...x.children].map(c => c.innerText)))).find(x => plain(x[0] || '') === first); } assert.ok(r, `${s}: no row ${first}`); return r.map(plain); };
 const body = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
 const exists = id => p.evaluate(id => !!window.MosditApp.searchIndex().flatMap(g => g.entries).find(e => e.href === id), id);
 const report = async (m = '2026-11') => { await S.show(p, 'monthly'); await p.selectOption('#mm', m); await S.settle(p); return text('#mr'); };

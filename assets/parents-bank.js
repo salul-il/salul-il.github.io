@@ -33,7 +33,10 @@ function suggest(set,sets,movements,from,now,acc=''){
   /* what is still not written of a movement: all of it, or a part when one payment of a division was deleted. twin: written from another account */
   const rest=r=>{const l=used.get(r.key)||[],m=l.filter(p=>here(p,acc)),ag=r.ag-m.reduce((s,p)=>s+p.ag,0);return{...r,ag,left:m.length>0,twin:!m.length&&l[0]}};
   const index=new Map(),full=new Map(),put=(w,id)=>{const s=index.get(w);s?s.add(id):index.set(w,new Set([id]))};
+  const place=new Map(set.kids.map((k,i)=>[k.id,i])),lead=new Map();
   set.kids.forEach(k=>{const l=[words(k.name),words(k.parent)];full.set(k.id,l.filter(x=>x.length>1));l.flat().forEach(w=>put(w,k.id))});
+  /* each name waits under its rarest word, so a word that a whole school shares does not send every deposit through every pupil */
+  full.forEach((l,id)=>l.forEach(n=>{const w=n.reduce((a,b)=>index.get(b).size<index.get(a).size?b:a),x=lead.get(w);x?x.add(id):lead.set(w,new Set([id]))}));
   const pays=new Map();set.pays.forEach(p=>{const l=pays.get(p.kid);l?l.push(p):pays.set(p.kid,[p])});
   /* what each pupil still owes, oldest first. It goes down as deposits are chosen */
   const own=new Map(),owes=id=>{let l=own.get(id);if(!l)own.set(id,l=MosditParents.account(set,by.get(id),now,pays.get(id)||[]).list.map(d=>({date:d.date,ag:d.bare})));return l.filter(d=>d.ag>0)};
@@ -45,7 +48,9 @@ function suggest(set,sets,movements,from,now,acc=''){
   const known=new Map(set.payers||[]);
   const rows=all.filter(r=>r.ag>0&&r.date>=from&&r.date<=now).map(rest).filter(r=>r.ag>0).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(r=>{
     const W=new Set(words(r.text));[...W].forEach(w=>{if(w[0]==='מ'&&w.length>2)W.add(w.slice(1))});
-    const near=new Set([...W].filter(w=>w.length>2&&!BANK.has(w)).flatMap(w=>[...index.get(w)||[]])),name=[...near].filter(id=>full.get(id).some(l=>l.every(w=>W.has(w))));
+    const told=[...W].filter(w=>w.length>2&&!BANK.has(w)),at=id=>told.findIndex(w=>index.get(w)?.has(id)); // at: the first word that tells of this pupil
+    const near=()=>[...new Set(told.flatMap(w=>[...index.get(w)||[]]))];
+    const name=[...new Set([...W].flatMap(w=>[...lead.get(w)||[]]))].filter(id=>full.get(id).some(l=>l.every(w=>W.has(w)))).map(id=>[id,at(id)]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1]||place.get(a[0])-place.get(b[0])).map(x=>x[0]);
     const old=(known.get(payer(r.text))||[]).filter(id=>by.has(id));
     return{...r,near,ids:old.length?old:name,why:old.length?'שילם כך גם קודם':name.length?'לפי השם':''}});
   /* payments that were written by hand, each for one deposit. A credit from last year is not a deposit. Deposits with a name choose first */
@@ -63,7 +68,7 @@ function suggest(set,sets,movements,from,now,acc=''){
     if(r.ids.length){const p=kin?split(r.ids,r.ag,r.date):null,fit=r.ids.filter(id=>fits(id,r.ag));r.opts=[...(p?[p]:[]),...one([...fit,...r.ids.filter(id=>!fit.includes(id))])];
       if(p&&home&&!fit.length&&!off.has(r.key)){r.g='sure';r.why+=', חלוקה בין אחים';p.forEach(([id,a])=>take(id,a));return}
       r.g='pick';r.why+=kin?', כמה ילדים במשפחה':', כמה תלמידים מתאימים';return}
-    const L=[...r.near].filter(id=>fits(id,r.ag));if(L.length){r.g='pick';r.opts=one(L.slice(0,8));r.why='חלק מהשם, והסכום מתאים';return}
+    const L=r.near().filter(id=>fits(id,r.ag));if(L.length){r.g='pick';r.opts=one(L.slice(0,8));r.why='חלק מהשם, והסכום מתאים';return}
     const A=byAmount(r.ag).filter(id=>fits(id,r.ag));r.g='none';r.opts=A.length<=5?one(A):[];r.why=r.opts.length?'לא נמצא שם. ברשימה: מי שהסכום מתאים לו':'לא נמצא תלמיד מתאים'});
   rows.forEach(r=>{if(r.left){if(r.g==='sure')r.g='pick';r.why+=', וחלק מההפקדה כבר רשום'}});
   /* money that went back: a returned cheque or standing order, in the amount of a payment that is written */
