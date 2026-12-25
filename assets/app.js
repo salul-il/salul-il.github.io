@@ -223,7 +223,7 @@ function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))h
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף. יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>.</p><div id="attn"></div><div id="steps"></div>
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>.</p><div id="attn"></div><div id="steps"></div>
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
