@@ -134,12 +134,14 @@ async function copy(text,done){if(!may('copy'))return false;
 /* ---------- print ---------- */
 /* The mark is put on the page only for the printer (style.css). A print started from the browser's own menu cannot wait
    for the server, so it carries the name and time without a number, and is recorded as soon as it starts. */
-let ready=null;
+let ready=null,empty=false;
 const mark=k=>{let e=document.querySelector('#pmark');if(!e){e=document.createElement('div');e.id='pmark';e.setAttribute('aria-hidden','true');document.body.appendChild(e)}
   const s=`<span>${esc(line(k).replace('קובץ מספר','הדפסה מספר'))}</span>`;e.innerHTML=s+s+s};
-/* the name of the page is the name that the browser offers for a PDF */
-async function print(what,count){const k=await start(what,count||0,'print');if(!k)return false;const t=document.title;ready=k;document.title=what+' '+new Date(k.at||Date.now()).toLocaleDateString('he-IL').replace(/\./g,'-');
-  try{window.print()}finally{ready=null;document.title=t}return true}
+/* the name of the page is the name that the browser offers for a PDF.
+   form:true: an empty form that is handed out, with no detail of anyone, so it goes without the mark, as an empty Excel file does.
+   It is recorded, and blocked, like every other print */
+async function print(what,count,{form=false}={}){const k=await start(what,count||0,'print');if(!k)return false;const t=document.title;ready=k;document.title=what+' '+new Date(k.at||Date.now()).toLocaleDateString('he-IL').replace(/\./g,'-');
+  empty=form===true;try{window.print()}finally{ready=null;empty=false;document.title=t}return true}
 /* A table wider than the page would be cut. It is made smaller to fit, and a very wide one also turns the page on its side. */
 const PAGE=690,SIDE=1030;
 function fit(){const T=[...document.querySelectorAll('#main .scroll>table:not(.ttg)')].filter(t=>t.offsetWidth).map(t=>{const s=t.style,o=[s.width,s.minWidth];s.minWidth='0';s.width='min-content';const w=t.offsetWidth;[s.width,s.minWidth]=o;return[t,w]});
@@ -149,7 +151,7 @@ const unfit=()=>{document.body.classList.remove('pwide');document.querySelectorA
 const screenName=()=>{const id=location.hash.slice(1);return /^(t-|edit-)/.test(id)?'נושא אישי':window.MosditApp&&MosditApp.topicName(id)||'מסך במערכת'};
 addEventListener('beforeprint',()=>{
   if(document.body.classList.contains('locked')||!free('print'))return;
-  mark(ready||{at:new Date()});fit();
+  if(!empty)mark(ready||{at:new Date()});fit();
   if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),0,'print').then(()=>MosditTrail.log('הדפסה','הדפסת מסך')).catch(()=>{})});
 addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove();unfit()});
 /* copying from a screen; what the user types in a field stays theirs */

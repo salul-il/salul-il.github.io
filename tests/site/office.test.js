@@ -58,7 +58,10 @@ test('parents: an empty form, also before there is a pupil, and only with what t
   await p.click('#ofm'); assert.equal(await p.evaluate(() => document.activeElement.dataset.o), 'kind'); await wide();
   const L = await go(); assert.equal(L.length, 1); for (const w of ['מספר זהות', 'מספר דרכון', 'שם משפחה', 'שם פרטי', 'תאריך לידה', 'נרשם לכיתה', 'תשפ״ז', 'מוסד לדוגמה', 'לשימוש המזכירות']) assert.ok(L[0].includes(w), w);
   assert.ok(!/כתובת|טלפון|אלרג|תרופ|24\/12/.test(L[0]), 'nothing else is asked for, and no day of printing'); assert.equal(await p.locator('#ltr .fbox').count(), 17); await wide(); await journal('טופס ריק לפרטי תלמיד', 1);
-  const pdf = await p.pdf({ format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } }); assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 1, 'one page');
+  if (!process.env.BROWSER || process.env.BROWSER === 'chromium') { const pdf = await p.pdf({ format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } }); assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 1, 'one page'); }
+  const mark = () => p.evaluate(async () => { const old = window.print, seen = []; window.print = () => { dispatchEvent(new Event('beforeprint')); seen.push(document.querySelectorAll('#pmark').length); dispatchEvent(new Event('afterprint')); };
+    document.querySelector('#ltp').click(); while (!seen.length) await new Promise(r => setTimeout(r, 20)); window.print(); await MosditExport.print('רשימה', 1); window.print = old; return seen; });
+  assert.deepEqual(await mark(), [0, 1, 1], 'the empty form goes to parents without the name of the user, and only it');
   await back(); await p.selectOption('[data-o=fy]', { index: 1 }); assert.match((await go())[0], /תשפ״ח/); await back();
   await p.click('[data-st=list]'); await p.click('#sfp'); assert.equal(await p.inputValue('[data-o=kind]'), 'form', 'and from the list'); await opt('kind', 'cert'); assert.equal(await p.locator('#ofm').count(), 1);
 });
