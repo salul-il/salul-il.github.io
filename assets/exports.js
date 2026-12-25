@@ -29,7 +29,7 @@ const strip=rows=>{const out=rows.filter(r=>!String(r[0]??'').startsWith('הופ
    A dash alone is an empty cell.
    Every reader of amounts starts here, and then decides what to do with text that is not a number */
 const signed=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–—]/g,'-');
-  return s==='-'?'':s.replace(/^[()]-?([\d.]+)[()]$/,'-$1').replace(/^([\d.]+)-$/,'-$1')};
+  return s==='-'?'':s.replace(/^[()]-?([\d.]+)-?[()]$/,'-$1').replace(/^([\d.]+)-$/,'-$1')};
 /* false: a comma that does not stand before thousands, as in 1234,50 or 1,5. Without the comma it would be read as 100 times the amount */
 const thousands=v=>!/\d,(?!\d{3}(?!\d))/.test(String(v??'').replace(/\s/g,''));
 const bare=s=>String(s??'').replace(/[\u200c\u200d]/g,'');

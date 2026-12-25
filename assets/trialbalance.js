@@ -4,13 +4,12 @@
 (function(){
 "use strict";
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
-/* a minus is written as -5, 5-, (5), a long dash, or with hidden direction marks; PDF text may hold the brackets reversed */
-const MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,dash=s=>s.replace(MARKS,'').replace(/[−–]/g,'-');
-const amt=v=>{const n=Number(MosditExport.signed(v));return isFinite(n)?n:NaN};
+const MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,dash=s=>s.replace(MARKS,'').replace(/[−–—]/g,'-');
 /* joins the pieces of one number in a PDF, such as "(" "1,200" ")": without the bracket the minus is lost */
-const PIECE=/^[()\d,.\-−–₪]+$/,LONE=/^(?=.*[()₪])[()₪\-−–]+$/,isDash=s=>/^[-−–]$/.test(s),full=s=>/\d,\d{3}|\.\d\d/.test(s);
+const PIECE=/^[()\d,.\-−–—₪]+$/,LONE=/^(?=.*[()₪])[()₪\-−–—]+$/,isDash=s=>/^[-−–—]$/.test(s),full=s=>/\d,\d{3}|\.\d\d/.test(s);
 const tokens=items=>{const o=[];items.forEach(i=>{const l=o[o.length-1],a=l&&l.s.replace(MARKS,''),b=i.s.replace(MARKS,'');
   if(l&&l.x0-i.x1<i.h*.25&&PIECE.test(a)&&PIECE.test(b)&&(LONE.test(a)||LONE.test(b)||isDash(a)&&full(b)||isDash(b)&&full(a))){l.s=b+a;l.x0=i.x0;if(i.conf<l.conf)l.conf=i.conf}else o.push({...i})});return o};
+const amt=v=>{const n=Number(MosditExport.signed(v));return isFinite(n)?n:NaN};
 const r2=n=>Math.round(n*100)/100;
 
 /* ---- table layout ---- */
@@ -22,7 +21,7 @@ const COLS={sort:['מיון','קוד מיון','קבוצת מיון','סעיף',
   bal:['יתרת סגירה','יתרה סופית','יתרה נוכחית','יתרה מצטברת','יתרה לתאריך','יתרה','הפרש','יתרה בשח','סכום'],open:['יתרת פתיחה','יתרה פתיחה','פתיחה','יתרה קודמת']};
 const cell=s=>flat(s).replace(/#/g,'').replace(/\s*-\s*/g,'-').trim();
 const isHead=o=>o.code>=0&&o.name>=0&&(o.debit>=0&&o.credit>=0||o.bal>=0);
-const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>s.length<60&&NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2'));
+const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>s.length<60&&NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2')),INT=/^[()]?-?\d+-?[()]?$/; // INT: an amount printed with no comma and no agorot
 const headOf=(row,findCol)=>{const h=row.map(cell),o={};Object.keys(COLS).forEach(k=>o[k]=findCol(h,COLS[k]));return o};
 
 /* PDF lines to rows, always in the order of ORDER: amounts go to the column whose heading is nearest */
@@ -44,10 +43,21 @@ function pdfRows(lines,findCol){
     if(!head||/^[\d\s:]*(קבוצה|מיון):?(\s|\d|$)/.test(flat(text))){rows.push([text]);return}
     const near=(i,ks)=>head.filter(h=>ks.includes(h.k)).map(h=>[Math.max(h.x0,i.x0)-Math.min(h.x1,i.x1),h.k]).sort((a,b)=>a[0]-b[0])[0];
     const c={},rest=[];let low=false;
-    items.forEach(i=>{if(isAmt(i.s)){c[near(i,['debit','credit','bal','open'])[1]]=i.s;if(i.conf<70)low=true}
+    const AM=['debit','credit','bal','open'];
+    let sure=true;const many=head.filter(h=>AM.includes(h.k)).length>1;
+    items.forEach(i=>{const w=!isAmt(i.s)&&INT.test(dash(i.s).replace(/₪/g,''))&&near(i,ORDER);
+      if(isAmt(i.s)||w&&AM.includes(w[1])&&w[0]<=0&&!(w[1] in c)){c[w?w[1]:near(i,AM)[1]]=i.s;if(i.conf<70)low=true;
+        if(many&&near(i,AM)[0]>0)sure=false} // not under a heading: debit and credit could be mixed up
       else rest.push(i)});
     const total=/^\**\s*סהכ/.test(flat(join(rest)));
     const nm=total?rest:rest.filter(i=>{const n=/^[\d-]+$/.test(i.s)&&near(i,['sort','code','name']);if(n&&n[1]!=='name'&&n[0]<=0&&!(n[1] in c)){c[n[1]]=i.s;return false}return true});
+    /* a printed spreadsheet may put the account number far from its heading, close to the name. Then only the order of the columns
+       tells what it is: numbers and words must follow each other as the headings do */
+    if(!total&&!c.code&&(c.debit||c.credit||c.bal)&&rest.every(i=>i.conf==null)&&sure){
+      const hs=head.filter(h=>/^(sort|sortname|code|name)$/.test(h.k)).sort((a,b)=>b.x0-a.x0),isN=i=>/^\d[\d-]*$/.test(i.s);
+      const m=hs.some(h=>h.k==='code')&&new RegExp('^'+hs.map(h=>/name/.test(h.k)?'(T[NT]*?)':'(N)').join('')+'$').exec(rest.map(i=>isN(i)?'N':'T').join(''));
+      if(m){let at=0;const got={};hs.forEach((h,n)=>{got[h.k]=rest.slice(at,at+=m[n+1].length)});
+        rows.push([got.sort?got.sort[0].s:'',join(got.sortname||[]),got.code[0].s,join(got.name),c.debit||'',c.credit||'',c.bal||'',c.open||'']);return}}
     /* a separate column with the name of the sort group must not become part of the account name */
     const sn=!total&&head.some(h=>h.k==='sortname')?groups(nm).filter(g=>near(g,['sortname','name'])[1]==='sortname').flatMap(g=>g.its):[],an=nm.filter(i=>!sn.includes(i));
     const row=c.code&&an.length||c.sort&&!total&&(c.debit||c.credit||c.bal)?[c.sort||'',join(sn),c.code||'',join(an)]:[join(rest),'','',''];
