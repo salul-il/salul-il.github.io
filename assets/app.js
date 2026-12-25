@@ -578,19 +578,20 @@ window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.when(()=>
 /* Screens whose code is all in the files that load first. Every other screen waits for the files that load later */
 const AT_ONCE=['dashboard','support','license'],atOnce=id=>AT_ONCE.includes(id)||id.startsWith('cat-')||MosditInfo.has(id);
 const NOT_LOADED='כדאי לבדוק את החיבור לאינטרנט. אם הוא תקין, לנסות שוב בעוד כמה דקות. <button class="btn g" type="button">ניסיון נוסף</button>';
+const NEWER='<div class="empty" role="alert">יש גרסה חדשה של המערכת, וכדי לפתוח את המסך הזה צריך לרענן את הדף. לפני הרענון כדאי לחזור למסכים הפתוחים ולשמור מה שעוד לא נשמר. <button class="btn g" type="button">רענון הדף</button></div>';
 const again=f=>MosditLater.old?location.reload():f();
 const SLOW=20000;                                      // a download may hang without failing
 function wait(m,id){
   const here=()=>m.isConnected&&(location.hash.slice(1)||'dashboard')===id;
   m.innerHTML='<p class="note" role="status">טוען את המסך…</p>';const line=m.firstChild;
   setTimeout(()=>{if(!line.isConnected||!here())return;line.innerHTML='הטעינה נמשכת יותר מהרגיל. אפשר להמתין, או לרענן את הדף. <button class="btn g" type="button">רענון הדף</button>';line.querySelector('button').onclick=()=>location.reload()},SLOW);
-  MosditLater.run(()=>{if(here()&&!document.body.classList.contains('locked'))route()},()=>{if(!here())return;
-    m.innerHTML='<div class="empty" role="alert">המסך לא נטען. '+NOT_LOADED+'</div>';
-    m.querySelector('button').onclick=()=>again(()=>wait(m,id))})}
+  MosditLater.open(id,()=>{if(here()&&!document.body.classList.contains('locked'))route()},fresh=>{if(!here())return;
+    m.innerHTML=fresh?NEWER:'<div class="empty" role="alert">המסך לא נטען. '+NOT_LOADED+'</div>';
+    m.querySelector('button').onclick=()=>fresh?location.reload():MosditLater.done?wait(m,id):again(()=>wait(m,id))})}
 function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave(id);renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
-  if(!MosditLater.done&&!atOnce(id)){menu(false);wait(m,id);scrollTo(0,0);return}
+  if(!(MosditLater.done&&MosditLater.has(id))&&!atOnce(id)){menu(false);wait(m,id);scrollTo(0,0);return}
   try{if(MosditDemo.off(m,id));else if(id==='dashboard')dashboard(m);else if(id==='account')window.MosditAccount(m);else if(id==='delete-data')window.MosditAccountData.deletionPage(m);else if(id==='backup')window.MosditBackup.page(m);else if(id==='admin')window.MosditAdmin.page(m);else if(id==='license')Lic.page(m);
   else if((id==='new-topic'||id.startsWith('edit-'))&&!Lic.has('custom'))Lic.notIncluded(m,'נושאים אישיים');
   else if(id==='new-topic')newTopic(m);
