@@ -20,13 +20,14 @@ diff <(ls supabase/*.sql | xargs -n1 basename | sed 's/\.sql$//' | LC_ALL=C sort
 DB="${MOSDIT_DB:-mosdit_test}"   # another name: a test that needs a database of its own
 fresh(){ # an empty database that looks like a new Supabase project, where new objects are open to the site until a file closes them
   psql -qX -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists $DB" -c "create database $DB"
-  run -f supabase/tests/stub.sql -c "alter default privileges in schema public grant all on tables to anon, authenticated, service_role" \
-    -c "alter default privileges in schema public grant all on functions to anon, authenticated, service_role" \
-    -c "alter default privileges in schema public grant all on sequences to anon, authenticated, service_role"
+  run -f supabase/tests/stub.sql -f supabase/tests/roles.sql
 }
 run(){ psql -qX -d "$DB" -v ON_ERROR_STOP=1 "$@"; }
 # pg_net and pg_cron exist only on Supabase; stub.sql stands in for them.
-apply(){ sed -E '/^create extension/d' "$1" | run -f - >/dev/null; }
+# The files run as the user of supabase/tests/roles.sql and not as a superuser, as in the SQL Editor. The tests themselves run as a superuser.
+# Supabase lets that user drop a trigger on a table of the sign-in service although it does not own it, so only those lines are stepped out of.
+apply(){ sed -E '/^create extension/d; s/^(drop trigger if exists [a-z0-9_]+ on auth\.[a-z_]+;)$/reset session authorization; \1 set session authorization mosdit_editor;/' "$1" \
+  | run -c "set session authorization mosdit_editor" -f - >/dev/null; }
 build(){ local f; for f in $(of install); do apply "supabase/$f.sql" || fail "$f"; done; }
 state(){ run -At -f supabase/tests/state.sql; }
 # The same comparison, object by object instead of one line for each kind.
