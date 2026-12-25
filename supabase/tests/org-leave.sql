@@ -70,6 +70,13 @@ select t.no(format('select public.leave_copy(%L)', :OWN), 'a daily limit', 'limi
 reset role;
 select t.ok((select count(*)>=4 and bool_and(position(c.relname in (select prosrc from pg_proc where proname='leave_erase'))>0 and position(c.relname in (select prosrc from pg_proc where proname='leave_copy'))>0)
   from pg_constraint k join pg_class c on c.oid=k.conrelid where k.contype='f' and k.confrelid='public.orgs'::regclass and c.relname<>'orgs' and c.relname not like 'vault%'), 'no table was forgotten');
+-- a card in the recycle bin of org-vault.sql is counted, so that nobody thinks it was copied
+select t.be(null); reset role;
+do $$ begin if to_regclass('public.vault_trash') is not null then
+  insert into public.vault_trash(id,org_id,module,rev,body,secret,idx,nidx,created_at,updated_at,batch) values (gen_random_uuid(),'88888888-0000-0000-0000-0000000000a1','payees',1,'x','x','','',now(),now(),gen_random_uuid()); end if; end $$;
+select t.be(:ADM1,'aal2');
+select t.ok(public.leave_copy(:OWN)->'sealed' = case when to_regclass('public.vault_trash') is null then '{}'::jsonb else '{"payees": 1}' end, 'a deleted card that waits in the bin is counted');
+reset role;
 -- 3. Two people
 select t.be(:TOP,'aal2');
 select t.no(format('select public.leave_ask(%L,%L)', :OWN, 'Leavin'), 'the name must be typed', 'name does not match');
@@ -121,12 +128,13 @@ update public.leave_rules set erasing=true, keep_days=100;
 select t.no(format('select public.leave_erase(%L,%L)', :OWN, 'Leaving'), 'an open organization is not erased', 'not closed'); update public.orgs set active=false where id=:OWN;
 select t.no(format('select public.leave_erase(%L,%L)', :OWN, 'Leaving'), 'not before the period', 'kept until'); update public.leave_rules set keep_days=90;
 select t.no(format('select public.leave_erase(%L,%L)', :OWN, 'Leavin'), 'not without the name', 'does not match');
-select public.leave_erase(:OWN,'Leaving');
+select t.ok((public.leave_erase(:OWN,'Leaving')->>'vault_trash') is not distinct from case when to_regclass('public.vault_trash') is null then null else '1' end, 'the recycle bin is erased too');
 select t.ok(t.n($$public.orgs where id::text like '88888888-%'$$)=1 and t.n($$public.org_items where org_id::text like '88888888-%a_'$$)=0 and t.n($$public.org_requests where data->>'title' in ('trip','bus')$$)=0
   and t.n($$public.org_requests where data->>'title'='theirs'$$)=1 and t.n($$public.org_items where key='r2'$$)=1 and t.n($$public.profiles where email like 'leave%'$$)=7
   and t.n($$public.org_closures where status='erased' and org_name='Leaving'$$)=1, 'erases the whole tree, and nothing else');
 rollback;
 select t.ok(t.n($$public.org_requests where data->>'title' in ('trip','bus')$$)=2, 'taken back');
+do $$ begin if to_regclass('public.vault_trash') is not null then delete from public.vault_trash where org_id::text like '88888888-%'; end if; end $$;
 delete from public.org_requests where org_id::text like '88888888-%' and activity_id is not null; delete from public.org_requests where org_id::text like '88888888-%'; delete from public.org_items where org_id::text like '88888888-%';
 delete from public.org_invites where org_id::text like '88888888-%'; delete from public.org_members where org_id::text like '88888888-%'; delete from public.orgs where parent::text like '88888888-%'; delete from public.orgs where id::text like '88888888-%';
 drop function t.none(text); drop table t.c; delete from public.org_closures where org_id::text like '88888888-%'; delete from auth.users where email like 'leave%';

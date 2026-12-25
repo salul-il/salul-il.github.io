@@ -190,7 +190,10 @@ begin
         'about', (select n from who where id = g.target)) order by g.id), '[]') from log g),
     'log_cut', (select count(*) = lim from log)) into res;
   if to_regclass('public.vault_records') is not null then   -- installed by org-vault.sql
-    execute 'select jsonb_object_agg(module, n) from (select module, count(*) n from public.vault_records where org_id = any ($1) group by module) x' into sealed using ids;
+    -- the recycle bin too: what waits there is erased with the rest
+    execute 'select jsonb_object_agg(module, n) from (select module, count(*) n from (select org_id, module from public.vault_records'
+      || case when to_regclass('public.vault_trash') is null then '' else ' union all select org_id, module from public.vault_trash' end
+      || ') v where org_id = any ($1) group by module) x' into sealed using ids;
   end if;
   if to_regclass('public.org_license_notices') is not null then   -- which reminders of the license were sent, by the mails' script
     execute 'select jsonb_agg(jsonb_build_object(''org'', org_id, ''until'', until, ''stage'', stage, ''sent_at'', sent_at) order by sent_at) from public.org_license_notices where org_id = any ($1)' into notices using ids;
@@ -217,7 +220,7 @@ begin
   ids := array(select public.leave_tree(target));
   delete from public.org_requests where org_id = any (ids) and activity_id is not null;   -- expenses before their activities
   get diagnostics k = row_count; done := jsonb_build_object('expenses', k);
-  foreach t in array array['vault_records', 'vault_keys', 'vault_people', 'org_license_notices', 'org_requests', 'org_items', 'org_invites', 'org_members'] loop
+  foreach t in array array['vault_records', 'vault_trash', 'vault_keys', 'vault_people', 'org_license_notices', 'org_requests', 'org_items', 'org_invites', 'org_members'] loop
     if to_regclass('public.' || t) is null then continue; end if;
     execute format('delete from public.%I where org_id = any ($1)', t) using ids;
     get diagnostics k = row_count; done := done || jsonb_build_object(t, k);
