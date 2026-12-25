@@ -10,7 +10,8 @@ const PASS = 'Example-pass-1', REG = '580000008', SEMEL = '123456', FOUND = '×‘×
 let S, root, A;
 const one = async (sql, ...v) => (await root.query(sql, v)).rows[0];
 const today = async (n = 0) => (await one('select public.today_il() + $1::int as d', n)).d, shown = d => d.split('-').reverse().join('/');
-const text = async (p, s) => (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '');
+/* a row far down a long list has no text until it is on the screen (content-visibility in style.css) */
+const text = async (p, s) => { await p.locator(s).first().scrollIntoViewIfNeeded(); return (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, ''); };
 const shows = async (p, s, want) => {
   let v = '';
   for (let i = 0; i < 100; i++) { v = await p.locator(s).first().isVisible().catch(() => false) ? await text(p, s).catch(() => '') : '(not on the screen)'; if (want.test(v)) return v; await p.waitForTimeout(100); }
