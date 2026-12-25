@@ -34,5 +34,9 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
         working-directory: tests/site
       - run: scripts/test-db.sh --keep
+      # the tests run on what goes up to Cloudflare, with its headers, and not on the source folder
+      - run: scripts/build-site.sh
+        env: { CF_PAGES_BRANCH: main }
       - run: npm test
         working-directory: tests/site
+        env: { SITE: "${{ github.workspace }}/dist" }

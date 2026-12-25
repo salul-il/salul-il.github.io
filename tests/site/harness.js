@@ -2,7 +2,7 @@
    reported as a failure, so the tests can never reach the real project or any other site. */
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
-const playwright = require('playwright'), stub = require('./supabase-stub.js');
+const playwright = require('playwright'), stub = require('./supabase-stub.js'), { pages } = require('./pages.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
 const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or webkit (the engine of Safari and of every browser on an iPhone)
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
@@ -35,7 +35,15 @@ async function open() {
     if (profile) profiles.push(c);
     if (!realClock) await c.clock.setFixedTime(at);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
-    await c.route(HOME + '**', r => {
+    await c.route(HOME + '**', async r => {
+      const built = pages(files.root);                     // SITE is the folder that goes up to Cloudflare: answer as Cloudflare does
+      if (built) {
+        const a = built(r.request().url());
+        /* the browser would follow a real redirect past this handler, so a page that sends it on stands in for it */
+        if (a.status === 308 && r.request().isNavigationRequest()) return r.fulfill({ status: 200, contentType: 'text/html', body: `<meta http-equiv="refresh" content="0;url=${new URL(a.headers.location, HOME).href}">` });
+        if (a.status === 404) { const at = new URL(r.request().url()).pathname; if (!MISSING_OK.test(at)) problems.push('missing file: ' + at); }
+        return r.fulfill({ status: a.status, headers: a.headers, body: a.body });
+      }
       const file = path.join(files.root, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
       if (!file.startsWith(files.root + path.sep) || !fs.existsSync(file)) { if (!MISSING_OK.test(file)) problems.push('missing file: ' + file.slice(files.root.length)); return r.fulfill({ status: 404, body: '' }); }
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });

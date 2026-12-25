@@ -7,9 +7,10 @@
 #   MOSDIT_TEST_URL   https://<test project>.supabase.co      MOSDIT_TEST_KEY   its publishable key
 set -euo pipefail
 cd "$(dirname "$0")/.."
-OUT=dist
-rm -rf "$OUT"; mkdir "$OUT"
-cp -r index.html privacy.html config.js assets _headers "$OUT"/
+OUT="${1:-dist}"                 # the tests build into an empty folder of their own
+[ -n "${1:-}" ] || rm -rf "$OUT"
+mkdir -p "$OUT"; [ -z "$(ls -A "$OUT")" ] || { echo "$OUT is not empty"; exit 1; }
+cp -r index.html privacy.html 404.html config.js assets _headers "$OUT"/
 cp google*.html "$OUT"/ 2>/dev/null || true
 
 if [ "${CF_PAGES_BRANCH:-main}" != main ]; then
@@ -26,7 +27,7 @@ def edit(name, pairs):
     open(f'{out}/{name}', 'w', encoding='utf-8').write(s)
 edit('config.js', [(r'supabaseUrl: "[^"]*"', f'supabaseUrl: "{url}"'), (r'supabaseAnonKey: "[^"]*"', f'supabaseAnonKey: "{key}"'),
                    (r'captchaSiteKey: "[^"]*"', 'captchaSiteKey: ""'), (r'googleEnabled: \w+', 'googleEnabled: false')])
-edit('index.html', [(r'connect-src https://[a-z0-9]+\.supabase\.co', f'connect-src {url}' if url else "connect-src 'none'"),
+edit('index.html', [(r'connect-src https://[a-z0-9]+\.supabase\.co ?', f'connect-src {url} ' if url else 'connect-src '),
                     (r'<title>[^<]*</title>', '<title>מוסדית · סביבת בדיקות</title>')])
 PY
 fi

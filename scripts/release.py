@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGES = ['index.html', 'privacy.html']
-SITE = PAGES + ['config.js', '_headers', 'assets']   # what the visitor gets; the same list as in build-site.sh
+SITE = PAGES + ['config.js', '_headers', 'assets']   # what the visitor gets, as in build-site.sh. 404.html stays when going back: the build needs it, and older versions do not have it
 TESTS = 'tests/site'                                 # belongs to the screens, so it goes back together with them
 LOG = 'assets/changelog.js'
 START = 'window.MOSDIT_VERSIONS=[\n'
