@@ -45,4 +45,9 @@ test('an amount that was cut or is missing never looks fine', async () => {
   assert.doesNotMatch((await read('ש"ח', [['-', 285, 280], ['480,000', 200, 160]])).why, /לא נמצא סכום/);
 });
 
+test('a long line of heading words is read at once', { timeout: 20000 }, async () => {
+  for (const u of ['בדוחות '.repeat(40) + 'קק', 'בדוח'.repeat(40) + 'ק ש״ח']) assert.deepEqual((await read(u, WHOLE)).unsure, 'none');
+  for (const u of ['לדוחות כספיים ש״ח', 'ליום 31 בדצמבר 2025, לדוחות כספיים בש״ח']) assert.equal((await read(u, WHOLE)).unsure, '');
+});
+
 test('no errors, and no request to another site', () => S.clean());

@@ -28,6 +28,7 @@ const MONTH='(?:ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני
 const SHEK='(?:₪|(?:שח|ש ח|שקלים|שקל|NIS)(?: חדשים| חדש)?)(?![א-ת])';
 const THOU=new RegExp(`(^|[^א-ת])(?:([בל]?)אלפי ${SHEK}|(?:ב?שקלים חדשים|ב?שקלים|${SHEK}) ב?אלפים(?![א-ת])|₪ ב?אלפי(?![א-ת])|ב?אשח(?![א-ת])|ב?א' ?${SHEK}|K ?₪)`,'g');
 const HEADS=/^(ליום|ביום|לימים|לשנה|לשנים|שנה|שנת|לתקופה|ש?הסתיימה|שנסתיימה|ש?הסתיימו|ב?י?אור|ב?י?אורים|ב?דצמבר|מס|מספר|סעיף|ה?סכומים|ה?נתונים|ה?מספרים|מוצגים|מדווחים|נקובים|ערוכים|ערוך|ה?מבוקרי?ם?|בלתי|מעוגל|מעוגלים|נומינליים|נומינלי|מדווח|כל|הכל|ב|ל|על|ה?מאזן|במאזן|דוח|דוחות|בדוח|ב?דוחות|ה?מצב|ה?כספי|כספיים|ה?פעילות|ה?פעילויות|ה?שינויים|נטו|נכסים|בנכסים|התחייבויות|רכוש|שוטף|שוטפים|שוטפות|תזרים|תזרימי|ה?מזומנים|סך|סהכ|פירוט|ה?הרכב|המשך|\*+)$/;
+const HEAD_WORDS=new RegExp(`^(?:${HEADS.source.slice(2,-2)})*$`); // heading words, also joined, such as לדוחות
 const unitOf=raw=>{let t=String(raw??'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^\s*\d{1,2}\.\s+(?=\D)/,'').replace(/[-–]\s*\d{1,3}\s*[-–]\s*$/,'').replace(/%/g,' ').replace(/ש['’׳„]ח(?![א-ת])/g,'שח').replace(/ש\s?(["״”“]|''|’’|׳׳|\.)\s?ח(?![א-ת])\.?/g,'שח').replace(/["״”“]|''|’’|׳׳/g,'').replace(/[’׳`‘]/g,"'").replace(/ '/g,"'").replace(/[()[\]]/g,' ').replace(/[:;,*|־–—-]+(?!\d)|\.(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
   t=t.replace(/^ה?עמות[הת] [^\d]*? ?ער(?=\s|$)/,' ').replace(/(^|\s)\d{1,2}[./]\d{1,2}[./](?:20)?\d\d(?!\d)/g,' ').replace(new RegExp(`(^|\\s)\\d{1,2} ב?${MONTH}(?=\\s|$)`,'g'),' ').replace(/(^|\s)20\d\d(?=\s|$)/g,' ').replace(/(ב?י?אור(?:ים)?) (?:מס'? )?\d{1,2}'?[א-ת]?(?=\s|$)/g,'$1').replace(/(^|\s)עמוד \d{1,3}(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
   t=t.replace(/,? ?(אלא|למעט) אם (כן )?צוין אחרת( במפורש)?/,'').trim();
@@ -35,7 +36,8 @@ const unitOf=raw=>{let t=String(raw??'').replace(/[\u200e\u200f\u202a-\u202e\u20
   if(hit)return head||pre&&!/\d|(^|\s)(ו?ש?לא|אינ[םוהן]|מאות|עשרות|כמה|בסך|סך של|מאה|אלא)(\s|$)/.test(rest)&&t.length<60?head||/(^|\s)ה?(סכומים|דוח|דוחות)(\s|$)/.test(rest)&&!/(^|\s)(ב?ביאור|ב?באור|ב?טבלה|זה|זו|הוצגו?|היה|היו|ה?קודמת)(\s|$)/.test(rest)?1000:'part':'ask';
   if(/^(ב?אלפים)$/.test(rest))return 'part';
   if(/(^|[^א-ת])[בלמ]?אלפי(?![א-ת])|(^|\s)באלפים(?![א-ת])/.test(t))return 'ask';
-  return t&&new RegExp(`^(?:${HEADS.source.slice(2,-2)}|ב?${SHEK}|\\s)+$`).test(t)&&new RegExp(SHEK).test(t)?1:0};
+  /* word by word, and only words of a normal length: one long test of the whole line may never end */
+  return new RegExp(SHEK).test(t)&&t.replace(new RegExp(SHEK,'g'),' ').split(/\s+/).every(w=>w.length<25&&HEAD_WORDS.test(w))?1:0};
 /* a piece of a number that the PDF cut: "505," or "505,00" or ",000" or "05,000". "3,4" is two notes */
 const PART_NUM=/^[()\-−–]*[\d,]*\d[\d,]*(\.\d+)?[()\-−–]*$/;
 const torn=s=>{const t=s.replace(/[\s₪()\-−–]/g,'').replace(/\.\d+$/,'');if(!/^[\d,]*\d[\d,]*$/.test(t)||t.indexOf(',')<0)return /^0\d/.test(t);const p=t.split(',');return p.length>1&&p[0]==='0'||p.some((x,i)=>i?x.length!==3:!x.length||x.length>3||x.length>1&&x[0]==='0')&&!(p.every(x=>x.length>0&&x.length<3&&x[0]!=='0'))};
