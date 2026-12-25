@@ -44,7 +44,7 @@ function overview(all,year,part=''){return all.filter(b=>!b.draft&&bare(b.year)=
 /* the split of another budget: [{name, amount}]. ratio: the same shares of this budget's frame, in whole shekels. When the
    other budget is split to its last shekel so is this one, and the rounding goes to the largest part. null: no frame yet */
 function splitFrom(src,b,ratio){const L=src.parts.filter(p=>val(p,'amount')).map(p=>({name:p.name,amount:val(p,'amount')}));if(!ratio)return L;
-  const frame=val(b,'frame'),was=val(src,'frame'),split=sum(src.parts,'amount');if(!frame||!L.length)return null;
+  const frame=val(b,'frame'),was=val(src,'frame'),split=Math.round(sum(src.parts,'amount')*100)/100;if(!frame||!L.length)return null;
   const k=frame/Math.max(was,split),out=L.map(p=>({name:p.name,amount:Math.round(p.amount*k)}));
   if(split>=was){const top=out.reduce((m,p)=>p.amount>m.amount?p:m);top.amount=Math.round((top.amount+frame-out.reduce((n,p)=>n+p.amount,0))*100)/100}
   return out}

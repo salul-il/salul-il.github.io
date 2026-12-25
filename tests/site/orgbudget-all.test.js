@@ -55,7 +55,7 @@ test('after how many years buying costs less than renting', async () => {
   assert.deepEqual((await kept('a')).buy, [{ name: 'הגברה', rent: '1.250,50', price: '5000', keep: '750', life: '6' }]);
   await p.selectOption('#oyi', 'אולם'); assert.equal(await p.inputValue('[data-by=price]'), ''); await S.show(p, 'dashboard'); await p.evaluate(() => OrgBudget.reset()); await S.show(p, 'orgbudget'); await pick('a'); assert.equal(await p.inputValue('[data-by=price]'), '5000');
   for (const k of ['rent', 'price', 'keep', 'life']) await p.fill(`[data-by=${k}]`, ''); assert.equal((await kept('a')).buy, undefined);
-  await p.fill('[data-o="acts.0.items.1.name"]', 'מקרן'); await p.locator('[data-o="acts.0.items.1.name"]').blur(); assert.match(await text('#oyi'), /מקרן/);
+  await p.fill('[data-o="acts.0.items.1.name"]', 'מקרן'); await p.locator('[data-o="acts.0.items.1.name"]').blur(); assert.match(await p.locator('#oyi').textContent(), /מקרן/);
 });
 
 test('hostile text, and a phone', async () => {
