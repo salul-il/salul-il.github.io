@@ -58,7 +58,7 @@ test('on a phone: a press, the arrows and a swipe open the same three lists', as
   await p.evaluate(async () => { const put = window.Backend.put; for (let i = 0; i < 6; i++) await put({ kind: 'task', key: 's' + i, name: 'משימה ' + i, src: 'self', done: false, due: i ? '' : '2026-12-20', ts: i }); });
   await p.reload(); await p.waitForSelector('#attn section'); await S.settle(p);
   assert.deepEqual((await p.locator('.ttabs [role=tab]').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()), ['מה מחכה לי 0 פתוחות', 'המשימות שלי 6 פתוחות', 'גופים אחרים 6 פתוחות']);
-  let s = await until(p, 0); assert.deepEqual(s.free, [true, false, false]);
+  let s = await until(p, 1); await p.click('#wt-0'); s = await until(p, 0); assert.deepEqual(s.free, [true, false, false]);
   await p.click('#wt-1'); s = await until(p, 1); assert.deepEqual(s.free, [false, true, false]);
   /* right to left: the left arrow goes on, and it goes around */
   await p.focus('#wt-1'); await p.keyboard.press('ArrowLeft'); assert.equal((await until(p, 2)).focus, 'wt-2');

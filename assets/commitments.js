@@ -73,7 +73,7 @@ function tab(b,{scope:MosditScope,files,data,keep,put,cut,again:redraw,store,go,
   const e=edit||{type:'lease',freq:'1',after:'ask',before:BEFORE},src=e.doc&&docs.find(d=>d.key===e.doc);
   const opt=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${k}" ${k===String(cur)?'selected':''}>${Array.isArray(n)?n[0]:n}</option>`).join('');
   const names=window.MosditPayments?[...new Set(MosditPayments.names())]:[],free=docs.filter(d=>MosditScope.mine(d.own)&&!keep.commits.some(c=>c.doc===d.key));
-  const wait=offers(data,docs,keep.plan).length,rows=L.map(c=>({c,s:state(c,today,docs)})).sort((x,y)=>(x.s.act||'9')<(y.s.act||'9')?-1:1),tasks=H.items('task');
+  const wait=offers(data,docs,keep.plan).length,rows=L.map(c=>({c,s:state(c,today,docs)})).sort((x,y)=>(x.s.act||'9')<(y.s.act||'9')?-1:(x.s.act||'9')>(y.s.act||'9')?1:0),tasks=H.items('task');
   const remind=({c,s})=>{if(!s.end||s.st==='over')return'';const t=tasks.find(x=>x.key==='commit-'+c.id),at=s.act<today?today:s.act;
     return(t&&(t.done||t.due===s.act||s.act<today)?`<span class="note">${t.done?'סומן כבוצע במשימות':'במשימות שלי'}</span> `:`<button class="btn g" type="button" data-kt="${esc(c.id)}" data-at="${at}">${t?'עדכון התאריך במשימה':'תזכורת במשימות שלי'}</button> `)+
       MosditReminders.button({id:'commit-'+c.id,title:`לטפל: ${TYPES[c.type][0]}, ${c.name}`,from:at,note:'מסתיים ב-'+dmy(s.end)})};

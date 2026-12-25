@@ -10,8 +10,10 @@ const nf0=new Intl.NumberFormat('he-IL',{maximumFractionDigits:0});
 /* rounds half up as money is rounded, the same for a plus and a minus. 1.25*18/100 is 0.22499999999999998 in a computer, so a plain Math.round
    loses an agora; a zero never comes out as "-0" */
 const round=(v,d=2)=>{const k=10**d,c=Math.round(Math.abs(v)*k*(1+1e-13))/k;return v<0&&c?-c:c};
-const ils=v=>'₪'+nf2.format(round(v));
-const ils0=v=>'₪'+nf0.format(round(v,0));
+/* a minus stands before the ₪, and a mark that is not seen keeps both on the left in a Hebrew sentence too. Never a minus on zero */
+const shekels=(f,n)=>(n<0?'\u200e-':'')+'₪'+f.format(Math.abs(n));
+const ils=v=>shekels(nf2,round(v));
+const ils0=v=>shekels(nf0,round(v,0));
 /* a number as people and files write it: 1,234.5, ₪100, and a minus as -5, 5-, (5) or with the marks that Hebrew Excel adds around it.
    1234,50 is 1,234.50, as it is meant when it is typed */
 const num=v=>{const x=parseFloat(MosditExport.typed(v));return isFinite(x)?x:0};
@@ -238,7 +240,7 @@ for(const k of ['input','click'])document.addEventListener(k,e=>{if(e.target.clo
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
-const Tasks=window.MosditTasks,openTasks=new Set();let holdBy='',taskTab=0; // whose tasks alone are shown: a code of who holds them up. taskTab: the open tab, 0 to 2
+const Tasks=window.MosditTasks,openTasks=new Set();let holdBy='',taskTab=-1; // whose tasks alone are shown: a code of who holds them up. taskTab: the open tab, 0 to 2, and -1 before the first drawing
 const dayNow=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))holdBy='';
   const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta,rep:t.rep,from:t.from,last:t.last}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
@@ -246,6 +248,7 @@ function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))h
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src,...extra(t)}));
   const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due,repeat:Tasks.repOf(x),first:x.from},'link')}${Tasks.details(x,openTasks.has(x.key),dayNow())}</li>`;
   const L=[['מה מחכה לי',pick('mail')],['המשימות שלי',pick('self')],['גופים אחרים',std.concat(pick('ext'))]],open=l=>l.filter(x=>!x.done).length;
+  if(taskTab<0)taskTab=!open(L[0][1])&&open(L[1][1])?1:0;   // nothing waits from the mail: my own tasks
   if(holdBy&&!shown(L[taskTab][1]).length)taskTab=Math.max(0,L.findIndex(x=>shown(x[1]).length));   // the filter opens the tab that has something in it
   const win=(title,note,list,src,ph)=>{
     return `<section class="panel win" id="win-${src}" aria-label="${title}"><h2>${title} <small class="note">${open(list)} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
@@ -499,7 +502,7 @@ function budget(m,t){
     $('#bmf').innerHTML=`<tr><td colspan="6">סה״כ מוכרים</td><td class="n">${ils(m0)}</td><td class="n">${ils(md)}</td><td class="n">${ils(m0+md)}</td></tr>`;
     const before=m0+s0,after=m0+md+s1;out={before,after,m0,md,s0,s1,f};
     $('#bml').textContent=B.month?' לחודש '+B.month:'';$('#btot').textContent=B.sacal.length||B.muc.length?ils0(after):'—';
-    $('#bdl').innerHTML=!B.sacal.length&&!B.muc.length?'':`<dt>מוכרים</dt><dd>${ils0(m0+md)}</dd><dt>שכ״ל</dt><dd>${ils0(s1)}</dd><dt>לפני השינוי</dt><dd>${ils0(before)}</dd><dt>הפרש</dt><dd>${after-before>=0?'+':''}${ils0(after-before)}</dd><dt>מקדם שינוי שעות</dt><dd>${f.toFixed(4)}</dd>`;
+    $('#bdl').innerHTML=!B.sacal.length&&!B.muc.length?'':`<dt>מוכרים</dt><dd>${ils0(m0+md)}</dd><dt>שכ״ל</dt><dd>${ils0(s1)}</dd><dt>לפני השינוי</dt><dd>${ils0(before)}</dd><dt>הפרש</dt><dd>${after-before>=0?'\u200e+':''}${ils0(after-before)}</dd><dt>מקדם שינוי שעות</dt><dd>${f.toFixed(4)}</dd>`;
     const ctl=Math.abs(B.sacal.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-s0)+Math.abs(B.muc.filter(r=>r.m===B.month).reduce((a,r)=>a+r.sum,0)-m0);
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
@@ -676,7 +679,7 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['file-drop','קליטת קבצים, זיהוי קובץ אקסל או CSV'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditShared.moves().length?[['org-move','העברה מהדפדפן לשרת']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
-  stop(timedOut){MosditDrafts.reset(timedOut);made=null;visit++;hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=0;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
+  stop(timedOut){MosditDrafts.reset(timedOut);made=null;visit++;hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=-1;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();MosditShared.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
     ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankTrial','MosditBankCard','MosditAttention','MosditOverview','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});

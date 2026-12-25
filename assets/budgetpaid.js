@@ -35,10 +35,10 @@ function sync(all,rows,closed){const by=new Map(rows.map(r=>[r.id,r])),out=[];
 /* the paid expenses of the budget's institution and year that are in no budget yet */
 function offer(all,b,res,range){const used=new Set(all.flatMap(L).map(x=>x.id)),orgs=orgsOf(b,res),l=res.rows.filter(r=>r.kind==='expense'&&r.status==='paid'&&orgs.includes(r.org)&&!used.has(r.id)&&+r.amount>0);
   const inYear=r=>{const d=String(r.data.date||r.paid_on||'').slice(0,7);return !range||!d||d>=range[0]&&d<=range[1]};
-  return {rows:l.filter(inYear).sort((x,y)=>(x.paid_on||'')<(y.paid_on||'')?-1:1),others:l.filter(r=>!inYear(r)).length}}
+  return {rows:l.filter(inYear).sort((x,y)=>(x.paid_on||'')<(y.paid_on||'')?-1:(x.paid_on||'')>(y.paid_on||'')?1:0),others:l.filter(r=>!inYear(r)).length}}
 const orgsOf=(b,res)=>{const l=res.orgs.filter(o=>same(o.name,b.name));return l.length===1?[l[0].id]:b.org&&(l.length?l:res.orgs).some(o=>o.id===b.org)?[b.org]:[]};
 /* two institutions of one name: the choice says what was paid in each */
-const orgLabel=(o,res)=>{if(res.orgs.filter(x=>same(x.name,o.name)).length<2)return o.name;const l=res.rows.filter(r=>r.kind==='expense'&&r.org===o.id&&r.status==='paid').sort((x,y)=>(x.paid_on||'')<(y.paid_on||'')?1:-1);
+const orgLabel=(o,res)=>{if(res.orgs.filter(x=>same(x.name,o.name)).length<2)return o.name;const l=res.rows.filter(r=>r.kind==='expense'&&r.org===o.id&&r.status==='paid').reverse().sort((x,y)=>(x.paid_on||'')<(y.paid_on||'')?1:(x.paid_on||'')>(y.paid_on||'')?-1:0);
   return `${o.name}, ${l.length?`${l.length===1?'הוצאה אחת ששולמה':l.length+' הוצאות ששולמו'}, האחרונה: ${l[0].data.title||l[0].data.supplier||'הוצאה'}`:'בלי הוצאות ששולמו'}`};
 /* where the expense probably belongs: 'i.<activity>.<item>', 'n.<activity>' for a new item, 'p.<part>', or '' */
 function place(b,r){const d=r.data,at=b.acts.findIndex(a=>same(a.name,r.activity_title)),fit=(a,k)=>a.items.map((i,j)=>[i,j]).filter(([i])=>same(i.supplier,d.supplier)||same(i.name,d.title)).map(([,j])=>`i.${k}.${j}`);

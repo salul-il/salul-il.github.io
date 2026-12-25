@@ -378,7 +378,7 @@ async function screen(mod,m,t,H){
     return l.filter(r=>{const n=key(org(r.org).name);return known?mine.includes(n)||!b.inst&&!rest.includes(n):!rest.includes(n)})}
 
   /* ---------- transfers: what to pay now, and the history, by institution ---------- */
-  function transfers(b,rs){const pay=rs.filter(r=>r.kind==='expense'&&r.status==='approved'),paid=rs.filter(r=>r.kind==='expense'&&r.status==='paid').sort((a,c)=>a.paid_on<c.paid_on?1:-1),sum=l=>l.reduce((s,r)=>s+r.amount,0);
+  function transfers(b,rs){const pay=rs.filter(r=>r.kind==='expense'&&r.status==='approved'),paid=rs.filter(r=>r.kind==='expense'&&r.status==='paid').reverse().sort((a,c)=>a.paid_on<c.paid_on?1:a.paid_on>c.paid_on?-1:0),sum=l=>l.reduce((s,r)=>s+r.amount,0);
     const by=D.orgs.map(o=>({o,a:sum(pay.filter(r=>r.org===o.id)),p:sum(paid.filter(r=>r.org===o.id))})).filter(x=>x.a||x.p),canAdd=window.MosditPayments&&MosditPayments.add&&D.orgs.some(o=>o.pays);
     b.innerHTML=`<div class="kpis"><div><b>${esc(ils(sum(pay)))}</b><span>אושר ועוד לא שולם</span></div><div><b>${esc(ils(sum(paid)))}</b><span>שולם בתקופה המוצגת</span></div></div>
      ${by.length>1?`<h2>לפי מוסד</h2><div class="scroll"><table><thead><tr><th>מוסד</th><th class="n">לתשלום</th><th class="n">שולם</th></tr></thead><tbody>${by.map(x=>`<tr><td>${esc(x.o.name)}</td><td class="n">${esc(ils(x.a))}</td><td class="n">${esc(ils(x.p))}</td></tr>`).join('')}</tbody></table></div>`:''}
@@ -402,7 +402,7 @@ async function screen(mod,m,t,H){
      ${many()&&!v.org?`<div class="sec"><h2>לפי מוסד</h2>${table('מוסד',D.orgs.map(o=>[o,rs.filter(r=>r.org===o.id)]).filter(x=>x[1].length).map(x=>line(x[0].name,x[1])).join(''))}</div>`:''}
      <div class="sec"><h2>קריאות לפי מי שמטפל</h2>${rep.length?table('מטפל',hs.map(h=>line(h?(rep.find(r=>r.handler===h).handler_name||'משתמש שעזב'):'עוד לא נקבע',rep.filter(r=>r.handler===h))).join('')):'<div class="empty">עוד אין קריאות.</div>'}</div>
      <div class="sec"><h2>לפי מי שהגיש</h2>${rs.length?table('מגיש',bys.map(x=>line(rs.find(r=>r.by===x).by_name||'משתמש שעזב',rs.filter(r=>r.by===x))).join('')):'<div class="empty">עוד אין בקשות.</div>'}</div>
-     <div class="sec"><h2>כל מה שפתוח</h2>${list(rs.filter(live).sort((a,c)=>!!c.data.urgent-!!a.data.urgent||(a.created_at<c.created_at?-1:1)),'אין בקשות פתוחות.')}</div>`}
+     <div class="sec"><h2>כל מה שפתוח</h2>${list(rs.filter(live).sort((a,c)=>!!c.data.urgent-!!a.data.urgent||(a.created_at<c.created_at?-1:a.created_at>c.created_at?1:0)),'אין בקשות פתוחות.')}</div>`}
 
   await refresh()}
 
