@@ -206,7 +206,7 @@ function renderNav(){
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
 $('#nav').addEventListener('click',e=>{const out=e.target.closest('#navOut');if(out||e.target.closest('a'))menu(false);if(out)$('#logout').click()});
-/* On a phone the top bar takes three rows. Scrolling down leaves only the row of the logo and the menu; scrolling up,
+/* On a phone the top bar takes two rows. Scrolling down leaves only the row of the logo and the menu; scrolling up,
    or moving into the bar, brings the rest back. The bar is clipped and not resized, so the page under it never jumps. */
 (()=>{const bar=document.querySelector('.top'),cls=on=>bar.classList.toggle('slim',on);let last=0,turn=0,down=false;
   addEventListener('scroll',()=>{const y=Math.max(0,scrollY),d=y>last;

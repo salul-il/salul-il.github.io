@@ -44,8 +44,7 @@ test('the state of each subject, by the rules of its own screen, without amounts
   assert.doesNotMatch(await p.locator('.over').innerText(), /₪|5,?000|ראשי/);
   assert.match(await card(p, 'orgbudget'), /לשים לב נוצל או תוכנן 95%/);
   /* it follows the body chosen at the top: the other institution has none of these */
-  await p.evaluate(() => { const s = document.querySelector('#ctxBody'); if (s.tagName === 'SELECT') { s.value = 'i:654321'; s.dispatchEvent(new Event('change')); } }); await S.settle(p);
-  if (await p.evaluate(() => window.MosditScope.tag().inst === '654321')) { assert.match(await p.locator('#ovh').innerText(), /מוסד שני/); assert.match(await card(p, 'docs'), /אין נתונים/); }
+  await S.body(p, 'i:654321'); await S.settle(p); assert.match(await p.locator('#ovh').innerText(), /מוסד שני/); assert.match(await card(p, 'docs'), /אין נתונים/);
   /* a hidden screen, and one that fails, do not take the other cards with them */
   await p.evaluate(async () => { await window.LocalFiles.setNote(await window.Backend.uid(), 'menu', { hide: ['orgbudget'], order: {} }); });
   await p.reload(); await p.waitForSelector('.ocards'); await S.settle(p); assert.equal(await p.locator('[data-ov=orgbudget]').count(), 0);
