@@ -12,7 +12,7 @@ const SIZES = {
   narrow: { viewport: { width: 320, height: 640 }, colorScheme: 'light' },
 };
 /* screens that are not calculators, and so are not in the menu's list of topics */
-const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data', 'backup',
+const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'info', 'calendar', 'help', 'delete-data', 'backup', 'menu',
   'cat-inst', 'cat-staff', 'cat-fin', 'cat-auth', 'cat-misc', 'cat-mine'];
 /* problems that were already there when this test was written, by screen and rule. Remove a line when it is fixed. Never add
    a line for a new problem: fix the screen */
@@ -76,13 +76,33 @@ test('before signing in: the sign-in form, the request to join, and the privacy 
 test('the manager screens open after two-factor sign-in, and stay closed to other users', async () => {
   const c = await S.context(SIZES.computer), p = await S.signIn(c, admin), bad = {};
   await S.show(p, 'admin'); await p.waitForSelector('.urow'); const f = await faults(p, 'admin'); if (f.length) bad.admin = f;
-  for (const id of ['#aud', '#asup', '#aerr', '#asig']) {
+  for (const id of ['#aud', '#asup', '#aerr', '#asig', '#axw']) {
     await S.show(p, 'dashboard'); await S.show(p, 'admin'); await p.waitForSelector('.urow'); await p.click(id); await S.settle(p);
     const g = await faults(p, 'admin ' + id); if (g.length) bad['admin ' + id] = g;
   }
   await c.close(); assert.deepEqual(bad, {});
   const c2 = await S.context(SIZES.computer), q = await S.signIn(c2, user);
   await q.evaluate(() => { location.hash = 'admin'; }); await S.settle(q); assert.equal(await q.locator('.urow').count(), 0); await c2.close();
+});
+
+test('the automatic checks: an admin sees one that failed and one that did not run, and a user sees nothing', async () => {
+  const q = x => S.server.root.query(x);
+  await q("select public.job_run('mosdit-mail-clean')");
+  await q("insert into public.job_log (job,outcome,at,last_at,err) values ('mosdit-signins','error',now(),now(),'42P01')");
+  await q("update public.job_log set at=at-interval '3 days', last_at=last_at-interval '3 days' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
+  await q("update public.job_log set last_at=now()-interval '1 hour', at=now()-interval '1 hour' where job='mail'");
+  await q("insert into net._http_response (id,status_code,content,created) values (1,401,'secret@test.invalid',now()-interval '9 minutes'),(2,401,'',now()-interval '8 minutes'),(3,201,'',now()-interval '8 minutes')"); await q('select public.job_watch()');
+  const bad = {};
+  for (const size of ['computer', 'narrow']) {
+    const c = await S.context(SIZES[size]), p = await S.signIn(c, await S.server.addUser({ role: 'admin' }, { full_name: 'מנהל לדוגמה' }).then(u => Object.assign(u, { admin: true })));
+    await S.show(p, 'activity'); await p.click('#jobs summary'); const t = await p.locator('#jobs').innerText();
+    for (const w of [/כניסות חשודות[\s\S]*נכשלה[\s\S]*קוד שגיאה 42P01/, /תזכורות למשימות במייל[\s\S]*לא רצה בזמן/, /לא רצה 3 פעמים/, /סיכום שבועי במייל[\s\S]*כבויה/, /בדיקות דורשות טיפול/, /יש מיילים ששירות הדיוור לא אישר/, /המפתח לא תקין[\s\S]*2 מיילים/, /שירות הדיוור קיבל מייל אחד/]) assert.match(t, w);
+    assert.doesNotMatch(t, /secret@/);
+    if (process.env.SHOTS) await p.locator('#jobs').screenshot({ path: `${process.env.SHOTS}/jobs-${size}.png` });
+    const f = await faults(p, 'activity'); if (f.length) bad[size] = f; await c.close();
+  }
+  assert.deepEqual(bad, {});
+  const c = await S.context(SIZES.computer), p = await S.signIn(c, user); await S.show(p, 'activity'); assert.equal(await p.locator('#jobs').innerText(), ''); await c.close();
 });
 
 test('a topic outside the license is closed', async () => {

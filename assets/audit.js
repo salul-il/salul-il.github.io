@@ -147,7 +147,7 @@ async function audit(m,t,H){
       if(!L.length){toast('לא חסר דבר');return}
       window.MosditExport.copy([`בדיקת איתנות פיננסית, ${c.name}${c.no?' ('+c.no+')':''}`,y.due?`מועד אחרון להגשה: ${show(y.due)}`:'','',...L.map(r=>`${r.no}. ${D[r.id].name}${A.annex(y,r.id)?` (נספח ${A.annex(y,r.id)})`:''}: ${r.s==='missing'?'חסר'+(D[r.id].both?', Excel ו-PDF':''):r.why.join(' ')}`)].filter((x,i)=>x||i===2).join('\n'),'הרשימה הועתקה')};
     $('#aucp').onclick=()=>lack('cpa');$('#auco').onclick=()=>lack('org');
-    $('#audl').onclick=()=>window.MosditExport.file({what:'לוח בקרה לביקורת איתנות',name:'לוח-בקרה-ביקורת-איתנות.csv',table:[['מס׳','מסמך','נספח','מכין','מצב','לתקן','לבדוק','בתוקף עד'],...e.rows.map(r=>[r.no,D[r.id].name,A.annex(y,r.id),BY[D[r.id].by],K.STATE[r.s][0],r.why.join(' '),r.s==='ok'?'':r.ask.join(' '),(c.docs[r.id]||{}).exp?show(c.docs[r.id].exp):''])]})}
+    $('#audl').onclick=()=>window.MosditExport.file({what:'לוח בקרה לביקורת איתנות',name:'לוח-בקרה-ביקורת-איתנות.csv',csv:true,table:[['מס׳','מסמך','נספח','מכין','מצב','לתקן','לבדוק','בתוקף עד'],...e.rows.map(r=>[r.no,D[r.id].name,A.annex(y,r.id),BY[D[r.id].by],K.STATE[r.s][0],r.why.join(' '),r.s==='ok'?'':r.ask.join(' '),(c.docs[r.id]||{}).exp?show(c.docs[r.id].exp):''])]})}
 
   /* ---------- staff and payroll ---------- */
   const tbl=(hd,rows,foot)=>`<div class="scroll"><table><thead><tr>${hd.map((h,i)=>`<th${i?' class="n"':''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${i?' class="n"':''}>${v}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map((v,i)=>`<th${i?' class="n"':''}>${v}</th>`).join('')}</tr></tfoot>`:''}</table></div>`;

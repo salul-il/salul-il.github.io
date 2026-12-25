@@ -7,7 +7,8 @@
 --      Until then the site does not show the choice at all.
 --   2. The user ticks it in the account screen. Nobody is ticked in advance.
 --
--- The mail has numbers and dates only: the name of a task may hold a person's name.
+-- The mail has numbers, dates and kinds of bodies only (who holds a task up, from the fixed list in assets/tasks.js):
+-- the name of a task, or of the person responsible, may be a person's name and is never written in it.
 begin;
 
 alter table public.profiles add column if not exists weekly_mail_on date;   -- the last day it was sent, or found empty
@@ -15,6 +16,11 @@ alter table public.profiles add column if not exists weekly_mail_on date;   -- t
 create or replace function public.weekly_mail_active() returns boolean
 language sql stable security definer set search_path = '' as $$
   select (select public.is_approved()) and exists (select 1 from cron.job where jobname = 'mosdit-weekly-mail') $$;
+
+-- The kind of body that holds a task up. The codes and names are those of WAIT in assets/tasks.js. An unknown code gets the general name.
+create or replace function public.task_holder(code text) returns text
+language sql immutable set search_path = '' as $$
+  select coalesce('{"edu":"משרד החינוך","gov":"משרד או רשות אחרת","muni":"הרשות המקומית","cpa":"רואה החשבון","pay":"חשבות השכר","law":"עורך הדין","owner":"הבעלות","team":"צוות המוסד","supplier":"ספק"}'::jsonb->>code, 'גורם אחר') $$;
 
 create or replace function public.send_weekly_mail() returns integer
 language plpgsql security definer set search_path = '' as $$
@@ -32,6 +38,7 @@ begin
            count(*) filter (where x.due is null) as undated,
            min(x.due) filter (where x.due < d) as oldest,
            count(*) filter (where x.due between d and d + 6) as soon,
+           count(*) filter (where i.data->>'st' = 'wait') as held,
            array_agg(distinct x.due order by x.due) filter (where x.due between d and d + 6) as week
       from public.profiles u join auth.users a on a.id = u.id
       join public.items i on i.user_id = u.id and i.kind = 'task' and coalesce(i.data->>'done', '') <> 'true'
@@ -53,6 +60,11 @@ begin
                        || '<li>פתוחות: ' || p.open_n || '</li>'
                        || '<li>באיחור: ' || p.late || case when p.late > 0 then ' (הישנה ביותר מ-' || to_char(p.oldest, 'DD/MM/YYYY') || ')' else '' end || '</li>'
                        || case when p.stuck > 0 then '<li>תקועות, באיחור של יותר משבועיים: ' || p.stuck || '</li>' else '' end
+                       || case when p.held > 0 then '<li>מחכות לגורם אחר: ' || p.held || ' (' || (
+                            select string_agg(h.who || ' ' || h.n, ', ' order by h.n desc, h.who) from (
+                              select public.task_holder(t.data->>'wait') as who, count(*) as n from public.items t
+                               where t.user_id = p.id and t.kind = 'task' and coalesce(t.data->>'done', '') <> 'true' and t.data->>'st' = 'wait'
+                               group by 1) h) || ')</li>' else '' end
                        || '<li>המועדים השבוע: ' || coalesce((select string_agg(to_char(w, 'DD/MM'), ', ' order by w) from unnest(p.week) w), 'אין') || '</li>'
                        || '<li>בלי תאריך: ' || p.undated || '</li></ul>'
                        || case when coalesce(site, '') <> '' then '<p><a href="' || public.html_escape(site) || '#dashboard">למשימות שלי במוסדית</a></p>' else '' end
@@ -78,6 +90,6 @@ begin
   return 'off';
 end $$;
 
-revoke all on function public.weekly_mail_active(), public.send_weekly_mail(), public.weekly_mail_switch(boolean) from public, anon, authenticated;
+revoke all on function public.task_holder(text), public.weekly_mail_active(), public.send_weekly_mail(), public.weekly_mail_switch(boolean) from public, anon, authenticated;
 grant execute on function public.weekly_mail_active() to authenticated;
 commit;

@@ -7,11 +7,12 @@ let open=false,gen=0;
 /* after: the element that the card follows. The card is added when the data is read, so the dashboard does not wait for it */
 async function show(after,{esc,ils}){
   const g=gen;let s=null;
-  try{s=await MosditCash.summary()}catch(e){return}
+  try{s=await MosditCash.summary('',true)}catch(e){return}
   if(!s||g!==gen||!after||!after.isConnected||after.parentNode.querySelector('#bankcard'))return;
   const {dmy}=MosditCash,el=document.createElement('section'),P=s.P;el.id='bankcard';el.className='panel';el.style.marginBottom='26px';el.setAttribute('aria-labelledby','bkh');
   const head='<h2 id="bkh">מצב הבנקים</h2>';
-  if(!P){el.innerHTML=head+`<p class="note">${s.accounts?'לחשבונות שהוספתם אין עדיין יתרה.':'עוד לא הועלה דף בנק.'} <a href="#cash">העלאת דף בנק או הקלדת יתרה</a></p>`;after.after(el);return}
+  const put=()=>after.after(el);
+  if(!P){el.innerHTML=head+`<p class="note">${s.accounts?'לחשבונות שהוספתם אין עדיין יתרה.':'עוד לא הועלה דף בנק.'} <a href="#cash">העלאת דף בנק או הקלדת יתרה</a></p>`;put();return}
   const notes=[];
   if(P.old.length)notes.push('היתרות בחשבונות הן מתאריכים שונים, ולכן הסכום הכולל הוא קירוב.');
   if(P.none.length)notes.push(`לא נכללו, כי אין להם יתרה: ${P.none.map(a=>a.name).join(', ')}.`);
@@ -25,8 +26,8 @@ async function show(after,{esc,ils}){
     <tbody>${s.list.map(a=>`<tr><td>${esc(a.name)}</td><td>${a.date?dmy(a.date)+(a.typed?' (הוקלדה)':''):''}</td><td class="n">${a.date?ils(a.bal):'אין יתרה'}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>סה״כ</td><td></td><td class="n" id="bkt">${ils(P.bal)}</td></tr>${s.planned?`<tr><td>אומדן לסוף החודש</td><td>${dmy(s.end)}</td><td class="n" id="bke">${ils(s.close)}</td></tr>`:''}</tfoot></table></div>
     ${notes.map(x=>`<p class="note">${esc(x)}</p>`).join('')}
-    <p class="note">${s.planned?'האומדן נכון רק כמו ההנחות שלו, שמפורטות במסך הבנקים.':'כדי לראות אומדן לסוף החודש, מזינים במסך הבנקים מה צפוי להיכנס ולצאת.'} הנתונים נשמרים רק בדפדפן הזה, ומוצגים כאן כל החשבונות, בלי קשר לבחירת המוסד בראש המסך.</p></div>`;
+    <p class="note">${s.planned?'האומדן נכון רק כמו ההנחות שלו, שמפורטות במסך הבנקים.':'כדי לראות אומדן לסוף החודש, מזינים במסך הבנקים מה צפוי להיכנס ולצאת.'} הנתונים נשמרים רק בדפדפן הזה, ${MosditScope.split()?s.all?'ומוצגים כאן כל החשבונות, כי עוד לא שויכו למוסדות.':`ומוצגים כאן רק החשבונות לפי הבחירה בראש המסך: ${esc(MosditScope.name())}.`:'ומוצגים כאן כל החשבונות.'}</p></div>`;
   const b=el.querySelector('#bkb'),d=el.querySelector('#bkd'),draw=()=>{d.hidden=!open;b.setAttribute('aria-expanded',open);b.textContent=open?'הסתרת הסכומים':'הצגת הסכומים'};
-  b.onclick=()=>{open=!open;draw()};draw();after.after(el)}
+  b.onclick=()=>{open=!open;draw()};draw();put()}
 window.MosditBankCard={show,reset(){gen++;open=false}};
 })();

@@ -4,15 +4,12 @@
 (function(){
 "use strict";
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
-/* a minus is written as -5, 5-, (5), a long dash, or with hidden direction marks; PDF text may hold the brackets reversed */
-const MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,dash=s=>s.replace(MARKS,'').replace(/[−–]/g,'-');
-const amt=v=>{let s=dash(String(v??'')).replace(/[₪,\s]/g,'');if(!s)return 0;let neg=false;
-  if(/^[()].*[()]$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}
-  const n=Number(s);return isFinite(n)?(neg?-Math.abs(n):n):NaN};
+const MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,dash=s=>s.replace(MARKS,'').replace(/[−–—]/g,'-');
 /* joins the pieces of one number in a PDF, such as "(" "1,200" ")": without the bracket the minus is lost */
-const PIECE=/^[()\d,.\-−–₪]+$/,LONE=/^(?=.*[()₪])[()₪\-−–]+$/,isDash=s=>/^[-−–]$/.test(s),full=s=>/\d,\d{3}|\.\d\d/.test(s);
+const PIECE=/^[()\d,.\-−–—₪]+$/,LONE=/^(?=.*[()₪])[()₪\-−–—]+$/,isDash=s=>/^[-−–—]$/.test(s),full=s=>/\d,\d{3}|\.\d\d/.test(s);
 const tokens=items=>{const o=[];items.forEach(i=>{const l=o[o.length-1],a=l&&l.s.replace(MARKS,''),b=i.s.replace(MARKS,'');
   if(l&&l.x0-i.x1<i.h*.25&&PIECE.test(a)&&PIECE.test(b)&&(LONE.test(a)||LONE.test(b)||isDash(a)&&full(b)||isDash(b)&&full(a))){l.s=b+a;l.x0=i.x0;if(i.conf<l.conf)l.conf=i.conf}else o.push({...i})});return o};
+const amt=v=>{const n=MosditExport.thousands(v)?Number(MosditExport.signed(v)):NaN;return isFinite(n)?n:NaN};
 const r2=n=>Math.round(n*100)/100;
 
 /* ---- table layout ---- */
@@ -24,7 +21,7 @@ const COLS={sort:['מיון','קוד מיון','קבוצת מיון','סעיף',
   bal:['יתרת סגירה','יתרה סופית','יתרה נוכחית','יתרה מצטברת','יתרה לתאריך','יתרה','הפרש','יתרה בשח','סכום'],open:['יתרת פתיחה','יתרה פתיחה','פתיחה','יתרה קודמת']};
 const cell=s=>flat(s).replace(/#/g,'').replace(/\s*-\s*/g,'-').trim();
 const isHead=o=>o.code>=0&&o.name>=0&&(o.debit>=0&&o.credit>=0||o.bal>=0);
-const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2'));
+const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>s.length<60&&NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2')),INT=/^[()]?-?\d+-?[()]?$/; // INT: an amount printed with no comma and no agorot
 const headOf=(row,findCol)=>{const h=row.map(cell),o={};Object.keys(COLS).forEach(k=>o[k]=findCol(h,COLS[k]));return o};
 
 /* PDF lines to rows, always in the order of ORDER: amounts go to the column whose heading is nearest */
@@ -46,10 +43,23 @@ function pdfRows(lines,findCol){
     if(!head||/^[\d\s:]*(קבוצה|מיון):?(\s|\d|$)/.test(flat(text))){rows.push([text]);return}
     const near=(i,ks)=>head.filter(h=>ks.includes(h.k)).map(h=>[Math.max(h.x0,i.x0)-Math.min(h.x1,i.x1),h.k]).sort((a,b)=>a[0]-b[0])[0];
     const c={},rest=[];let low=false;
-    items.forEach(i=>{if(isAmt(i.s)){c[near(i,['debit','credit','bal','open'])[1]]=i.s;if(i.conf<70)low=true}
+    const AM=['debit','credit','bal','open'];
+    let sure=true;const many=head.filter(h=>AM.includes(h.k)).length>1;
+    items.forEach(i=>{const w=!isAmt(i.s)&&INT.test(dash(i.s).replace(/₪/g,''))&&near(i,ORDER);
+      if(isAmt(i.s)||w&&AM.includes(w[1])&&w[0]<=0&&!(w[1] in c)){c[w?w[1]:near(i,AM)[1]]=i.s;if(i.conf<70)low=true;
+        if(many&&near(i,AM)[0]>0)sure=false} // not under a heading: debit and credit could be mixed up
       else rest.push(i)});
+    /* an amount with a comma for the agorot is in no column, so the whole line waits for a corrected file. A scan mixes the two marks by itself */
+    if(rest.some(i=>i.conf==null&&MosditExport.point(i.s)&&(near(i,AM)[0]<=0||!items.some(x=>isAmt(x.s))))){rows.comma=(rows.comma||0)+1;return}
     const total=/^\**\s*סהכ/.test(flat(join(rest)));
     const nm=total?rest:rest.filter(i=>{const n=/^[\d-]+$/.test(i.s)&&near(i,['sort','code','name']);if(n&&n[1]!=='name'&&n[0]<=0&&!(n[1] in c)){c[n[1]]=i.s;return false}return true});
+    /* a printed spreadsheet may put the account number far from its heading, close to the name. Then only the order of the columns
+       tells what it is: numbers and words must follow each other as the headings do */
+    if(!total&&!c.code&&(c.debit||c.credit||c.bal)&&rest.every(i=>i.conf==null)&&sure){
+      const hs=head.filter(h=>/^(sort|sortname|code|name)$/.test(h.k)).sort((a,b)=>b.x0-a.x0),isN=i=>/^\d[\d-]*$/.test(i.s);
+      const m=hs.some(h=>h.k==='code')&&new RegExp('^'+hs.map(h=>/name/.test(h.k)?'(T[NT]*?)':'(N)').join('')+'$').exec(rest.map(i=>isN(i)?'N':'T').join(''));
+      if(m){let at=0;const got={};hs.forEach((h,n)=>{got[h.k]=rest.slice(at,at+=m[n+1].length)});
+        rows.push([got.sort?got.sort[0].s:'',join(got.sortname||[]),got.code[0].s,join(got.name),c.debit||'',c.credit||'',c.bal||'',c.open||'']);return}}
     /* a separate column with the name of the sort group must not become part of the account name */
     const sn=!total&&head.some(h=>h.k==='sortname')?groups(nm).filter(g=>near(g,['sortname','name'])[1]==='sortname').flatMap(g=>g.its):[],an=nm.filter(i=>!sn.includes(i));
     const row=c.code&&an.length||c.sort&&!total&&(c.debit||c.credit||c.bal)?[c.sort||'',join(sn),c.code||'',join(an)]:[join(rest),'','',''];
@@ -125,8 +135,8 @@ const META=/^(שם החברה|שם העמותה|מספר עמותה|תיק|תק�
 const side=(sec,name,net)=>{const n=flat(name),e=sec==='act'||sec==='ga'||!sec&&!!hit(ACT,n,1),i=sec==='inc'||!sec&&!e&&/תרומ|הכנסות מ/.test(n);return !net||e===i?0:(e?net>0:net<0)?1:-1};
 /* map: columns chosen by the user {name,debit,credit,bal,code}, when the headings were not recognised */
 function parse(rows,findCol,map){
-  let c=map||null,grp='',sub='',top='',bad=0,any=false;const raw=[],totals=[],warn=[],confirm=[];
-  const at=(row,k)=>c[k]>=0?amt(row[c[k]]):0,nums=row=>({d:at(row,'debit'),k:at(row,'credit'),b:at(row,'bal'),o:at(row,'open')}),some=v=>v.d||v.k||v.b;
+  let c=map||null,grp='',sub='',top='',comma=rows.comma||0,bad=0,any=false;const raw=[],totals=[],warn=[],confirm=[];
+  const AMOUNTS=['debit','credit','bal','open'],at=(row,k)=>c[k]>=0?amt(row[c[k]]):0,nums=row=>({d:at(row,'debit'),k:at(row,'credit'),b:at(row,'bal'),o:at(row,'open')}),some=v=>v.d||v.k||v.b;
   rows.forEach(row=>{
     const h=map?null:headOf(row,findCol);if(h&&isHead(h)){c=h;any=any||{pair:h.debit>=0&&h.credit>=0,bal:h.bal>=0,open:h.open>=0};return}
     const cells=Array.from(row,flat).filter(Boolean);if(!cells.length||/^[-=*_\s]+$/.test(cells.join('')))return;
@@ -137,7 +147,7 @@ function parse(rows,findCol,map){
     let m;
     if(m=/^(?:(\d+)\s*:?\s*)?קבוצה:?\s*(\d+)?:?\s*(.*)$/.exec(line)){const n=m[2]||m[1]||'';if(n||m[3]){grp=secOf(m[3])||DIGIT[n[0]]||'';sub='';return}}
     if(m=/^(?:\d+\s*:?\s*)?מיון:?\s*\d*:?\s*(.*)$/.exec(line)){sub=m[1];return}
-    const v=nums(row);
+    const v=nums(row);if(AMOUNTS.some(k=>c[k]>=0&&MosditExport.point(row[c[k]]))){comma++;return}
     if(!name||c.code>=0&&!code){if(cells.length===1&&META.test(line))top+=line+'\n';
       if(cells.length===1&&!META.test(line)){const s=secOf(line);if(s){grp=s;sub=''}}
       else if((!code||rows.scanned)&&some(v)){ /* a scanned row keeps its amount even when its number or name was not read */
@@ -149,7 +159,8 @@ function parse(rows,findCol,map){
     raw.push({code,name,srt,v,low:!!row.low,
       /* a sort title inside the expense group can point to fixed assets */
       grp,sec:/רכוש קבוע/.test(sub)?'bal':grp||secOf(sub)})});
-  if(!c||!raw.length)return null;
+  if(!c||!raw.length){if(comma)rows.comma=comma;return null}
+  if(raw.length>1e4)throw window.MosditReaders.fail('big','בקובץ יותר מ-10,000 חשבונות. שמרו מאזן בוחן של מוסד אחד ונסו שוב.');
   const has=map?{pair:map.debit>=0&&map.credit>=0,bal:map.bal>=0,open:map.open>=0}:any;
   /* which columns hold the year-end balance, and which sign means debit */
   let net=v=>v.d-v.k,flip=false;
@@ -172,6 +183,7 @@ function parse(rows,findCol,map){
     Object.assign(a,classify(a));if(r.sec==='bal'&&r.grp==='act'&&a.k)a.why='רכוש קבוע שרשום בתוך ההוצאות. לוודא';
     accounts.push(a)});
   totals.forEach(t=>{if(sorts.has(t.srt)&&!isNaN(net(t.v)))printed.push({srt:t.srt,net:r2(net(t.v))})});
+  if(comma)warn.unshift(MosditExport.pointNote(comma));
   if(bad)warn.push(`שורות עם סכום שלא נקלטו, כי חסר בהן מספר או שם חשבון, או שהסכום לא ברור: ${bad}.`);
   const t=top.replace(/\n+/g,'\n'),nm=/שם (?:החברה|העמותה)\s*:?\s*:?([^\n]+)/.exec(t);
   return Object.assign({accounts,warn,confirm,flip,printed,bad,columns:has.pair&&!flip?{debit:r2(D),credit:r2(C)}:null,name:nm?nm[1].replace(/\s*(מאזן בוחן|הופק|תאריך|תיק:|דף:).*$/,'').replace(/\s*(19|20)\d\d.*$/,'').trim():''},period(t));
@@ -193,15 +205,16 @@ async function read(file,{readBook,findCol,progress}){
   const R=window.MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מדי למאזן בוחן.');
   const buf=await file.arrayBuffer(),isPdf=R.kind(buf)==='pdf';
   const best=sheets=>{let b=null;for(const s of sheets){const r=parse(s.rows,findCol);if(r&&r.accounts.length&&(!b||r.accounts.length>b.accounts.length))b=r}return b};
-  let r=null,sheets=null;
+  let r=null,sheets=null,pdf=null;
   if(isPdf){
-    let lines=await R.pdfLines(buf);if(lines.length)r=best([{rows:pdfRows(lines,findCol)}]);
+    let lines=await R.pdfLines(buf);if(lines.length)r=best(pdf=[{rows:pdfRows(lines,findCol)}]);
     if(!r&&lines.blank){lines=await R.pdfLines(buf,{scan:true,progress});r=best([{rows:pdfRows(lines,findCol)}]);
       if(r){r.scanned=true;
         r.confirm.unshift('הקובץ סרוק והמספרים זוהו מתמונה. השוויתי את הסכומים לקובץ')}
       else throw R.fail('scan','הקובץ סרוק, ולא הצלחתי לזהות בו טבלת מאזן בוחן. הפיקו אותו מתוכנת הנהלת החשבונות כאקסל, CSV או PDF, או סרקו שוב ישר וברזולוציה גבוהה יותר.')}}
   else{sheets=await readBook(file);r=best(sheets)}
-  if(!r){const e=R.fail('layout',isPdf?'לא נמצאה בקובץ טבלת מאזן בוחן. נסו להפיק את המאזן כאקסל או CSV, ואז אפשר לסמן את העמודות ידנית.':'לא זיהיתי את העמודות בקובץ.');if(sheets)e.sheets=sheets.filter(s=>s.rows.length>1);throw e}
+  if(!r){const n=(sheets||pdf||[]).reduce((a,s)=>a+(s.rows.comma||0),0);if(n)throw R.fail('comma','המאזן לא נקלט. '+MosditExport.pointNote(n));
+    const e=R.fail('layout',isPdf?'לא נמצאה בקובץ טבלת מאזן בוחן. נסו להפיק את המאזן כאקסל או CSV, ואז אפשר לסמן את העמודות ידנית.':'לא זיהיתי את העמודות בקובץ.');if(sheets)e.sheets=sheets.filter(s=>s.rows.length>1);throw e}
   return r;
 }
 

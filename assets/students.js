@@ -117,36 +117,36 @@ function promote(list,year,top,by={}){const o={rows:[],list:[],n:{up:0,stay:0,do
 /* ---------- files out ---------- */
 /* a value that starts like a formula is kept as text when the file is opened in Excel */
 /* every list that leaves here is numbered and recorded (exports.js) */
-const csvOut=(what,count,name,rows)=>MosditExport.file({what,count,name:name+'.csv',table:rows});
+const csvOut=(what,count,name,rows)=>MosditExport.file({what,count,name:name+'.xlsx',table:rows});
 const TPL=['מספר זהות','שם משפחה','שם פרטי','כיתה','מסלול','תאריך לידה','תאריך כניסה','תאריך עזיבה'];
 /* a saved file is input like any other: only known fields come in, as text */
 function load(o){const s=fresh(),d=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
   for(const x of (Array.isArray(o.list)?o.list:[]).slice(0,20000)){const g=+x.g;s.list.push({key:uid(),id:ident(x.id).v,name:str(x.name),g:g>=1&&g<=14?Math.round(g):0,p:+x.p?String(+x.p):'',raw:str(x.raw,30),track:str(x.track,10),birth:d(x.birth),from:d(x.from),to:d(x.to),docs:MosditStudentCard.clean(x.docs)})}
-  if(MosditCohort.HEB[o.year])s.year=+o.year;s.draft=o.draft===true;s.need=MosditStudentCard.cleanNeed(o.need);return s}
+  if(MosditCohort.HEB[o.year])s.year=+o.year;s.draft=o.draft===true;s.need=MosditStudentCard.cleanNeed(o.need);return Object.assign(s,MosditScope.kept(o))}
 
 /* ---------- screen ---------- */
-const TABS=[['list','המצבת'],['fund','מול התקצוב'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
+const TABS=[['list','המצבת'],['fund','מול התקצוב'],['track','שווי מעבר מסלול'],['report','הכנה לדיווח'],['cards','כרטיסים ומסמכים'],['next','השנה הבאה']];
 const SHOW=300;
 function students(m,t,H){
   const {esc,num,nf,nf0,ils,ils0,toast,topicHead,readFile,sacalRows}=H;if(!S)S=fresh();
   let edit=null,last={g:'',p:'',track:'',from:''},filter={q:'',c:'',bad:false};
   m.innerHTML=topicHead(t)+`<p class="note">פרטי התלמידים נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>
    <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-st="${k}">${n}</button>`).join('')}</div><div id="sbody"></div>`;
-  const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,report,cards,next})[k](b)};
+  const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,track,report,cards,next})[k](b)};
   const touch=()=>{S.dirty=true};
   const notes=c=>c.errors.map(x=>`<div><b>לתקן:</b> ${esc(x)}</div>`).join('')+c.warns.map(x=>`<div class="note">לבדוק: ${esc(x)}</div>`).join('')||'תקין';
   const dt=d=>d?d.split('-').reverse().join('.'):'';
   const years=()=>Object.keys(MosditCohort.HEB).filter(y=>Math.abs(y-MosditCohort.schoolYear(new Date()))<=2).map(y=>`<option value="${y}" ${+y===S.year?'selected':''}>${MosditCohort.HEB[y]}</option>`).join('');
   /* reads a file and shows which column is which, before anything is taken from it */
-  function preview(el,done,verb){const I=S.imp,wide=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<wide)I.map.push('');
+  function preview(el,done,verb,into){const I=S.imp,to=into?MosditIntake.dest({x:S}):{html:'',stop:false},wide=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<wide)I.map.push('');
     const P=pupils(I.rows,I.at,I.map,H),ok=I.map.includes('id')||I.map.includes('name')||I.map.includes('last');
-    el.innerHTML=`<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${FIELDS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('person',plain(r[i])):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <p>${nf0.format(P.length)} תלמידים. עמודה שמסומנת „לא לקלוט” לא נכנסת למערכת.</p><div class="row"><button class="btn" type="button" id="iy" ${P.length&&ok?'':'disabled'}>${verb}</button><button class="btn g" type="button" id="in">ביטול</button></div>`;
-    el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el,done,verb)});
+    el.innerHTML=`${to.html}<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${FIELDS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('person',plain(r[i])):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <p>${nf0.format(P.length)} תלמידים. עמודה שמסומנת „לא לקלוט” לא נכנסת למערכת.</p><div class="row"><button class="btn" type="button" id="iy" ${P.length&&ok&&!to.stop?'':'disabled'}>${verb}</button><button class="btn g" type="button" id="in">ביטול</button></div>`;
+    el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el,done,verb,into)});
     el.querySelector('#in').onclick=()=>{S.imp=null;el.innerHTML=''};
     el.querySelector('#iy').onclick=()=>{S.imp=null;done(P)}}
-  const choose=(input,el,done,verb)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
-    try{const rows=await readFile(f);if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb)}catch(er){el.textContent=er.user||'לא ניתן לקרוא את הקובץ.'}}};
+  const choose=(input,el,done,verb,into)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
+    try{const rows=await readFile(f,1e4);if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
 
   function list(b){const $=s=>b.querySelector(s),e=edit||{...last,id:'',name:'',birth:'',to:''},C=check(S.list,S.year),bad=S.list.filter(s=>C[s.key].errors.length).length,now=iso(new Date());
     const on=S.list.filter(s=>inOn(s,now)),cls={};on.forEach(s=>{const k=label(s.g,s.p)||'בלי כיתה';cls[k]=cls[k]||{n:0,o:s.g*100+ +(s.p||0)};cls[k].n++});const names=Object.keys(cls).sort((x,y)=>cls[x].o-cls[y].o);
@@ -183,15 +183,18 @@ function students(m,t,H){
       if(edit)S.list[S.list.findIndex(x=>x.key===edit.key)]=s;else{S.list.push(s);last={g:s.g,p:s.p,track:s.track,from:s.from}}
       edit=null;touch();toast('נשמר ברשימה');go('list');m.querySelector('#sbody [data-s=id]').focus()};
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
-    choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה');
-    $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+TPL.join(',')+'\r\n'});
-    if($('#ex'))$('#ex').onclick=()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list')};
+    choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה',true);
+    $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.xlsx',table:[TPL],text:[0],form:true});
+    if($('#ex'))$('#ex').onclick=()=>{const y=S.year;S=fresh();S.year=y;edit=null;go('list');MosditScope.watch(m,'students')};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!S.list.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
-      em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}if(S)S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר.'}};
+      em.textContent='מצפין…';const n=S.list.length;try{const f=await MosditPayments.seal({...MosditScope.kept(S),year:S.year,need:S.need,...(S.draft?{draft:true}:{}),list:S.list.map(({key,...x})=>x)},p,APP);if(!await MosditExport.file({what:'מצבת תלמידים, קובץ מוצפן',count:n,name:'mosdit-students-'+now+'.mosdit',body:f})){em.textContent='הקובץ לא ירד.';return}if(S)S.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='ההצפנה נכשלה, ולכן הקובץ לא נשמר. נסו שוב.'}};
     $('#eo').onclick=async()=>{const f=$('#ef').files[0],em=$('#em');if(!f){em.textContent='בחרו קובץ לפתיחה.';return}
       if(S.list.length&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='הפתיחה תחליף את הרשימה שבדף. ללחוץ שוב כדי להמשיך.';return}
-      em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await f.text(),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;S=n;edit=null;toast('הקובץ נפתח');go('list')}catch(er){em.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
+      em.textContent='פותח…';try{const n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#ep').value,APP));if(!m.isConnected||!b.isConnected)return;S=n;edit=null;toast('הקובץ נפתח');go('list');MosditScope.watch(m,'students')}catch(er){em.textContent=er.user||'הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}}}
 
+  /* pupils whose track here is not the one that the Ministry has, counted by class. Only the counts go to that tab */
+  const track=b=>{const by={};if(S.theirs.length)diff(S.list,S.theirs,iso(new Date())).move.forEach(({s,t})=>{if(!s.track||!t.track||s.track===t.track||!s.g)return;const k=[String(s.g).padStart(2,'0')+String(s.p||1).padStart(2,'0'),t.track,s.track].join('|');by[k]=(by[k]||0)+1});
+    MosditMucarim.trackTab(b,S.trk=S.trk||MosditMucarim.freshTrack(),H,Object.entries(by).map(([k,n])=>{const [cls,from,to]=k.split('|');return {cls,from,to,n}}))};
   const cards=b=>MosditStudentCard.tab(b,{S,H,today:iso(new Date()),label,inOn,touch,redraw:()=>go('cards')});
 
   function fund(b){const $=s=>b.querySelector(s),file=S.sacal.length>0,months=[...new Set(S.sacal.map(r=>r.m))].sort((x,y)=>x.slice(3)+x.slice(0,2)<y.slice(3)+y.slice(0,2)?-1:1);
@@ -202,7 +205,7 @@ function students(m,t,H){
        <label class="f">המצבת לפי היום בחודש<input id="gd" type="number" min="1" max="31" value="${S.day}"></label>
        <label class="f">השוואה לפי<select id="gl">${LEVELS.map(([k,n])=>`<option value="${k}" ${k===lv?'selected':''}>${n}</option>`).join('')}</select></label></div>
        <p class="note" role="status">${file?'מספר התלמידים והסכום לתלמיד נלקחו מהקובץ.':'בלי קובץ אפשר להקליד בטבלה כמה תלמידים המשרד מתקצב בכל כיתה, ומה הסכום החודשי לתלמיד. מוסד שלא מקבל קובץ SACAL ימלא כך.'} הקבצים נקראים בדפדפן בלבד.</p>
-       <p class="note"><b>מועדי הדיווח בחטיבה העליונה:</b> בתחילת כל חודש המשרד לוקח לתקצוב את התלמידים שמדווחים בלי שגיאות ושהמנהל הצהיר עליהם, והדיווח צריך להיות תקין עד ה-5 בחודש. תלמיד שדווח תקין עד 31.12 מתוקצב מיום שיבוצו, ומ-1.1 רק מיום הדיווח. מקור: <a href="https://meyda.education.gov.il/files/PortalShaar/reporting-base-2024.pdf" target="_blank" rel="noopener noreferrer">הקמת בסיס הדיווח תשפ״ד, עמוד 8</a>. מועד 31.12 תקף גם בתשפ״ז, לפי אישור של בעל מוסדית (24.12.2026).</p>
+       <p class="note"><b>מועדי הדיווח בחטיבה העליונה:</b> בתחילת כל חודש המשרד לוקח לתקצוב את התלמידים שמדווחים בלי שגיאות ושהמנהל הצהיר עליהם, והדיווח צריך להיות תקין עד ה-5 בחודש. תלמיד שדווח תקין עד 31.12 מתוקצב מיום שיבוצו, ומ-1.1 רק מיום הדיווח. מקור: <a href="https://meyda.education.gov.il/files/PortalShaar/reporting-base-2024.pdf" target="_blank" rel="noopener noreferrer">הקמת בסיס הדיווח תשפ״ד, עמוד 8</a>. מועד 31.12 תקף גם בתשפ״ז, לפי אישור של מנהל המערכת (24.12.2026).</p>
        ${D.odd?`<p class="note">${D.odd} תלמידים בלי כיתה מזוהה לא נספרו.</p>`:''}${D.bad.length?`<p class="note">שורות בקובץ עם כיתה שלא זוהתה, ולא נספרו: ${esc([...new Set(D.bad)].join(', '))}</p>`:''}</div>
       <div class="res"><div class="lab">אומדן כסף חסר לחודש, על תלמידים שלא מתוקצבים</div><div class="big">${D.rows.some(r=>r.known)&&S.list.length?ils0(D.miss):'—'}</div><dl><dt>תלמידים במצבת</dt><dd>${nf0.format(D.have)}</dd><dt>תלמידים שמתוקצבים</dt><dd>${nf.format(D.st)}</dd><dt>לומדים ולא מתוקצבים</dt><dd>${nf.format(D.missN)}</dd><dt>מתוקצבים ולא במצבת</dt><dd>${nf.format(D.overN)}</dd><dt>סכום שהמשרד עשוי לקזז</dt><dd>${ils0(D.over)}</dd>${D.low?`<dt>מתוקצבים במסלול 9, חריגה מהמכסה</dt><dd>${nf.format(D.low)}</dd>`:''}</dl>${D.unknown?`<div class="note">ב-${D.unknown} שורות עם פער חסר הסכום לתלמיד, והן לא נכללות בסכומים. אפשר להקליד אותו בטבלה.</div>`:''}<div class="row"><button class="btn l" type="button" id="gx">הורדת הטבלה, בלי שמות</button></div></div></div>
      <div class="sec"><h2>הפער לפי ${LEVELS.find(x=>x[0]===lv)[1]}, ${esc(S.month)}</h2>${D.rows.length?`<div class="scroll"><table><thead><tr><th>${lv==='grade'?'שכבה':'כיתה'}</th>${lv==='track'?'<th>מסלול</th>':''}<th class="n">במצבת</th><th class="n">מתוקצבים</th><th class="n">פער</th><th class="n">לתלמיד לחודש</th><th class="n">שווי הפער לחודש</th></tr></thead><tbody>${D.rows.map(r=>{const n=esc(label(r.g,r.p)+(r.t?' מסלול '+r.t:'')),mn=S.man[r.k]||{};return `<tr class="${r.d?'ch':''}"><td>${esc(label(r.g,r.p))}</td>${lv==='track'?`<td>${esc(r.t)}</td>`:''}<td class="n">${nf0.format(r.have)}</td><td class="n">${file?nf.format(r.st):`<input type="number" min="0" data-mn="${esc(r.k)}" value="${esc(mn.n??'')}" aria-label="מתוקצבים, ${n}">`}</td><td class="n" dir="ltr">${r.known?(r.d>0?'+':'')+nf.format(r.d):'—'}</td><td class="n">${r.st&&r.sum?ils(r.rate):`<input type="number" min="0" step="0.01" data-mr="${esc(r.k)}" value="${esc(mn.rate||'')}" aria-label="סכום לתלמיד, ${n}">`}</td><td class="n" dir="ltr">${r.d&&r.rate?ils(r.val):'—'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">קולטים את המצבת בלשונית הראשונה, או בוחרים כאן קובץ SACAL.</div>'}
@@ -211,13 +214,13 @@ function students(m,t,H){
      <div class="sec" id="gw"></div>`;
     const day=dayOf(S.month,S.day),C=check(S.list,S.year),W=S.list.filter(s=>inOn(s,day)&&(C[s.key].errors.length||C[s.key].warns.length));
     $('#gw').innerHTML=S.list.length?`<h2>תלמידים שכדאי לבדוק קודם <small class="note">${nf0.format(W.length)}</small></h2><p class="note">לפי אתר משרד החינוך (נקרא ב-24.12.2026): בחטיבה העליונה, על תלמיד ששובץ לשכבה שלא מתאימה לגילו המוסד לא מתוקצב עד שהחריגה מאושרת. תלמיד כפול או בלי מספר זהות הוא שגיאה קריטית במצבת.</p>${W.length?`<div class="scroll"><table><thead><tr><th>שם</th><th>כיתה</th><th>מה לבדוק</th></tr></thead><tbody>${W.slice(0,SHOW).map(s=>`<tr><td>${esc(s.name||s.id)}</td><td>${esc(label(s.g,s.p)||s.raw)}</td><td>${notes(C[s.key])}</td></tr>`).join('')}</tbody></table></div>${W.length>SHOW?`<p class="note">מוצגים ${SHOW}. את כולם אפשר לראות במצבת, בסינון „רק מי שיש אצלו מה לתקן או לבדוק”.</p>`:''}`:'<div class="empty">לא נמצאה בעיה ברישום.</div>'}`:'';
-    $('#gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const R=sacalRows(await readFile(f)).filter(r=>/^\d{2}\/\d{4}$/.test(r.m)&&r.cls);if(!b.isConnected)return;if(!R.length||!R.some(r=>r.st>0))return toast('הקובץ לא נראה כמו קובץ SACAL');S.sacal=R;S.month='';S.level='';S.man={};toast('הקובץ נטען');go('fund')}catch(er){toast(er.user||'לא ניתן לקרוא את הקובץ')}};
+    $('#gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const R=sacalRows(await readFile(f)).filter(r=>/^\d{2}\/\d{4}$/.test(r.m)&&r.cls);if(!b.isConnected)return;if(!R.length||!R.some(r=>r.st>0))return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד');S.sacal=R;S.month='';S.level='';S.man={};toast('הקובץ נטען');go('fund')}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
     $('#gm').onchange=e=>{const v=e.target.value;if(file)S.month=v;else if(/^\d{4}-\d{2}$/.test(v))S.month=v.slice(5)+'/'+v.slice(0,4);go('fund')};
     $('#gd').onchange=e=>{S.day=Math.min(31,Math.max(1,Math.round(num(e.target.value))||1));go('fund')};
     $('#gl').onchange=e=>{S.level=e.target.value;S.man={};go('fund')};
     b.querySelectorAll('[data-mn],[data-mr]').forEach(i=>i.onchange=()=>{const k=i.dataset.mn||i.dataset.mr,f=i.dataset.mn?'n':'rate',o=S.man[k]=S.man[k]||{};if(i.value.trim()==='')delete o[f];else o[f]=Math.max(0,num(i.value));
       const a=[...b.querySelectorAll('[data-mn],[data-mr]')],x=a.indexOf(i);setTimeout(()=>{const to=a.indexOf(document.activeElement);go('fund');const n=m.querySelectorAll('#sbody [data-mn],#sbody [data-mr]')[to>=0?to:x];if(n)n.focus()},0)});
-    $('#gx').onclick=()=>{if(!D.rows.length)return toast('אין עדיין נתונים');csvOut('פער מצבת ותקצוב',D.rows.length,'פער מצבת ותקצוב '+S.month.replace('/','-'),[['כיתה','מסלול','במצבת','מתוקצבים','פער','סכום לתלמיד לחודש','שווי הפער לחודש']].concat(D.rows.map(r=>[label(r.g,r.p),r.t,r.have,r.known?r.st:'',r.known?r.d:'',r.rate?r.rate.toFixed(2):'',r.d&&r.rate?r.val.toFixed(2):'']),[['סה"כ חסר','','','',D.missN,'',D.miss.toFixed(2)],['סה"כ עשוי להתקזז','','','',D.overN,'',D.over.toFixed(2)]]))}}
+    $('#gx').onclick=()=>{if(!D.rows.length)return toast('אין עדיין נתונים');csvOut('פער מצבת ותקצוב',D.rows.length,'פער מצבת ותקצוב '+S.month.replace('/','-'),[['כיתה','מסלול','במצבת','מתוקצבים','פער','סכום לתלמיד לחודש','שווי הפער לחודש']].concat(D.rows.map(r=>[label(r.g,r.p),r.t,r.have,r.known?r.st:'',r.known?r.d:'',r.rate||'',r.d&&r.rate?r.val:'']),[['סה"כ חסר','','','',D.missN,'',D.miss],['סה"כ עשוי להתקזז','','','',D.overN,'',D.over]]))}}
 
   function report(b){const $=s=>b.querySelector(s),now=iso(new Date()),C=check(S.list,S.year),cmp=S.theirs.length>0;
     const D=cmp?diff(S.list,S.theirs,now):null,fix=S.list.filter(s=>inOn(s,now)&&C[s.key].errors.length),err=s=>C[s.key]&&C[s.key].errors.length;
@@ -259,12 +262,12 @@ function students(m,t,H){
     if($('#ns'))$('#ns').onclick=async()=>{const p=$('#np1').value,say=x=>{$('#nm').textContent=x},D=promote(S.list,S.year,top,N.by);
       if(D.n.fix)return say(`ל-${D.n.fix} תלמידים חסרה כיתה. מתקנים במצבת, או מסמנים כאן „עזב” או „סיים”.`);if(!D.list.length)return say('אין תלמידים שעוברים לשנה הבאה.');
       if(p.length<10)return say('הסיסמה צריכה לפחות 10 תווים.');if(p!==$('#np2').value)return say('הסיסמאות לא זהות.');
-      say('מצפין…');try{const f=await MosditPayments.seal({year:y2,need:S.need,draft:true,list:D.list.map(({key,...x})=>x)},p,APP);say(await MosditExport.file({what:'מצבת תלמידים, טיוטה לשנה חדשה, קובץ מוצפן',count:D.list.length,name:`mosdit-students-draft-${y2}.mosdit`,body:f})?'הטיוטה ירדה. כדי להמשיך לעבוד עליה, פותחים אותה בלשונית הראשונה.':'הקובץ לא ירד.')}catch(er){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר.')}}}
+      say('מצפין…');try{const f=await MosditPayments.seal({...MosditScope.kept(S),year:y2,need:S.need,draft:true,list:D.list.map(({key,...x})=>x)},p,APP);say(await MosditExport.file({what:'מצבת תלמידים, טיוטה לשנה חדשה, קובץ מוצפן',count:D.list.length,name:`mosdit-students-draft-${y2}.mosdit`,body:f})?'הטיוטה ירדה. כדי להמשיך לעבוד עליה, פותחים אותה בלשונית הראשונה.':'הקובץ לא ירד.')}catch(er){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר. נסו שוב.')}}}
 
   m.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{S.imp=null;go(x.dataset.st)});
   S.imp=null;go(S.tab);
 }
 window.addEventListener('beforeunload',e=>{if(S&&S.dirty)e.preventDefault()});
-window.MosditStudents={reset(){S=null;MosditStudentCard.reset()},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
+window.MosditStudents={reset(){S=null;MosditStudentCard.reset()},owner:()=>S&&{x:S,empty:!S.list.length&&!S.theirs.length,touch(){S.dirty=true}},klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
 Object.assign(window.MosditCalcs,{students});
 })();

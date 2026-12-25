@@ -17,7 +17,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
   const map=()=>{const f=y=>+field(y,'year').value||0,cur=f('cur')||(f('prev')?f('prev')+1:rep.years[0]),prev=f('prev')||cur-1;
     return [['cur',cur],['prev',prev]].filter(x=>rep.years.includes(x[1]))};
   const use=()=>map().filter(x=>!only||x[0]===only),amount=(r,yr)=>r.vals[yr]||0;
-  const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&use().some(([,yr])=>amount(r,yr)));
+  const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&(r.pts||use().some(([,yr])=>amount(r,yr))));
   const pairs=()=>{const ks=new Set(rep.rows.filter(r=>r.ok).map(r=>r.k)),U=use();
     return Object.keys(PAIR).filter(k=>ks.has(k)&&!ks.has(PAIR[k][0])&&U.some(([y])=>filled(y)&&form(y,PAIR[k][0]))).map(k=>`${PAIR[k][1]}. כדי שלא ייספר פעמיים, בדקו גם את „${label(PAIR[k][0])}”.`)};
   const CHECK={balance:['סך הנכסים שווה לסך ההתחייבויות והנכסים נטו','סכומי המאזן שנקראו לא מסתדרים עם הסך הכולל שבדוח'],surplus:['ההכנסות פחות ההוצאות שוות לעודף או לגירעון שבדוח','ההכנסות פחות ההוצאות שנקראו לא שוות לעודף או לגירעון שבדוח']};
@@ -72,7 +72,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
       const to=await window.SectionPicker.open({root:m,esc,title:'לאיזה סעיף שייכת השורה?',sub:`${r.name} · ${use().map(([,yr])=>ils(amount(r,yr))).join(' · ')}`,groups,skip,cats:()=>[],cur:{k:r.k},hint:HINT[r.grp]||'',plain:true});
       if(!to||rep!==R||!live())return;r.k=to.k;r.why='';r.ok=to.k!=='skip';dirty=true;show();const b=$('#rr tr.ch [data-rs]')||$(`[data-rs="${t.dataset.rs}"]`);if(b)b.focus({preventScroll:true})}});
   $('#rt').onclick=()=>{const y=num(field('cur','year').value)||new Date().getFullYear()-1;
-    window.MosditExport.file({what:'תבנית לדוח כספי',name:'תבנית-דוח-כספי.csv',count:0,table:[['סעיף',String(y),String(y-1)],...labels.map(l=>[l[1],'',''])]})};
+    window.MosditExport.file({what:'תבנית לדוח כספי',name:'תבנית-דוח-כספי.csv',csv:true,count:0,table:[['סעיף',String(y),String(y-1)],...labels.map(l=>[l[1],'',''])]})};
   return{
     /* a trial balance replaced the amounts of this year */
     replaced(y){sent[y]={};if(rep)show()},

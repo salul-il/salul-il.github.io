@@ -159,8 +159,8 @@ function body(box,a,draw){
   each('[data-md]',b=>b.onclick=drop('mt',b.dataset.md,'m','#mk'));each('[data-cx]',b=>b.onclick=drop('ev',b.dataset.cx,'c','#ck'));
   each('[data-at]',b=>b.onclick=async()=>{b.disabled=true;const id=b.dataset.at,l=y.rows.find(r=>id===`y${y.y}-${r.id}`),c=e.changes.find(x=>id==='c'+x.id);
     const t=l?{name:`${l.name} (שנת הדוח ${y.y})`,due:l.due}:{name:'הודעה לרשם: '+c.name,due:c.due};
-    if(await MosditApp.putTask({kind:'task',key:taskKey(a,id),name:`${t.name}, ${a.name}`.slice(0,200),src:'ext',done:false,due:t.due,ts:Date.now()})){H.toast('נוסף למשימות שלך');draw()}else b.disabled=false});
-  each('[data-fa]',i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB');
+    if(await MosditApp.putTask({kind:'task',key:taskKey(a,id),name:`${t.name}, ${a.name}`.slice(0,200),src:'ext',done:false,due:t.due,amuta:String(a.no),ts:Date.now()})){H.toast('נוסף למשימות שלך');draw()}else b.disabled=false});
+  each('[data-fa]',i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB. בחרו קובץ קטן יותר');
     try{await LocalFiles.add(uid,{month:'',type:ftype(a.no,i.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');draw(`[data-fa="${i.dataset.fa}"]`)}catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
   each('[data-fo]',b=>b.onclick=()=>LocalFiles.download(uid,b.dataset.fo));
   each('[data-fd]',b=>b.onclick=async()=>{await LocalFiles.del(uid,b.dataset.fd);await loadFiles();H.toast('הקובץ נמחק מהמכשיר');draw()});
@@ -169,11 +169,8 @@ function body(box,a,draw){
     ...(e.gaps.length?['חסרים:\n'+e.gaps.map(g=>'- '+g).join('\n')]:[]),...(e.next?[`המועד הבא: ${e.next.title}, ${show(e.next.due)}`]:[])].join('\n'),'הסיכום הועתק');
   const rm=q('#adl');if(rm)rm.onclick=async()=>{await line;if(await H.del('amuta-'+a.no)===false)return;await dropFiles(ftype(a.no,''),true);H.toast('התיק נמחק');draw('#am')}}
 
-/* One line for the dashboard, and the text of a row in the account's data file. */
-function notice(items){const today=Lic().todayIL(),esc=H&&H.esc;if(!esc)return '';
-  return items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({r,e:evaluate(r,today)})).filter(x=>x.e.began&&(x.e.late.length||x.e.soon.length)).slice(0,3)
-    .map(({r,e})=>`<span class="pill ${e.late.length?'st-blocked':'st-pending'}">${esc(r.name||r.amuta)}: ${[e.late.length?'מועדי עמותה באיחור '+e.late.length:'',e.soon.length?'בחודש הקרוב '+e.soon.length:''].filter(Boolean).join(' · ')}</span>`).join(' ')}
+/* The text of a row in the account's data file. */
 function text(r){const e=evaluate(r,Lic().todayIL()),d=x=>x.d?' '+x.d:'';
   return [...e.years.flatMap(y=>y.rows.filter(l=>l.s).map(l=>`${y.y} ${l.name}: ${VIEW[l.s][0]}${d(l)}`)),...e.meets.map(m=>`${m.name} ${m.on}${m.p?', יש פרוטוקול':''}`),...e.changes.map(c=>`${c.name} ${c.on}${c.d?', דווח '+c.d:''}`),...e.keep.filter(k=>k.s).map(k=>`${k.name}: ${VIEW[k.s][0]}${k.x?' עד '+k.x:''}`)].join('; ')}
-window.MosditAmuta=Object.freeze({evaluate,page,notice,text,init:h=>{H=h},clear(){cur='';yr=0;uid='';files=[];line=Promise.resolve()}});
+window.MosditAmuta=Object.freeze({evaluate,page,text,init:h=>{H=h},clear(){cur='';yr=0;uid='';files=[];line=Promise.resolve()}});
 })();

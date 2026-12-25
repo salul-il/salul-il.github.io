@@ -28,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false }
+      - run: python3 scripts/release.py check
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: tests/site
       - run: npx playwright install --with-deps --only-shell chromium

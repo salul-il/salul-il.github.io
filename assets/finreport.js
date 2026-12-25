@@ -6,7 +6,7 @@
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
 const r2=n=>Math.round(n*100)/100;
 /* an amount, a dash (zero) or null. Brackets mean minus; PDF text may hold them reversed */
-const val=s=>{const t=s.replace(/[\s₪\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^([()]?)[−–](?=\d)/,'$1-').replace(/(\d)[−–](?=[()]?$)/,'$1-');if(/^[-–—]$/.test(t))return 0;const m=/^([()]?)(-?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(-?)([()]?)$/.exec(t);
+const val=s=>{const t=s.replace(/[\s₪\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–—]/g,'-');if(t==='-')return 0;const m=/^([()]?)(-?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(-?)([()]?)$/.exec(t);
   return m?(m[1]||m[6]||m[2]||m[5]?-1:1)*Number(m[3].replace(/,/g,'')+(m[4]||'')):null};
 const join=its=>its.reduce((a,i,n)=>a+(n&&its[n-1].x0-i.x1>i.h*.15?' ':'')+i.s,'');
 /* joins pieces of one number, such as "(" "1,200" ")" */
@@ -44,15 +44,15 @@ const finance=(name,v)=>{const e=name.search(/הוצאות/),i=name.search(/הכ
 
 /* lines {page,items:[{s,x0,x1,h,conf}]} to {years, rows, checks, unit}. A row: {name,page,grp,vals:{year:amount},k,why,low} */
 function parse(lines,xlDate){
-  let page=0,part='',ctx='',cols=[],side='',restr=false,keep=null,unit=1;const raw=[],printed={},sums={},years=new Set();
+  let page=0,part='',ctx='',cols=[],side='',restr=false,keep=null,unit=1,pts=[];const raw=[],printed={},sums={},years=new Set();
   const print=(where,vals)=>Object.keys(vals).forEach(y=>{const p=printed[where]=printed[where]||{};(p[y]=p[y]||[]).push(vals[y])});
   const total=(g,vals)=>Object.keys(vals).forEach(y=>{const s=sums[g]=sums[g]||{};if(!(y in s))s[y]=Math.abs(vals[y])});
-  const push=(src,grp,name,l,vals,low)=>raw.push({src,grp,name:name.slice(0,80),page:l.where||'עמוד '+l.page,vals,low,restr});
+  const push=(src,grp,name,l,vals,low)=>raw.push({src,grp,name:name.slice(0,80),page:l.where||'עמוד '+l.page,vals,low,restr,pts});
   lines.forEach(l=>{
     if(l.page!==page){page=l.page;part='';ctx='';side='';cols=[];restr=false}
-    const its=tokens(l.items),text=flat(join(l.items)),nums=[],words=[],ys=[];
+    const its=tokens(l.items),text=flat(join(l.items)),nums=[],words=[],ys=[],points=[];pts=[];
     if(text.length<60&&/אלפי (שח|ש ח|שקל)/.test(text))unit=1000;
-    its.forEach(i=>{const y=yearOf(i.s),v=val(i.s);if(y)ys.push({...i,y});if(v===null)words.push(i);else nums.push({...i,v})});
+    its.forEach(i=>{const y=yearOf(i.s),v=val(i.s);if(y)ys.push({...i,y});if(v===null)(i.conf==null&&MosditExport.point(i.s)?points:words).push(i);else nums.push({...i,v})});
     const name=flat(join(words)).replace(/^[\s,.:\-–]+|[\s,.:\-–]+$/g,'');
     const title=text.replace(/^[^א-ת]+/,''),p=text.length<70&&PART.find(x=>x[1].test(title));if(p){if(part!==p[0]||p[0]!=='notes'){ctx='';side='';restr=false}part=p[0];cols=[];return}
     /* the heading of the year columns */
@@ -63,6 +63,8 @@ function parse(lines,xlDate){
     /* amounts: each goes to the nearest year column */
     const reach=cols.length>1?Math.abs(cols[0].x-cols[1].x)/2:cols.length?cols[0].w*2:0,vals={},far={};let low=false;
     nums.forEach(n=>{const x=(n.x0+n.x1)/2,c=cols.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0],d=c&&Math.abs(c.x-x);if(c&&d<reach&&!(far[c.y]<=d)){far[c.y]=d;vals[c.y]=n.v;if(n.conf<70)low=true}});
+    /* an amount with a comma for the agorot is not read, and its line is shown with the reason. Away from the year columns it is only text */
+    points.forEach(n=>{const x=(n.x0+n.x1)/2,c=cols.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];if(c&&Math.abs(c.x-x)<reach&&!(c.y in vals)){vals[c.y]=0;pts.push(c.y)}});
     const has=Object.keys(vals).length>0;
     if(part==='balance'){
       const g=GROUP.find(x=>x[1].test(name));
@@ -85,6 +87,7 @@ function parse(lines,xlDate){
     if(!name||/^(סהכ|סך)/.test(name)){print('note-'+ctx,vals);return}
     push('notes',ctx,name,l,vals,low)});
 
+  if(raw.length>2000)throw window.MosditReaders.fail('big','בקובץ יותר מ-2,000 שורות של סכומים, וזה לא מבנה של דוח כספי.');
   /* the same group may be listed in the activity statement and again in a note: use one of them */
   const near=(a,b)=>Math.abs(a-b)<=2,Y=[...new Set(raw.flatMap(r=>Object.keys(r.vals)))].map(Number).sort((a,b)=>b-a);
   const sum=(L,y)=>r2(L.reduce((s,r)=>s+(r.vals[y]||0),0));
@@ -125,7 +128,8 @@ function parse(lines,xlDate){
     const bad=Object.keys(v).filter(y=>v[y]&&r.c&&!(r.c[y]&&r.c[y].ok));
     const why=[s.why];if(r.low)why.push('המספר בסריקה לא ברור');if(s.k!=='skip'&&s.k!=='finance'&&!s.why&&Object.values(v).some(x=>x<0))why.push('סכום שלילי בדוח');
     if(bad.length&&s.k!=='skip'){const b=r.c[bad[0]];why.push(b&&b.want!=null?`שורות ${NAMES[g]||'הקבוצה'} לא מסתכמות לסכום שבדוח (${bad.join(', ')}). ייתכן שחסרה שורה`:`אין בדוח סיכום שמאמת את השורה (${bad.join(', ')})`)}
-    return{name:r.name,page:r.page,grp:g,vals:v,k:s.k,why:why.filter(Boolean).join('. '),low:!!r.low}}).filter(r=>Object.values(r.vals).some(Boolean));
+    if(r.pts.length)why.push(`הסכום לשנת ${r.pts.join(', ')} כתוב עם פסיק במקום נקודה, ולא נקרא`);
+    return{name:r.name,page:r.page,pts:r.pts.length>0,grp:g,vals:v,k:s.k,why:why.filter(Boolean).join('. '),low:!!r.low}}).filter(r=>r.pts||Object.values(r.vals).some(Boolean));
   out.forEach(r=>Object.keys(r.vals).forEach(y=>years.add(+y)));
   return{years:[...years].sort((a,b)=>b-a),rows:out,checks:checks.filter(c=>years.has(c.y)),unit}}
 

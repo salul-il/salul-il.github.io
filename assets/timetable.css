@@ -17,6 +17,8 @@
 .ttg .k-front{background:var(--k-front);color:var(--k-ink)}.ttg .k-ind{background:var(--k-ind);color:var(--k-ink)}.ttg .k-stay{background:var(--k-stay);color:var(--k-ink)}.ttg .k-role{background:var(--k-role);color:var(--k-ink)}
 .ttg [class*="k-"] small{color:var(--k-ink2)}
 .msgt{white-space:pre-wrap;font:inherit;margin:0}
+/* reading a file */
+.tti :is(h3,details){margin:18px 0 8px}
 @media print{
   html:has(.ttprint),body:has(.ttprint){height:auto}
   body:has(.ttprint) :is(.top,nav,.noprint,.toast,h1,.lead){display:none!important}
@@ -38,7 +40,8 @@
 .abh{font-weight:700}
 .abt td select{max-width:22em}
 .onprint{display:none}
-@media print{.onprint{display:inline}}
+@media print{.onprint{display:inline}div.onprint{display:block}.ttland{page:wide}.ttland .onprint+.onprint{break-before:page}
+  .ttg tbody{break-inside:avoid}.ttg td{height:26px;min-width:0}.ttg td div,.ttg :is(th,small){font-size:8.5pt;padding:1px 3px;line-height:1.2}}
 @media screen and (max-width:640px){
   .abt thead{display:none}.abt,.abt tbody{display:block}
   .abt tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;border-bottom:1px solid var(--line)}

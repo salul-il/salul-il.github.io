@@ -30,12 +30,14 @@ const EXAMPLES = {
   async vat(p) {
     await p.fill('#va', '118'); await p.click('[data-m=ext]');
     await shows(p, '#vb', '₪100.00', 'VAT of 18% taken out of 118');
+    await p.click('[data-m=add]'); await p.fill('#va', '1.25'); await shows(p, '#vd', /מע״מ ₪0\.23/, '18% of 1.25 is 0.225, and half an agora goes up');
     await p.fill('#po', '50'); await p.fill('#pn', '75'); await shows(p, '#vd', /\+50%/, 'from 50 to 75');
   },
   async loan(p) {
     await p.fill('#lp', '100000'); await p.fill('#lr', '6'); await p.fill('#ln', '12');
     await shows(p, '#lb', '₪8,606.64', '100000 * 0.005 / (1 - 1.005^-12)');
     await p.fill('#lr', '0'); await shows(p, '#lb', '₪8,333.33', '100000 / 12');
+    await p.fill('#lp', '-5'); await shows(p, '#lb', '—', 'an amount below zero is not calculated');
   },
   async dates(p) {                                        // 20.12.2026 is a Sunday, 24.12.2026 a Thursday
     await p.fill('#da', '2026-12-20'); await p.fill('#db', '2026-12-27'); await p.fill('#dc', '2026-12-24');
@@ -124,6 +126,10 @@ const EXAMPLES = {
     const plan = p.locator('[data-o$=".plan"]'), actual = p.locator('[data-o$=".actual"]');
     await plan.nth(0).fill('3000'); await actual.nth(0).fill('3500'); await plan.nth(1).fill('1000');
     await shows(p, '#ol', /45,500/, '50000 less 3500 that was spent and 1000 that is only planned');
+    /* the cost report of the payroll software: 10000 + 2500 and 6000 + 1500 are 20000. The same month again replaces it */
+    const report = cost => file('cost.csv', [['דוח עלות שכר 09/2026-09/2026'], ['מספר עובד', 'שם עובד', 'ברוטו', 'פנסיה', 'סה״כ עלות'], ['1', 'דוגמה א', '10000', '2500', cost], ['2', 'דוגמה ב', '6000', '1500', '7500']]);
+    for (const cost of ['12500', '12500']) { await p.setInputFiles('#oq', report(cost)); await shows(p, '#oqd', /₪20,000/); await p.selectOption('#oqp', { label: 'אחזקה' }); await p.click('#oqa'); await p.waitForSelector('[data-px]'); }
+    assert.equal(await p.locator('[data-px]').count(), 1); await shows(p, '#ol', /25,500/, '45500 less 20000 of salaries, counted once');
   },
   async payments(p) {
     await p.waitForSelector('#sf');
@@ -132,10 +138,10 @@ const EXAMPLES = {
       const f = window.Masav.build({ inst: '12345678', sender: '12345', name: 'מוסד לדוגמה', payDate: '2027-01-10', created: '2026-12-24', from: '2027-01', to: '2027-01', rows: [row('12', 125050), row('10', 1)] });
       const cut = f.data.slice(); cut[130 + 73] ^= 1;       // one digit of one amount
       return { codes: ['12', 'בנק הפועלים', 'לאומי', 'אין כזה'].map(B.code), bad: B.check({ bank: 99, branch: 1, account: 12345 }).errors.length > 0,
-        agorot: ['1,234.50', '0', '-5', '1.005'].map(window.MosditPayments.agorot), length: f.data.length, total: f.total, count: f.count,
+        agorot: ['1,234.50', '0', '-5', '1.005', '1,234,567.8', '1234,50', '1,5'].map(window.MosditPayments.agorot), length: f.data.length, total: f.total, count: f.count,
         amount: f.lines[2].slice(61, 74), order: f.lines[1].slice(17, 19), changed: window.Masav.read(cut).errors.length > 0 };
     });
-    assert.deepEqual(r, { codes: [12, 12, 10, NaN], bad: true, agorot: [123450, NaN, NaN, NaN], length: 5 * 130, total: 125051, count: 2, amount: '0000000125050', order: '10', changed: true });
+    assert.deepEqual(r, { codes: [12, 12, 10, NaN], bad: true, agorot: [123450, NaN, NaN, NaN, 123456780, NaN, NaN], length: 5 * 130, total: 125051, count: 2, amount: '0000000125050', order: '10', changed: true });
   },
   async cash(p) {
     const r = await p.evaluate(() => {
@@ -145,6 +151,26 @@ const EXAMPLES = {
     });
     /* on the same day the payment is counted first: 100 - 170 = -70 at the lowest, + 50 + 60 = 40. March is after the forecast */
     assert.deepEqual(r, { dates: ['2027-01-31', '2027-02-28', '2027-03-31'], school: '2027-08-31', close: 40, low: { bal: -70, date: '2026-12-30' } });
+    /* a quarterly rent from 31 January that ends on 1 August: three payments. It is offered, and does not enter the forecast alone */
+    assert.deepEqual(await p.evaluate(() => {
+      const c = { id: 'r', type: 'lease', name: 'דוגמה', end: '2027-08-01', after: 'no', before: 30, amount: 900, freq: '3', pay: '2027-01-31' }, data = { plan: [], commits: [c] };
+      const offers = window.MosditCommit.offers(data, []);
+      return [offers.length, data.plan.length, window.MosditCash.dates(offers[0].l, '2026-12-24', '2028-12-31'), window.MosditCommit.state(c, '2027-07-02', []).st, window.MosditCommit.state(c, '2027-06-01', []).st];
+    }), [1, 0, ['2027-01-31', '2027-04-30', '2027-07-31'], 'now', 'ok']);
+    /* rows of another shape, as from a damaged backup, are left out */
+    assert.equal(await p.evaluate(() => { const c = { id: 'r', type: 'lease', name: 'דוגמה', end: '2027-08-01', after: 'no', before: 30, freq: '3' };
+      return window.MosditCommit.load([c, null, 5, { ...c, type: 'x' }, { ...c, end: 'x' }, { ...c, before: 'x' }]).length + window.MosditFunds.load({ funds: [null, {}, { id: 'f', name: 'דוגמה', from: 'x' }] }).funds.length; }), 1);
+  },
+  async funds(p) {
+    /* the salary of November 2026 was paid on Tuesday 1 December. Seven business days, Sunday to Thursday, end on Thursday 10 December,
+       before the 15th. 1000 reported and 900 deposited, one business day late: 100 is missing, and 50 came back for correction */
+    const r = await p.evaluate(() => {
+      const F = window.MosditFunds, row = { rep: 100000, dep: 90000, depD: '2026-12-13', acc: 85000, ret: 5000 }, x = F.check(row, '2026-11', '2026-12-01', '2026-12-24', a => a / 100);
+      const list = [['קופה', 'סכום'], ['קופה א', '100.10'], ['קופה ב', '7'], ['קופה א', '0.90'], ['סה״כ', '108']];
+      return [F.deadline('2026-11', ''), x.dl, x.state, x.miss, x.open, F.expected({ kind: 'study', rate2: 'reg' }, { base: 1000000 }).ag, F.totals(list).list.map(l => [l.name, l.ag])];
+    });
+    /* a study fund: 2.5% + 7.5% of 10000 is 1000 */
+    assert.deepEqual(r, ['2026-12-15', '2026-12-10', 'late', 10000, 5000, 100000, [['קופה א', 10100], ['קופה ב', 700]]]);
   },
   async parents(p) {
     const r = await p.evaluate(() => {
@@ -155,6 +181,10 @@ const EXAMPLES = {
     });
     /* 1000 in three payments, 400 paid, 300 in a cheque for next month */
     assert.deepEqual(r, [1000, 400, 600, 300, [['2026-10-31', 334], ['2026-11-30', 333], ['2026-12-31', 333]]]);
+    /* the ministry's table for תשפ״ז: grade ז may be charged 387 for trips and 957 for all the optional parts together */
+    const caps = await p.evaluate(() => window.MosditFeeCaps.check({ year: 'תשפ״ז', kids: [{ id: 'k', cls: 'ז1' }], over: {},
+      charges: [{ id: 'c', type: 'תשלומי רשות', item: 'trip', ag: 40000, due: '2026-10-31', n: 1, cls: '' }] }).rows.map(x => [x.q, x.cap, x.level]));
+    assert.deepEqual(caps, [['opt', 95700, 'ok'], ['trip', 38700, 'over']]);
   },
   async students(p) {
     const r = await p.evaluate(() => [['י1', 'י״א 2', '1001', '10/2', 'אא'].map(x => { const k = window.MosditStudents.klass(x); return k ? k.g + '/' + k.p : null; }),
@@ -164,7 +194,7 @@ const EXAMPLES = {
     await p.setInputFiles('#sx', file('list.csv', [['מספר זהות', 'שם משפחה', 'שם פרטי', 'כיתה', 'תאריך כניסה'],
       ...['123456782', '000000018', '000000026'].map((id, i) => [id, 'דוגמה', 'תלמיד ' + i, 'יא1', '1.9.2026'])]));
     await p.click('#iy'); await p.waitForSelector('#sl table'); await p.click('[data-st=fund]');
-    await p.fill('[data-mn="11|1"]', '2'); await p.press('[data-mn="11|1"]', 'Tab'); await p.fill('[data-mr="11|1"]', '1000'); await p.press('[data-mr="11|1"]', 'Tab');
+    await p.fill('[data-mn="11|1"]', '2'); await p.press('[data-mn="11|1"]', 'Tab'); await S.settle(p); await p.fill('[data-mr="11|1"]', '1000'); await p.locator('[data-mr="11|1"]').blur();
     await shows(p, '#main .res', /₪1,000/);
   },
   async people(p) {
@@ -179,9 +209,11 @@ const EXAMPLES = {
       v.staff = [who('a'), who('b')]; v.classes = [{ id: 'c', name: 'ז1' }];
       v.slots = { 'a|0|1': { t: 'front', c: 'c', b: 'חשבון' }, 'b|0|1': { t: 'front', c: 'c', b: '' }, 'a|0|2': { t: 'stay', c: '', b: '' }, 'a|5|1': { t: 'stay', c: '', b: '' } };
       const x = T.planOf(v, v.staff[0], Number);
-      return [T.slotsOf(v).length, T.clashes(v).length, x.front, x.stay];
+      const role = id => ({ id, name: id }), L = (...ids) => window.MosditStaff.roleLimit(ids.map(role)).length;
+      return [T.slotsOf(v).length, T.clashes(v).length, x.front, x.stay, L('class', 'trips'), L('class', 'trips', 'lab'), L('class', 'trips', 'mentor'), L('class', 'mentor')];
     });
-    assert.deepEqual(r, [3, 1, 1, 1], 'Friday has no hours, and two teachers share one hour of the class');
+    /* the last four: up to two roles need no approval, and a third one does, also when it is a mentor's */
+    assert.deepEqual(r, [3, 1, 1, 1, 0, 1, 1, 0], 'Friday has no hours, and two teachers share one hour of the class');
   },
   async audit(p) {
     const r = await p.evaluate(() => Object.values(window.MOSDIT_AUDIT.TYPES).map(t => [...t.docs, ...t.opt].every(d => window.MOSDIT_AUDIT.DOCS[d]) && new Set(t.docs).size === t.docs.length));
@@ -217,10 +249,17 @@ const EXAMPLES = {
       const K = window.MosditAbsence.book(T, A), need = K.lessons('2026-12-27').filter(l => l.need).map(l => l.h);
       A.covers['r|2026-12-27|1'] = { by: 'b', st: 'stay' };
       const m = window.MosditAbsence.book(T, A).month('2026-12'), x = m.staff.a, y = m.staff.b;
-      return [need, x.full, x.front, x.stay, y.onstay, m.open];
+      /* from 16 December b teaches one hour more, so b has two rows in the file for payroll and a has one */
+      const w = JSON.parse(JSON.stringify(v)); v.to = '2026-12-15'; w.id = 'w'; w.from = '2026-12-16'; w.slots['b|1|2'] = front; T.versions.push(w);
+      const X = window.MosditAbsence.payroll(T, A, '2026-12', Number), P = X.rows.map(r => [r.id, r.from.slice(8), r.to.slice(8), r.job.front, r.month ? r.month.front + r.month.stay : 0, r.month ? r.month.onstay : 0]);
+      return [need, x.full, x.front, x.stay, y.onstay, m.open, P];
     });
     /* Sunday 27.12.2026: two lessons need a stand-in and the preparation hour does not. One is taken by b, in a preparation hour of b */
-    assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1]);
+    assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1, [['a', '01', '31', 2, 3, 0], ['b', '01', '15', 1, 0, 0], ['b', '16', '31', 2, 0, 1], ['c', '01', '31', 1, 0, 0]]]);
+  },
+  async institution(p) {
+    /* one institution in the license: its page opens at once, and every subject has a tab */
+    assert.deepEqual((await p.locator('[data-it]').evaluateAll(l => l.map(x => x.firstChild.textContent.trim()))), ['רישוי', 'תקציב', 'שעות', 'הורים', 'ספקים']);
   },
   async monthly(p) {
     const r = await p.evaluate(() => {
@@ -229,6 +268,14 @@ const EXAMPLES = {
     });
     /* 750 of 1000 is 75%. Only the part that passed its budget needs a decision */
     assert.deepEqual(r, [75, null, [[1, 'אחזקה: חריגה של ₪100 מהתקציב. לאשר תוספת או לצמצם.']]]);
+    /* spent to the last agora: 0 is left in each part and in all of them, and nothing is over. Plain sums miss it by a hair, up or down */
+    const x = await p.evaluate(() => {
+      const spent = [['1999.71', '7079.43', '6022.14'], ['0.10', '0.20'], ['1760.17', '1823.35', '1212.24', '2711.52']], amount = ['15101.28', '0.30', '7507.28'], item = v => ({ name: 'פריט', supplier: '', plan: '', actual: v });
+      const b = { name: 'דוגמה', year: '2026', frame: '22608.86', parts: amount.map((v, i) => ({ name: 'חלק ' + i, amount: v })), acts: spent.map((l, i) => ({ part: 'חלק ' + i, items: l.map(item) })) };
+      const s = window.OrgBudget.summary(b), M = window.MosditMonthly, [o] = M.budgets([b], { names: null }, '2026-05');
+      return { left: s.parts.map(q => q.left), all: s.left, free: s.free, part: o.parts.map(M.percent), decide: M.decisions({ body: { one: true }, bud: [o], tasks: [], late: 0 }, v => v.toFixed(2), d => d).map(d => [d.now, d.t]) };
+    });
+    assert.deepEqual(x, { left: [0, 0, 0], all: 0, free: 0, part: ['100%', '100%', '100%'], decide: [0, 1, 2].map(i => [0, `חלק ${i}: נוצלו או תוכננו 100% מהתקציב, ונשארו 0.00.`]) });
   },
   async expenses(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },
   async upkeep(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },
@@ -237,6 +284,90 @@ const EXAMPLES = {
 for (const [id, run] of Object.entries(EXAMPLES)) test('example: ' + id, async () => {
   const p = await C.newPage();
   try { await p.goto(S.HOME + '#' + (id === 'custom' ? 'new-topic' : id)); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
+});
+
+/* calculators that are a tab inside another one: [topic, what runs] */
+const SH = ['חודש חישוב', 'סמל מוסד', 'שם מוסד', 'סוג כיתה', 'חודש תחולה', 'מקבילה/כיתה', 'מסלול', 'מגמה', '(1) מספר תלמידים', '(2) שעות לתלמיד', '(3) עלות שעה שבועית', 'סכום מחושב'];
+const MH = ['חודש חישוב', 'חודש תחולה', 'סמל מוטב', 'סמל מוסד', 'שם מוסד', 'קוד נושא', 'נושא', 'מספר יחידות', 'עלות', 'סכום מחושב', 'הפרש מחושב', 'תאור יחידה'];
+const TABS = {
+  async students(p) {                                     // 3 more weekly hours: 3*500 + 3*30 + 3*30%*400 = 1950 a month, for 2 pupils
+    await p.click('[data-st=track]');
+    const row = (track, major, hours) => ['11/2026', '111', 'מוסד לדוגמה', '', '11/2026', '0901', track, major, '1', hours, '500', '0'];
+    await p.setInputFiles('[data-tf=S]', file('s.csv', [SH, row('1', '0701', '2'), row('7', '9999', '5')]));
+    const part = (code, n, cost, unit) => ['11/2026', '11/2026', '9', '111', 'מוסד לדוגמה', code, 'נושא', n, cost, n * cost, n * cost, unit];
+    await p.setInputFiles('[data-tf=M]', file('m.csv', [MH, part('035', 200, 30, 'שכל""מ'), part('556', 60, 400, 'שעות')]));
+    await p.selectOption('[data-tr="0"][data-k=cls]', '0901'); await p.fill('[data-tr="0"][data-k=n]', '2'); await p.press('[data-tr="0"][data-k=n]', 'Tab');
+    await shows(p, '#main', /לחודש ₪3,900 .*₪1,950\.00/);
+  },
+  async budget(p) {                                     // 343: two kindergartens, 2 hours each at 400
+    await p.click('[data-bt=parts]');
+    await p.setInputFiles('#cf', file('m.csv', [MH, ...['21', '22'].map(g => ['11/2025', '11/2025', '9', g, 'גן ' + g, '343', 'סל שילוב', 2, 400, 800, 800, 'שש'])]));
+    await shows(p, '#main', /נובמבר 2025 4 ₪1,600\.00/); },
+  async timetable(p) {                                    // the default week of a kindergarten with one free day
+    await p.click('[data-tt=gan]'); await p.fill('#gn', 'גן לדוגמה'); await p.selectOption('#go', '3'); await p.click('#ga');
+    await shows(p, '#main', /קבועה 28\.5, משלימה 16, נוספת 2\.5/); await p.reload(); await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
+  },
+  async ofek(p) {
+    await p.click('[data-ot=jobs]');
+    const head = ['ת"ז', 'שם', 'תואר', 'ותק', 'ותק צה"ל (חודשים)', 'גמולי השתלמות', 'כפל תואר', 'שעות משרה', 'אחוז משרה'].map(x => x.replace(/"/g, '""'));
+    await p.setInputFiles('#jp', file('pay.csv', [head, ['000000018', 'עובד א', 'BA', 3, 35, 0, 0, 40, 100], ['000000026', 'עובד ב', 'BA', 20, 0, 16, 8.75, 25, 62.5]]));
+    await p.setInputFiles('#jo', file('osher.csv', [head, ['000000018', 'עובד א', 'BA', 3, 35, 0, 8.75, 40, 1], ['000000026', 'עובד ב', 'BA', 20, 0, 16, 8.75, 24.9, 0.6225]]));
+    await shows(p, '#main', /62\.5%.*62\.25%/, 'the job of the second employee differs');
+  },
+  async vat(p) {                                          // 1000 in shares of 50, 30 and 20 percent
+    await p.fill('#vsp [data-x=total]', '1000');
+    const n = await p.locator('#vsp [data-w]').count(); for (let i = n; i < 3; i++) await p.click('#vsp [data-x=add]');
+    for (const [i, x] of ['50', '30', '20'].entries()) await p.fill(`#vsp [data-w="${i}"]`, x);
+    await shows(p, '#vsp', /500\.00.*300\.00.*200\.00/);
+  },
+};
+for (const [id, run] of Object.entries(TABS)) test('example of a tab: ' + id, async () => {
+  const p = await C.newPage();
+  try { await p.goto(S.HOME + '#' + id); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
+});
+
+test('a wage after the last published rates is not calculated by the old ones, and a wage of the last year still is', async () => {
+  const last = await first.evaluate(() => window.MosditContrib.LAST.year), p = await C.newPage();
+  await p.goto(S.HOME + '#vat'); await p.waitForSelector('#va');
+  /* only the date in Israel moves: when the whole clock moves, the site asks to sign in again */
+  await p.evaluate(day => { const real = Date.prototype.toLocaleDateString; Date.prototype.toLocaleDateString = function (l, o) { return l === 'en-CA' ? day : real.call(this, l, o); }; }, `${last + 1}-01-01`);
+  await S.show(p, 'salary');
+  assert.equal(await p.inputValue('#cy'), 'next');
+  await p.fill('#gr', '10000'); await p.selectOption('#cj', 'teach'); await p.click('#cf');
+  assert.equal(await p.inputValue('#e-ni'), ''); await shows(p, '#nl', 'נטו לבנק, לפני ביטוח לאומי ומס בריאות');
+  await p.selectOption('#cy', String(last)); await p.click('#cf');
+  assert.notEqual(await p.inputValue('#e-ni'), ''); await shows(p, '#nl', 'נטו לבנק');
+  await p.close();
+});
+
+test('a minus is read in every way that files write it', async () => {
+  const p = await C.newPage(); await p.goto(S.HOME + '#mitar'); await p.waitForSelector('#mf');
+  const row = v => ['09/2026', 'נושא לדוגמה', v];
+  await p.setInputFiles('#mf', file('mitar.csv', [['חודש תחולה', 'תאור נושא', 'יתרת ביצוע החודש'], ...['1,000', '-1', '(20)', '300-', '\u200e-4'].map(row)]));
+  await shows(p, '#mbig', '₪675', '1000 - 1 - 20 - 300 - 4');
+  /* the other readers of amounts: each gets the same cell and must give the same number */
+  const forms = ['-1,234.5', '1,234.5-', '(1,234.5)', '\u22121,234.5', '\u20131234.5', '\u200e-1,234.5', '\u200f1,234.5-\u200e', '\u202a(1,234.5)\u202c', '(-1,234.5)', '\u20aa -1,234.5', '1,234.5- \u20aa'];
+  const got = await p.evaluate(cells => {
+    const find = (h, names) => { for (const x of names) { const i = h.findIndex(c => String(c).trim() === x); if (i >= 0) return i; } return -1; };
+    const read = {
+      sign: v => +MosditExport.signed(v),
+      balance: v => TrialBalance.parse([['מפתח', 'שם חשבון', 'חובה', 'זכות', 'יתרה'], ['1000', 'בנק', '5000', '', '5000'], ['2000', 'ספק לדוגמה', '', '1234.5', v]], find).accounts.find(a => a.code === '2000').net,
+      report: v => FinReport.template([{ name: '', rows: [['סעיף', '2025'], ['מזומנים', v]] }], [['cash', 'מזומנים']]).rows[0].vals[2025],
+      bank: v => BankBook.parse([['תאריך', 'תיאור', 'חובה', 'זכות', 'יתרה'], ['01/09/2026', 'העברה', '10', '', v]], { findCol: find, xlDate: () => null }).rows[0].bal,
+      ministry: v => MosditMinistries.pays([['01/09/2026', v]], -1, ['date', 'amount'], () => null).rows[0].sum,
+      budget: v => -1234.5 - OrgBudget.summary({ frame: v, parts: [], acts: [] }).frame,     // never below zero
+    };
+    return Object.entries(read).map(([k, f]) => [k, cells.map(v => { try { return f(v); } catch (e) { return String(e.message); } })]);
+  }, forms);
+  for (const [name, values] of got) assert.deepEqual(values, forms.map(() => -1234.5), name);
+  await p.close();
+});
+
+test('amounts are cleaned in one place only', () => {
+  /* a second cleaning is how a minus was lost. These only keep the text of a field, or refuse what is not a plain number */
+  const own = ['exports.js', 'finreport.js', 'notice.js', 'parents.js', 'payments.js', 'people.js', 'requests.js'], fs = require('node:fs'), dir = require('node:path').join(__dirname, '../../assets');
+  const found = fs.readdirSync(dir).filter(f => f.endsWith('.js') && /replace\(\/\[[^\]]*₪[^\]]*\]\/g/.test(fs.readFileSync(dir + '/' + f, 'utf8')));
+  assert.deepEqual(found.filter(f => !own.includes(f)), [], 'read an amount with MosditExport.signed');
 });
 
 test('a saved calculation is kept, opens again, and can be deleted', async () => {

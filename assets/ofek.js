@@ -3,7 +3,7 @@
    Teachers' details stay in this page only: they are not saved in the browser and never sent to the server. */
 (function(){
 "use strict";
-const S=window.MosditStaff,TABS=[['profile','תכנון פרופיל'],['promo','קידום בדרגה'],['conv','קובץ המרה לקביעת דרגה']];
+const S=window.MosditStaff,TABS=[['profile','תכנון פרופיל'],['promo','קידום בדרגה'],['conv','קובץ המרה לקביעת דרגה'],['jobs','נתוני משרה: שכר מול עושר']];
 const ROLE=[['teacher','מורה'],['mgr','מנהל'],['dep','סגן ראשון']];
 const opt=(L,v)=>L.map(o=>{const [k,n]=Array.isArray(o)?o:[o,o];return `<option value="${k}" ${k===v?'selected':''}>${n}</option>`}).join('');
 const gradesOf=r=>r==='teacher'?S.GRADES:S.MGRADES;
@@ -32,7 +32,7 @@ function profile(m,t,H){
   const {esc,num,nf,saveCalc,topicHist,toast,readFile}=H,$=s=>m.querySelector(s);let rows=[blank()],out={},fromFile=false,want=null;
   const f3=v=>v==null?'—':v.toLocaleString('he-IL',{minimumFractionDigits:3,maximumFractionDigits:3});
   m.innerHTML=`<div class="calc"><div class="panel"><label class="f">דוח פירוט חישוב פרופיל (אקסל או CSV), לא חובה<input id="of" type="file" accept=".xlsx,.csv,.xls"></label>
-   <p class="note" id="om" role="status">אפשר לטעון את הדוח או להוסיף מורים ידנית. הנתונים נשארים בדף הזה בלבד ונמחקים כשיוצאים ממנו.</p>
+   <p class="note" id="om" role="status">אפשר לטעון את הדוח או להוסיף מורים ידנית. הנתונים נשארים בדף הזה בלבד ונמחקים ביציאה מהמערכת או בסגירת הדף.</p>
    <label class="check"><input type="checkbox" id="oy"><span>לתכנן לשנה הבאה: להוסיף שנת ותק לכל המורים</span></label></div>
    <div class="res"><div class="lab">משקל ממוצע מתוכנן</div><div class="big" id="ob">—</div><dl id="od"></dl><div class="row"><button class="btn l" id="os" type="button">שמור בתיק</button></div></div></div>
    <div class="sec"><h2>המורים</h2><div class="scroll"><table class="rt stt"><thead><tr><th>שם או כינוי</th><th>תפקיד</th><th>השכלה</th><th>ותק</th><th>דרגה</th><th>דרגה מתוכננת</th><th>מורכבות</th><th>היקף במוסד</th><th>היקף ארצי</th><th>היקף מרבי</th><th>משקל בדוח</th><th class="n">משקל</th><th class="n">מתוכנן</th><th class="n">משוקלל</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="ot"></tbody></table></div>
@@ -55,18 +55,21 @@ function profile(m,t,H){
   $('#ot').addEventListener('input',e=>{if(e.target.tagName==='INPUT')set(e)});$('#ot').addEventListener('change',e=>{if(e.target.tagName==='SELECT')set(e)});
   $('#ot').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){rows.splice(+d,1);if(!rows.length)rows=[blank()];draw()}});
   $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];fromFile=false;want=null;$('#of').value='';draw()};
-  $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f),H);
-      if(!r||!r.length){$('#om').textContent='לא מצאתי בקובץ את העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
+  $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f,2000),H);
+      if(!r||!r.length){$('#om').textContent='לא נמצאו בקובץ העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
       rows=r;fromFile=true;let back='';
       if(want){const ok=want.n===r.length;if(ok)want.plan.forEach(([i,g])=>{if(r[i]&&gradesOf(r[i].role).includes(g))r[i].plan=g});back=ok?' הדרגות המתוכננות של החישוב השמור הוחזרו. כדאי לוודא שזה אותו דוח.':' מספר השורות שונה מהחישוב השמור, ולכן הדרגות המתוכננות לא הוחזרו.';want=null}
-      $('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`+back;draw()}catch(er){$('#om').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+      $('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`+back;draw()}catch(er){$('#om').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   /* no names in what is saved, and no rows of a file: only the planned grades, to put back when the file is chosen again */
   const typed=()=>fromFile?{_n:rows.length,_plan:rows.map((x,i)=>[i,x.plan]).filter(([i,g])=>g!==rows[i].grade)}:{_rows:rows.map(({name,...x})=>x)};
   $('#os').onclick=()=>{if(!out.sc){toast('אין עדיין נתונים לשמירה');return}saveCalc(t.id,'פרופיל אופק חדש · '+out.n+' מורים','משקל '+f3(out.b),'היום '+f3(out.a)+' · היקף '+f3(out.sc),{...typed(),_ahead:$('#oy').checked})};
   draw();
   H.reopen(m,t,o=>{$('#oy').checked=!!o._ahead;
+    if(Array.isArray(o.__rows)){rows=o.__rows;fromFile=!!o.__file;draw();return}
     if(Array.isArray(o._rows)){rows=o._rows.map(x=>({...blank(),...x,name:''}));draw();return 'השמות לא נשמרים, ולכן העמודה שלהם ריקה.'}
-    want={n:o._n,plan:o._plan||[]};calc();return 'שורות מקובץ לא נשמרות. בחרו שוב את דוח הפרופיל, והדרגות המתוכננות יוחזרו.'});
+    want={n:o._n,plan:o._plan||[]};calc();return 'שורות מקובץ לא נשמרות. בחרו שוב את דוח הפרופיל, והדרגות המתוכננות יוחזרו.'},
+    /* the rows with their names wait in this page's memory only */
+    ()=>({...typed(),_ahead:$('#oy').checked,__rows:rows,__file:fromFile}));
 }
 
 /* ---------- promotion ---------- */
@@ -100,7 +103,7 @@ function convRows(rows,H){
   const list=rows.slice(h+1).filter(r=>String(r[ix[1]]??'').trim());
   const on=r=>/^(true|1|כן|v|✓)$/i.test(String(r[ready]??'').trim());
   return {missing:CONV.filter((c,i)=>ix[i]<0),ready:ready>=0,skipped:ready>=0?list.filter(r=>!on(r)).length:0,
-    rows:list.filter(r=>ready<0||on(r)).map(r=>ix.map(i=>i<0?'':String(r[i]??'').trim()))}}
+    rows:list.filter(r=>ready<0||on(r)).map(r=>ix.map((i,k)=>{const v=i<0?'':String(r[i]??'').trim();return k===1?window.MosditValidate.check('id',v).value||v:v}))}} // Excel drops the leading zero of an identity number
 function convCheck(r,num){
   const e=[],id=window.MosditValidate.check('id',r[1]);
   if(!id.ok)e.push('מספר זהות לא תקין');
@@ -115,24 +118,24 @@ function conv(m,t,H){
    <label class="f">הקובץ המלא (אקסל או CSV)<input id="cf" type="file" accept=".xlsx,.csv,.xls"></label>
    <p class="note" id="cm" role="status">בקובץ יש מספרי זהות ונתוני שכר. הוא נקרא בדפדפן בלבד, ולא נשמר ולא נשלח.</p>
    <div class="row"><button class="btn" id="cd" type="button" disabled>הורדת הקובץ לשליחה</button></div>
-   <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי הגיליון „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
-  $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.csv',type:'text/csv;charset=utf-8',body:'\uFEFF'+CONV.map(c=>`"${c}"`).join(',')+'\r\n'});
+   <p class="note">מבנה הקובץ: 54 עמודות מופרדות בסימן |, לפי התבנית „קובץ הכנת ממשק”. <b>המבנה לא אומת מול משרד החינוך לשנה הנוכחית.</b></p></div><div id="cr" class="sec"></div>`;
+  $('#ct').onclick=()=>window.MosditExport.file({what:'תבנית המרה לאופק חדש',name:'תבנית המרה לאופק חדש.xlsx',table:[CONV],text:CONV.map((c,i)=>i).slice(0,TEXTCOLS),form:true});
   $('#cf').onchange=async e=>{const f=e.target.files[0];good=[];$('#cd').disabled=true;$('#cr').innerHTML='';if(!f)return;
-    try{const d=convRows(await readFile(f),H);
-      if(!d){$('#cm').textContent='לא מצאתי בקובץ את העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}
+    try{const d=convRows(await readFile(f,1e4),H);
+      if(!d){$('#cm').textContent='לא נמצאה בקובץ העמודה „מספר זהות”. אפשר להתחיל מהתבנית הריקה.';return}
       if(d.missing.length){$('#cm').textContent='חסרות בקובץ עמודות: '+d.missing.join(', ')+'.';return}
       const ch=d.rows.map((r,i)=>[r,convCheck(r,num),i]),bad=ch.filter(x=>x[1].length);good=ch.filter(x=>!x[1].length).map(x=>x[0]);
       $('#cm').textContent=`${d.rows.length} מורים בקובץ, ${good.length} תקינים.`+(d.skipped?` ${d.skipped} שורות לא מסומנות „מוכן לשליחה” ולא נכללות.`:'');
       $('#cr').innerHTML=bad.length?`<h2>לתיקון לפני שליחה</h2><div class="scroll"><table class="rt"><thead><tr><th>מורה</th><th>מה לתקן</th></tr></thead><tbody>${bad.map(([r,er,i])=>`<tr><td>${esc(r[2]||'שורה '+(i+1))}</td><td>${er.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'';
       $('#cd').disabled=!good.length;$('#cd').textContent=bad.length&&good.length?`הורדת ${good.length} התקינים לשליחה`:'הורדת הקובץ לשליחה'
-    }catch(er){$('#cm').textContent=er.user||'לא ניתן לקרוא את הקובץ.'}};
+    }catch(er){$('#cm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   $('#cd').onclick=async()=>{await window.MosditExport.file({what:'קובץ המרה לאופק חדש',count:good.length,name:'המרה לאופק חדש.txt',type:'text/plain;charset=utf-8',body:'\uFEFF'+[CONV.join('|'),...good.map(r=>r.join('|'))].join('\r\n')})};
 }
 
 function ofek(m,t,H){
   m.innerHTML=H.topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-ot="${k}">${n}</button>`).join('')}</div><div id="obody"></div>`;
   const draw=k=>{m.querySelectorAll('[data-ot]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ot===k));
-    const o=m.querySelector('#obody'),b=o.cloneNode(false);o.replaceWith(b);({profile,promo,conv})[k](b,t,H)};
+    const o=m.querySelector('#obody'),b=o.cloneNode(false);o.replaceWith(b);({profile,promo,conv,jobs:MosditJobCheck.tab})[k](b,t,H)};
   m.querySelectorAll('[data-ot]').forEach(b=>b.onclick=()=>draw(b.dataset.ot));draw('profile')}
 Object.assign(window.MosditCalcs,{ofek});
 window.MosditOfek={reportRows,convRows,convCheck,evalRow};
