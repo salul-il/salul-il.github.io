@@ -4,6 +4,9 @@
    it. The database strips quoted text, numbers, addresses and Hebrew once more, and does not record who the user was. */
 (function(){
 "use strict";
+/* the ?v= of these files. An older page from the cache is loaded again, once (fresh.test.js) */
+const BUILD=89,asked=+(/\?v=(\d+)/.exec((document.currentScript||{}).src)||[])[1];
+if(asked<BUILD)try{const s=sessionStorage;if(+s.fresh!==BUILD){s.fresh=BUILD;location.reload()}}catch(e){}
 const MAX=5,seen=new Set();   // at most 5 different errors for each page load
 const ver=()=>((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
 const screen=()=>location.hash.replace(/^#/,'').replace(/^t-.*/,'t').split(/[/?&=]/)[0]||'dashboard';

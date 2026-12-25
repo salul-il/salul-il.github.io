@@ -4,7 +4,7 @@ It only changes files in this folder: it never commits, pushes, merges or touche
 
   python3 scripts/release.py check                     the files agree with each other (this also runs on every pull request)
   python3 scripts/release.py check --base origin/main  and also: the version and ?v= are higher than what is on main
-  python3 scripts/release.py up 1.43 notes.txt         new version: ?v= everywhere, and an entry in changelog.js (one line of notes.txt per item)
+  python3 scripts/release.py up 1.43 notes.txt         new version: ?v= everywhere (and BUILD in errors.js), and an entry in changelog.js (one line of notes.txt per item)
   python3 scripts/release.py back 1.42                 the site as it was in 1.42, published as a new version
 
 Going back never reuses an old ?v=, and keeps the changelog: people see that a version was taken back.
@@ -18,6 +18,7 @@ SITE = PAGES + ['config.js', '_headers', 'assets']   # what the visitor gets, as
 TESTS = 'tests/site'                                 # belongs to the screens, so it goes back together with them
 LOG = 'assets/changelog.js'
 START = 'window.MOSDIT_VERSIONS=[\n'
+BUILD, NUMBER = 'assets/errors.js', re.compile(r'\bBUILD=(\d+)')     # the page compares it with its own ?v=. Versions up to 1.45 do not have it
 REF = re.compile(r'<(script|link)\b[^>]*?\b(?:src|href)="((?:assets/|config\.js)[^"?]*)(?:\?v=(\d+))?"[^>]*>')
 
 def git(*a, ok=False):
@@ -56,6 +57,8 @@ def check(base=None):
     if len(seen) > 1:
         most = max(seen, key=lambda v: len(seen[v]))
         bad += [f'{x} has ?v={v}, the others have {most}' for v in seen if v != most for x in seen[v]]
+    n = NUMBER.search(read(BUILD)) if os.path.isfile(os.path.join(ROOT, BUILD)) else None
+    if n and int(n[1]) != number(read('index.html')): bad.append(f'{BUILD}: BUILD={n[1]} is not the ?v= of index.html')
     V = versions(read(LOG)); order = [x['v'] for x in V]
     for x in V:
         if not re.fullmatch(r'\d+(\.\d+){1,2}', x['v']): bad.append(f'{LOG}: {x["v"]} is not a version number')
@@ -82,6 +85,7 @@ def check(base=None):
 def publish(version, items, n):
     """Writes the new ?v= in the pages and the new entry at the top of the changelog."""
     for page in PAGES: write(page, REF.sub(lambda m: re.sub(r'\?v=\d+', f'?v={n}', m[0]), read(page)))
+    if os.path.isfile(os.path.join(ROOT, BUILD)): write(BUILD, NUMBER.sub(f'BUILD={n}', read(BUILD)))   # going back may bring files from before it
     log = read(LOG)
     if log.count(START) != 1: sys.exit(f'{LOG}: the beginning of the list was not found')
     quote = lambda s: "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
