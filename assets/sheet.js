@@ -37,6 +37,8 @@ function kind(v){
 
 /* rows: the first row holds the headings. o.note: a line under the table. o.text: columns that stay text for whatever is
    typed in them later (a form to fill in). o.name: the name of the sheet. */
+/* a table is printed one page wide, unless the letters would be too small to read. Then it takes a few pages, with the first columns on each */
+const across=wide=>{const w=wide.reduce((s,x)=>s+x,0);return w>230?Math.ceil(w/190):1};
 function sheetXml(rows,o){
   const n=Math.max(1,...rows.map(r=>r.length)),K=rows.map((r,i)=>r.map(v=>i?kind(v):v==null||v===''?null:['s',String(v)]));
   const dec=[],wide=[];for(let c=0;c<n;c++){let w=8,d=false;K.forEach((r,i)=>{const k=r[c];if(!k)return;if(k[0]==='n'&&!Number.isInteger(k[1]))d=true;
@@ -47,22 +49,22 @@ function sheetXml(rows,o){
   const body=K.map((r,i)=>`<row r="${i+1}">${r.map((k,c)=>cell(k,i+1,c)).join('')}</row>`),end=rows.length+2;
   if(o.note)body.push(`<row r="${end}"><c r="A${end}" s="${S.note}" t="inlineStr"><is><t xml:space="preserve">${xml(o.note)}</t></is></c></row>`);
   const last=`${col(n-1)}${Math.max(1,rows.length)}`;
-  return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${wide.map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"${hold.has(c)?` style="${S.text}"`:''}/>`).join('')}</cols><sheetData>${body.join('')}</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${n>6?'landscape':'portrait'}" fitToWidth="1" fitToHeight="0"/><ignoredErrors><ignoredError sqref="A1:${last}" numberStoredAsText="1"/></ignoredErrors></worksheet>`}
+  return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${wide.map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"${hold.has(c)?` style="${S.text}"`:''}/>`).join('')}</cols><sheetData>${body.join('')}</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${n>6?'landscape':'portrait'}" fitToWidth="${across(wide)}" fitToHeight="0"/><ignoredErrors><ignoredError sqref="A1:${last}" numberStoredAsText="1"/></ignoredErrors></worksheet>`}
 /* the name of a sheet: without the characters that Excel refuses, up to 31 letters, and never the same twice */
 function names(L){const used=new Set();return L.map(x=>{const b=String(x||'נתונים').replace(/[\\/?*[\]:]/g,' ').replace(/^[\s']+|[\s']+$/g,'').slice(0,31).trim()||'נתונים';let n=b;
   for(let i=2;used.has(n.toLowerCase());i++)n=b.slice(0,30-String(i).length)+' '+i;used.add(n.toLowerCase());return n})}
 const xlsx=(rows,o={})=>pages([{...o,rows}]);
 /* L: the sheets of one file, each {rows, name, note, text} as in xlsx */
-function pages(L){const N=names(L.map(s=>s.name)).map(n=>xml(n).replace(/"/g,'&quot;')),each=f=>L.map((s,i)=>f(i+1,N[i],s)).join('');
+function pages(L){const N=names(L.map(s=>s.name)).map(n=>xml(n).replace(/"/g,'&quot;')),each=f=>L.map((s,i)=>f(i+1,N[i],s)).join(''),X=L.map(s=>sheetXml(s.rows,s));
   const xf=(num,font=0,extra='')=>`<xf numFmtId="${num}" fontId="${font}" fillId="${font===1?2:0}" borderId="0" xfId="0" applyNumberFormat="1"${font?' applyFont="1" applyFill="1"':''} applyAlignment="1"><alignment vertical="top"${extra}/></xf>`;
   const styles=`${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy\\ hh:mm"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF666666"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8ECF2"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">${xf(0)}${xf(49,1,' horizontal="right" wrapText="1" readingOrder="2"')}${xf(49,0,' horizontal="right"')}${xf(0)}${xf(4)}${xf(164)}${xf(165)}${xf(10)}${xf(49,0,' horizontal="right" wrapText="1"')}${xf(49,2,' horizontal="right" readingOrder="2"')}${xf(49,0,' horizontal="right" readingOrder="2"')}${xf(49,0,' horizontal="right" wrapText="1" readingOrder="2"')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const R=NS+'officeDocument/2006/relationships',P=NS+'package/2006/',CT='application/vnd.openxmlformats-officedocument.spreadsheetml.';
   return zip([
     ['[Content_Types].xml',`${HEAD}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}sheet.main+xml"/>${each(i=>`<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="${CT}worksheet+xml"/>`)}<Override PartName="/xl/styles.xml" ContentType="${CT}styles+xml"/></Types>`],
     ['_rels/.rels',`${HEAD}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml',`${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${R}"><sheets>${each((i,n)=>`<sheet name="${n}" sheetId="${i}" r:id="rId${i}"/>`)}</sheets><definedNames>${each((i,n)=>`<definedName name="_xlnm.Print_Titles" localSheetId="${i-1}">'${n.replace(/'/g,"''")}'!$1:$1</definedName>`)}</definedNames></workbook>`],
+    ['xl/workbook.xml',`${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${R}"><sheets>${each((i,n)=>`<sheet name="${n}" sheetId="${i}" r:id="rId${i}"/>`)}</sheets><definedNames>${each((i,n)=>`<definedName name="_xlnm.Print_Titles" localSheetId="${i-1}">'${n.replace(/'/g,"''")}'!${/fitToWidth="1"/.test(X[i-1])?'':`$A:$C,'${n.replace(/'/g,"''")}'!`}$1:$1</definedName>`)}</definedNames></workbook>`],
     ['xl/_rels/workbook.xml.rels',`${HEAD}<Relationships xmlns="${P}relationships">${each(i=>`<Relationship Id="rId${i}" Type="${R}/worksheet" Target="worksheets/sheet${i}.xml"/>`)}<Relationship Id="rId${L.length+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
-    ...L.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s.rows,s)]),['xl/styles.xml',styles]],CT+'sheet')}
+    ...X.map((x,i)=>[`xl/worksheets/sheet${i+1}.xml`,x]),['xl/styles.xml',styles]],CT+'sheet')}
 
 window.MosditSheet=Object.freeze({xlsx,pages,zip});
 })();

@@ -173,7 +173,7 @@ async function funds(m,t,H){
     $('#yx').onclick=()=>save(M.filter(x=>x<=now),S)}
 
   function save(M,S){
-    const n=v=>v==null?'':(v/100).toFixed(2),table=[['חודש','מוסד או עמותה','קופה','סוג','מועד אחרון','דווח','תאריך דיווח','הופקד','תאריך הפקדה','נקלט','תאריך תשובה','חזר לתיקון','עובדים','סיבה','תוקן בתאריך','מצב']];
+    const n=v=>v==null?'':v/100,table=[['חודש','מוסד או עמותה','קופה','סוג','מועד אחרון','דווח','תאריך דיווח','הופקד','תאריך הפקדה','נקלט','תאריך תשובה','חזר לתיקון','עובדים','סיבה','תוקן בתאריך','מצב']];
     M.forEach(x=>S.filter(f=>active(f,x)).forEach(f=>{const r=row(d,f,x)||{},c=chk(f,x);table.push([x,bodyName(f),f.name,KINDS[f.kind],r.skip?'':show(c.dl),n(r.rep),show(r.repD),n(r.dep),show(r.depD),n(r.acc),show(r.accD),n(r.ret),r.cnt||'',WHY[r.why]||'',show(r.fixD),c.list.map(l=>l[1]).join('; ')])}));
     return MosditExport.file({what:'מעקב הפקדות לקופות',name:`mosdit-funds-${M.length===1?M[0]:M[0].slice(0,4)}.csv`,table})}
 

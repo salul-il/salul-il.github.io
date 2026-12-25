@@ -118,7 +118,9 @@ async function go(m,t,k){
   if(k==='xlsx')o.sheets=sheets(title,B);
   else if(k==='docx')o.body=(line,code)=>MosditNotice.docx([{title},...sided(B),{c:line+code}],B.some(b=>b.head&&b.head.length>6));
   else{o.type='text/html;charset=utf-8';o.body=(line,code)=>page(title,B,line,code)}
-  if(await E().file(o))MosditAuth.toast('הקובץ ירד')}
+  /* a long list is cut on some screens, and then the file has only what is shown */
+  const cut=B.some(b=>/(^|[.:] )מוצג(ים|ות) [\d,]+ /.test(b.p||''));
+  if(await E().file(o))MosditAuth.toast('הקובץ ירד'+(cut?'. יש בו רק השורות שמוצגות במסך, לא כל הרשימה':''))}
 let eye=null;
 function watch(m,t){if(eye)eye.disconnect();eye=null;if(!t||OFF.includes(t.id))return;
   const box=document.createElement('div');box.className='tout noprint';

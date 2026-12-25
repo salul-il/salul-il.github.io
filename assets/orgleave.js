@@ -25,17 +25,17 @@ function about(d){const r=Object.keys(FIELD).filter(k=>d[k]).map(k=>FIELD[k]+': 
   for(const i of d.items||[])r.push('פריט: '+Object.values(i).filter(x=>x!==''&&x!=null&&x!==false).join(', '));
   return r.join(' · ')}
 function toRows(d){
-  const R=MosditRequests,A=window.MosditApp,name=Object.fromEntries(d.organizations.map(o=>[o.id,o.name])),mod=m=>A.topicName(m)||m;
+  const R=MosditRequests,at=v=>v?new Date(v):'',A=window.MosditApp,name=Object.fromEntries(d.organizations.map(o=>[o.id,o.name])),mod=m=>A.topicName(m)||m;
   const perms=p=>Object.keys(p||{}).map(k=>mod(k)+' '+(p[k]==='write'?'עריכה':'צפייה')).join(', '),title={};
   for(const q of d.requests)title[q.id]=q.data.title||'';
   const rows=[['סוג','מוסד','תאריך','נושא','מי','מצב','סכום','פירוט']],add=(...x)=>rows.push(x.map(v=>v??''));
-  for(const o of d.organizations)add(KIND[o.kind],o.name,dt(o.created_at),'','',o.active?'פעיל':'סגור','',[o.code&&'סמל '+o.code,o.reg_no&&'מספר '+o.reg_no,o.license_until&&'רישיון עד '+day(o.license_until),'תחומים: '+o.modules.map(mod).join(', ')].filter(Boolean).join(' · '));
-  for(const m of d.members)add('משתמש',name[m.org],dt(m.created_at),m.title,m.name,ROLE[m.role],'',[m.email,perms(m.perms),m.valid_until&&'עד '+day(m.valid_until)].filter(Boolean).join(' · '));
-  for(const i of d.invites)add('הזמנה',name[i.org],dt(i.created_at),i.title,i.email,i.accepted_at?'אושרה':i.cancelled_at?'בוטלה':'לא נענתה','',ROLE[i.role]);
-  for(const q of d.requests){add(R.kindName(q.kind),name[q.org],dt(q.created_at),q.data.title,q.created_by,R.statusName(q.status,q.kind),money(q.amount),[about(q.data),q.activity&&'פעילות: '+title[q.activity],q.paid_on&&'שולם '+day(q.paid_on),q.handler&&'מטפל: '+q.handler].filter(Boolean).join(' · '));
-    for(const s of q.steps)add('שלב ב'+R.kindName(q.kind),name[q.org],dt(s.at),q.data.title,s.by,R.stepName(s.action,q.kind),'',s.note)}
-  for(const r of d.records)add('רשומה',name[r.org],dt(r.updated_at),mod(r.module),r.updated_by||r.created_by,'','',JSON.stringify(r.data));
-  for(const g of d.log)add('יומן פעולות',name[g.detail.org],dt(g.at),MosditAdmin.actionName(g.action),g.by,'','',g.about?'לגבי '+g.about:'');
+  for(const o of d.organizations)add(KIND[o.kind],o.name,at(o.created_at),'','',o.active?'פעיל':'סגור','',[o.code&&'סמל '+o.code,o.reg_no&&'מספר '+o.reg_no,o.license_until&&'רישיון עד '+day(o.license_until),'תחומים: '+o.modules.map(mod).join(', ')].filter(Boolean).join(' · '));
+  for(const m of d.members)add('משתמש',name[m.org],at(m.created_at),m.title,m.name,ROLE[m.role],'',[m.email,perms(m.perms),m.valid_until&&'עד '+day(m.valid_until)].filter(Boolean).join(' · '));
+  for(const i of d.invites)add('הזמנה',name[i.org],at(i.created_at),i.title,i.email,i.accepted_at?'אושרה':i.cancelled_at?'בוטלה':'לא נענתה','',ROLE[i.role]);
+  for(const q of d.requests){add(R.kindName(q.kind),name[q.org],at(q.created_at),q.data.title,q.created_by,R.statusName(q.status,q.kind),money(q.amount),[about(q.data),q.activity&&'פעילות: '+title[q.activity],q.paid_on&&'שולם '+day(q.paid_on),q.handler&&'מטפל: '+q.handler].filter(Boolean).join(' · '));
+    for(const s of q.steps)add('שלב ב'+R.kindName(q.kind),name[q.org],at(s.at),q.data.title,s.by,R.stepName(s.action,q.kind),'',s.note)}
+  for(const r of d.records)add('רשומה',name[r.org],at(r.updated_at),mod(r.module),r.updated_by||r.created_by,'','',JSON.stringify(r.data));
+  for(const g of d.log)add('יומן פעולות',name[g.detail.org],at(g.at),MosditAdmin.actionName(g.action),g.by,'','',g.about?'לגבי '+g.about:'');
   if(d.log_cut)add('הערה','','','','','','','יומן הפעולות ארוך, ולכן יש כאן רק את השורות האחרונות.');
   for(const m of Object.keys(d.sealed))add('כרטיסים מוצפנים','','',mod(m),'','',d.sealed[m],'לא נמצאים בקובץ. מורידים אותם מהמסך שלהם לפני הסגירה.');
   return rows}

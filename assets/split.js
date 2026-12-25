@@ -24,7 +24,7 @@ function mount(b,H){
     b.querySelectorAll('[data-d]').forEach(i=>i.onclick=()=>{st.L.splice(+i.dataset.d,1);if(!st.L.length)st.L.push({n:'',w:''});draw()});
     q('total').oninput=e=>{st.total=e.target.value;calc()};q('by').onchange=e=>{st.by=e.target.value;draw();q('by')?.focus()};
     q('add').onclick=()=>{st.L.push({n:'',w:''});draw();b.querySelector(`[data-n="${st.L.length-1}"]`).focus()};
-    q('csv').onclick=()=>{if(!R)return toast('אין עדיין נתונים');MosditExport.file({what:'חלוקת הוצאה בין מוסדות',count:st.L.length,name:'חלוקת הוצאה בין מוסדות.csv',table:[['מוסד',st.by==='pct'?'אחוז':'מספר','סכום'],...st.L.map((x,i)=>[x.n,num(x.w),R[i].toFixed(2)]),['סה"כ','',num(st.total).toFixed(2)]]})};
+    q('csv').onclick=()=>{if(!R)return toast('אין עדיין נתונים');MosditExport.file({what:'חלוקת הוצאה בין מוסדות',count:st.L.length,name:'חלוקת הוצאה בין מוסדות.csv',table:[['מוסד',st.by==='pct'?'אחוז':'מספר','סכום'],...st.L.map((x,i)=>[x.n,num(x.w),Math.round(R[i]*100)/100]),['סה"כ','',Math.round(num(st.total)*100)/100]]})};
     calc()};
   draw()}
 window.MosditSplit={split,mount};
