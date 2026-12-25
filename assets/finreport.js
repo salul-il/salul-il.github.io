@@ -6,11 +6,11 @@
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
 const r2=n=>Math.round(n*100)/100;
 /* an amount, a dash (zero) or null. Brackets mean minus; PDF text may hold them reversed */
-const val=s=>{const t=s.replace(/[\s₪]/g,'');if(/^[-–—]$/.test(t))return 0;const m=/^([()]?)(-?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(-?)([()]?)$/.exec(t);
+const val=s=>{const t=s.replace(/[\s₪\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^([()]?)[−–](?=\d)/,'$1-').replace(/(\d)[−–](?=[()]?$)/,'$1-');if(/^[-–—]$/.test(t))return 0;const m=/^([()]?)(-?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(-?)([()]?)$/.exec(t);
   return m?(m[1]||m[6]||m[2]||m[5]?-1:1)*Number(m[3].replace(/,/g,'')+(m[4]||'')):null};
 const join=its=>its.reduce((a,i,n)=>a+(n&&its[n-1].x0-i.x1>i.h*.15?' ':'')+i.s,'');
 /* joins pieces of one number, such as "(" "1,200" ")" */
-const tokens=items=>{const o=[];items.forEach(i=>{const l=o[o.length-1];if(l&&l.x0-i.x1<i.h*.25&&/^[()\d,.\-]+$/.test(l.s)&&/^[()\d,.\-]+$/.test(i.s)&&(/^[()]$/.test(l.s)||/^[()]$/.test(i.s))){l.s=i.s+l.s;l.x0=i.x0}else o.push({...i})});return o};
+const tokens=items=>window.TrialBalance.tokens(items);
 
 /* where in the report a line is */
 const PART=[['notes',/^בי?אורים לדוח/],['changes',/^דו(ח|חות) על השינויים/],['activity',/^דו(ח|חות) (על )?(הפעילו|הכנסות והוצאות|ההכנסות וההוצאות|רווח והפסד)/],['balance',/^(מאזן($| ליום| לימים)|מאזנים|דו(ח|חות) על המצב הכספי)/],['other',/^(דוח רוא|תוכן הע|דוח התאמה|הצהרת|דו(ח|חות) על תזרים)/]];
