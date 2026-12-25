@@ -75,3 +75,16 @@ test('signing out empties what was chosen, and nothing broke on the way', async 
   assert.deepEqual(await p.evaluate(() => { MosditOffice.reset(); return Object.keys(localStorage).filter(k => /דוגמה|123456782/.test(localStorage[k])); }), []);
   S.clean();
 });
+
+test('a certificate carries the institution that the open list belongs to, and not the one chosen at the top', async () => {
+  const user = await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [{ code: '111111', name: 'מוסד ראשון', amuta: '580000008', amuta_name: 'עמותה' }, { code: '222222', name: 'מוסד שני', amuta: '580000008', amuta_name: 'עמותה' }] });
+  const c = await S.context(), q = await S.signIn(c, user);
+  await q.selectOption('#ctxBody', 'i:111111'); await S.show(q, 'students');
+  await q.setInputFiles('#sx', { name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeffמספר זהות,שם משפחה,שם פרטי,כיתה,תאריך כניסה\n' + ID + ',דוגמה,א,ז1,1.9.2026') });
+  await q.click('#iy'); await q.waitForSelector('#sl table');
+  for (const body of ['i:222222', '']) {
+    await q.selectOption('#ctxBody', body); await S.show(q, 'students'); await q.click('[data-st=office]'); await q.click('#ogo'); await q.waitForSelector('#ltr article');
+    const t = await q.innerText('#ltr'); assert.match(t, /מוסד ראשון/); assert.doesNotMatch(t, /מוסד שני/); await q.click('#ltb'); await q.waitForSelector('#ogo');
+  }
+  await c.close();
+});

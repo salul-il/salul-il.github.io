@@ -12,6 +12,8 @@ const fresh=()=>({kind:'cert',cls:'',who:'',to:'',lang:'both',id:false,birth:fal
 let V=fresh();
 /* the institution chosen at the top of the screen, or the only one there is */
 const school=()=>{const n=MosditScope.names();return MosditScope.instName()||(n.length===1?n[0]:'')};
+/* the pupils on the screen belong to one body as a whole (students.js), and it may be another one than the one at the top */
+const schoolOf=S=>S.inst?(MosditScope.insts().find(i=>i.code===S.inst)||{}).name||'':S.amuta&&MosditScope.inst()&&!MosditScope.insts().some(i=>i.code===MosditScope.inst()&&i.amuta===S.amuta)?'':school();
 const dmy=d=>d.split('-').reverse().join('/');
 const valid=id=>['id','pass'].includes(MosditStudents.ident(id).kind);
 
@@ -55,11 +57,11 @@ function pupils(b,c){const {S,H,today,label,inOn,redraw:back}=c,{esc,nf0,toast}=
   redraw(b,['kind','cls'],()=>{V.all=!cert&&V.cls==='*';if(V.cls==='*')V.cls=cls[0];if(V.kind==='cert')V.all=false;back()});
   $('#ogo').onclick=()=>{const L=cert?mine.filter(s=>!V.who||s.key===V.who):V.all?on:mine,o={...V};V.id=V.birth=false;
     const bad=o.id?L.filter(s=>!valid(s.id)).length:0,noid=bad?` ${bad===1?'לתלמיד אחד':'ל-'+nf0.format(bad)+' תלמידים'} אין מספר זהות תקין, והוא לא יודפס.`:'';
-    if(cert)return MosditLetters.open(b,{title:'אישור לימודים',what:'אישורי לימודים',inst:school(),count:L.length,sign:true,words:['אישור אחד','אישורים'],note:'הדף לא נשלח לאף אחד. בודקים את הפרטים, מדפיסים וחותמים.'+noid,back,
+    if(cert)return MosditLetters.open(b,{title:'אישור לימודים',what:'אישורי לימודים',inst:schoolOf(S),count:L.length,sign:true,words:['אישור אחד','אישורים'],note:'הדף לא נשלח לאף אחד. בודקים את הפרטים, מדפיסים וחותמים.'+noid,back,
       page:inst=>L.map(s=>sheet('אישור לימודים',o.to,studies({name:s.name,cls:label(s.g,s.p),year:yn,id:o.id&&valid(s.id)?s.id:'',birth:o.birth?s.birth:'',inst,today,lang:o.lang}),esc))},H);
     const n=Math.round(H.num(o.cols));if(!(n>=0&&n<=12))return toast('עמודות ריקות: מספר מ-0 עד 12');
     const by=new Map();for(const s of L)by.set(cn(s),[...(by.get(cn(s))||[]),s]);
-    MosditLetters.open(b,{title:'רשימת כיתה',what:'רשימות כיתה',inst:school(),count:by.size,plain:true,words:['רשימה אחת','רשימות','כל אחת'],note:'הרשימה לא נשלחת לאף אחד, ומודפסת לפי מי שלומד היום.'+noid,back,
+    MosditLetters.open(b,{title:'רשימת כיתה',what:'רשימות כיתה',inst:schoolOf(S),count:by.size,plain:true,words:['רשימה אחת','רשימות','כל אחת'],note:'הרשימה לא נשלחת לאף אחד, ומודפסת לפי מי שלומד היום.'+noid,back,
       page:()=>[...by].map(([k,P])=>`<h2>${o.title.trim()?esc(o.title.trim())+', ':'רשימת תלמידים, '}${k==='בלי כיתה'?k:'כיתה '+esc(k)}</h2><p>שנת הלימודים ${esc(yn)} · ${P.length===1?'תלמיד אחד':P.length+' תלמידים'}</p><div class="scroll"><table class="olist${P.length>30?' many':''}"><thead><tr><th>מס׳</th><th>שם</th>${o.id?'<th>מספר זהות</th>':''}${o.birth?'<th>תאריך לידה</th>':''}${'<th class="oc"><span class="vh">למילוי</span></th>'.repeat(n)}</tr></thead><tbody>${P.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.name)}</td>${o.id?`<td><bdi>${valid(s.id)?esc(s.id):''}</bdi></td>`:''}${o.birth?`<td>${s.birth?dmy(s.birth):''}</td>`:''}${'<td></td>'.repeat(n)}</tr>`).join('')}</tbody></table></div>`)},H)}}
 
 /* ---------- staff ---------- */
