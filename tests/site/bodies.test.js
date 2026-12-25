@@ -37,7 +37,8 @@ after(async () => { if (S) await S.stop(); });
 test('old data: all of it shows as before, and nothing is written by looking at it', async () => {
   for (const [id, text] of [['timetable', 'ללא שיוך'], ['cash', 'ראשי'], ['parents', 'רשימה ישנה'], ['absence', 'עובד ישן']]) {
     await S.show(p, id); if (id === 'cash') await p.click('[data-ct=bank]');
-    assert.ok((await main()).includes(text), id); assert.equal(await free(), '', id);
+    let seen = ''; for (let i = 0; i < 50 && !(seen = await main()).includes(text); i++) await p.waitForTimeout(100);   // the screen reads the browser's own storage first
+    assert.ok(seen.includes(text), id); assert.equal(await free(), '', id);
   }
   for (const b of [A, B, OWNER, '-', '']) { await choose(b); for (const id of Object.keys(OLD)) await S.show(p, id); }
   for (const k of Object.keys(OLD)) assert.deepEqual(await kept(k), OLD[k], k);

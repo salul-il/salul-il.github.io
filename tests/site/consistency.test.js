@@ -89,6 +89,7 @@ test('the files of the ministry: budget, pupils and scenarios count the same pup
   await S.show(p, 'students'); await p.setInputFiles('#sx', ROSTER); await p.click('#iy'); await p.waitForSelector('#sl table');
   await has('#main', 'ז1 (3)', 'ח1 (2)');
   await p.click('[data-st=fund]'); await p.setInputFiles('#gf', SACAL); await has('#main', 'הפער לפי כיתה');
+  await p.waitForFunction(() => [...document.querySelectorAll('#main table tr')].some(r => r.cells[0].textContent.trim() === 'ז1' && r.cells[2].textContent.trim()));   // the file was read
   assert.deepEqual((await row('#main table', 'ז1')).slice(1, 4), ['3', '3', '0']); assert.deepEqual((await row('#main table', 'ח1')).slice(1, 4), ['2', '2', '0']);
   await S.show(p, 'scenarios'); await p.locator('#main details').evaluateAll(l => l.forEach(d => { d.open = true; })); await p.setInputFiles('#sf', SACAL);
   await p.waitForFunction(() => document.querySelector('[data-s="base.students"]').value === '5');

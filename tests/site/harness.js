@@ -4,6 +4,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const playwright = require('playwright'), stub = require('./supabase-stub.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
+const SLOW = +process.env.SLOW || 1;                        // SLOW=4: a computer four times slower, as the one of GitHub can be. Run it before a push (Chromium only; speed.test.js measures time and is left out)
 const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or webkit (the engine of Safari and of every browser on an iPhone)
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
@@ -49,6 +50,7 @@ async function open() {
     });
     c.setDefaultTimeout(15000);
     c.on('page', p => {
+      if (SLOW > 1 && BROWSER === 'chromium') c.newCDPSession(p).then(d => d.send('Emulation.setCPUThrottlingRate', { rate: SLOW })).catch(() => {});
       const where = () => new URL(p.url()).hash || 'sign-in';
       p.on('pageerror', e => { if (!NOISE.test(e.message)) problems.push(`${where()}: ${e.message}`); });
       p.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
@@ -68,6 +70,7 @@ async function open() {
   const loaded = p => p.waitForFunction(() => document.readyState === 'complete' && (!window.MosditLater || window.MosditLater.done)); // also right after a reload that only began
   /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
   async function show(p, id) {
+    await loaded(p);
     await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);
     await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
     await settle(p);
