@@ -128,6 +128,7 @@ let queue=Promise.resolve();
 /* no connection while someone works: the screen stays. The database refuses whoever may not enter */
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(e=>{if(!(started&&offline(e)))lock('login')});return queue};
 async function doEvaluate(){
+  if(expiring)return;   // the session that is ending does not open the system again. expire() asks once more when it is over
   const s=await Backend.session();
   /* the 8 hours or the quiet time ended: also when another tab was the one that signed out */
   if(!s){if(started?idle(IDLE_MIN)||capLeft()<=0:kept)kept=true;else MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login',kept);return}
@@ -341,7 +342,9 @@ function seenNow(){last=Date.now();wrote=last;try{localStorage.setItem(SEEN,Stri
 let expiring=false,kept=false; // kept: see reset() in drafts.js
 async function expire(why){
   if(expiring)return;expiring=true;
-  const min=IDLE_MIN;kept=started||kept;const left=await out(true);expiring=false;
+  const min=IDLE_MIN;kept=started||kept;
+  lock('login',true);   // at once: without a network the library tries for half a minute before it gives up
+  const left=await out(true);expiring=false;evaluate();
   if(left){kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים או מרעננים את הדף.':''),true)}
 }
 // The first click after a long break locks the system; it does not extend the session.
