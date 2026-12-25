@@ -586,7 +586,11 @@ language sql stable security definer set search_path = '' as $$
        select 1 from public.org_members m
          join public.profiles u on u.id = m.user_id and u.status = 'approved'
          join public.orgs o on o.id = m.org_id and o.active
-        where m.user_id = auth.uid() and m.role <> 'staff' and (m.valid_until is null or m.valid_until >= public.today_il())),
+         left join public.orgs q on q.id = o.parent
+        where m.user_id = auth.uid() and m.role <> 'staff' and (m.valid_until is null or m.valid_until >= public.today_il())
+          -- nothing to say when two-factor would open nothing: the license ended, the owner is closed, or it has none of the external's fields
+          and (m.role = 'manager' or exists (select 1 from unnest(o.modules) k(x) where m.perms ? k.x and (q.id is null or k.x = any (q.modules))))
+          and coalesce(q.active, true) and coalesce(q.license_until, o.license_until) >= public.today_il()),
     'invites', (select coalesce(jsonb_agg(to_jsonb(i)), '[]') from public.org_my_invites() i),
     'orgs', (select coalesce(jsonb_agg(jsonb_build_object(
          'id', o.id, 'kind', o.kind, 'parent', o.parent, 'name', o.name, 'reg_no', o.reg_no, 'code', o.code,

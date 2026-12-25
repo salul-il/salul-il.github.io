@@ -354,25 +354,24 @@ language sql stable security definer set search_path = '' as $$
   select case when not exists (select 1 from public.vault_config c where c.enabled) or not public.mfa_ok()
     then jsonb_build_object('on', false)
     else jsonb_build_object('on', true,
-      'need_2fa', coalesce(auth.jwt()->>'aal', '') <> 'aal2' and exists (
-         select 1 from public.org_members m
-           join public.profiles u on u.id = m.user_id and u.status = 'approved'
-           join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
-          where m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
-            and o.modules && public.vault_fields() and (m.role = 'manager' or m.perms ?| public.vault_fields())),
-      -- the fields that two-factor would open, so that the site offers only them
-      'waiting', case when coalesce(auth.jwt()->>'aal', '') = 'aal2' then '[]'::jsonb else (
-         select coalesce(jsonb_agg(distinct f.x), '[]') from public.org_members m
-           join public.profiles u on u.id = m.user_id and u.status = 'approved'
-           join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
-          cross join lateral unnest(o.modules) f(x)
-          where m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
-            and f.x = any (public.vault_fields()) and (m.perms ? f.x or (m.role = 'manager' and f.x <> 'myschedule'))) end,
+      -- the fields that two-factor would open, so that the site offers only them: like org_access(), which gives nothing before it
+      'need_2fa', cardinality(w.f) > 0, 'waiting', to_jsonb(w.f),
       'orgs', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'code', o.code, 'module', a.module,
                        'can_write', v.can_write, 'manages', v.manages) order by o.name, o.id), '[]')
                  from public.org_access() a join public.orgs o on o.id = a.org_id
                 cross join lateral public.vault_access(a.org_id, a.module) v))
-  end;
+  end
+  from (select coalesce(array_agg(distinct k.m order by k.m), '{}') as f
+          from public.org_members m
+          join public.profiles u on u.id = m.user_id and u.status = 'approved'
+          join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
+          left join public.orgs p on p.id = o.parent
+         cross join lateral unnest(o.modules) k(m)
+         where coalesce(auth.jwt()->>'aal', '') <> 'aal2'
+           and m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
+           and k.m = any (public.vault_fields()) and (m.perms ? k.m or (m.role = 'manager' and k.m <> 'myschedule'))
+           and coalesce(p.active, true) and coalesce(p.license_until, o.license_until) >= public.today_il()
+           and (p.id is null or k.m = any (p.modules))) w;
 $$;
 
 -- How long a deleted card is promised to wait
