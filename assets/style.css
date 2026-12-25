@@ -288,6 +288,9 @@ td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--a
 .link{border:0;background:none;color:var(--acc);cursor:pointer;padding:4px 0;justify-self:start;font-weight:500;font-size:14px}
 .link:hover{text-decoration:underline}
 label.link{display:inline-block;position:relative}label.link:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+/* the expense form: the button that opens the camera, and the photo to compare with */
+.rqcam{position:relative;align-self:end}.rqcam:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.rqph{display:block;max-width:min(100%,560px);max-height:70vh;margin-top:8px;border:1px solid var(--line);border-radius:var(--r2)}
 .or{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14px}
 .or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .msg{margin:0;min-height:1.4em;color:var(--danger);font-size:14px}

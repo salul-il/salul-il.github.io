@@ -48,7 +48,7 @@ const heb=e=>{const m=(e&&e.message)||'',x=ERR.find(([r])=>r.test(m));return x?x
 /* ---------- reading an invoice: which document it is, its number, date and total ---------- */
 const DOCS=[['invoice',/חשבונית\s*מס/],['demand',/דריש[הת]\s*ל?תשלום|חשבונ(?:ית)?\s*עסקה|חשבון\s*פרופורמה/],['receipt',/קבלה/]];
 function readDoc(lines){
-  const L=lines.map(x=>String(x).replace(/[״”“]/g,'"').replace(/[׳’]/g,"'").replace(/\s+/g,' ').trim()).filter(Boolean),out={};let at=-1;
+  const L=lines.map(x=>String(x).replace(/[״”“]/g,'"').replace(/[׳’]/g,"'").replace(/'+"+'*|"+'+|''+/g,'"').replace(/\s+/g,' ').trim()).filter(Boolean),out={};let at=-1;
   /* the title comes first; later mentions (a tax invoice will follow, by demand number...) do not count */
   for(let i=0;i<L.length&&at<0;i++){if(/(אינ[הו]|לא|אין)\s.{0,12}חשבונית|תישלח|תשלח|יופק|תופק/.test(L[i]))continue;
     const h=DOCS.map(([k,r])=>[k,L[i].search(r)]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];if(h){out.doc_kind=h[0];at=i}}
@@ -58,13 +58,22 @@ function readDoc(lines){
   for(const l of L){const m=l.match(/\b(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{4}|\d{2})\b/);if(m){const y=m[3].length===2?'20'+m[3]:m[3],d=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`,t=new Date(d+'T00:00:00Z');
     if(!isNaN(t)&&t.toISOString().slice(0,10)===d&&d<=today()){out.date=d;break}}}
   const total=r=>{for(const l of L)if(r.test(l)){const v=(l.match(/\d[\d,]*\.\d{2}\b/g)||l.match(/\d[\d,]*/g)||[]).map(money).filter(moneyOk);if(v.length)return v.sort((a,b)=>b-a)[0]}};
-  const a=total(/סה"?כ\s*(?:סכום\s*)?לתשלום|לתשלום\s*:/)||total(/סה"?כ\s*(?:כולל|כללי)|כולל\s*מע"?מ/);if(a)out.amount=a;
+  const a=total(/סה"?כ\s*(?:סכום\s*)?לתשלום|לתשלום\s*:/)||total(/סה"?כ\s*(?:כולל|כללי)|כולל\s*מע"?מ|^כולל\s*:?\s*₪?\s*\d[\d,]*\.\d{2}(?!\d)/);if(a)out.amount=a;
   return out}
+/* a PDF, also a scanned one, or a photo. scanned: it was read from a picture, where a digit may be read wrong */
+const isPhoto=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|hei[cf])$/i.test(f.name);
 async function readFileDoc(file,progress){
   const R=MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מ-20 MB. בחרו קובץ קטן יותר, או מלאו את הפרטים ביד.');
-  const buf=await file.arrayBuffer();if(R.kind(buf)!=='pdf')throw R.fail('type','אפשר לקרוא קובץ PDF בלבד. את הפרטים אפשר למלא ביד.');
-  let lines=await R.pdfLines(buf);if(!lines.length&&lines.blank)lines=await R.pdfLines(buf,{scan:true,progress});
-  return readDoc(lines.map(l=>typeof l==='string'?l:l.text||(l.cells||l.items||[]).map(c=>c.s??c).join(' ')))}
+  let lines,scanned=true;
+  if(isPhoto(file))lines=await R.imageLines(file,{side:3000,up:3});   // enough for small print, and light enough for a phone
+  else{const buf=await file.arrayBuffer();if(R.kind(buf)!=='pdf')throw R.fail('type','אפשר לקרוא קובץ PDF או תמונה. את הפרטים אפשר למלא ביד.');
+    lines=await R.pdfLines(buf);if(!lines.length&&lines.blank)lines=await R.pdfLines(buf,{scan:true,progress});scanned=lines.scanned.length>0}
+  return {...readDoc(lines.map(l=>l.items.map(i=>i.s).join(' '))),scanned}}
+/* the photo in a size for the screen. A data address, because the site's policy allows pictures only from itself */
+async function small(file){const b=await createImageBitmap(file),k=Math.min(1,1100/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+  c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();return c.toDataURL('image/jpeg',.75)}
+/* a photo that was taken from inside the site may be nowhere else, so the same file is handed back as it is */
+function keep(file){const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=`חשבונית-${today()}.${(/\.(\w+)$/.exec(file.name)||[,'jpg'])[1]}`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 
 /* ---------- screen ---------- */
 async function screen(mod,m,t,H){
@@ -211,10 +220,10 @@ async function screen(mod,m,t,H){
       <label class="f">${c?'קובץ החוזה':'קובץ הדיווח (לא חובה)'}<input id="fg" type="file"></label></div><p class="note" id="fm" role="status">הקובץ לא נשלח ולא נשמר. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ. את הקובץ עצמו מעבירים למאשר בדרך הרגילה, והוא יכול לבדוק כאן שקיבל אותו קובץ.</p>${hashLine}${noteF}
       <p class="note">בלי מספרי זהות, בלי פרטי חשבון בנק, ובלי שמות של תלמידים.</p>`}
     if(k==='activity')body=`<div id="fb"></div><div class="fl">${orgF}${inp('ft','שם הפעילות',d.title)}${inp('fc','סוג',d.category,'maxlength="60" list="rcat"')}${inp('fp','על חשבון (חלק בתקציב)',d.part,'maxlength="60" list="rpart"')}${inp('fd','תאריך הפעילות (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${noteF}`;
-    if(k==='expense')body=`<label class="f">קריאת חשבונית מהמחשב, PDF (לא חובה)<input id="ff" type="file" accept=".pdf,application/pdf"></label><p class="note" id="fm" role="status">הקובץ נקרא בדפדפן וממלא את השדות. הוא לא נשלח ולא נשמר, אז חשוב לשמור אותו אצלכם. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ, כדי שהמאשר יוכל לוודא שבידו אותו קובץ.</p>${hashLine}
+    if(k==='expense')body=`<div class="fl"><label class="f">חשבונית או קבלה: PDF או תמונה (לא חובה)<input id="ff" type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"></label>${matchMedia('(pointer:coarse)').matches?'<label class="btn g rqcam">צילום המסמך<input class="vh" id="fq" type="file" accept="image/*" capture="environment"></label>':''}</div><p class="note" id="fm" role="status">הקובץ נקרא בדפדפן וממלא את השדות. הוא לא נשלח ולא נשמר, אז חשוב לשמור אותו אצלכם. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ, כדי שהמאשר יוכל לוודא שבידו אותו קובץ.</p><div id="fpv"></div>${hashLine}
       <div class="fl">${orgF}<label class="f">פעילות שאושרה<select id="fa"></select></label>${inp('ft','על מה ההוצאה',d.title)}${inp('fs','ספק',d.supplier,'maxlength="100" list="rsup"')}${inp('fv','סכום כולל מע״מ (₪)',e?e.amount:'',num)}${inp('fd','תאריך המסמך או ההוצאה',d.date||today(),`type="date" max="${today()}"`)}
       <label class="f">סוג המסמך${sel('fk',Object.entries(DOC),d.doc_kind||'none')}</label>${inp('fx','מספר המסמך',d.doc_no,'dir="ltr" maxlength="30"')}<label class="f">למי משלמים${sel('fy',Object.entries(PAY),d.pay_to||'supplier')}</label>${inp('fp','על חשבון (חלק בתקציב)',d.part,'maxlength="60" list="rpart"')}</div>${noteF}
-      <p class="note">בלי מספרי זהות ובלי פרטי חשבון בנק. פרטי הבנק נשארים במסך התשלומים, ולא נשלחים לשרת.</p>`;
+      <p class="note">בלי מספרי זהות ובלי פרטי חשבון בנק. פרטי הבנק נשארים במסך התשלומים, ולא נשלחים לשרת.</p><label class="check sec" id="fokl" hidden><input id="fok" type="checkbox"><span>בדקתי את הסכום, את התאריך ואת מספר המסמך מול המסמך</span></label>`;
     if(k==='order')body=`<div class="fl">${orgF}${inp('fd','נדרש עד (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${urgent}${noteF}`;
     if(k==='repair')body=`<div class="fl">${orgF}${inp('ft','מה התקלה',d.title)}${inp('fl','איפה',d.place)}</div>${urgent}${noteF}`;
     const names=[...new Set([...(window.MosditPayments?MosditPayments.names():[]),...D.rows.flatMap(r=>[r.data.supplier,...(r.kind==='activity'?r.data.items.map(i=>i.supplier):[])])].filter(Boolean))].sort();
@@ -241,26 +250,44 @@ async function screen(mod,m,t,H){
       el.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{items.splice(+x.dataset.ix,1);if(!items.length)items.push({});drawItems();q('#fia').focus()})}
     drawItems();
     if(k==='activity'&&!e)fromBudget(q,a=>{q('#ft').value=a.name;q('#fc').value=a.cat;q('#fp').value=a.part;items=a.items.filter(i=>moneyOk(i.plan)).map(i=>({name:i.name,supplier:i.supplier,plan:money(i.plan)}));if(!items.length)items=[{}];drawItems()});
-    const fhShow=()=>{const p=q('#fhl');if(!p)return;p.innerHTML=fh?`טביעת הקובץ: <b dir="ltr">${esc(short(fh))}</b>${k==='contract'?'':' <button class="link" type="button" id="fhx">הסרה</button>'}`:'';if(q('#fhx'))q('#fhx').onclick=()=>{fh='';if(q('#fg'))q('#fg').value='';if(q('#ff'))q('#ff').value='';fhShow()}};fhShow();
+    const fhShow=()=>{const p=q('#fhl');if(!p)return;p.innerHTML=fh?`טביעת הקובץ: <b dir="ltr">${esc(short(fh))}</b>${k==='contract'?'':' <button class="link" type="button" id="fhx">הסרה</button>'}`:'';if(q('#fhx'))q('#fhx').onclick=()=>{fh='';if(q('#fg'))q('#fg').value='';if(q('#ff'))pick(null);fhShow()}};fhShow();
     let reading=null;   // sending waits for a file that is still being read
-    const take=f=>reading=mark(f).then(h=>{if((q('#fg')||q('#ff')||{files:[]}).files[0]===f){fh=h;fhShow()}});
-    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
+    let chosen=null,pick=()=>{};const form=q('#rf');
+    const take=f=>{chosen=f;return reading=mark(f).then(h=>{if(chosen===f){fh=h;fhShow()}})};
+    /* what was read from a picture waits until the user says that it was compared to the paper */
+    let scan=false;const scanShow=x=>{scan=x;if(q('#fokl')){q('#fokl').hidden=!x;q('#fok').checked=false}};
+    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){chosen=null;fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
     if(k==='expense'){
       const fill=()=>{const o=e?e.org:q('#fo')?q('#fo').value:orgId,as=D.rows.filter(r=>r.kind==='activity'&&r.org===o&&(r.status==='approved'||(e&&r.id===e.activity)));
         q('#fa').innerHTML='<option value="">בלי פעילות</option>'+as.map(r=>`<option value="${esc(r.id)}" ${e&&r.id===e.activity?'selected':''}>${esc(title(r))}, נשאר ${esc(ils(r.amount-(r.used||0)))}</option>`).join('')};
       fill();if(q('#fo'))q('#fo').onchange=fill;
       q('#fa').onchange=()=>{const a=row(q('#fa').value);if(a&&a.data.part)q('#fp').value=a.data.part};
-      q('#ff').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}const say=x=>{const p=q('#fm');if(p)p.textContent=x};say('קורא את הקובץ…');fh='';fhShow();
-        try{await take(f);const r=await readFileDoc(f,(n,of)=>say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`));if(!b.isConnected)return;
-          if(r.doc_kind)q('#fk').value=r.doc_kind;if(r.doc_no)q('#fx').value=r.doc_no;if(r.date)q('#fd').value=r.date;if(r.amount)q('#fv').value=r.amount;
+      const say=x=>{const p=q('#fm');if(p)p.textContent=x};
+      for(const i of ['#ff','#fq'])if(q(i))q(i).onchange=ev=>{const f=ev.target.files[0];if(f)readInto(f,i==='#fq');else{pick(null);fh=d.file_hash||'';fhShow()}};
+      let auto={};   // what the last file filled in, by field, with what was there before it
+      const FILL=[['#fk','doc_kind'],['#fx','doc_no'],['#fd','date'],['#fv','amount']];
+      /* one file at a time: the other button is emptied, and what an earlier file filled in is taken back */
+      pick=(f,cam)=>{chosen=f;for(const i of ['#ff','#fq'])if(q(i)&&(!f||(i==='#fq')!==cam))q(i).value='';
+        for(const i in auto)if(q(i).value===auto[i].now)q(i).value=auto[i].was;if(Object.keys(auto).length)scanShow(false);auto={};q('#fpv').innerHTML=''};
+      const readInto=async(f,cam)=>{pick(f,cam);const live=()=>form.isConnected&&chosen===f;
+        say(isPhoto(f)?'קורא את התמונה. זה יכול לקחת עד דקה, ואפשר בינתיים למלא ביד…':'קורא את הקובץ…');fh='';fhShow();const was=Object.fromEntries(FILL.map(([i])=>[i,q(i).value]));
+        try{
+          if(isPhoto(f)){const src=await small(f).catch(()=>'');if(!live())return;
+            if(src)q('#fpv').innerHTML=`<details class="sec" open><summary>התמונה, להשוואה</summary><img class="rqph" src="${src}" alt="המסמך שנבחר"></details>${cam?'<p class="note">הצילום לא נשמר באתר, וייתכן שגם לא בטלפון. שמרו אותו עכשיו. למאשר שולחים אותו כקובץ ולא כתמונה בהודעה, כי תוכנות הודעות משנות תמונות ואז הטביעה לא מתאימה.</p><div class="row"><button class="btn g" type="button" id="fsv">שמירת הצילום</button></div>':''}`;
+            if(q('#fsv'))q('#fsv').onclick=()=>keep(f)}
+          await take(f);const r=await readFileDoc(f,(n,of)=>{if(live())say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`)});if(!live())return;
+          /* reading a picture takes a while: what the user typed meanwhile stays */
+          let kept=false;for(const [i,k] of FILL)if(r[k]){if(q(i).value===was[i]){auto[i]={was:was[i],now:r[k]};q(i).value=r[k]}else if(q(i).value!==r[k])kept=true}
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
-          say(got.length?'זוהה: '+got.join(', ')+'. בדקו מול המסמך לפני השליחה. הקובץ לא נשלח ולא נשמר.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
-        catch(er){say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
+          if(got.length&&r.scanned)scanShow(true);
+          say(got.length?'זוהה: '+got.join(', ')+'. '+(kept?'מה שהקלדתם בינתיים לא הוחלף. ':'')+(r.scanned?'הטקסט נקרא מתמונה, וספרה יכולה להיקרא לא נכון. השוו כל פרט למסמך וסמנו שבדקתם, בסוף הטופס. ':'בדקו מול המסמך לפני השליחה. ')+'הקובץ לא נשלח ולא נשמר.'
+            :isPhoto(f)?'לא זוהו פרטים בתמונה. אפשר לצלם שוב מלמעלה, באור טוב ובלי צל, כשהמסמך ממלא את התמונה, או למלא ביד.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
+        catch(er){if(live())say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
     /* a new request waits here with its items until it is sent (drafts.js). The change of an existing one is not kept: it may
        have been approved meanwhile, so leaving it asks instead. */
-    const dk='req-'+k,form=q('#rf');
-    if(!e)MosditDrafts.track(form,dk,{again:()=>draw(true),read:()=>({...MosditDrafts.fields(form),_items:items,_fh:fh}),
-      put:o=>{if(Array.isArray(o._items)&&o._items.length){items=o._items;drawItems()}fh=o._fh||'';H.fillFields(form,o);fhShow()}});
+    const dk='req-'+k;
+    if(!e)MosditDrafts.track(form,dk,{again:()=>draw(true),read:()=>({...MosditDrafts.fields(form),_items:items,_fh:fh,_scan:scan}),
+      put:o=>{if(Array.isArray(o._items)&&o._items.length){items=o._items;drawItems()}fh=o._fh||'';scanShow(!!o._scan);H.fillFields(form,o);fhShow()}});
     if(q('#fe'))q('#fe').onclick=()=>{edit=null;draw(true)};
     q('#rf').onsubmit=async ev=>{ev.preventDefault();const g=s=>q(s)?q(s).value.trim():'',bad=(x,s)=>{q('#fz').textContent=x;if(q(s))q(s).focus()},send=!!(ev.submitter&&ev.submitter.dataset.send);q('#fz').textContent='';if(reading)try{await reading}catch(er){}if(!b.isConnected||!q('#rf'))return;
       const o={note:g('#fn')};let its=items.filter(i=>Object.values(i).some(x=>String(x??'').trim()));
@@ -275,6 +302,7 @@ async function screen(mod,m,t,H){
       if(k==='expense'){Object.assign(o,{file_hash:fh,activity:g('#fa'),supplier:g('#fs'),amount:money(g('#fv')),doc_kind:g('#fk'),doc_no:g('#fx'),pay_to:g('#fy')});
         if(!moneyOk(o.amount))return bad('מלאו סכום, למשל 1250.50','#fv');if(!o.date||o.date>today())return bad('מלאו תאריך, עד היום.','#fd');
         if(o.pay_to==='supplier'&&!o.supplier)return bad('מלאו את שם הספק.','#fs');
+        if(scan&&!q('#fok').checked)return bad('הפרטים נקראו מתמונה. השוו אותם למסמך וסמנו שבדקתם.','#fok');
         if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים „רישום בלבד”.','#fk');
         if(send&&o.pay_to==='none')return bad('הוצאה שכבר שולמה היא לרישום בלבד.','#fy')}
       const bs=[...q('#rf').querySelectorAll('button')];bs.forEach(x=>x.disabled=true);
