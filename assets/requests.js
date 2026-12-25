@@ -27,7 +27,20 @@ const when=v=>{const d=new Date(v||NaN);return isNaN(d)?'—':WHENF.format(d)}; 
 const money=v=>String(v??'').replace(/[₪,\s]/g,'');
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
-const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. הרשימה עודכנה, בדקו שוב.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
+/* ---------- two people on one request, and a connection that is cut ---------- */
+/* The database takes one step at a time and refuses a step on a version that is no longer the last one. What is left for the
+   screen: an answer that got lost after the step was already done. unsure keeps such a step until the list can be read. It is
+   kept with the view, in requests-menu.js, so that signing out clears it. */
+const lost=e=>!/^(?:[0-9A-Z]{5}|PGRST\d+)$/.test((e&&e.code)||'')&&!(e&&e.status>=400&&e.status<500);   // the database did not answer
+const STALE=/changed meanwhile|locked|not allowed|above approves|your own request|activity not approved|has approved expenses|has expenses|no such member/;
+const flat=v=>String(v??'').replace(/\s+/g,' ').trim(),same1=(a,b)=>flat(a)===flat(b);
+/* is this row what was typed? Compares what the form sent with what the database kept */
+const holds=(r,o)=>['title','note','supplier','date','until','place','part','category','doc_kind','doc_no','pay_to','file_hash'].every(k=>!(k in o)||same1(o[k],r.data[k]))
+  &&(!('urgent' in o)||!!o.urgent===!!r.data.urgent)&&(!('amount' in o)||+(o.amount||0)===+r.amount)&&(!('activity' in o)||(o.activity||'')===(r.activity||''))
+  &&(!o.items||o.items.length===r.data.items.length&&o.items.every((i,n)=>Object.keys(i).every(k=>k==='plan'?+i[k]===+r.data.items[n][k]:same1(i[k],r.data.items[n][k]))));
+const LOST='אין חיבור לשרת, ולכן לא ידוע אם הפעולה נקלטה. כשהחיבור יחזור לוחצים שוב, והמערכת תבדוק קודם אם היא כבר נרשמה.';
+
+const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. בדקו שוב את הפרטים שלה.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
   [/activity not approved/,'הפעילות עוד לא אושרה, ולכן אי אפשר לרשום או לאשר עליה הוצאה.'],[/has approved expenses/,'כבר אושרו הוצאות לפעילות הזו. קודם מחזירים אותן.'],[/has expenses/,'רשומות הוצאות לפעילות הזו. קודם מבטלים אותן.'],
   [/org_requests_doc/,'המסמך הזה כבר רשום: אותו ספק, אותו סוג ואותו מספר.'],[/note missing/,'כתבו הסבר קצר בשדה ההערה.'],[/document missing/,'כדי לשלוח לתשלום צריך חשבונית, דרישת תשלום או קבלה, ומי יקבל את התשלום.'],
   [/bad date/,'התאריך לא תקין, או שעוד לא הגיע.'],[/bad amount/,'הסכום לא תקין.'],[/items missing/,'מלאו שם לכל פריט.'],[/title missing/,'מלאו תיאור.'],[/supplier missing/,'מלאו את שם הספק.'],[/too long/,'אחד השדות ארוך מדי.'],
@@ -67,14 +80,28 @@ function keep(file){const u=URL.createObjectURL(file),a=document.createElement('
 
 /* ---------- screen ---------- */
 async function screen(mod,m,t,H){
-  const {esc,ils,toast,topicHead}=H,v=MosditRequests.view[mod]=MosditRequests.view[mod]||{tab:'',org:'',all:false};
+  const {esc,ils,toast,topicHead}=H,v=MosditRequests.view[mod]=MosditRequests.view[mod]||{tab:'',org:'',all:false},unsure=v.unsure=v.unsure||{};
   const lead=topicHead(t);
   if(!MosditRequests.modules().includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל ולגורם חיצוני צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
   m.innerHTML=lead+'<div id="rq"><p class="note">טוען…</p></div>';
   let D=null,edit=null,picked={};   // picked: request id to the fingerprint of the file the approver chose
   const box=m.querySelector('#rq'),org=id=>D.orgs.find(o=>o.id===id)||{},row=id=>D.rows.find(r=>r.id===id);
-  const fetchAll=async()=>{D=await Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));picked={};MosditRequests.count(mod,D.rows.filter(askable).length)};
-  const refresh=async keep=>{try{await fetchAll()}catch(e){if(box.isConnected)box.innerHTML=`<div class="empty">${esc(heb(e))}</div>`;return}if(box.isConnected)draw(keep)};
+  const read=()=>Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));
+  const adopt=x=>{D=x;picked={};MosditRequests.count(mod,D.rows.filter(askable).length)},fetchAll=async()=>adopt(await read());
+  /* without a connection the list stays on the screen, and says that it is not up to date */
+  const refresh=async keep=>{try{await fetchAll()}catch(e){if(!box.isConnected)return;
+      const old=D&&lost(e),x=`${old?'הרשימה לא עודכנה, ומה שמוצג כאן אולי כבר השתנה.':esc(heb(e))} <button class="link" type="button" data-again>ניסיון נוסף</button>`;
+      if(old){box.querySelectorAll('.rqold').forEach(p=>p.remove());box.insertAdjacentHTML('afterbegin',`<p class="unote rqold" role="alert">${x}</p>`)}else box.innerHTML=`<div class="empty">${x}</div>`;
+      const g=box.querySelector('[data-again]');g.onclick=()=>{g.disabled=true;refresh(true)};return}
+    if(box.isConnected)draw(keep)};
+  /* one step. When the answer was lost, the list tells whether the step was done: the next version, the same step, the same person */
+  async function step(r,a,note,x){const key=r.id+' '+r.rev+' '+a,me=(MosditAuth.profile()||{}).full_name||'';
+    try{await Backend.reqAct(r.id,r.rev,a,note,x);delete unsure[key];return}
+    catch(e){if(!lost(e)&&!(unsure[key]&&/changed meanwhile/.test(e.message)))throw e;
+      let n;try{n=(await read()).rows.find(y=>y.id===r.id)}catch(er){unsure[key]=true;throw Object.assign(new Error('lost'),{user:LOST})}
+      delete unsure[key];const s=n&&n.steps.find(y=>n.steps.length-n.steps.indexOf(y)===n.rev-r.rev);
+      if(s&&s.action===a&&(s.by||'')===me&&flat(s.note)===flat(note))return;
+      throw n&&n.rev===r.rev?e:new Error('changed meanwhile')}}
   const askable=r=>acts(r).some(x=>x[0]==='approve');
   const writable=()=>D.orgs.filter(o=>o.write),many=()=>D.orgs.length>1;
   const mineOnly=()=>D.rows.filter(r=>!v.org||r.org===v.org);
@@ -148,7 +175,7 @@ async function screen(mod,m,t,H){
     b.querySelector('#ba').onchange=e=>{picks.forEach(c=>c.checked=e.target.checked&&!warns(row(c.dataset.pick)).length);show();if(e.target.checked&&!on().length)b.querySelector('#bm').textContent='בכל הבקשות יש הערה לבדיקה. אפשר לסמן אותן אחת אחת.'};
     go.onclick=async()=>{const l=on();if(!armed){armed=true;const sum=l.reduce((t,r)=>t+r.amount,0);go.textContent=`ללחוץ שוב לאישור ${l.length===1?'בקשה אחת':l.length+' בקשות'}${sum?', סה״כ '+ils(sum):''}`;return}
       go.disabled=true;picks.forEach(c=>c.disabled=true);b.querySelector('#ba').disabled=true;let done=0;const bad=[];
-      for(const r of l)try{await Backend.reqAct(r.id,r.rev,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++;MosditTrail.log('בקשה: '+stepName(r,'approve'),'',mod)}catch(e){bad.push(title(r)+': '+heb(e))}
+      for(const r of l)try{await step(r,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++;MosditTrail.log('בקשה: '+stepName(r,'approve'),'',mod)}catch(e){bad.push(title(r)+': '+(e.user||heb(e)))}
       toast(done===1?'אושרה בקשה אחת':`אושרו ${done} בקשות`);await refresh(true);
       if(bad.length&&box.isConnected){const p=document.createElement('p');p.className='msg';p.setAttribute('role','alert');p.textContent='לא אושרו: '+bad.join(' · ');box.querySelector('#rb').prepend(p)}}}
 
@@ -180,12 +207,17 @@ async function screen(mod,m,t,H){
     else kindTab(b,rs.filter(r=>r.kind===v.tab));
     wire(b);if(keep)b.focus({preventScroll:true})}
 
+  /* a message that stays, on the request it is about, or above the list when the request is no longer in it */
+  function tell(x,r){const rb=box.isConnected&&box.querySelector('#rb');if(!rb)return toast(x);const li=r&&rb.querySelector(`[data-r="${r.id}"]`),p=document.createElement('p');
+    rb.querySelectorAll('[data-tell]').forEach(y=>y.remove());p.dataset.tell='1';p.className=r?'msg':'unote';if(li)p.style.flexBasis='100%';p.setAttribute('role',r?'alert':'status');p.textContent=(r&&!li?title(r)+': ':'')+x;if(li)li.append(p);else rb.prepend(p)}
+
   function wire(b){
     b.querySelectorAll('[data-fc]').forEach(i=>i.onchange=async()=>{const r=row(i.closest('[data-r]').dataset.r),say=i.parentNode.querySelector('[data-fm]'),f=i.files[0];delete picked[r.id];
       if(!f){say.textContent='הקובץ נבדק בדפדפן ולא נשלח.';return}say.textContent='בודק…';
       try{const h=await mark(f);if(i.files[0]!==f)return;picked[r.id]=h;say.textContent=h===r.data.file_hash?'✓ זה בדיוק הקובץ שנשלח לאישור.':'✗ זה לא הקובץ שנשלח לאישור. בקשו את הקובץ הנכון, או החזירו לתיקון.'}catch(e){i.value='';say.textContent=e.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}});
-    const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);MosditTrail.log('בקשה: '+stepName(r,a),'',mod);toast(stepName(r,a));await refresh(true)}
-      catch(e){el.disabled=false;toast(heb(e));if(/changed meanwhile/.test(e.message))await refresh(true)}};
+    const run=async(el,r,a,note,x)=>{el.disabled=true;box.querySelectorAll('[data-tell]').forEach(y=>y.remove());try{await step(r,a,note,x);MosditTrail.log('בקשה: '+stepName(r,a),'',mod);toast(stepName(r,a));await refresh(true)}
+      catch(e){el.disabled=false;if(a==='assign')el.value=r.handler||'';if(STALE.test(e.message)){await refresh(true);const i=note&&box.querySelector(`[data-r="${r.id}"] [data-n]`);if(i)i.value=note}   // what was typed stays
+        tell(e.user||heb(e),r)}};
     b.querySelectorAll('[data-a]').forEach(el=>{let armed=false;el.onclick=()=>{const li=el.closest('[data-r]'),r=row(li.dataset.r),a=el.dataset.a,n=li.querySelector('[data-n]'),need=(acts(r).find(x=>x[0]===a)||[])[2];
       if(a==='edit'){v.tab=r.kind;edit=r;draw();const f=box.querySelector('#rf');f.scrollIntoView({block:'start'});const i=f.querySelector('input,select');if(i)i.focus({preventScroll:true});return}
       if(a==='record')return record(r);
@@ -199,7 +231,7 @@ async function screen(mod,m,t,H){
 
   /* ---------- a form for one kind of request, and the list under it ---------- */
   const sel=(id,opts,cur)=>`<select id="${id}">${opts.map(([k,n])=>`<option value="${esc(k)}" ${k===cur?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
-  function kindTab(b,rs){const k=v.tab,ws=writable(),e=edit&&edit.kind===k?edit:null,d=e?e.data:{};
+  function kindTab(b,rs){const k=v.tab,ws=writable(),d=edit&&edit.kind===k?edit.data:{};let e=edit&&edit.kind===k?edit:null;
     const OB=window.OrgBudget||{},parts=OB.PARTS||[],cats=OB.CATS||[],orgId=e?e.org:ws.some(o=>o.id===v.org)?v.org:(ws[0]||{}).id;
     const orgF=e||ws.length<2?'':`<label class="f">מוסד${sel('fo',ws.map(o=>[o.id,o.name]),orgId)}</label>`;
     const inp=(id,label,val,x)=>`<label class="f">${label}<input id="${id}" value="${esc(val??'')}" autocomplete="off" ${x||'maxlength="100"'}></label>`,num='inputmode="decimal" dir="ltr" maxlength="14"';
@@ -223,8 +255,7 @@ async function screen(mod,m,t,H){
       <div class="row">${k==='expense'?`<button class="btn" type="submit" data-send="1">שליחה לאישור תשלום</button><button class="btn g" type="submit">רישום בלבד</button>`:`<button class="btn" type="submit">${k==='repair'?'פתיחת הקריאה':'שליחה לאישור'}</button>`}${e?'<button class="btn g" type="button" id="fe">ביטול העריכה</button>':''}</div><p class="msg" id="fz" role="alert"></p></form>`:'')
       +`<div class="sec"><h2>${{activity:'פעילויות',expense:'הוצאות',contract:'חוזים',report:'דיווחים',order:'הזמנות',repair:'קריאות'}[k]}</h2>${k==='expense'?byUser(rs):''}<div id="rl"></div></div>`;
     const q=s=>b.querySelector(s);
-    const open=rs.filter(r=>!CLOSED.includes(r.status)),closed=rs.filter(r=>CLOSED.includes(r.status));
-    const who=()=>{const u=q('#ru')?q('#ru').value:'',f=l=>l.filter(r=>!u||r.by===u);
+    const who=()=>{const open=rs.filter(r=>!CLOSED.includes(r.status)),closed=rs.filter(r=>CLOSED.includes(r.status)),u=q('#ru')?q('#ru').value:'',f=l=>l.filter(r=>!u||r.by===u);
       q('#rl').innerHTML=k==='expense'?list(f(rs),'עוד לא נרשמו הוצאות.'):list(open,none)+(closed.length?`<details class="sec"><summary>סגורות (${closed.length})</summary>${list(closed,'')}</details>`:'');wire(q('#rl'))};
     if(q('#ru'))q('#ru').onchange=who;
     q('#rl').innerHTML='';who();
@@ -297,8 +328,30 @@ async function screen(mod,m,t,H){
         if(send&&o.pay_to==='none')return bad('הוצאה שכבר שולמה היא לרישום בלבד.','#fy')}
       const bs=[...q('#rf').querySelectorAll('button')];bs.forEach(x=>x.disabled=true);
       const typed=MosditDrafts.mark(dk);
-      try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);if(!e)MosditDrafts.saved(dk,typed);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
-      catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=heb(er)}}}
+      try{await store(e?e.org:q('#fo')?q('#fo').value:orgId,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);if(!e)MosditDrafts.saved(dk,typed);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
+      catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=er.user||heb(er)}};
+
+    /* Saving. The same request is never saved twice: when an answer was lost, the list is read before anything is sent again.
+       When somebody else changed the request meanwhile, what was typed stays here, and the list under the form shows the new version. */
+    async function store(o_,o,send){const key='new '+mod+' '+k,say=x=>{throw Object.assign(new Error('told'),{user:x})};
+      const relist=()=>{rs=mineOnly().filter(r=>r.kind===k);who()};
+      const found=(h,l)=>l.find(r=>!h.known.includes(r.id)&&r.by===D.me&&r.org===h.org&&r.kind===k&&holds(r,h.o));
+      const before=!e&&unsure[key];
+      if(before){let l;try{l=await read()}catch(er){say(LOST)}
+        const was=found(before,l.rows);delete unsure[key];adopt(l);
+        if(was){if(before.org===o_&&holds(was,o)&&before.send===send)return;relist();say('הבקשה ששלחת קודם כן נשמרה, והיא ברשימה שמתחת. כדי לתקן אותה לוחצים שם על „עריכה”. לחיצה נוספת כאן תשמור בקשה חדשה.')}}
+      const h={org:o_,o,send,known:D.rows.map(r=>r.id)};
+      try{await Backend.reqSave(e&&e.id,e&&e.rev,o_,k,o,send)}
+      catch(er){const cut=lost(er);if(!cut&&!(e&&/changed meanwhile|locked/.test(er.message)))throw er;
+        let l;try{l=await read()}catch(x){if(!e)unsure[key]=h;say(LOST)}
+        if(!e){if(found(h,l.rows))return;throw er}
+        const n=l.rows.find(r=>r.id===e.id),sent=k==='expense'?send?'submitted':'recorded':k==='repair'?'open':'submitted';
+        if(n&&n.rev>e.rev&&n.status===sent&&holds(n,o))return;   // it is already there as typed
+        if(cut&&n&&n.rev===e.rev)throw er;
+        adopt(l);relist();if(!n)say('הבקשה כבר לא ברשימה שלך, ולכן השינוי לא נשמר.');
+        const s=n.steps[n.steps.length-1],by=`${stepName(n,s.action)}, ${s.by||'משתמש שעזב'}, ${when(s.at)}`;edit=e=n;
+        if(!EDIT.includes(n.status))say(`השינוי לא נשמר, כי הבקשה כבר במצב „${stName(n)}” (${by}).`);
+        say(`השינוי עוד לא נשמר, כי הבקשה השתנתה בינתיים (${by}). הנוסח החדש ברשימה שמתחת, ומה שהקלדת נשאר כאן. לחיצה נוספת תשמור את מה שהקלדת במקומו.`)}}}
 
   /* an activity planned on the yearly budget screen, which is kept in this browser only */
   async function fromBudget(q,use){try{const L=window.LocalFiles;if(!L||!L.available())return;const all=await L.getNote(await Backend.uid(),'orgbudget'),as=(Array.isArray(all)?all:[]).filter(b=>!b.draft).flatMap(b=>b.acts.map(a=>({...a,from:b.name+' '+b.year})));
@@ -321,8 +374,12 @@ async function screen(mod,m,t,H){
      <div class="sec"><h2>לתשלום</h2>${pay.length&&canAdd?`<div class="row" style="margin:0 0 14px"><button class="btn g" type="button" id="ra">העתקה למסך התשלומים</button></div><p class="note">מעתיק שם, סכום ומספר מסמך לתשלומים של החודש. פרטי הבנק מושלמים שם, ולא נשמרים בשרת.</p>`:''}${list(pay,'אין העברות שמחכות.')}</div>
      <div class="sec"><h2>היסטוריה</h2>${paid.length&&MosditApp.canOpen('orgbudget')?'<p class="note">הוצאות ששולמו אפשר להכניס כביצוע ב<a href="#orgbudget">תקציב השנתי</a>, בלי להקליד אותן שוב.</p>':''}${paid.length?`<div class="scroll"><table><thead><tr><th>שולם ב-</th>${many()?'<th>מוסד</th>':''}<th>למי</th><th>על מה</th><th>מסמך</th><th class="n">סכום</th></tr></thead><tbody>${paid.map(r=>`<tr><td>${esc(day(r.paid_on))}</td>${many()?`<td>${esc(org(r.org).name)}</td>`:''}<td>${esc(r.data.pay_to==='me'?r.by_name:r.data.supplier)}</td><td>${esc(title(r))}</td><td>${esc(r.data.invoice_no?'חשבונית מס '+r.data.invoice_no:DOC[r.data.doc_kind]+' '+r.data.doc_no)}</td><td class="n">${esc(ils(r.amount))}</td></tr>`).join('')}</tbody></table></div>
        <p class="note">לביטול סימון של תשלום: בלשונית „הוצאות”, ליד ההוצאה.</p>`:'<div class="empty">עוד לא סומנו תשלומים.</div>'}</div>`;
-    const a=b.querySelector('#ra');if(a)a.onclick=()=>{const n=MosditPayments.add(pay.filter(r=>org(r.org).pays).map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
-      toast(n?`הועתקו ${n} תשלומים`:'כל התשלומים כבר הועתקו')}}
+    const a=b.querySelector('#ra');if(a)a.onclick=async()=>{const seen=pay.filter(r=>org(r.org).pays).map(r=>r.id);a.disabled=true;
+      /* the approval may have been taken back since the list was opened, so only what is still approved is copied */
+      try{await fetchAll()}catch(e){a.disabled=false;return tell(heb(e)+' שום תשלום לא הועתק.')}if(!box.isConnected)return;
+      const go=D.rows.filter(r=>seen.includes(r.id)&&r.status==='approved'&&org(r.org).pays),gone=seen.length-go.length;draw(true);
+      const n=MosditPayments.add(go.map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
+      tell((n?n===1?'הועתק תשלום אחד':`הועתקו ${n} תשלומים`:go.length?'כל התשלומים כבר הועתקו':'לא הועתקו תשלומים')+(gone?`. ${gone===1?'תשלום אחד לא הועתק, כי הוא כבר לא מחכה':gone+' לא הועתקו, כי הם כבר לא מחכים'} לתשלום`:''))}}
 
   /* ---------- how upkeep is doing, for the manager ---------- */
   function overview(b,rs){const live=r=>!CLOSED.includes(r.status),end=r=>{const s=r.steps.filter(x=>x.action==='done').pop();return s?new Date(s.at):null},days=r=>(end(r)-new Date(r.created_at))/864e5;

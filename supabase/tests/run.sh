@@ -18,4 +18,5 @@ for f in schema activity-log audit-log privacy account-data support client-error
 done
 python3 "$here/orgs_test.py"
 python3 "$here/requests_test.py"
+python3 "$here/requests_together_test.py"
 node "$here/vault_test.mjs"
