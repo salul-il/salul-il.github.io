@@ -26,11 +26,12 @@ const secret=(id,name)=>id!=='ids'&&(ID.test(name)||PAY.includes(id)&&BANK.test(
 /* an identity number inside a sentence, such as a letter: after its name, or 9 digits with a right check digit (not of an association or a company) */
 const noId=s=>s.replace(/((?:זהות|ת[״"]ז|דרכון|\bID(?: number| no\.?)?|\bpassport(?: number| no\.?)?)[:\s]*)[\dA-Z]*\d{4,}/gi,'$1•••').replace(/(?<!\d)\d{9}(?!\d)/g,x=>/^5[0-9]/.test(x)||!MosditValidate.check('id',x).ok?x:'•••');
 const HIDE='script,style,svg,canvas,iframe,.vh,.noprint,.tout,.info-head,.trail,.tbar,.bar,.demorow,[hidden],[type=hidden],[type=file],[type=password],input[type=submit],input[type=button],button.x,.btn:not(.pkb),.sec:has(>#hist),button.link:not([data-fo],[data-sv],[data-go],[data-ko],[data-attn],[data-net],[data-rd])';
-const shown=e=>!e.matches(HIDE)&&(!e.checkVisibility||e.checkVisibility());
+/* a Safari from before 2024 has no checkVisibility */
+const seen=e=>e.checkVisibility?e.checkVisibility():getComputedStyle(e).display!=='none'&&!(e.parentElement&&e.parentElement.matches('details:not([open])')&&e.tagName!=='SUMMARY'),shown=e=>!e.matches(HIDE)&&seen(e);
 const CTRL='input,select,textarea',BLOCK='h1,h2,h3,h4,table,dl,p,ul,ol,li,div,section,form,fieldset,label,details,article,'+CTRL;
 
 /* ---------- from the screen to a list of blocks ---------- */
-const value=e=>e.tagName==='SELECT'?[...e.selectedOptions].filter(o=>o.value!=='').map(o=>o.textContent).join(', '):e.type==='checkbox'||e.type==='radio'?e.checked?'כן':'לא':e.type==='date'&&/^\d{4}-\d\d-\d\d$/.test(e.value)?e.value.split('-').reverse().join('/'):e.type==='month'&&/^\d{4}-\d\d$/.test(e.value)?e.value.split('-').reverse().join('/'):e.value;
+const value=e=>e.tagName==='SELECT'?[...e.selectedOptions].filter(o=>o.value!=='').map(o=>o.textContent).join(', '):e.type==='checkbox'||e.type==='radio'?e.checked?'כן':'לא':e.type==='date'&&/^\d{4}-\d\d-\d\d$/.test(e.value)?e.value.split('-').reverse().join('/'):e.getAttribute('type')==='month'&&/^\d{4}-\d\d$/.test(e.value)?e.value.split('-').reverse().join('/'):e.value;
 function text(n,noCtrl){if(n.nodeType===3)return n.data;if(n.nodeType!==1)return '';
   if(n.tagName==='BR')return ' ';if(!shown(n))return '';if(n.matches(CTRL))return noCtrl?'':' '+value(n)+' ';if(n.tagName==='OPTION')return '';
   const s=[...n.childNodes].map(c=>text(c,noCtrl)).join('');return /^(inline|contents)$/.test(getComputedStyle(n).display)?s:` ${s} `}
@@ -77,14 +78,19 @@ function collect(m,id){
   return B.filter(b=>!b.p||b.p!==L).filter((b,i,A)=>!b.h||A[i+1]&&!A[i+1].h)}
 
 /* ---------- from the blocks to a file ---------- */
-/* an amount as a number, so that Excel can add it up. A year, a phone, a code or a number with zeros in front stays as it is written */
+/* a minus in front of a number would go to its other side in a Hebrew sentence. A mark that is not seen keeps it in place */
+const heb=/[א-ת]/,minus=s=>s.replace(/(^|[\s(])(?=[-−][₪\d])/g,'$1\u200e'),side=s=>s&&/\d/.test(s)?heb.test(s)?minus(s):'\u200e'+s:s;
+const sided=B=>B.map(b=>b.rows?{...b,head:b.head.map(side),rows:b.rows.map(r=>r.map(side))}:b.h?{...b,h:side(b.h)}:{...b,p:side(b.p)});
+/* an amount as a number, so that Excel can add it up. A year, a phone, a code or a number with zeros in front stays as it is written.
+   The name of the column tells a code (מספר חשבונית) from a count (מספר תלמידים) and from an amount */
+const COUNT=/₪|סכום|(מספר|מס[׳']) ה?(?!זהות)[א-ת]+(ים|ות)(?![א-ת])/,CODE=/מספר|מס[׳']|קוד(?![א-ת])|סמל|טלפון/;
 function cell(s,head){const x=s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,''),n=E().signed(x);
-  if(!/^-?\d+(\.\d+)?$/.test(n)||!E().thousands(x)||/^-?0\d/.test(n))return x;
-  if(/[₪,.]/.test(x))return +n;
-  return n.length>6||/^(19|20)\d\d$/.test(n)||/מספר|מס[׳']|קוד|סמל|טלפון|שנ[הת]/.test(head||'')?x:+n}
+  if(!/^-?\d+(\.\d+)?$/.test(n)||!E().thousands(x)||/^-?0\d/.test(n))return heb.test(x)?minus(x):x;
+  if(/[₪,.]/.test(x)||n[0]==='-'||COUNT.test(head||''))return +n;
+  return n.length>6||/^(19|20)\d\d$/.test(n)||CODE.test(head||'')?x:+n}
 /* everything that is not a table on the first sheet, and each table on a sheet of its own */
 function sheets(name,B){const first=[[name,'']],T=[];let h='';
-  for(const b of B){if(b.h){h=b.h;first.push([b.h,''])}else if(b.p)first.push([b.p,'']);else if(b.pairs)b.rows.forEach(r=>first.push([r[0],cell(r[1],r[0])]));
+  for(const b of B){if(b.h){h=b.h;first.push([b.h,''])}else if(b.p)first.push([minus(b.p),'']);else if(b.pairs)b.rows.forEach(r=>first.push([r[0],cell(r[1],r[0])]));
     else T.push({name:h||name,rows:[b.head,...b.rows.map(r=>r.map((s,c)=>cell(s,b.head[c])))]})}
   /* a heading that only names a table is already the name of its sheet */
   const rest=first.filter((r,i)=>!i||!B.some((b,j)=>b.h===r[0]&&B[j+1]&&B[j+1].head&&!B[j+1].pairs));
@@ -95,12 +101,11 @@ const page=(name,B,line,code)=>`<!DOCTYPE html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title>
 <style>body{font:16px/1.5 Arial,sans-serif;color:#0f2540;background:#fff;max-width:1100px;margin:0 auto;padding:24px 16px}h1{font-size:26px;margin:0 0 16px}h2{font-size:19px;margin:24px 0 8px}p{margin:6px 0;overflow-wrap:anywhere}.t{overflow-x:auto;margin:8px 0 16px}table{border-collapse:collapse;min-width:min(420px,100%)}th,td{border:1px solid #8a94a3;padding:6px 10px;text-align:right;vertical-align:top}th{background:#edeff2}footer{margin-top:32px;padding-top:10px;border-top:1px solid #8a94a3;font-size:13px;color:#44505f}@media print{body{padding:0;font-size:12px}tr{break-inside:avoid}.t{overflow:visible}}</style></head>
 <body><h1>${esc(name)}</h1>
-${B.map(b=>b.h?`<h2>${esc(b.h)}</h2>`:b.p?`<p>${esc(b.p)}</p>`:`<div class="t"><table><thead><tr>${b.head.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('\n')}
+${B.map(b=>b.h?`<h2>${esc(b.h)}</h2>`:b.p?`<p>${esc(minus(b.p))}</p>`:`<div class="t"><table><thead><tr>${b.head.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(x=>`<td>${/\d/.test(x)&&!heb.test(x)?`<bdi dir="ltr">${esc(x)}</bdi>`:esc(minus(x))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('\n')}
 <footer>${esc(line)}${code}</footer></body></html>`;
 
 /* ---------- the button ---------- */
-const own=(m,id,k)=>{const q=(OWN[SAME[id]||id]||{})[k],b=q&&[...m.querySelectorAll(q)].find(x=>!x.disabled&&shown2(x));return b||null};
-const shown2=e=>!e.checkVisibility||e.checkVisibility();
+const own=(m,id,k)=>{const q=(OWN[SAME[id]||id]||{})[k],b=q&&[...m.querySelectorAll(q)].find(x=>!x.disabled&&seen(x));return b||null};
 async function go(m,t,k){
   const id=t.id,mine=own(m,id,k==='pdf'?'print':k);
   if(k==='pdf')MosditAuth.toast('בחלון ההדפסה בוחרים „שמירה כ-PDF”');
@@ -111,7 +116,7 @@ async function go(m,t,k){
   if(k==='pdf'||k==='print')return E().print(what,count);
   const title=squash(h&&h.textContent)||what,day=new Date().toLocaleDateString('he-IL').replace(/\./g,'-'),name=`${title} ${day}`.replace(/[\\/:*?"<>|]/g,' ')+'.'+k,o={what:`${what}, ${KINDS.find(x=>x[0]===k)[1]}`,name,count};
   if(k==='xlsx')o.sheets=sheets(title,B);
-  else if(k==='docx')o.body=(line,code)=>MosditNotice.docx([{title},...B,{c:line+code}],B.some(b=>b.head&&b.head.length>6));
+  else if(k==='docx')o.body=(line,code)=>MosditNotice.docx([{title},...sided(B),{c:line+code}],B.some(b=>b.head&&b.head.length>6));
   else{o.type='text/html;charset=utf-8';o.body=(line,code)=>page(title,B,line,code)}
   if(await E().file(o))MosditAuth.toast('הקובץ ירד')}
 let eye=null;

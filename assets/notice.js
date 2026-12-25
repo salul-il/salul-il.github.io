@@ -95,8 +95,9 @@ const html=(B,esc)=>B.map(b=>b.title?`<h2 class="nt">${esc(b.title)}</h2>`:b.c?`
 
 /* ---------- Word file ---------- */
 const X=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-/* a run is right to left; a part with digits or Latin letters stays in reading order inside it */
-const run=(s,o={})=>`<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.b?'<w:b/><w:bCs/>':''}<w:sz w:val="${o.z||21}"/><w:szCs w:val="${o.z||21}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${X(s)}</w:t></w:r>`;
+/* a run is right to left; a part with digits or Latin letters stays in reading order inside it. A run without Hebrew,
+   such as an amount or a date, is left to right, so that a minus stays in front of its number */
+const run=(s,o={})=>`<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.b?'<w:b/><w:bCs/>':''}<w:sz w:val="${o.z||21}"/><w:szCs w:val="${o.z||21}"/>${/\d/.test(s)&&!/[א-ת]/.test(s)?'':'<w:rtl/>'}</w:rPr><w:t xml:space="preserve">${X(s)}</w:t></w:r>`;
 const par=(s,o={})=>`<w:p><w:pPr>${o.keep?'<w:keepNext/>':''}<w:bidi/><w:spacing w:before="${o.sb||0}" w:after="${o.sa??80}"/>${o.c?'<w:jc w:val="center"/>':''}</w:pPr>${run(s,o)}</w:p>`;
 const tbl=(head,rows,all)=>{const n=head.length,w=Math.floor(all/n),cell=(s,b)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${b?'<w:shd w:val="clear" w:color="auto" w:fill="EDEFF2"/>':''}</w:tcPr>${par(s,{b,sa:20,sb:20,z:19})}</w:tc>`;
   return `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${w*n}" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="8A8F98"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(n)}</w:tblGrid>${[head,...rows].map((r,i)=>`<w:tr><w:trPr><w:cantSplit/>${i?'':'<w:tblHeader/>'}</w:trPr>${r.map(x=>cell(x,!i)).join('')}</w:tr>`).join('')}</w:tbl>${par('',{sa:40,z:10})}`};

@@ -80,6 +80,21 @@ test('private details of a person stay out of sentences and tables too', async (
   await p.close();
 });
 
+test('a minus stays in front of its number, Hebrew is read from the right, and a count is a number', async () => {
+  const p = await open('vat');
+  const r = await p.evaluate(async () => { const T = MosditTakeout, B = [{ p: 'ירידה של -12.5% (-3)' }, { head: ['מספר תלמידים', 'מספר חשבונית', 'שנה קודמת', 'סכום', 'הערה'], rows: [['25', '1234', '500', '1950', 'Excel -5 בעברית'], ['-7', '-7', '-0.5', '0', '-1,234.5']] }];
+    const S = T.sheets('א', B), bytes = await MosditSheet.pages(S).arrayBuffer(), html = T.page('א', B, '', ''), docx = new TextDecoder().decode(await MosditNotice.docx([{ p: '-5' }, { p: 'חמש 5' }]).arrayBuffer());
+    const d = document.createElement('div'); d.innerHTML = '<h2>א</h2><label>חודש<input type="month"></label><details><summary>סגור</summary><p>נסתר</p></details>'; d.querySelector('input').value = '2026-11'; const see = Element.prototype.checkVisibility; document.querySelector('#main').appendChild(d);
+    const now = JSON.stringify(T.collect(d, 'vat')); Element.prototype.checkVisibility = undefined; const old = JSON.stringify(T.collect(d, 'vat')); Element.prototype.checkVisibility = see; d.remove();
+    return { S, xml: new TextDecoder().decode(bytes), html, docx, now, old }; });
+  assert.deepEqual(r.S[0].rows[1], ['ירידה של \u200e-12.5% (\u200e-3)', '']);
+  assert.deepEqual(r.S[1].rows.slice(1), [[25, '1234', 500, 1950, 'Excel \u200e-5 בעברית'], [-7, -7, -0.5, 0, -1234.5]]);
+  assert.match(r.xml, /s="10" t="inlineStr"><is><t xml:space="preserve">Excel/); assert.equal((r.xml.match(/readingOrder="2"/g) || []).length, 4);
+  assert.match(r.html, /<bdi dir="ltr">-7<\/bdi>/); assert.equal((r.docx.match(/<w:rtl\/>/g) || []).length, 1);
+  for (const x of [r.now, r.old]) { assert.match(x, /11\/2026/); assert.doesNotMatch(x, /נסתר/); }
+  await p.close();
+});
+
 test('PDF and print open the print window once, and a screen with a page of its own prints that page', async () => {
   const p = await open('monthly'); await p.waitForSelector('#mpr:not([disabled])'); await p.evaluate(() => { window.n = 0; window.print = () => { window.n++; window.t = document.title; }; document.querySelector('#mpr').addEventListener('click', () => { window.own = (window.own || 0) + 1; }); });
   await p.click('.tout > button'); await p.click('[data-out=pdf]'); await p.waitForFunction(() => window.n === 1); assert.equal(await p.evaluate(() => window.own), 1);
