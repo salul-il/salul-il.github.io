@@ -432,7 +432,8 @@ async function sheets(file){const R=window.MosditReaders,buf=await R.bytes(file)
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.some(x=>x.rows.length))return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
-  const b=new Uint8Array(buf,0,Math.min(2,buf.byteLength)),u16=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'';
+  const b=new Uint8Array(buf,0,Math.min(1000,buf.byteLength)),u16=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'';
+  if(!u16&&b.includes(0))throw R.fail('type','הקובץ אינו קובץ אקסל או CSV, או שהוא אקסל ישן מאוד. פתחו אותו באקסל, שמרו אותו כ-xlsx ונסו שוב.'); // a picture or a program: text has no zero bytes
   let t=new TextDecoder(u16||'utf-8').decode(buf);if(!u16&&t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
   t=t.replace(/^\uFEFF/,'');
   /* Excel 2003 XML. A cell may say in which column it is (Index) */

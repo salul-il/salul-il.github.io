@@ -91,6 +91,20 @@ function toLines(items,page){
   const lines=[];items.sort((a,b)=>b.y-a.y);let cur=null;
   items.forEach(i=>{if(!cur||cur.y-i.y>Math.min(cur.h,i.h)*.45){cur={y:i.y,h:i.h,page,items:[]};lines.push(cur)}cur.items.push(i)});
   lines.forEach(x=>x.items.sort((a,b)=>b.x0-a.x0));return lines}
+/* A PDF may cut one number into pieces ("39351" and "80"). The items of a line go from right to left, and a number does not,
+   so pieces that touch are put together here, or the number would be read as another one. A point or a dash alone joins only
+   when there are digits on both sides of it: next to one number it belongs to the Hebrew text */
+const PIECE=/^[\d.,:\/-]*\d[\d.,:\/-]*$/,FULL=/\d\.\d{2,}$/,POINT=/^[.,:\/-]$/;
+function whole(line){
+  const L=line.items,out=[],near=(r,l)=>{const g=r.x0-l.x1;return g<=l.h*.05&&g>=-l.h*.3};
+  for(let i=0;i<L.length;i++){let r=L[i];
+    if(PIECE.test(r.s))for(;;){const a=L[i+1],b=L[i+2];let l=0;
+      if(a&&near(r,a)&&PIECE.test(a.s)&&!(FULL.test(a.s)&&FULL.test(r.s)))l=1; // two whole amounts are two columns
+      else if(b&&POINT.test(a.s)&&near(r,a)&&PIECE.test(b.s)&&near(a,b))l=2;
+      if(!l)break;
+      for(;l;l--){const p=L[++i];r={...r,s:p.s+r.s,x0:Math.min(p.x0,r.x0),x1:Math.max(p.x1,r.x1)}}}
+    out.push(r)}
+  line.items=out;return line}
 /* A few MB in a PDF can unpack to gigabytes, and the memory runs out before any time limit is reached. So the packed
    parts are unpacked here first, a piece at a time, only to count them. A part inside a part is counted too.
    Not covered: an encrypted file and the old LZW packing, which are left to the time limit */
@@ -128,7 +142,7 @@ async function pdfLines(buf,opt){
       for(;;){const {done,value}=await step(rd.read());if(done)break;
         for(const i of value.items)if(i.str&&i.str.trim()){if(++count>MAXITEMS||(text+=i.str.length)>MAXTEXT/4){rd.cancel().catch(()=>{});throw tooBigPdf()}found.push(i)}}
       const items=found.map(i=>({s:i.str.trim().replace(/\u00f0/g,'נ'),x0:i.transform[4],x1:i.transform[4]+i.width,y:i.transform[5],h:Math.abs(i.transform[3])||i.height||8}));
-      if(items.length)lines=lines.concat(toLines(items,n));else blank.push(n)}
+      if(items.length)lines=lines.concat(toLines(items,n).map(whole));else blank.push(n)}
     if(o.scan&&blank.length){
       if(blank.length>MAXSCAN)throw fail('scanbig',`בקובץ ${blank.length} עמודים סרוקים. אפשר לקרוא עד ${MAXSCAN}. שמרו קובץ רק עם העמודים הדרושים.`);
       try{ocr=await inTime(window.MosditOcr.open(),SCANMS)}catch(e){throw fail('ocr','לא היה אפשר לטעון את זיהוי הטקסט לקבצים סרוקים. בדקו את החיבור לרשת ונסו שוב.')}

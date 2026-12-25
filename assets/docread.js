@@ -181,6 +181,7 @@ async function read(file,readBook,progress){
   if(image){const L=await R.imageLines(file);return {text:join(L),scanned:1,blank:0}}
   const buf=await R.bytes(file),k=R.kind(buf);
   if(k==='pdf'){let L=await R.pdfLines(buf);if(!L.length&&L.blank)L=await R.pdfLines(buf,{scan:true,progress});return {text:join(L),scanned:L.scanned.length,blank:L.blank}}
+  if(/\.(docx?|rtf|odt)$/i.test(file.name))throw R.fail('type','קובץ Word לא נקרא כאן. שמרו אותו כ-PDF ובחרו אותו שוב, או מלאו את הפרטים ביד.');
   if(k==='xlsx'||k==='xls'||/\.csv$/i.test(file.name)){const s=await readBook(file);return {text:s.map(x=>[x.name,...x.rows.slice(0,60).map(r=>r.join(' '))].join('\n')).join('\n'),scanned:0,blank:0}}
   throw R.fail('type','אפשר לקרוא קובץ PDF, תמונה או אקסל. את הפרטים אפשר למלא ביד.')}
 window.MosditDocRead=Object.freeze({read,suggest,kind,until,facts,check,alike,place});
