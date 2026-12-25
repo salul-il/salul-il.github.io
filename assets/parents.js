@@ -71,7 +71,11 @@ function readPays(set,rows,H){const R={add:[],same:0,diff:[],bad:[]},have={},nam
   pupilRows(rows).forEach(r=>{const k=match(set,r,names),date=BankBook.day(r.date,H.xlDate),a=ag(r.amount),c=r.charge&&set.charges.find(x=>norm(x.name)===norm(r.charge));
     const why=!k?'לא נמצא ברשימה תלמיד אחד בשם ובכיתה האלה':!date?'תאריך לא ברור':!a?'סכום לא תקין':'';if(why)return R.bad.push({who:called(r),why});
     const p={id:uid(),kid:k.id,date,ag:a,how:HOW.find(h=>norm(h)===norm(r.how))||'אחר',c:c?c.id:''};if(have[payKey(p)]){have[payKey(p)]--;R.same++;return}
-    R.add.push({o:p,show:[k.name,dmy(date),a/100,p.how],why:r.charge&&!c?`אין חיוב בשם „${str(r.charge,40)}”. התשלום יכסה את החוב הישן ביותר`:''})});
+    R.add.push({o:p,told:!!r.how,show:[k.name,dmy(date),a/100,p.how],why:r.charge&&!c?`אין חיוב בשם „${str(r.charge,40)}”. התשלום יכסה את החוב הישן ביותר`:''})});
+  /* a corrected file: the pupil has here a payment of the same day that the file does not, and only the amount is different */
+  const left=set.pays.filter(p=>{if(p.b||p.how===CREDIT||!have[payKey(p)])return false;have[payKey(p)]--;return true}),by=MosditIntake.index(left,p=>p.kid+'|'+p.date);
+  R.add=R.add.filter(x=>{const l=by.get(x.o.kid+'|'+x.o.date)||[],i=l.findIndex(p=>(!x.told||p.how===x.o.how)&&(!x.o.c||!p.c||p.c===x.o.c));if(i<0)return true;const old=l.splice(i,1)[0];
+    R.diff.push({...x,o:{...x.o,id:old.id,how:x.told?x.o.how:old.how,c:x.o.c||old.c},why:`יחליף תשלום שרשום באותו תאריך: ${old.ag/100} ₪. תשלום נוסף מאותו יום מוסיפים ביד`});return false});
   /* what came from the bank has the bank's day, and the file may say the day it was given. Each such payment holds one row until the user marks it */
   const bank=MosditIntake.index(set.pays.filter(p=>p.b&&have[payKey(p)]-->0),p=>p.kid+'|'+p.ag);
   R.add=R.add.filter(x=>{const l=bank.get(x.o.kid+'|'+x.o.ag)||[],i=l.findIndex(b=>Math.abs(Date.parse(b.date)-Date.parse(x.o.date))<=5*864e5);if(i<0)return true;
@@ -238,7 +242,7 @@ function board(m,X,H){
     MosditParentsBank.panel($('#ybk'),{set:s,key:part(s),sets:all,id:X.id,org:!!X.org,H,uid,save(){store();draw()}});
     intake(s,$('#yin'),{id:'yi',title:'קליטת תשלומים מאקסל',note:'כיתה דרושה רק כשיש שני תלמידים באותו שם. תשלום שכבר נרשם (אותו תלמיד, תאריך וסכום) לא נקלט שוב.',what:'תשלומים של הורים',file:'תשלומים לדוגמה',unit:'תשלומים',head:['תלמיד','תאריך','סכום (₪)','אמצעי תשלום'],
       cols:[...NAME,{k:'amount',name:'סכום',re:AMOUNT},{k:'date',name:'תאריך',re:/^תאריך( ה?(תשלום|פי?רעון|ערך))?$/},{k:'how',name:'אמצעי תשלום',re:/^(אמצעי|אופן|סוג|צורת) ה?תשלום$/},{k:'charge',name:'עבור',re:/^(עבור|(שם )?ה?חיוב)$/},FULL],need:[NEED,['amount'],['date']],sample:[['דוגמה','נועה','ג1',180,'15/01/2027','אשראי','טיול שנתי']],
-      read:r=>readPays(s,r,H),put:L=>{s.pays.push(...L)}})}
+      read:r=>readPays(s,r,H),put:L=>{L.forEach(p=>{const i=s.pays.findIndex(x=>x.id===p.id);if(i<0)s.pays.push(p);else s.pays[i]=p})}})}
   /* a file for one part of the list. Cancelling it puts the whole list back as it was */
   function intake(s,host,x){MosditIntake.box(host,{...x,into:{x:s,name:s.name+' · '+s.year},take:L=>{const was=JSON.stringify(s);x.put(L);store();draw();return()=>{const i=all.indexOf(s);if(i<0||!X.alive(all))return;all[i]=JSON.parse(was);store();draw()}}},H)}
 

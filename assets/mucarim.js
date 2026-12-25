@@ -76,7 +76,13 @@ function quotas(Q,S){const calc=S[0]&&S[0].calc,cur=S.filter(r=>r.m===calc);
 
 /* ---------- screens ---------- */
 const opts=(L,v,esc)=>L.map(([k,n])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(n)}</option>`).join('');
-const st={rows:[],files:[],year:0,code:0,weekly:null};
+const st={rows:[],files:[],year:0,code:0,weekly:null,msg:''};
+/* A file of a calculation that is already here takes its place, whatever the files are called, so nothing is counted twice.
+   Returns what to tell the user */
+function bringIn(rows,name){const k=r=>[r.who,r.inst,r.calc].join('|'),K=new Set(rows.map(k)),old=st.rows.filter(r=>K.has(k(r))),text=L=>L.map(({file,...r})=>JSON.stringify(r)).sort().join(),same=old.length===rows.length&&text(old)===text(rows);
+  if(same)return `הקובץ ${name} כבר נטען, ולא נספר שוב.`;
+  const was=[...new Set(old.map(r=>r.file))];st.rows=st.rows.filter(r=>!K.has(k(r)));rows.forEach(r=>{r.file=name;st.rows.push(r)});st.files=[...new Set(st.rows.map(r=>r.file))];
+  return old.length?`${name} החליף את החישוב של ${[...new Set(old.map(r=>r.calc))].join(', ')} שנטען קודם${was.join()===name?'':` מ-${was.join(', ')}`}.`:''}
 const DEF=[343,3]; // integration basket of kindergartens, tuition before compulsory age
 /* tab in the budget screen */
 function componentsTab(m,H){
@@ -88,19 +94,19 @@ function componentsTab(m,H){
     m.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובצי MUCARIM ממיתר, אפשר כמה חודשים יחד<input id="cf" type="file" accept=".csv,.xlsx,.xls,text/csv" multiple></label>
        ${has?`<label class="f">שנת לימודים<select id="cy">${opts(years.map(y=>[y,HB[y]||y]),st.year,esc)}</select></label><label class="f">רכיב<select id="cc">${opts(codes.map(c=>[c.code,String(c.code).padStart(3,'0')+' '+c.topic]),st.code,esc)}</select></label>
        `:''}</div>${has?`<label class="check"><input id="cw" type="checkbox" ${weekly?'checked':''}><span>היחידות הן שעות שבועיות</span></label>`:''}
-       <p class="note" role="status">${has?`קבצים שנקראו: ${esc(st.files.join(', '))}. `:'למשל שעות שילוב בגנים (343) או שכר לימוד לגני קדם חובה (003). '}לכל חודש נלקח החישוב האחרון שבקבצים. כדי לקבל שנה שלמה מספיק קובץ אוגוסט, וכדי לראות מה שולם רטרו צריך קובץ לכל חודש. הקבצים נקראים בדפדפן בלבד ולא נשמרים.</p>${has?'<div class="row"><button class="btn g" type="button" id="cz">ניקוי הקבצים</button></div>':''}</div>
+       <p class="note" role="status">${st.msg?`<b>${esc(st.msg)}</b> `:''}${has?`קבצים שנקראו: ${esc(st.files.join(', '))}. `:'למשל שעות שילוב בגנים (343) או שכר לימוד לגני קדם חובה (003). '}לכל חודש נלקח החישוב האחרון שבקבצים. כדי לקבל שנה שלמה מספיק קובץ אוגוסט, וכדי לראות מה שולם רטרו צריך קובץ לכל חודש. הקבצים נקראים בדפדפן בלבד ולא נשמרים.</p>${has?'<div class="row"><button class="btn g" type="button" id="cz">ניקוי הקבצים</button></div>':''}</div>
       <div class="res"><div class="lab">${has?esc(topic)+', כל השנה':'סכום הרכיב לשנה'}</div><div class="big">${has?ils(C.total):'—'}</div><dl>${has?`<dt>מוסדות או גנים</dt><dd>${nf0.format(C.insts.length)}</dd><dt>חודשים עם תקציב</dt><dd>${nf0.format(sums.length)}</dd>${sums.length?`<dt>יחידות בחודש האחרון</dt><dd>${nf.format(sums[sums.length-1].units)}</dd>${weekly?`<dt>שעות בחודש האחרון (×${WEEKS})</dt><dd>${nf.format(Math.round(sums[sums.length-1].units*WEEKS*100)/100)}</dd>`:''}`:''}`:''}</dl><div class="row"><button class="btn l" type="button" id="cx">הורדת הטבלה</button></div></div></div>
      ${has?`<div class="sec"><h2>${esc(topic)}, לפי חודש ומוסד</h2><div class="scroll"><table><thead><tr><th>חודש</th><th>חישוב אחרון</th>${C.insts.map(([i,n])=>`<th class="n">${esc(n||i)}<div class="note">${esc(i)}</div></th>`).join('')}<th class="n">סך היחידות</th><th class="n">עלות ליחידה</th><th class="n">סכום</th>${weekly?`<th class="n">שעות בחודש (×${WEEKS})</th>`:''}</tr></thead><tbody>${C.months.map(x=>`<tr><td>${esc(mName(x.m))}</td><td>${esc(x.calc)}</td>${C.insts.map(([i])=>`<td class="n">${nf.format(x.by[i])}</td>`).join('')}<td class="n">${nf.format(x.units)}</td><td class="n">${x.cost==null?(x.units?'שונה בין השורות':'—'):ils(x.cost)}</td><td class="n">${ils(x.sum)}</td>${weekly?`<td class="n">${nf.format(Math.round(x.units*WEEKS*100)/100)}</td>`:''}</tr>`).join('')}</tbody></table></div></div>
      ${C.kinds.length>1?`<div class="sec"><h2>לפי סוג היחידה</h2><div class="scroll"><table><thead><tr><th>חודש</th>${C.kinds.map(k=>`<th class="n">${esc(k)}</th>`).join('')}</tr></thead><tbody>${C.months.map(x=>`<tr><td>${esc(mName(x.m))}</td>${C.kinds.map(k=>`<td class="n">${nf.format(x.kinds[k]||0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`:''}
      <div class="sec"><h2>מה חושב בכל חודש, וכמה ממנו רטרו</h2><div class="scroll"><table><thead><tr><th>חודש חישוב</th><th class="n">יחידות בחודש עצמו</th><th class="n">הפרש שחושב</th><th class="n">מזה לחודש עצמו</th><th class="n">מזה רטרו לחודשים אחרים</th></tr></thead><tbody>${C.calcs.map(x=>`<tr><td>${esc(mName(x.c))}</td><td class="n">${nf.format(x.units)}</td><td class="n" dir="ltr">${ils(x.all)}</td><td class="n" dir="ltr">${ils(x.now)}</td><td class="n" dir="ltr">${ils(x.retro)}</td></tr>`).join('')}</tbody></table></div><p class="note">„חושב” אינו „שולם”. מה ששולם בפועל נמצא בלשונית תשלומי מיתר.</p></div>
      <div class="sec"><h2>כל הרכיבים בשנה</h2><div class="scroll"><table><thead><tr><th class="n">קוד</th><th>נושא</th><th class="n">חודשים</th><th class="n">סכום לפי החישוב האחרון</th></tr></thead><tbody>${codes.map(c=>`<tr><td class="n">${String(c.code).padStart(3,'0')}</td><td>${esc(c.topic)}</td><td class="n">${c.months}</td><td class="n" dir="ltr">${ils(c.sum)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">סה״כ</td><td class="n">${ils(sum(codes,c=>c.sum))}</td></tr></tfoot></table></div></div>`:''}`;
     const $=s=>m.querySelector(s);
-    $('#cf').onchange=async e=>{const F=[...e.target.files];e.target.value='';let n=0;for(const f of F){if(st.files.includes(f.name)){toast('הקובץ כבר נטען: '+f.name);continue}
-        try{const R=mucarim(await readFile(f),H);if(!R||!R.length){toast('הקובץ לא נראה כמו קובץ MUCARIM: '+f.name);continue}st.rows.push(...R);st.files.push(f.name);n++}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ')}}
-      if(n&&m.isConnected){toast(n===1?'הקובץ נטען':n+' קבצים נטענו');draw()}};
+    $('#cf').onchange=async e=>{const F=[...e.target.files];e.target.value='';let n=0;const said=[];for(const f of F){
+        try{const R=mucarim(await readFile(f),H);if(!R||!R.length){toast('הקובץ לא נראה כמו קובץ MUCARIM: '+f.name);continue}if(!m.isConnected)return;const x=bringIn(R,f.name);if(x)said.push(x);n++}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ')}}
+      if(n&&m.isConnected){st.msg=said.join(' ');toast(n===1?'הקובץ נקרא':n+' קבצים נקראו');draw()}};
     if(!has){$('#cx').onclick=()=>toast('אין עדיין נתונים');return}
     $('#cy').onchange=e=>{st.year=+e.target.value;draw()};$('#cc').onchange=e=>{st.code=+e.target.value;st.weekly=null;draw()};$('#cw').onchange=e=>{st.weekly=e.target.checked;draw()};
-    $('#cz').onclick=()=>{Object.assign(st,{rows:[],files:[],year:0,code:0,weekly:null});draw()};
+    $('#cz').onclick=()=>{Object.assign(st,{rows:[],files:[],year:0,code:0,weekly:null,msg:''});draw()};
     $('#cx').onclick=()=>MosditExport.file({what:'רכיב תקציב לפי חודש',count:C.months.length,name:`${topic||'רכיב'} ${HB[st.year]||st.year}.csv`.replace(/[\\/:*?"<>|]/g,''),table:[['חודש','חישוב אחרון',...C.insts.map(([i,n])=>(n||'')+' '+i),'סך היחידות','עלות ליחידה','סכום',...(weekly?['שעות בחודש']:[])],...C.months.map(x=>[x.m,x.calc,...C.insts.map(([i])=>x.by[i]),x.units,x.cost??'',Math.round(x.sum*100)/100,...(weekly?[Math.round(x.units*WEEKS*100)/100]:[])])]})};
   draw()}
 
@@ -139,5 +145,5 @@ function trackTab(b,X,H,moved){
       X.Q=rows.slice(d.at+1).map(r=>{const o={};d.map.forEach((k,i)=>{if(k)o[k]=bare(r[i])});const g=(o.grade||'').replace(/["'׳\s]/g,'');return {grade:o.grade||'',g:GR[g]||g.padStart(2,'0'),major:o.major||'',mg:o.mg||'',quota:num(o.quota),placed:num(o.placed)}}).filter(x=>x.grade&&!/^סה/.test(x.grade));toast('הקובץ נטען');redo()}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ')}};
   $('#tx').onclick=()=>{if(!T.length)return toast('אין עדיין נתונים');const r2=v=>v==null?'':Math.round(v*100)/100;MosditExport.file({what:'שווי מעבר מסלול',count:T.length,name:'שווי מעבר מסלול '+R.calc.replace('/','-')+'.csv',table:[['כיתה','ממסלול','למסלול','תלמידים','שעות היום','שעות אחרי','לחודש לתלמיד','לשנה לתלמיד','לחודש','לשנה'],...T.map(x=>[x.r.cls,x.r.from,x.r.to,n(x),x.h1,x.h7,r2(x.v.month),r2(x.v.year),r2(n(x)*x.v.month),x.v.year==null?'':r2(n(x)*x.v.year)]),['סה"כ','','',sum(T,n),'','','','',r2(all(v=>v.month)),hasY?r2(all(v=>v.year)):'']]})}}
 
-window.MosditMucarim={mucarim,sacal,latest,component,yearTotals,hoursFor,rates,trackValue,quotas,componentsTab,trackTab,freshTrack,reset:()=>Object.assign(st,{rows:[],files:[],year:0,code:0,weekly:null})};
+window.MosditMucarim={mucarim,sacal,latest,component,yearTotals,hoursFor,rates,trackValue,quotas,componentsTab,trackTab,freshTrack,reset:()=>Object.assign(st,{rows:[],files:[],year:0,code:0,weekly:null,msg:''})};
 })();

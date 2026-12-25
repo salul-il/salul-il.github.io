@@ -210,7 +210,8 @@ function list(box,i,draw){const esc=H.esc,e=evaluate(i.rec||{type:'school'},Lic(
     if(Object.keys(i.rec&&i.rec.own||{}).length>=60)return H.toast('אפשר להוסיף עד 60 מסמכים למוסד.');
     const id='o'+Date.now().toString(36);if(!await save(i,r=>{if(Object.values(r.own).includes(n))return;r.own[id]=n;r.docs[id]={s:'missing',x:''}}))return;redraw(`[data-s="${id}"]`)};
   box.querySelectorAll('[data-fa]').forEach(a=>a.onchange=async()=>{const f=a.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB. בחרו קובץ קטן יותר');
-    try{await LocalFiles.add(uid,{month:'',type:ftype(i.inst,a.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');redraw(`[data-fa="${a.dataset.fa}"]`)}
+    try{if(await LocalFiles.twin(uid,{month:'',type:ftype(i.inst,a.dataset.fa)},f)){a.value='';return H.toast('הקובץ הזה כבר מצורף')}
+      await LocalFiles.add(uid,{month:'',type:ftype(i.inst,a.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');redraw(`[data-fa="${a.dataset.fa}"]`)}
     catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
   box.querySelectorAll('[data-fo]').forEach(b=>b.onclick=()=>LocalFiles.download(uid,b.dataset.fo));
   box.querySelectorAll('[data-fd]').forEach(b=>b.onclick=async()=>{

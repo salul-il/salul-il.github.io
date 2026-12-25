@@ -36,7 +36,7 @@ for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
     assert.match(b.name, /^mosdit-people-2026-12-24\.mosdit$/); assert.doesNotMatch(b.data.toString(), /לדוגמה/);
     /* and back in, after everything was deleted */
     await p.click('[data-pt=card]'); await field(p, 'name').fill('שם אחר'); await p.click('[data-pt=file]');
-    await p.fill('#bp', PASS); await p.setInputFiles('#bf', b.path); await until(p, '#toast', /הגיבוי נטען/);
+    await p.fill('#bp', PASS); await p.setInputFiles('#bf', b.path); await p.click('dialog.sure [data-bk="0"]'); await until(p, '#toast', /הגיבוי נטען/);
     await p.click('[data-pt=card]'); assert.equal(await field(p, 'name').inputValue(), 'עובד לדוגמה');
     await c.close();
   });

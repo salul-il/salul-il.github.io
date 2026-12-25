@@ -504,16 +504,24 @@ function budget(m,t){
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
-  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const take=kind==='s'?sacalRows:mucRows,dated=L=>L.some(r=>/^\d\d\/\d{4}$/.test(r.m)),got=take(await readFile(f,0,{fits:r=>dated(take(r))}));
+  const turn={s:0,m:0};   // a newer choice wins over an older file that is still being read
+  const load=async(inp,kind)=>{const f=inp.files[0],my=++turn[kind];if(!f)return;try{const take=kind==='s'?sacalRows:mucRows,dated=L=>L.some(r=>/^\d\d\/\d{4}$/.test(r.m)),got=take(await readFile(f,0,{fits:r=>dated(take(r))}));if(my!==turn[kind]||!m.isConnected)return;
       /* another file, or the two files swapped, has no month in its month column. Nothing is replaced then. */
       if(!dated(got)){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
       $('#bopen').textContent='';
+      const was={month:B.month,code:B.code[kind],hours:B.hours,aff:B.aff,muc:B.muc.filter(r=>r.m===B.month)},typed=Object.keys(was.hours).length+Object.keys(was.aff).length;
       if(kind==='s')B.sacal=got;else B.muc=got;B.hours={};B.aff={};
       B.code[kind]=(f.name.match(/^0*(\d{1,9})_\d{1,2}_\d{4}/)||[])[1]||'';codes();
       const mm=f.name.match(/_(\d{1,2})_(\d{4})/);if(mm)B.month=mm[1].padStart(2,'0')+'/'+mm[2];
       if(want){const has=B.sacal.concat(B.muc).some(r=>r.m===want._month);if(has){B.month=want._month;B.hours={...want._hours};B.aff={...want._aff}}
         fill();$('#bopen').textContent=!has?`בקובץ אין שורות לחודש ${want._month} של החישוב השמור.`:!B.sacal.length||!B.muc.length?'השינויים השמורים הוחזרו. בחרו גם את הקובץ השני, אם היה.':Math.abs(out.before-want._before)<1?'השינויים השמורים הוחזרו, והסכום לפני השינוי זהה לזה שנשמר.':'שימו לב: הסכום לפני השינוי שונה מזה שנשמר. ודאו שאלה אותם קבצים.'}
-      else fill();toast('הקובץ נטען')}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
+      else{fill();
+        /* what was typed for this month stays when the second file, or a corrected one, comes in. Another month or institution starts clean */
+        if(typed){let left=0;if(B.month===was.month&&!(was.code&&B.code[kind]&&was.code!==B.code[kind])){const S1=new Set(B.sacal.filter(r=>r.m===B.month).map(r=>r.cls+'|'+r.trk)),M1=B.muc.filter(r=>r.m===B.month);
+            for(const k in was.hours)if(S1.has(k)){B.hours[k]=was.hours[k];left++}
+            for(const k in was.aff){const i=+k.split('|')[1],o=was.muc[i],n=M1[i];if(o&&n&&o.code===n.code&&o.ud===n.ud){B.aff[k]=was.aff[k];left++}}calc()}
+          $('#bopen').textContent=left===typed?'מה ששיניתם בטבלאות נשאר. אפשר לבדוק אותו מול הקובץ החדש.':left?`נשארו ${left} מתוך ${typed} שינויים שהקלדתם. לשאר אין שורה מתאימה בקובץ החדש.`:'הקובץ הוא של חודש או מוסד אחר, או שאין בו אותן שורות, ולכן השינויים שהקלדתם קודם לא נשארו.'}}
+      toast('הקובץ נטען')}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
   $('#bs').onchange=e=>load(e.target,'s');$('#bm').onchange=e=>load(e.target,'m');
   $('#bsv').onclick=()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים לשמירה');return}const tag=T1.tag();if(!tag){toast('בחרו לאיזה מוסד שייך החישוב, או „בלי מוסד”');return}saveCalc(t.id,'תקציב כולל לחודש '+B.month,ils0(out.after),'לפני '+ils0(out.before),{_month:B.month,_hours:{...B.hours},_aff:{...B.aff},_before:out.before},tag)};
   $('#bcp').onclick=async()=>{if(!B.sacal.length&&!B.muc.length){toast('אין עדיין נתונים');return}const txt=`תקציב כולל לחודש ${B.month} (ללא רטרו)\nמוכרים: לפני ${ils(out.m0)} | הפרש ${ils(out.md)} | אחרי ${ils(out.m0+out.md)}\nשכ״ל: לפני ${ils(out.s0)} | הפרש ${ils(out.s1-out.s0)} | אחרי ${ils(out.s1)}\nסה״כ: לפני ${ils(out.before)} | אחרי ${ils(out.after)}`;
@@ -550,7 +558,8 @@ async function budgetFiles(m){
   q('#lfs').onclick=async()=>{const f=q('#lff').files[0],mo=q('#lfm').value,ty=q('#lft').value;
     if(!f)return toast('בחרו קובץ');if(!/^\d{4}-\d{2}$/.test(mo))return toast('בחרו חודש');
     if(f.size>50*1048576)return toast('הקובץ גדול מ-50 MB. בחרו קובץ קטן יותר');
-    try{await L.add(uid,{month:mo,type:ty,name:f.name},f);q('#lff').value='';toast('נשמר במכשיר: '+FTYPES[ty]+', '+monthName(mo));Trail.log('שמירת קובץ במכשיר',FTYPES[ty]+', '+monthName(mo),'budget');draw()}catch(e){toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}};
+    try{const old=await L.twin(uid,{month:mo,type:ty},f);if(old){q('#lff').value='';return toast('הקובץ הזה כבר שמור ל'+monthName(mo)+(old.name===f.name?'':' בשם '+old.name))}
+      await L.add(uid,{month:mo,type:ty,name:f.name},f);q('#lff').value='';toast('נשמר במכשיר: '+FTYPES[ty]+', '+monthName(mo));Trail.log('שמירת קובץ במכשיר',FTYPES[ty]+', '+monthName(mo),'budget');draw()}catch(e){toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}};
   draw()}
 function budgetPage(m,t,tab){
   const tabs=BTABS.filter(([k])=>k==='files'||Lic.has(k==='calc'||k==='parts'?'budget':k));

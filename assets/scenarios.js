@@ -118,6 +118,9 @@ function board(box,{P,budgets,store,alive,head},H){
     $('#sf').onchange=async e=>{const f=e.target.files[0],mo=Math.floor(n($('#sm').value));if(!f)return;
       if(!(mo>=1&&mo<=12)){e.target.value='';return toast('חודשים בשנה: מספר בין 1 ל-12')}
       try{const x=fromSacal(H.sacalRows(await H.readFile(f)));if(!box.isConnected||!alive())return;if(!x||!x.sum){e.target.value='';return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד')}
+        const now={students:String(x.st),per:String(r2(x.sum/x.st*mo))},f1=v=>String(v||'').trim()?nf.format(n(v)):'—';
+        if(['students','per'].some(k=>String(P.base[k]||'').trim()&&n(P.base[k])!==n(now[k]))&&!await MosditBookCheck.replace('להחליף את מה שרשום?',`רשום עכשיו: ${f1(P.base.students)} תלמידים, ${f1(P.base.per)} ₪ לתלמיד. לפי הקובץ: ${f1(now.students)} תלמידים, ${f1(now.per)} ₪ לתלמיד.`)){e.target.value='';return}
+        if(!box.isConnected||!alive())return;
         fill({students:String(x.st),per:String(r2(x.sum/x.st*mo))},`מקובץ SACAL, חודש ${x.m}: ${nf.format(x.st)} תלמידים, ${H.ils(x.sum)} לחודש, כפול ${mo} חודשים. תלמיד שמופיע בכמה מסלולים נספר בכל אחד מהם, ואז מתקנים את המספר ביד.`)}
       catch(er){e.target.value='';toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
     if($('#sb'))$('#sb').onchange=e=>{const b=budgets.find(x=>x.id===e.target.value);if(!b)return;const x=OrgBudget.summary(b),v=x.split||x.frame;if(!v)return toast('בתקציב הזה עוד אין סכומים');

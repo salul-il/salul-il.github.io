@@ -166,7 +166,10 @@ function vacation(m,t,H){
       const hi=rows.findIndex(r=>H.findCol(r,N.hours)>=0&&H.findCol(r,N.name)>=0);if(hi<0)return toast('לא נמצאו בקובץ העמודות „שם המורה” ו„מספר שעות עבודה”. תקנו את הכותרות ונסו שוב');
       const c={};for(const k in N)c[k]=H.findCol(rows[hi],N[k]);const g=(r,k)=>c[k]<0?'':String(r[c[k]]??'').trim();
       const L=rows.slice(hi+1).filter(r=>g(r,'name')&&!/^סה["״]?כ/.test(g(r,'name'))).map(r=>({name:g(r,'name'),id:g(r,'id'),role:/פרא|רפואי|טיפול/.test(g(r,'role'))?'para':'general',hours:String(num(g(r,'hours'))||'')}));
-      if(!L.length)return toast('לא נמצאו עובדים בקובץ');S.workers=L;S.people=true;draw();toast('נטענו '+L.length+' עובדים')};
+      if(!L.length)return toast('לא נמצאו עובדים בקובץ');
+      const cur=filled(),own=cur.length&&JSON.stringify(S.workers)!==S.file;   // typed here, or changed after the last file
+      if(own&&JSON.stringify(S.workers)!==JSON.stringify(L)&&!await MosditBookCheck.replace('להחליף את רשימת העובדים?',`בטבלה ${cur.length===1?'עובד אחד, שהוקלד או שונה כאן':cur.length+' עובדים, שהוקלדו או שונו כאן'}. מספר העובדים בקובץ: ${L.length}. הרשימה שבטבלה תוחלף.`)){e.target.value='';return}
+      if(!b.isConnected)return;S.workers=L;S.file=JSON.stringify(L);S.people=true;draw();toast('נטענו '+L.length+' עובדים')};
     /* the file holds names and identity numbers, so the export is recorded first (kind and row count only) and the file is marked */
     q('#rcsv').onclick=async()=>{if(!o.W.length)return toast('אין עדיין עובדים בטבלה');
       const rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;

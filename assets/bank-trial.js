@@ -177,11 +177,13 @@ async function banktrial(m,t,H){
     const names=all().map(a=>a.name),free=()=>{let i=1;while(names.includes('חשבון '+i))i++;return 'חשבון '+i},name=typedName||free();
     const old=V.files.filter(S.mine).find(a=>a.name===name);if(!old&&names.includes(name)){V.msg='כבר יש חשבון בשם הזה ממסך הבנקים. בחרו שם אחר, או הוסיפו את הקובץ שם.';return draw('#bt-n')}
     $('#bt-m').textContent='קורא את הקובץ…';const out=[];let a=old;
-    for(const f of fs){try{const k=await BankBook.read(f,H,{ask:true});if(V!==v||D!==keep||!m.isConnected)return;
+    for(const f of fs){try{const k=await BankBook.read(f,H,{ask:true});if(V!==v||D!==keep||!m.isConnected)return;let had=null;
+        /* no name was given, and these movements are here already: it is not another account */
+        if(!a&&!typedName){const is=all().find(x=>twice(x,k));if(is){if(!V.files.includes(is)){out.push(`${f.name}: התנועות כבר נמצאות בחשבון „${is.name}” ממסך הבנקים, ולא נוספו שוב. אם זה חשבון אחר, תנו לו שם.`);continue}a=is}}
         if(!a)V.files.push(a={id:uid(),name,rows:k.rows,open:k.open,own:k.own||'',manual:null,...S.mark()});
-        else if(MosditCash.foreign(a.rows,k.rows)){out.push(`${f.name}: לא נקלט. בימים שכבר קיימים התנועות שונות, וכנראה זה דף של חשבון אחר. הוסיפו אותו בשם אחר.`);continue}
+        else if(had=a.rows.length,a.own&&k.own&&a.own!==k.own||MosditCash.foreign(a.rows,k.rows)){out.push(a.own&&k.own&&a.own!==k.own?`${f.name}: לא נקלט. הקובץ הוא של חשבון ${k.own}, וכאן נקלטו תנועות של חשבון ${a.own}. הוסיפו אותו בשם אחר.`:`${f.name}: לא נקלט. בימים שכבר קיימים התנועות שונות, וכנראה זה דף של חשבון אחר. הוסיפו אותו בשם אחר.`);continue}
         else{a.rows=BankBook.merge(a.rows,k.rows);a.open=null}
-        out.push(`${f.name}: ${k.rows.length} תנועות, לחשבון „${name}”.`);k.warn.filter(w=>!/היתרה|יתרות/.test(w)).forEach(w=>out.push(w))}
+        out.push(`${f.name}: ${had==null?`${k.rows.length} תנועות`:a.rows.length===had?'כל התנועות כבר היו, ולא נוספו שוב':`${a.rows.length-had===1?'תנועה חדשה אחת':a.rows.length-had+' תנועות חדשות'} מתוך ${k.rows.length}`}, לחשבון „${a.name}”.`);k.warn.filter(w=>!/היתרה|יתרות/.test(w)).forEach(w=>out.push(w))}
       catch(e){out.push(`${f.name}: ${e&&e.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}`)}}
     V.msg=out.join(' ');draw('#bt-n')}
   draw();

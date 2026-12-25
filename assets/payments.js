@@ -66,7 +66,7 @@ function readRows(rows,at,map){return rows.slice(at+1).map(r=>{const o={};map.fo
    A known payee is not changed. Other bank details always make a card of their own, which payguard.js holds until the change is
    verified by phone. A payment that is already in the month (payee, amount, reference) is not added again. */
 const account=x=>{const q=MosditBanks.check(x);return q.bank+q.branch+q.account},payOf=p=>[p.sid,agorot(p.amount),String(p.ref||'').replace(/^0+/,'')].join('|');
-function plan(rows,cards,pays,month,at){const R={cards:[],pays:[],known:0,dup:0,held:[],bad:[]},have={};pays.filter(p=>p.month===month).forEach(p=>have[payOf(p)]=(have[payOf(p)]||0)+1);
+function plan(rows,cards,pays,month,at){const R={cards:[],pays:[],known:0,dup:0,held:[],bad:[],diff:[]},have={};pays.filter(p=>p.month===month).forEach(p=>have[payOf(p)]=(have[payOf(p)]||0)+1);
   /* the cards that may be of the same payee, in their order: only these are compared */
   const old=new Set(cards),nth=new Map(),nums=new Map(),names=new Map(),digits=v=>String(v||'').replace(/\D/g,'').replace(/^0+/,''),put=(m,k,s)=>{if(!k)return;const l=m.get(k);l?l.push(s):m.set(k,[s])},file=s=>{nth.set(s,nth.size);put(nums,digits(s.id),s);put(names,G.nameKey(s),s)};cards.forEach(file);
   const maybe=(id,name)=>[...new Set([...(digits(id)&&nums.get(digits(id))||[]),...(names.get(name)||[])])].sort((a,b)=>nth.get(a)-nth.get(b));
@@ -80,6 +80,11 @@ function plan(rows,cards,pays,month,at){const R={cards:[],pays:[],known:0,dup:0,
       if(G.track(s,null,all,at))R.held.push(s.name);R.cards.push(s);file(s);if(c.errors.length)R.bad.push(`${r.name}: ${c.errors.join(', ')}`)}
     if(!r.amount)continue;const a=agorot(r.amount);if(Number.isNaN(a)){R.bad.push(`${r.name}: סכום לא תקין, והתשלום לא ייכנס`);continue}
     const p={key:uid(),sid:s.key,month,amount:MosditExport.signed(r.amount),ref:/^\d{1,20}$/.test(r.ref||'')?r.ref:'',on:true,filed:''},k=payOf(p);if(have[k]){have[k]--;R.dup++}else R.pays.push(p)}
+  /* a corrected file of the same month: the payee has here a payment that the file does not, with no other reference. It is the
+     same payment with a new amount or a second one, and only the user knows. One that was sent or seen at the bank is not changed */
+  const left=pays.filter(p=>{if(p.month!==month)return false;const k=payOf(p);if(!have[k])return false;have[k]--;return true}),no=p=>String(p.ref||'').replace(/^0+/,'');
+  R.pays=R.pays.filter(p=>{const i=left.findIndex(x=>x.sid===p.sid&&(!no(x)||!no(p)||no(x)===no(p)));if(i<0)return true;
+    R.diff.push({p,old:left[i],shut:!!(left[i].filed||left[i].bk),name:([...cards,...R.cards].find(s=>s.key===p.sid)||{}).name||''});left.splice(i,1);return false});
   return R}
 
 /* ---------- verifying a change of account: also used by the shared cards (org-vault.js) ---------- */
@@ -168,14 +173,17 @@ function payments(m,t,H){
     el.innerHTML=`${to.html}<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${COLS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('any',String(r[i]??'').replace(/\.0+$/,'')):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       ${!rows.length&&I.rows.some(r=>r.some(MosditIntake.example))?`<p class="note">${MosditIntake.ONLY}</p>`:''}
       <p>בקובץ ${rows.length} שורות. ייכנסו: <b>${X.cards.length}</b> כרטיסים חדשים${has('amount')?` ו-<b>${X.pays.length}</b> תשלומים לחודש ${esc(P.month.split('-').reverse().join('/'))}, סה״כ ${money(X.pays.reduce((x,p)=>x+agorot(p.amount),0))}`:''}.${X.known?` ${X.known} שורות של מוטבים שכבר ברשימה, והכרטיס שלהם לא ישתנה.`:''}${X.dup?` ${X.dup} תשלומים כבר רשומים בחודש הזה ולא ייכנסו שוב.`:''}</p>
+      ${X.diff.length?`<h3>שונה ממה שכבר רשום בחודש הזה: ${X.diff.length}</h3><p>השורות האלה לא ייכנסו, אלא אם תבחרו מה לעשות בהן.</p><div class="scroll"><table><thead><tr><th>מוטב</th><th class="n">רשום</th><th class="n">בקובץ</th><th>מה לעשות</th></tr></thead><tbody>${X.diff.map((x,i)=>`<tr><td>${esc(x.name)}</td><td class="n">${money(agorot(x.old.amount)||0)}</td><td class="n">${money(agorot(x.p.amount))}</td><td><select data-ix="${i}" aria-label="מה לעשות בתשלום ל${esc(x.name)}"><option value="">להשאיר את הרשום</option>${x.shut?'':'<option value="r">להחליף את הסכום</option>'}<option value="a">להוסיף כתשלום נוסף</option></select>${x.shut?`<small>${x.old.filed?'התשלום הרשום כבר נכנס לקובץ מס״ב':'התשלום הרשום כבר יצא מהבנק'}, ולכן לא משנים אותו.</small>`:''}</td></tr>`).join('')}</tbody></table></div>`:''}
       ${X.cards.length?`<details><summary>הכרטיסים החדשים</summary><ul class="vlist">${X.cards.slice(0,100).map(s=>`<li>${esc(s.name)}${s.id?', '+esc(s.id):''}</li>`).join('')}</ul>${X.cards.length>100?`<p class="note">ועוד ${X.cards.length-100}.</p>`:''}</details>`:''}
       ${X.held.length?`<div class="unote"><b>החשבון בקובץ שונה מהחשבון שכבר רשום:</b> ${X.held.map(esc).join(', ')}. ייפתח כרטיס נפרד, והתשלומים שלו ימתינו עד שתאמתו את החשבון בטלפון.</div>`:''}
       ${X.bad.length?`<p><b>לתיקון:</b></p><ul class="vlist">${X.bad.slice(0,100).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${X.bad.length>100?`<p class="note">ועוד ${X.bad.length-100}.</p>`:''}`:''}
       <div class="row"><button class="btn" type="button" id="iy" ${!to.stop&&(X.cards.length||X.pays.length)?'':'disabled'}>הכנסה לרשימה</button><button class="btn g" type="button" id="in">ביטול</button></div><p class="note">כרטיס עם פרט שגוי נקלט ומסומן, אבל לא נכנס לקובץ מס״ב עד שמתקנים. ההשוואה היא רק למה שכבר נמצא בדף, ולכן פותחים קודם את הקובץ המוצפן.</p>`;
     el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el)});
     el.querySelector('#in').onclick=()=>{P.imp=null;go('list')};
-    el.querySelector('#iy').onclick=()=>{P.suppliers.push(...X.cards);P.pays.push(...X.pays);const c=X.held.length;
-      P.imp=null;touch();toast(`נקלטו ${X.cards.length} כרטיסים ו-${X.pays.length} תשלומים${c?`. ב-${c} מהם החשבון שונה ממה שהיה, וצריך לאמת`:''}`);go(X.pays.length?'pay':'list')}}
+    const acts=[...el.querySelectorAll('[data-ix]')],picked=v=>acts.filter(s=>s.value===v).map(s=>X.diff[+s.dataset.ix]);
+    acts.forEach(s=>s.onchange=()=>{el.querySelector('#iy').disabled=to.stop||!(X.cards.length||X.pays.length||acts.some(y=>y.value))});
+    el.querySelector('#iy').onclick=()=>{const more=picked('a'),put=picked('r');P.suppliers.push(...X.cards);P.pays.push(...X.pays,...more.map(x=>x.p));put.forEach(({p,old})=>{old.amount=p.amount;if(p.ref)old.ref=p.ref});const c=X.held.length;
+      P.imp=null;touch();toast(`נקלטו ${X.cards.length} כרטיסים ו-${X.pays.length+more.length} תשלומים${put.length?`, והוחלף הסכום ב-${put.length}`:''}${c?`. ב-${c} מהם החשבון שונה ממה שהיה, וצריך לאמת`:''}`);go(X.pays.length||more.length||put.length?'pay':'list')}}
 
   function pay(b){const $=s=>b.querySelector(s),rows=P.pays.filter(p=>p.month===P.month),prev=P.pays.filter(p=>p.month===shift(P.month,-1));
     b.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">חודש<input id="pm" type="month" placeholder="למשל 09/2026" value="${esc(P.month)}"></label></div><form id="pf" class="fl sec" novalidate><label class="f">מוטב<select id="ps">${P.suppliers.map(s=>`<option value="${esc(s.key)}">${esc(s.name)}</option>`).join('')||'<option value="">אין עדיין כרטיסים</option>'}</select></label><label class="f">סכום לתשלום (₪)<input id="pa" inputmode="decimal" dir="ltr" autocomplete="off"></label><label class="f">אסמכתה, ספרות בלבד (לא חובה)<input id="pr" inputmode="numeric" dir="ltr" maxlength="20" autocomplete="off"></label><button class="btn" type="submit" style="align-self:end">הוספה</button></form>
@@ -261,6 +269,6 @@ function take(list){const have=new Map(P.suppliers.map(s=>[place(s),s])),now=iso
 /* the payments of the chosen month that are marked and have a good amount, each with its card: for the shared list of transfers */
 const month=()=>P.month||iso(new Date()).slice(0,7);
 const pays=()=>P.pays.filter(p=>p.on&&p.month===month()&&agorot(p.amount)).map(p=>{const s=P.suppliers.find(x=>x.key===p.sid);return {...s,src:p.key,month:p.month,amount:String(agorot(p.amount)/100),ref:p.ref,filed:p.filed,...MosditSuppliersBank.kept(p)}});
-window.MosditPayments={cards,take,pays,month,verifyBox,bindVer,reset(){P=fresh();MosditSuppliersBank.reset()},owner:()=>({x:P,empty:!P.suppliers.length&&!P.pays.length,touch(){P.dirty=true}}),names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
+window.MosditPayments={cards,plan,take,pays,month,verifyBox,bindVer,reset(){P=fresh();MosditSuppliersBank.reset()},owner:()=>({x:P,empty:!P.suppliers.length&&!P.pays.length,touch(){P.dirty=true}}),names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

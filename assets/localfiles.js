@@ -57,6 +57,9 @@ window.LocalFiles={
   async add(uid,meta,blob){const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
     const o={id,uid,month:meta.month,type:meta.type,name:meta.name,mime:blob.type||'',size:blob.size,ts:Date.now(),blob};
     await write([o]);return id},
+  /* the same content that is already kept for the same month and type, or null */
+  async twin(uid,meta,blob){const L=(await this.list(uid)).filter(f=>f.month===meta.month&&f.type===meta.type&&f.size===blob.size);if(!L.length)return null;const a=new Uint8Array(await blob.arrayBuffer());
+    for(const f of L){const o=await this.get(uid,f.id);if(!o)continue;const b=new Uint8Array(await o.blob.arrayBuffer());if(b.length===a.length&&b.every((x,i)=>x===a[i]))return f}return null},
   /* small settings kept the same way (month ''), so they go when the user's files are deleted */
   async getNote(uid,name){blobs(); /* asked before there is something to save */ const k=uid+':'+name;read.add(k);
     try{const o=await this.get(uid,'note:'+k),d=o?JSON.parse(await o.blob.text()):null;unread.delete(k);return d}catch(e){unread.add(k);throw e}},

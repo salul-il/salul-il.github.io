@@ -287,21 +287,22 @@ async function screen(mod,m,t,H){
       for(const i of ['#ff','#fq'])if(q(i))q(i).onchange=ev=>{const f=ev.target.files[0];if(f)readInto(f,i==='#fq');else{pick(null);fh=d.file_hash||'';fhShow()}};
       let auto={};   // what the last file filled in, by field, with what was there before it
       const FILL=[['#fk','doc_kind'],['#fx','doc_no'],['#fd','date'],['#fv','amount']];
+      const hand=new Set();FILL.forEach(([i])=>q(i).addEventListener('input',()=>{hand.add(i)}));   // typed by the user, and stays when a file says something else
       /* one file at a time: the other button is emptied, and what an earlier file filled in is taken back */
       pick=(f,cam)=>{chosen=f;for(const i of ['#ff','#fq'])if(q(i)&&(!f||(i==='#fq')!==cam))q(i).value='';
         for(const i in auto)if(q(i).value===auto[i].now)q(i).value=auto[i].was;if(Object.keys(auto).length)scanShow(false);auto={};q('#fpv').innerHTML=''};
       const readInto=async(f,cam)=>{pick(f,cam);const live=()=>form.isConnected&&chosen===f;
-        say(isPhoto(f)?'קורא את התמונה. זה יכול לקחת עד דקה, ואפשר בינתיים למלא ביד…':'קורא את הקובץ…');fh='';fhShow();const was=Object.fromEntries(FILL.map(([i])=>[i,q(i).value]));
+        say(isPhoto(f)?'קורא את התמונה. זה יכול לקחת עד דקה, ואפשר בינתיים למלא ביד…':'קורא את הקובץ…');fh='';fhShow();const was=Object.fromEntries(FILL.map(([i])=>[i,q(i).value])),mine=new Set(hand);
         try{
           if(isPhoto(f)){const src=await small(f).catch(()=>'');if(!live())return;
             if(src)q('#fpv').innerHTML=`<details class="sec" open><summary>התמונה, להשוואה</summary><img class="rqph" src="${src}" alt="המסמך שנבחר"></details>${cam?'<p class="note">הצילום לא נשמר באתר, וייתכן שגם לא בטלפון. שמרו אותו עכשיו. למאשר שולחים אותו כקובץ ולא כתמונה בהודעה, כי תוכנות הודעות משנות תמונות ואז הטביעה לא מתאימה.</p><div class="row"><button class="btn g" type="button" id="fsv">שמירת הצילום</button></div>':''}`;
             if(q('#fsv'))q('#fsv').onclick=()=>keep(f)}
           await take(f);const r=await readFileDoc(f,(n,of)=>{if(live())say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`)});if(!live())return;
           /* reading a picture takes a while: what the user typed meanwhile stays */
-          let kept=false;for(const [i,k] of FILL)if(r[k]){if(q(i).value===was[i]){auto[i]={was:was[i],now:r[k]};q(i).value=r[k]}else if(q(i).value!==r[k])kept=true}
+          const kept=[];for(const [i,k] of FILL)if(r[k]){if(q(i).value===was[i]&&!(mine.has(i)&&was[i].trim())){auto[i]={was:was[i],now:r[k]};q(i).value=r[k]}else if(k==='amount'?money(q(i).value)!==money(r[k]):q(i).value!==r[k])kept.push({doc_kind:DOC[r.doc_kind],doc_no:'מספר '+r.doc_no,date:day(r.date),amount:ils(r.amount)}[k])}
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
           if(got.length&&r.scanned)scanShow(true);
-          say(got.length?'זוהה: '+got.join(', ')+'. '+(kept?'מה שהקלדתם בינתיים לא הוחלף. ':'')+(r.scanned?'הטקסט נקרא מתמונה, וספרה יכולה להיקרא לא נכון. השוו כל פרט למסמך וסמנו שבדקתם, בסוף הטופס. ':'בדקו מול המסמך לפני השליחה. ')+'הקובץ לא נשלח ולא נשמר.'
+          say(got.length?'זוהה: '+got.join(', ')+'. '+(kept.length?`מה שהקלדתם לא הוחלף, ובמסמך כתוב אחרת: ${kept.join(', ')}. `:'')+(r.scanned?'הטקסט נקרא מתמונה, וספרה יכולה להיקרא לא נכון. השוו כל פרט למסמך וסמנו שבדקתם, בסוף הטופס. ':'בדקו מול המסמך לפני השליחה. ')+'הקובץ לא נשלח ולא נשמר.'
             :isPhoto(f)?'לא זוהו פרטים בתמונה. אפשר לצלם שוב מלמעלה, באור טוב ובלי צל, כשהמסמך ממלא את התמונה, או למלא ביד.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
         catch(er){if(live())say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
     /* a new request waits here with its items until it is sent (drafts.js). The change of an existing one is not kept: it may

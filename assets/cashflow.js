@@ -196,10 +196,11 @@ function board(m,X,H){
       q('bal').onchange=typed;q('date').onchange=typed;
       q('file').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;say('קורא את הקובץ…');const out=[];
         for(const f of fs){try{const k=await BankBook.read(f,H,{ask:true});if(!alive()||!keep.accounts.includes(a))return;const old=a.rows||[],n=old.length;
+            if(k.own&&a.own&&k.own!==a.own){out.push(`${f.name}: לא נקלט. הקובץ הוא של חשבון ${k.own}, וכאן נקלטו תנועות של חשבון ${a.own}.`);continue}
             if(old.length&&foreign(old,k.rows)){out.push(`${f.name}: לא נקלט. בימים שכבר קיימים התנועות שונות, וכנראה זה דף של חשבון אחר.`);continue}
             const rows=k.rows.map(r=>({date:r.date,net:r.net,text:String(r.text).slice(0,120),bal:r.bal==null?null:r.bal}));
             if(k.close!=null&&!rows.some(r=>r.bal!=null))rows[rows.length-1].bal=k.close;
-            a.rows=old.length?BankBook.merge(old,rows):rows;out.push(`${f.name}: ${a.rows.length-n} תנועות חדשות מתוך ${rows.length}.`)}
+            if(k.own)a.own=String(k.own).slice(0,40);a.rows=old.length?BankBook.merge(old,rows):rows;out.push(`${f.name}: ${a.rows.length-n} תנועות חדשות מתוך ${rows.length}.`)}
           catch(er){out.push(`${f.name}: ${er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}`)}}
         a.msg=out.join(' ');sug=null;store();if(m.isConnected&&tab==='bank')go('bank')};
       el.querySelectorAll('[data-w]').forEach(x=>drop(x,()=>{sug=null;a.msg='';if(x.dataset.w==='all')cut('accounts',a);else a.rows=[]}))})}

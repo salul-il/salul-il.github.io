@@ -237,7 +237,8 @@ function board(m,X,H){
       try{const x=await MosditPayments.seal(D,p,APP);say(await MosditExport.file({what:'היעדרויות, קובץ מוצפן',count:D.rows.length,name:'mosdit-absence-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר. נסו שוב.')}};
     if(!X.org)$('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!$('#fp').value){e.target.value='';return say('כותבים קודם את הסיסמה של הקובץ, ואז בוחרים אותו שוב.')}
       let d=null,big='';try{d=clean(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value,APP))}catch(er){big=er.user}if(!m.isConnected||!$('#sm'))return;if(!d){e.target.value='';return say(big||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של היעדרויות. דבר לא השתנה.')}
-      D=d;edit=null;save();draw();toast('הגיבוי נטען')};
+      if(D.rows.length&&JSON.stringify(d)!==JSON.stringify(D)&&!await MosditBookCheck.replace('להחליף את כל ההיעדרויות בגיבוי?',`מספר ההיעדרויות שרשומות כאן: ${D.rows.length}, ובגיבוי: ${d.rows.length}. כל מה שיש כאן יימחק, של כל המוסדות.`)){e.target.value='';if(m.isConnected&&$('#sm'))say('הטעינה בוטלה. דבר לא השתנה.');return}
+      if(!m.isConnected)return;D=d;edit=null;save();draw();toast('הגיבוי נטען')};
     $('#ob').onclick=()=>{const d=$('#od').value;if(parse(d)==null)return toast('בחרו תאריך');const n=D.rows.length;D.rows=D.rows.filter(r=>r.to>=d||hidden.has(r.who));trim(D);edit=null;save();draw();toast(n===D.rows.length?'אין מה למחוק':cap(n-D.rows.length,'נמחקה היעדרות אחת','היעדרויות נמחקו'))};
     if(!X.org)$('#oz').onclick=()=>{edit=null;tab='day';if(hidden.size){D.rows=D.rows.filter(r=>hidden.has(r.who));for(const k in D.nos)if(!hidden.has(k))delete D.nos[k];trim(D);save();return draw()}D=fresh();X.clear();draw()}}
   };

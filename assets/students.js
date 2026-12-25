@@ -52,14 +52,22 @@ function pupils(rows,at,map,H){return rows.slice(at+1).map(r=>{const o={};map.fo
   .filter(s=>(s.id||s.name)&&!/^(סה["״]?כ|סך הכ)/.test(s.name))}
 const inOn=(s,d)=>(!s.from||s.from<=d)&&(!s.to||s.to>d);
 const overlap=(a,b)=>(!a.to||!b.from||a.to>b.from)&&(!b.to||!a.from||b.to>a.from);
-/* adds pupils to the list. Someone already there in the same period is updated by the fields the file has */
-function merge(list,add){const old=list.slice();let nw=0,up=0;
-  for(const s of add){const o=s.id&&old.find(x=>x.id===s.id&&overlap(x,s));
-    if(!o){list.push({...s,key:uid()});nw++;continue}
-    let ch=false;for(const k of ['name','track','birth','from','to'])if(s[k]&&s[k]!==o[k]){o[k]=s[k];ch=true}
-    if(s.g&&(s.g!==o.g||(s.p&&s.p!==o.p))){o.g=s.g;o.p=s.p;o.raw='';ch=true}
-    if(ch)up++}
-  return {nw,up}}
+/* What a file would change in the list, before anything does: {add, fill, diff, same}. A pupil who is already there in the same
+   period is known by the number, and by the name and grade when one of the two has no number. An empty field is filled from the
+   file; a field that says something else changes only when the user marks the row. o: the pupil in the list, v: the new values */
+const WHAT={id:'מספר זהות',name:'שם',track:'מסלול',birth:'תאריך לידה',from:'כניסה',to:'עזיבה'},ltr=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v.split('-').reverse().join('.'):v;
+function merge(list,add){const R={add:[],fill:[],diff:[],same:0},nm=s=>s.name.replace(/\s+/g,' ').trim(),ids=new Map(),names=new Map(),put=(m,k,s)=>{if(k)m.set(k,[...(m.get(k)||[]),s])};
+  list.forEach(s=>{put(ids,s.id,s);put(names,nm(s),s)});
+  for(const s of add){const like=(names.get(nm(s))||[]).filter(x=>(!s.id||!x.id)&&overlap(x,s)),near=like.filter(x=>!s.g||!x.g||x.g===s.g);
+    const o=s.id&&(ids.get(s.id)||[]).find(x=>overlap(x,s))||(near.length===1?near[0]:null);
+    if(!o){if(like.length)R.diff.push({s,why:near.length?'יש ברשימה כמה תלמידים בשם הזה. ייווסף תלמיד נוסף':`יש כבר תלמיד בשם הזה בכיתה ${like.map(x=>label(x.g,x.p)).join(', ')}. ייווסף תלמיד נוסף`});else R.add.push(s);continue}
+    const v={},over=[];for(const k of Object.keys(WHAT))if(s[k]&&s[k]!==o[k]){v[k]=s[k];if(o[k])over.push(`${WHAT[k]}: ${ltr(o[k])} ← ${ltr(s[k])}`)}
+    if(s.g&&(s.g!==o.g||(s.p&&s.p!==o.p))){Object.assign(v,{g:s.g,p:s.p,raw:''});if(o.g&&(o.g!==s.g||o.p))over.push(`כיתה: ${label(o.g,o.p)} ← ${label(s.g,s.p)}`)}
+    if(over.length)R.diff.push({o,v,s,why:over.join(', ')});else if(Object.keys(v).length)R.fill.push({o,v});else R.same++}
+  return R}
+/* marked: the rows of R.diff that the user chose */
+function bring(list,R,marked){const L=[...R.fill,...marked.filter(x=>x.o)],nw=[...R.add,...marked.filter(x=>!x.o).map(x=>x.s)];
+  L.forEach(x=>Object.assign(x.o,x.v));nw.forEach(s=>list.push({...s,key:uid()}));return {nw:nw.length,up:L.length}}
 /* what may stop the Ministry from accepting or funding each pupil: {key:{errors,warns}} */
 function check(list,year){const by={},out={};list.forEach(s=>{if(s.id)(by[s.id]=by[s.id]||[]).push(s)});
   for(const s of list){const e=[],w=[],i=ident(s.id);
@@ -146,12 +154,14 @@ function board(m,t,H,X){
   const years=()=>Object.keys(MosditCohort.HEB).filter(y=>Math.abs(y-MosditCohort.schoolYear(new Date()))<=2).map(y=>`<option value="${y}" ${+y===S.year?'selected':''}>${MosditCohort.HEB[y]}</option>`).join('');
   /* reads a file and shows which column is which, before anything is taken from it */
   function preview(el,done,verb,into){const I=S.imp,to=into?MosditIntake.dest({x:S}):{html:'',stop:false},wide=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<wide)I.map.push('');
-    const P=pupils(I.rows,I.at,I.map,H),ok=I.map.includes('id')||I.map.includes('name')||I.map.includes('last');
+    const P=pupils(I.rows,I.at,I.map,H),ok=I.map.includes('id')||I.map.includes('name')||I.map.includes('last'),R=into&&ok&&!to.stop&&S.list.length?merge(S.list,P):null;
     el.innerHTML=`${to.html}<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${FIELDS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('person',plain(r[i])):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <p>${nf0.format(P.length)} תלמידים. עמודה שמסומנת „לא לקלוט” לא נכנסת למערכת.</p><div class="row"><button class="btn" type="button" id="iy" ${P.length&&ok&&!to.stop?'':'disabled'}>${verb}</button><button class="btn g" type="button" id="in">ביטול</button></div>`;
+      <p>${nf0.format(P.length)} תלמידים. עמודה שמסומנת „לא לקלוט” לא נכנסת למערכת.</p>${R?`<p>חדשים: <b>${nf0.format(R.add.length)}</b>.${R.same?` כבר ברשימה בלי שינוי, ולא ייכנסו שוב: ${nf0.format(R.same)}.`:''}${R.fill.length?` פרטים חסרים יושלמו ל-${nf0.format(R.fill.length)} תלמידים.`:''}</p>${R.diff.length?`<h3>שונה ממה שכבר ברשימה: ${nf0.format(R.diff.length)}</h3><p>השורות האלה לא ישתנו, אלא אם תסמנו אותן.</p><div class="scroll"><table><thead><tr><th><label class="check"><input type="checkbox" id="ida"><span class="vh">לסמן הכול</span></label></th><th>שם</th><th>כיתה</th><th>מה ישתנה</th></tr></thead><tbody>${R.diff.map((x,i)=>`<tr><td><input type="checkbox" data-idx="${i}" aria-label="${esc(x.s.name||x.s.id)}: ${esc(x.why)}"></td><td>${esc(x.s.name||x.o&&x.o.name||x.s.id)}</td><td>${esc(label(x.s.g,x.s.p))}</td><td>${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>`:''}`:''}<div class="row"><button class="btn" type="button" id="iy" ${P.length&&ok&&!to.stop?'':'disabled'}>${verb}</button><button class="btn g" type="button" id="in">ביטול</button></div>`;
     el.querySelectorAll('[data-ic]').forEach(s=>s.onchange=()=>{const v=s.value;if(v)I.map=I.map.map(x=>x===v?'':x);I.map[+s.dataset.ic]=v;preview(el,done,verb,into)});
     el.querySelector('#in').onclick=()=>{S.imp=null;el.innerHTML=''};
-    el.querySelector('#iy').onclick=()=>{S.imp=null;done(P)}}
+    const picks=[...el.querySelectorAll('[data-idx]')],marked=()=>picks.filter(x=>x.checked).map(x=>R.diff[+x.dataset.idx]),yes=el.querySelector('#iy'),count=()=>{if(R)yes.disabled=!(R.add.length+R.fill.length+marked().length)};count();
+    const all=el.querySelector('#ida');picks.forEach(x=>x.onchange=()=>{all.checked=picks.every(y=>y.checked);count()});if(all)all.onchange=()=>{picks.forEach(x=>{x.checked=all.checked});count()};
+    yes.onclick=()=>{S.imp=null;done(P,R||{add:P,fill:[],diff:[]},marked())}}
   const choose=(input,el,done,verb,into)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
     try{const rows=await readFile(f,1e4,{fits:r=>MosditPayments.detect(r,ALIAS,'id').at>=0||MosditPayments.detect(r,ALIAS,'name').at>=0});if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
 
@@ -173,7 +183,7 @@ function board(m,t,H,X){
        <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה לרשימה'}</button>${edit?'<button class="btn g" type="button" id="sfc">ביטול</button>':'<button class="btn g" type="button" id="sfp">טופס ריק להורים, להדפסה</button>'}</div></form></div>
       <div class="res"><div class="lab">תלמידים לומדים היום</div><div class="big">${nf0.format(on.length)}</div><dl><dt>כל הרשומים ברשימה</dt><dd>${nf0.format(S.list.length)}</dd><dt>עם פרט לתיקון</dt><dd>${nf0.format(bad)}</dd><dt>כיתות</dt><dd>${names.length}</dd></dl></div></div>
      <div class="sec panel tbi"><h2>קליטה מאקסל או CSV</h2><label class="f">קובץ<input id="sx" type="file" accept=".xlsx,.xls,.csv,text/csv"></label>
-      <p class="note">אפשר לקלוט את הרשימה של המוסד או קובץ תלמידים ממשרד החינוך. תלמיד שכבר ברשימה מתעדכן לפי מספר הזהות. כתובות, טלפונים ומידע רפואי לא נקלטים.</p><div class="row"><button class="btn g" type="button" id="st">הורדת קובץ ריק למילוי</button></div><div id="sxr"></div></div>
+      <p class="note">אפשר לקלוט את הרשימה של המוסד או קובץ תלמידים ממשרד החינוך. תלמיד שכבר ברשימה לא נוסף שוב. פרט חסר מושלם, ופרט ששונה מהרשום משתנה רק אם מסמנים אותו. כתובות, טלפונים ומידע רפואי לא נקלטים.</p><div class="row"><button class="btn g" type="button" id="st">הורדת קובץ ריק למילוי</button></div><div id="sxr"></div></div>
      <div class="sec"><h2>הרשימה</h2><div class="fl">${X.org?'':`<label class="f">שנת לימודים<select id="sy">${years()}</select></label>`}<label class="f">כיתה<select id="fc"><option value="">כל הכיתות</option>${names.map(n=>`<option value="${esc(n)}" ${n===filter.c?'selected':''}>${esc(n)} (${cls[n].n})</option>`).join('')}</select></label><label class="f">חיפוש לפי שם או מספר<input id="fq" value="${esc(filter.q)}" autocomplete="off"></label><label class="check" style="align-self:end"><input type="checkbox" id="fb" ${filter.bad?'checked':''}> רק מי שיש אצלו מה לתקן או לבדוק</label></div><div id="sl" class="sec"></div></div>
      ${X.org?'':`<div class="sec panel"><h2>שמירה ופתיחה של קובץ מוצפן</h2><p class="note">הקובץ כולל את רשימת התלמידים, ומוצפן בסיסמה שתבחרו. בלי הסיסמה אי אפשר לפתוח אותו, גם לא אנחנו.</p>
       <div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="ep" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב, לשמירה<input id="ep2" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">קובץ לפתיחה<input id="ef" type="file" accept=".mosdit"></label></div>
@@ -201,7 +211,7 @@ function board(m,t,H,X){
       if(pile){const c=check(S.list,S.year)[s.key],n=S.list.filter(x=>x.g===s.g&&x.p===s.p).length;m.querySelector('#sfm').textContent=`נוסף: ${s.name||s.id}. בכיתה ${label(s.g,s.p)} ${n===1?'יש תלמיד אחד':`יש ${n} תלמידים`}.${[...c.errors,...c.warns].map(x=>` לבדוק: ${x}.`).join('')}`}};
     if($('#sfp'))$('#sfp').onclick=()=>{MosditOffice.ask('form');go('office');m.querySelector('#sbody [data-o=kind]').focus()};
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
-    choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה',true);
+    choose($('#sx'),$('#sxr'),(P,R,L)=>{const r=bring(S.list,R,L);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה',true);
     $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.xlsx',table:[TPL],text:[0],form:true});
     if(X.org)return;
     if($('#ex'))$('#ex').onclick=()=>{const y=S.year;put(fresh());S.year=y;edit=null;go('list');MosditScope.watch(m,'students')};

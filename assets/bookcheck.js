@@ -23,6 +23,9 @@ function ask(title,text,L){return new Promise((ok,no)=>{
   d.oncancel=e=>{e.preventDefault();end(null)};d.onclose=()=>end(null);
   document.querySelector('#main').append(d);d.showModal();d.querySelector('button').focus()})}
 
+/* before a file takes the place of what was typed or kept here. True to go on, false when the user cancelled */
+const replace=(title,text,yes='להחליף')=>ask(title,text,[[true,yes]]).catch(e=>{if(e&&e.user)return false;throw e});
+
 /* ---------- the order of day and month in dates that are text ---------- */
 const DATE=/^\s*(\d{1,2})([\/.\-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/;
 const turn=v=>{const m=DATE.exec(v);return m?m[3]+m[2]+m[1]+m[2]+m[4]+v.slice(m[0].length):v};
@@ -67,5 +70,5 @@ async function one(sheets,{fits}={}){
   return clear(s,'')}
 async function each(sheets){const out=[],L=sheets.filter(s=>s.rows.some(full)),many=L.length>1;
   for(const s of L)out.push({name:s.name,rows:await clear(s,many&&s.name?`בגיליון „${s.name}”: `:'')});return out}
-window.MosditBookCheck=Object.freeze({one,each,american});
+window.MosditBookCheck=Object.freeze({one,each,american,ask,replace});
 })();
