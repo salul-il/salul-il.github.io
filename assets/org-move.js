@@ -41,14 +41,14 @@ const KINDS=[
     /* an absence has only the id of a person, so it belongs to the body whose timetable has that person */
     async local(user,mine){const A=MosditAbsence.clean(await note(user,'absence')),D=TT().clean(await note(user,'timetable'));if(!A)return MosditAbsence.fresh();
       const who=staffOf(D&&{versions:D.versions.filter(mine)}),others=staffOf(D&&{versions:D.versions.filter(v=>!mine(v))}),alone=!others.size;
-      A.rows=A.rows.filter(r=>who.has(r.who)||alone);MosditAbsence.trim(A);const used=new Set(Object.values(A.covers).map(c=>c.by));if(!alone)A.ext=A.ext.filter(x=>used.has('x:'+x.id));A.names=new Map(D?D.versions.flatMap(v=>v.staff.map(p=>[p.id,p.name])):[]);return A},
+      A.rows=A.rows.filter(r=>who.has(r.who)||alone);MosditAbsence.trim(A);const used=new Set(Object.values(A.covers).map(c=>c.by));if(!alone)A.ext=A.ext.filter(x=>used.has('x:'+x.id));A.alone=alone;A.names=new Map(D?D.versions.flatMap(v=>v.staff.map(p=>[p.id,p.name])):[]);return A},
     more:async org=>staffOf(await MosditOrgSchool.read(org)),
     list:S=>{const n=r=>'היעדרות של '+(S.names&&S.names.get(r.who)||'עובד שהוסר')+' מ-'+show(r.from),R=new Map(S.rows.map(r=>[r.id,r]));
       return [...byId('r',S.rows,n),...Object.entries(S.covers).map(([k,c])=>({k:'c|'+k,t:W().text(c),n:'מחליף ב-'+show(k.split('|')[1])+', '+n(R.get(k.split('|')[0]))})),...byId('e',S.ext,x=>'ממלא מקום: '+x.name),...S.off.map(o=>({k:'o|'+[o.from,o.to,o.name].join('|'),t:'',n:'יום בלי לימודים: '+(o.name||show(o.from))}))]},
     clash:(k,S,staff,A)=>{const [p,id]=k.split('|');if(p==='e'||p==='o')return '';if(S.rows.some(r=>r.id===id))return '';const r=A.rows.find(x=>x.id===id);return !staff.has(r.who)?'wait':MosditAbsence.overlap(S,r)?'other':''},
     join(S,A,add,first){const on=(p,x)=>add.has(p+'|'+x.id);S.rows.push(...A.rows.filter(r=>on('r',r)));Object.entries(A.covers).forEach(([k,c])=>{if(add.has('c|'+k))S.covers[k]=c});S.ext.push(...A.ext.filter(x=>on('e',x)));
       S.off.push(...A.off.filter(o=>add.has('o|'+[o.from,o.to,o.name].join('|'))));S.off.sort((a,b)=>a.from<b.from?-1:1);if(first)for(const k of ['offer','ind','admin','nos'])if(A[k]!==undefined)S[k]=A[k]},
-    async drop(user,S){const D=await note(user,'absence'),off=new Set(S.rows.map(r=>r.id));D.rows=D.rows.filter(r=>!off.has(r.id));for(const k of Object.keys(D.covers))if(off.has(k.split('|')[0]))delete D.covers[k];await keep(user,'absence',D,D.rows.length,()=>{})}},
+    async drop(user,S){const D=await note(user,'absence'),off=new Set(S.rows.map(r=>r.id));D.rows=D.rows.filter(r=>!off.has(r.id));for(const k of Object.keys(D.covers))if(off.has(k.split('|')[0]))delete D.covers[k];await keep(user,'absence',D,D.rows.length||!S.alone,()=>{})}},
   {mod:'forecasts',name:'תרחישים לשלוש שנים',what:'התוכנית של המוסד',screen:'scenarios',
     async local(user,mine,H,tag){const D=MosditScenarios.clean(await note(user,'scenarios')),key=[tag.inst||tag.amuta||'-','-'].find(k=>D[k]&&(k!=='-'||mine({})));return {plan:key?D[key]:null,key}},
     kind:null,list:S=>{const p=S.plan||S;return p.base&&Object.values(p.base).some(v=>txt(v).trim())?[{k:'plan',t:W().text([txt(p.year),p.base,p.src,p.list]),n:'התוכנית מ-'+(MosditCohort.HEB[p.year]||p.year)}]:[]},
@@ -91,7 +91,8 @@ const say=e=>e&&e.message==='lost'?'בשרת יש חלק שלא נפתח, ולכ
 async function bodyOf(user,H){const S=MosditScope,D=TT().clean(await note(user,'timetable')),C=await note(user,'cash')||{},P=await note(user,'parents'),B=await note(user,'orgbudget');
   const all=[...(D?D.versions.filter(v=>!blank(v)):[]),...(B||[]),...(C.accounts||[]),...(C.plan||[]),...(C.commits||[]),...(P||[])],tag=S.mark(),me=S.bodyOf(tag);
   const mine=me?x=>S.bodyOf(x)===me||!S.bodyOf(x)&&S.mine(x):S.split()?x=>!S.bodyOf(x):()=>true;   // the exact body: an association does not bring its institutions along
-  return !me&&!S.split()&&S.bodies(all).length>1?{ask:all}:{mine,tag,name:me?S.name():''}}
+  const only=S.bodies(all),own=me||(only.length===1?only[0]:'');
+  return !me&&!S.split()&&only.length>1?{ask:all}:{mine,tag,name:me?S.name():'',inst:own.startsWith('i:')?own.slice(2):''}}
 
 async function page(m,H){const {esc,toast,nf0}=H,me=++run,orgs=MosditVault.writable().filter(o=>KINDS.some(k=>o.mods.includes(k.mod))),alive=()=>me===run&&m.isConnected;
   m.innerHTML='<h1>העברה מהדפדפן לשרת</h1><p class="lead">מה שנשמר עד עכשיו רק בדפדפן הזה עובר לשמירה המשותפת והמוצפנת של המוסד. קודם רואים מה יעלה, אחר כך מעלים, ובסוף משווים. ההעתק בדפדפן נשאר עד שמוחקים אותו כאן.</p><div id="mv"><p class="note">טוען…</p></div>';
@@ -100,6 +101,8 @@ async function page(m,H){const {esc,toast,nf0}=H,me=++run,orgs=MosditVault.writa
   if(!alive())return;if(B.ask){box.innerHTML=MosditScope.ask(B.ask);return}
   const others=[['payees','payments','ספקים ומוטבים'],['team','people','פרטי עובדים'],['pupils','students','מצבת תלמידים']].filter(([x])=>MosditVault.has(x));
   let O=orgs[0],R=null,before=null;   // R: by module, {A the browser's copy, r the comparison, err}
+  /* the two have a code, and it is not the same one: this is the data of another institution */
+  const wrong=()=>!!(B.inst&&O.code&&B.inst!==O.code);
   const mods=()=>KINDS.filter(k=>O.mods.includes(k.mod)),$=s=>box.querySelector(s);
   async function act(fn,wait){const bs=[...box.querySelectorAll('button,input,select')].filter(b=>!b.disabled);bs.forEach(b=>{b.disabled=true});$('#mvm').textContent=wait;try{await fn()}catch(e){if(alive())$('#mvm').textContent=say(e)}finally{bs.forEach(b=>{b.disabled=false})}}
   async function look(){const out={};for(const k of mods()){const A=await k.local(user,B.mine,H,B.tag);if(!alive())return;if(!k.list(A).length){out[k.mod]={A,r:{total:0}};continue}
@@ -111,7 +114,7 @@ async function page(m,H){const {esc,toast,nf0}=H,me=++run,orgs=MosditVault.writa
      ${!R?'':!rows.length?'<div class="empty sec">אין בדפדפן הזה נתונים להעברה.</div>':`<div class="sec"><h2>${before?'השוואה אחרי ההעלאה':'מה יעלה'}</h2><div class="scroll"><table class="rt"><thead><tr><th>מה</th><th class="n">בדפדפן</th>${before?'<th class="n">היו בשרת קודם</th>':''}<th class="n">זהים בשרת</th><th class="n">${before?'עוד לא בשרת':'יעלו'}</th><th class="n">שונים</th><th>מצב</th></tr></thead><tbody>${rows.map(({k,r,err})=>`<tr><td><a href="#${k.screen}">${k.name}</a><br><small class="note">${k.what}</small></td>${err?`<td colspan="${before?6:5}">${esc(err)}</td>`:`<td class="n">${nf0.format(r.total)}</td>${before?`<td class="n">${nf0.format(before[k.mod]??0)}</td>`:''}<td class="n">${nf0.format(r.same.length)}</td><td class="n">${nf0.format(r.add.length+r.wait.length)}</td><td class="n">${nf0.format(r.other.length)}</td>
         <td>${whole(r)?`<b>הכול בשרת, זהה.</b><br><button class="btn g" type="button" data-off="${k.mod}">מחיקה מהדפדפן</button>`:r.add.length?'מחכה להעלאה':'חלק לא עלה, ולכן ההעתק בדפדפן נשאר'}</td>`}</tr>`).join('')}</tbody></table></div>
        ${odd.length?`<details class="sec"><summary>${nf0.format(odd.length)} רישומים שלא עולים, ולמה</summary><ul class="vlist">${odd.slice(0,100).map(([k,e,why])=>`<li>${k.name}, ${esc(e.n)}: ${why}.</li>`).join('')}${odd.length>100?`<li>ועוד ${nf0.format(odd.length-100)}.</li>`:''}</ul><p class="note">מתקנים במסך המשותף או במסך של הדפדפן, ובודקים מחדש.</p></details>`:''}
-       ${up?`<div class="panel sec"><label class="check"><input type="checkbox" id="mvs"><span>הנתונים שבדפדפן הם של ${esc(O.name)}, ומי שהורשה במוסד יראה אותם</span></label><div class="row"><button class="btn" type="button" id="mvu" disabled>העלאת ${nf0.format(up)} רישומים לשרת</button></div><p class="note">מה שכבר נמצא בשרת לא משתנה.</p></div>`:''}</div>`}
+       ${up&&wrong()?`<p class="unote" role="alert">לא מעלים: הנתונים שנבחרו הם של מוסד ${esc(B.inst)}, והמוסד שנבחר בשרת, ${esc(O.name)}, הוא מוסד ${esc(O.code)}. בוחרים את אותו מוסד בראש המסך ובשרת.</p>`:up?`<div class="panel sec"><label class="check"><input type="checkbox" id="mvs"><span>הנתונים שבדפדפן${B.name?`, של ${esc(B.name)},`:''} הם של ${esc(O.name)}, ומי שהורשה במוסד יראה אותם</span></label><div class="row"><button class="btn" type="button" id="mvu" disabled>העלאת ${nf0.format(up)} רישומים לשרת</button></div><p class="note">מה שכבר נמצא בשרת לא משתנה.</p></div>`:''}</div>`}
      ${others.length?`<div class="sec panel"><h2>עוברים במסך שלהם</h2><p class="note">הנתונים האלה נפתחים בדפדפן מקובץ מוצפן, ולכן פותחים אותם קודם ומעבירים מהמסך המשותף.</p><ul class="vlist">${others.map(([mod,s,n])=>`<li>${n}: פותחים את <a href="#${s}">המסך בדפדפן</a>, ואז עוברים אל <a href="#${mod}">המסך המשותף</a>.</li>`).join('')}</ul></div>`:''}`;
     $('#mvo').onchange=e=>{O=orgs.find(o=>o.id===e.target.value);R=before=null;draw();$('#mvo').focus()};
     $('#mvc').onclick=()=>act(async()=>{before=null;await look();if(alive())draw('הבדיקה הסתיימה.')},'בודק מול השרת…');

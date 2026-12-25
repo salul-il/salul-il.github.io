@@ -72,10 +72,10 @@ r=await call('v_other',{action:'save',module:'payees',org:B1,rows:[{id,rev:1,dat
 
 /* ---- around the function ---- */
 const direct=(who,q)=>as(who,q);
-for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_log','vault_people','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
+for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_trash','vault_log','vault_people','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
 check('the records cannot be read around the function',/vault closed/.test(direct('v_head',`select public.vault_open('guess','${A1}','payees','{${id}}','view')`).err||''));
 check('nor with no gate at all',/vault closed/.test(direct('v_head',`select public.vault_list(null,'${A1}','payees')`).err||''));
-for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()',"vault_marked('a','b')","vault_erase_check('"+A1+"','x')","vault_erase_open('"+A1+"')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
+for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()',"vault_marked('a','b')","vault_erase_check('"+A1+"','x','')","vault_erase_open('"+A1+"','')",'vault_bin_purge()','vault_bin_days()',"vault_same('a','b','a','b')","vault_seen('"+A1+"','payees','"+A1+"')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
 check('visitors have nothing',db("select count(*) from pg_proc p where p.proname like 'vault\\_%' and has_function_privilege('anon',p.oid,'execute')")==='0');
 
 /* ---- what is stored ---- */
@@ -93,7 +93,10 @@ check('nor on another card of the same institution',(await open('v_head',[id3]))
 db(`update public.vault_records set body=(select body from public.vault_records where id='${id}') where id='${id3}'`);
 r=await list('v_head');check('a damaged card does not hide the others',r.rows.length===2&&r.rows.filter(x=>x.broken).length===1,r);
 check('staff cannot delete a payee',/not allowed/.test(as('v_office',`select public.vault_delete('${A1}','payees','{${id3}}')`).err||''));
-check('a manager can',as('v_head',`select public.vault_delete('${A1}','payees','{${id3}}')`).out==='1');
+{const rv=db(`select rev from public.vault_records where id='${id3}'`),one=(ids,revs)=>as('v_head',`select public.vault_delete('${A1}','payees','{${ids}}','{${revs}}')`);
+ check('a card that changed meanwhile is not deleted, nor the others with it',/changed meanwhile/.test(one([id,id3],[+db(`select rev from public.vault_records where id='${id}'`),+rv+1]).err||'')&&db(`select count(*) from public.vault_records where id in ('${id}','${id3}')`)==='2');
+ check('fewer versions than cards: refused',/changed meanwhile/.test(one([id,id3],[rv]).err||''));
+ check('a manager can',one([id3],[rv]).out==='1')}
 r=await call('v_office',{action:'save',module:'payees',org:A1,rows:[{data:{...P,health:'אלרגיה',card:'4580',note:'x'},hidden:{...H,password:'p'}}]});const id4=r.rows[0].id;
 check('duplicate identity number is reported',r.rows[0].same===1,r);
 r=await open('v_head',[id4]);const seen=(await list('v_head')).rows.find(x=>x.id===id4);check('unknown fields are dropped',!('password' in r.rows[0].hidden)&&!('health' in seen.data)&&!('card' in seen.data)&&!('note' in seen.data),seen);
@@ -273,6 +276,59 @@ fn=service({...env,master:K2},rest);check('then the old one is not needed',(awai
 check('without the right master key nothing opens',(await call('v_head',{action:'list',module:'payees',org:A1},{fn:service({...env,master:K1},rest)})).error==='failed');
 fn=service({...env,master:K1+','+K2},rest);r=await change('v_head',2,{...P,name:'אחרי החלפה'},null);check('saving right after a change of master key',r.rows&&r.rows[0].rev===3,r);
 fn=service({...env,master:K1+','+K2},rest);
+/* ---- the recycle bin ---- */
+{const S=org('institution',A,'Vault School Bin'),NM='Vault School Bin';member(S,'b_one','manager');member(S,'b_two','manager');member(S,'b_staff','staff','{"payees":"write","transfers":"write"}');member(S,'b_look','staff','{"transfers":"read"}');
+ const save=async(who,m,rows)=>{const x=await call(who,{action:'save',module:m,org:S,rows});if(!x.rows)throw new Error(m+' '+x.error);return x.rows},del=(who,m,ids)=>as(who,`select public.vault_delete('${S}','${m}','{${ids.join(',')}}')`);
+ const bin=(who,m)=>call(who,{action:'bin',module:m,org:S}),back=(who,m,batch)=>call(who,{action:'restore',module:m,org:S,batch}),all=async m=>(await list('b_one',m,S)).rows,peek=async(m,x)=>(await open('b_one',[x],'view',m,S)).rows[0].hidden;
+ const T=n=>({data:{name:'העברה '+n,month:'2026-10',amount:'5',src:'s'+n},hidden:{account:'67890123'}}),many=(a,n)=>Array.from({length:n},(_,i)=>T(a+i)),BANK1={bank:'12',branch:'345',account:'67890123'},BANK2={bank:'11',branch:'222',account:'55667788'};
+ let ids=(await save('b_one','transfers',many(0,30))).map(x=>x.id);check('nothing in the bin yet',(await bin('b_two','transfers')).rows.length===0);
+ check('a deletion',del('b_two','transfers',ids.slice(0,3)).out==='3'&&(await all('transfers')).length===27);check('a deleted card does not open',(await open('b_one',[ids[0]],'view','transfers',S)).rows.length===0);
+ r=await bin('b_staff','transfers');check('the bin shows it, by one deletion, without what is hidden',r.rows.length===1&&r.rows[0].n===3&&r.rows[0].by==='b_two'&&r.rows[0].cards.length===3&&r.rows[0].cards[0].name.startsWith('העברה')&&!JSON.stringify(r).includes('67890123'),r);
+ check('it waits 30 days',new Date(r.rows[0].until)-new Date(r.rows[0].at)===30*864e5);refused('who only looks has no bin',await bin('b_look','transfers'),'not allowed');refused('nor returns',await back('b_look','transfers',r.rows[0].batch),'not allowed');refused('nor another institution',await call('v_other',{action:'restore',module:'transfers',org:B1,batch:r.rows[0].batch}),'changed meanwhile');
+ refused('nor by another kind',await back('b_two','payees',r.rows[0].batch),'changed meanwhile');check('not around the function',/vault closed/.test(as('b_one',`select public.vault_restore('x','${S}','transfers','${r.rows[0].batch}','a','b','[]')`).err||'')&&/vault closed/.test(as('b_one',`select public.vault_bin('x','${S}','transfers')`).err||''));
+ const b1=r.rows[0].batch;r=await back('b_staff','transfers',b1);check('returned together',r.n===3&&r.left===0&&(await all('transfers')).length===30&&(await peek('transfers',ids[0])).account==='67890123',r);refused('once',await back('b_staff','transfers',b1),'changed meanwhile');
+ check('all of it is in the log',['delete','bin','restore'].every(a=>+db(`select count(*) from public.vault_log where org_id='${S}' and module='transfers' and action='${a}'`)>0));
+
+ /* one person does not empty a kind */
+ check('20 in a day',del('b_two','transfers',ids.slice(0,20)).out==='20');check('and not one more, and nothing moves',/two people needed/.test(del('b_two','transfers',ids.slice(20,21)).err||'')&&(await all('transfers')).length===10);
+ check('another person has their own number',del('b_staff','transfers',ids.slice(20)).out==='10');
+ check('empty now',(await all('transfers')).length===0);for(const g of (await bin('b_one','transfers')).rows)await back('b_one','transfers',g.batch);check('and back',(await all('transfers')).length===30);
+ const own=(await save('b_two','transfers',many(100,60))).map(x=>x.id);check('what one has just added does not count',del('b_two','transfers',own).out==='60');db(`delete from public.vault_trash where org_id='${S}'`);
+ const lot=[];for(let i=0;i<3;i++)lot.push(...(await save('b_one','transfers',many(1000+i*200,200))).map(x=>x.id));check('a quarter of a large list',/two people needed/.test(del('b_two','transfers',lot.slice(0,158)).err||'')&&del('b_two','transfers',lot.slice(0,157)).out==='157');db(`delete from public.vault_trash where org_id='${S}'`);
+
+ /* a whole kind, by two */
+ const askK=(w,n=NM,m='transfers')=>as(w,`select public.vault_erase_ask('${S}','${n}','${m}')`),eraseK=(w,n=NM,m='transfers')=>as(w,`select public.vault_erase('${S}','${n}','${m}')`);
+ check('staff do not ask',/not allowed/.test(askK('b_staff').err||''));check('only a kind that exists',/bad request/.test(askK('b_one',NM,'x').err||''));check('one asks',!askK('b_one').err);check('and does not confirm',/another person/.test(eraseK('b_one').err||''));
+ check('a request for one kind is not a request for all, or for another',/nothing to confirm/.test(eraseK('b_two',NM,'').err||'')&&/nothing to confirm/.test(eraseK('b_two',NM,'payees').err||''));check('the state is by kind',JSON.parse(as('b_two',`select public.vault_erase_state('${S}','transfers')`).out).by==='b_one'&&as('b_two',`select public.vault_erase_state('${S}')`).out==='');
+ const had=(await all('transfers')).length;check('the name is needed',/name does not match/.test(eraseK('b_two','x').err||''));check('another confirms',eraseK('b_two').out===String(had)&&(await all('transfers')).length===0);r=await bin('b_one','transfers');check('all of it is in the bin',r.rows.length===1&&r.rows[0].n===had&&r.rows[0].whole&&r.rows[0].cards.length===5,r.rows.length);
+ r=await back('b_one','transfers',r.rows[0].batch);check('and comes back',r.n===had&&(await all('transfers')).length===had,r);check('it does not count in the daily number',del('b_two','transfers',ids.slice(0,1)).out==='1');db(`delete from public.vault_trash where org_id='${S}'`);
+
+ /* the phone call about a bank account */
+ const card=(name,id,bank)=>({data:{name,phone:'0501234567'},hidden:{...(id?{id}:{}),...bank}});let p=(await save('b_one','payees',[card('ספק א','123456782',BANK1)]))[0];check('a first card does not wait',!p.waits);
+ check('staff do not delete a payee',/not allowed/.test(del('b_staff','payees',[p.id]).err||''));del('b_one','payees',[p.id]);let g=(await bin('b_staff','payees')).rows[0];refused('and do not return one',await back('b_staff','payees',g.batch),'not allowed');
+ let q=(await save('b_staff','payees',[card('ספק א','123456782',BANK2)]))[0];check('a new card instead of a deleted one waits for a call',q.waits===true&&(await peek('payees',q.id)).chg.from.account==='67890123',q);
+ r=await back('b_one','payees',g.batch);check('and the deleted one comes back without waiting, as the last account that was trusted',r.n===1&&r.waits===0,r);db(`delete from public.vault_records where org_id='${S}' and module='payees'`);
+ p=(await save('b_one','payees',[card('ספק ב','',BANK1)]))[0];del('b_one','payees',[p.id]);g=(await bin('b_one','payees')).rows[0];db(`update public.vault_trash set idx='',nidx='' where id='${p.id}'`);q=(await save('b_one','payees',[card('ספק  ב"','',BANK2)]))[0];check('nothing to compare with: a new card',!q.waits);
+ db(`update public.vault_trash set nidx=(select nidx from public.vault_records where id='${q.id}') where id='${p.id}'`);r=await back('b_one','payees',g.batch);check('a deleted card whose payee has another account now comes back waiting',r.waits===1,r);
+ {const h=await peek('payees',p.id),row=(await all('payees')).find(x=>x.id===p.id);check('beside the account of today, and marked in the list',h.chg.from.account==='55667788'&&h.chg.other===true&&h.account==='67890123'&&row.data.last.chg==='1'&&row.rev===2,h);
+  r=await call('b_one',{action:'save',module:'payees',org:S,rows:[{id:p.id,rev:2,data:row.data,hidden:{...BANK1}}]});check('and saving it again does not remove the mark',(await peek('payees',p.id)).chg.from.account==='55667788');}
+ db(`delete from public.vault_records where org_id='${S}' and module='payees'`);
+ p=(await save('b_one','payees',[card('ספק ג','',BANK1)]))[0];q=(await save('b_one','payees',[{data:{name:'ספק ג'},hidden:{}}]))[0];check('a card without an account does not wait',!q.waits);r=await call('b_one',{action:'save',module:'payees',org:S,rows:[{id:q.id,rev:1,data:{name:'ספק ג'},hidden:BANK2}]});check('its first account is compared too',r.rows[0].waits===true,r);
+ const okLog=[{t:'ok',at:'2026-01-01',from:BANK1,to:BANK2,src:'site',phone:'0501234567',who:'מישהי'}];q=(await save('b_one','payees',[{data:{name:'ספק ג'},hidden:{...BANK2,log:okLog}}]))[0];check('a card that arrives with its verification does not wait',!q.waits);del('b_one','payees',[q.id]);g=(await bin('b_one','payees')).rows[0];db(`delete from public.vault_records where org_id='${S}' and module='payees' and id<>'${p.id}'`);
+ r=await back('b_one','payees',g.batch);check('but from the bin an old verification is not enough',r.waits===1,r);
+ {const seen=JSON.parse(as('b_one',`select public.vault_restore_see('${GATE}','${S}','payees','${g.batch}')`).out||'{}');check('what the function compares is refused after a change',/changed meanwhile/.test(as('b_one',`select public.vault_restore('${GATE}','${S}','payees','${g.batch}','${seen.wrapped}','other','[]')`).err||''))}
+
+ /* what was written again meanwhile */
+ const Y={frame:'100',parts:[],acts:[]};let y=(await save('b_one','budgets',[{data:{name:'תשפ״ז'},hidden:Y},{data:{name:'תשפ״ח'},hidden:Y}]));del('b_one','budgets',y.map(x=>x.id));await save('b_one','budgets',[{data:{name:'תשפ״ז'},hidden:Y}]);g=(await bin('b_one','budgets')).rows[0];
+ r=await back('b_one','budgets',g.batch);check('the year that was written again stays in the bin',r.n===1&&r.left===1&&(await all('budgets')).length===2,r);refused('and alone it says so',await back('b_one','budgets',g.batch),'already there');
+ y=(await save('b_one','absences',[{data:{name:'2026-10'},hidden:{rows:[],covers:{}}}]))[0];del('b_one','absences',[y.id]);await save('b_two','absences',[{data:{name:'2026-10'},hidden:{rows:[],covers:{}}}]);g=(await bin('b_one','absences')).rows[0];refused('the same for a month of absences',await back('b_one','absences',g.batch),'already there');
+
+ /* for good: off until it is decided */
+ db(`update public.vault_trash set deleted_at=now()-interval '31 days' where org_id='${S}'`);const wait=db(`select count(*) from public.vault_trash where org_id='${S}'`);check('old ones are not deleted by themselves',db('select public.vault_bin_purge()')==='0'&&db(`select count(*) from public.vault_trash where org_id='${S}'`)===wait&&+wait>1);
+ db(`update public.vault_config set purge=true;update public.vault_trash set deleted_at=now()-interval '29 days' where org_id='${S}' and module='budgets'`);check('when switched on: only after 30 days',+db('select public.vault_bin_purge()')===+wait-1&&db(`select string_agg(module,',') from public.vault_trash where org_id='${S}'`)==='budgets');db('update public.vault_config set purge=false');
+ as('b_one',`select public.vault_erase_ask('${S}','${NM}')`);as('b_two',`select public.vault_erase('${S}','${NM}')`);check('erasing the institution empties the bin too',db(`select count(*) from public.vault_trash where org_id='${S}'`)==='0');
+ db(`delete from public.org_members where org_id='${S}';delete from public.vault_log where org_id='${S}';delete from public.orgs where id='${S}'`)}
+
 const erase=(who,name,o=A1)=>as(who,`select public.vault_erase('${o}','${name}')`),ask=(who,name,o=A1)=>as(who,`select public.vault_erase_ask('${o}','${name}')`),asked=(who,o=A1)=>as(who,`select public.vault_erase_state('${o}')`);
 check('nothing is erased without a request',/nothing to confirm/.test(erase('v_head','Vault School A1').err||''));
 check('staff do not ask to erase, and neither does another institution',['v_office','v_other'].every(w=>/not allowed/.test(ask(w,'Vault School A1').err||'')&&/not allowed/.test(asked(w).err||'')));check('asking needs the name',/name does not match/.test(ask('v_head','x').err||''));
@@ -290,7 +346,7 @@ check('records and key are gone, the sister stays',db(`select count(*) from publ
 await call('v_head',add());{const R=await keyring(K1),T=await toolsOf(await R.unwrapKey(db(`select wrapped from public.vault_keys where org_id='${A1}'`),A1));
  let opened=true;try{await T.open(oldRow,{org:A1,mod:'payees',id},'body')}catch(e){opened=false}check('a record from an old backup does not open with the new key',!opened)}
 ask('v_head','Vault School A1');check('the system admin may confirm without reading',erase('v_sys','Vault School A1').out==='1');
-check('and it is in the audit log',db("select count(*) from public.audit_log where action='vault_erase'")==='2');
+check('and it is in the audit log',db("select count(*) from public.audit_log where action='vault_erase' and detail->>'org'='"+A1+"'")==='2');
 
 db(`update public.profiles set license_until=public.today_il()+9 where id='${U.v_head}'`);   // the download needs a personal license
 r=as('v_head','select public.export_account()');if(r.err)throw new Error(r.err);r=JSON.parse(r.out);check('the account download has what this user did, and no card',r.institution_records_log.some(x=>x.action==='export')&&!JSON.stringify(r).includes(H.id),r.institution_records_log);

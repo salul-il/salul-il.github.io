@@ -66,9 +66,10 @@ function dates(l,after,end){
 const events=(plan,after,end)=>plan.flatMap(l=>dates(l,after,end).map(date=>({date,net:l.dir==='in'?l.amount:-l.amount,kind:l.kind})));
 /* evs: [{date,net,kind}]. On the same day money goes out before it comes in, so the lowest point is the careful one */
 function run(bal,date,evs,end){
-  const E=evs.filter(e=>e.date>date&&e.date<=end).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.net-b.net),months=[],kinds={};let b=bal,low={bal,date};
+  const E=evs.filter(e=>e.date>date&&e.date<=end).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.net-b.net),months=[],kinds={},by=new Map();let b=bal,low={bal,date};
+  E.forEach(e=>{const k=e.date.slice(0,7);if(!by.has(k))by.set(k,[]);by.get(k).push(e)});
   for(let mo=date.slice(0,7);mo<=end.slice(0,7);mo=next(mo)){const m={mo,open:b,in:0,out:0,low:b};
-    E.filter(e=>e.date.slice(0,7)===mo).forEach(e=>{b=r2(b+e.net);if(e.net>0)m.in=r2(m.in+e.net);else m.out=r2(m.out-e.net);kinds[e.kind]=r2((kinds[e.kind]||0)+Math.abs(e.net));if(b<m.low)m.low=b;if(b<low.bal)low={bal:b,date:e.date}});
+    (by.get(mo)||[]).forEach(e=>{b=r2(b+e.net);if(e.net>0)m.in=r2(m.in+e.net);else m.out=r2(m.out-e.net);kinds[e.kind]=r2((kinds[e.kind]||0)+Math.abs(e.net));if(b<m.low)m.low=b;if(b<low.bal)low={bal:b,date:e.date}});
     m.close=b;months.push(m)}
   return{months,close:b,low,kinds}}
 const endOf=(k,today)=>{const y=+today.slice(0,4);return k==='cal'?y+'-12-31':k==='y12'?eom(iso(new Date(y+1,+today.slice(5,7)-1,1)).slice(0,7)):(today>y+'-08-31'?y+1:y)+'-08-31'};

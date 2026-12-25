@@ -61,7 +61,7 @@ async function schedule(m,t,H){const TT=window.MosditTimetable;
     /* one version at a time, so that what was saved is known also when a later one is refused. The board waits meanwhile */
     $('#ob [data-b=save]').onclick=()=>run($('#ob'),async()=>{const b=$('#obd');b.inert=true;try{let two=false;
         for(const v of changed(w)){const o=w.base.get(v.id),r=(await call('save',{rows:[{...(o?{id:o.id,rev:o.rev}:{}),...toRow(v)}]})).rows[0];w.base.set(v.id,{id:r.id,rev:r.rev,json:json(v)});two=two||r.same>0}
-        for(const k of gone(w)){await Backend.vaultDelete(O.id,'schedule',[w.base.get(k).id]);w.base.delete(k)}
+        for(const k of gone(w)){await Backend.vaultDelete(O.id,'schedule',[w.base.get(k).id],[w.base.get(k).rev]);w.base.delete(k)}
         toast('נשמר בשרת');if(two&&box.isConnected)$('#ob [role=alert]').textContent='שימו לב: יש במוסד עוד גרסה מאותו תאריך. ייתכן שמישהו אחר הוסיף אותה עכשיו.'}finally{b.inert=false}
       if(box.isConnected&&O.manages)people()}).then(()=>{if(box.isConnected)state()})}
 
@@ -74,7 +74,7 @@ async function schedule(m,t,H){const TT=window.MosditTimetable;
     who=new Map(L.map(x=>[x.user,x.name||x.email]));
     el.querySelectorAll('[data-u]').forEach(s=>s.onchange=()=>{s.disabled=true;run($('#obp'),async()=>{try{await Backend.vaultPeopleSet(O.id,s.dataset.u,s.value||null);toast(s.value?'נשמר. המורה רואה את השעות של '+names.get(s.value):'נשמר. המורה לא רואה שעות')}catch(e){await people();throw e}finally{s.disabled=false}})})}
   let who=new Map();if(O.manages)people();
-  MosditVault.boss.wire(box,O,'schedule',{act:run,toast,esc,name:id=>{const v=w.D.versions.find(v=>(w.base.get(v.id)||{}).id===id);return v?'מ-'+show(v.from):who.get(id)||'נמחק'},done:again,file:async()=>{const R=(await MosditVault.boss.all(call,toast)),L=TT.clean({v:1,versions:R.map(toVersion)});
+  MosditVault.boss.wire(box,O,'schedule',{act:run,toast,esc,name:id=>{const v=w.D.versions.find(v=>(w.base.get(v.id)||{}).id===id);return v?'מ-'+show(v.from):who.get(id)||'נמחק'},title:d=>'גרסה מ-'+show(d.name),dirty:()=>w.dirty,done:again,file:async()=>{const R=(await MosditVault.boss.all(call,toast)),L=TT.clean({v:1,versions:R.map(toVersion)});
     return {what:'מערכת השעות של המוסד',name:'מערכת שעות',table:[['גרסה מתאריך','עד','עובד','יום','שעה','סוג','כיתה','מקצוע או פירוט'],...(L?L.versions:[]).flatMap(v=>{const n=new Map(v.staff.map(p=>[p.id,p.name])),c=new Map(v.classes.map(x=>[x.id,x.name]));return TT.slotsOf(v).map(s=>[show(v.from),show(v.to),n.get(s.s),TT.DAYS[s.d],s.h,TT.TN[s.t],c.get(s.c)||'',s.b])})]}}})}
 
 /* ---------- a teacher: their own hours ---------- */
@@ -119,7 +119,7 @@ function pupils(m,t,H){const ST=window.MosditStudents,HEB=MosditCohort.HEB;
       if(V.length>LIMIT)$('#pl').insertAdjacentHTML('beforeend',`<li>מוצגים ${LIMIT} הראשונים מתוך ${nf0.format(V.length)}. בוחרים כיתה כדי לראות את השאר.</li>`)};
     paint();$('#py').onchange=e=>{year=+e.target.value;list();$('#py').focus()};$('#pk').onchange=e=>{c=e.target.value;paint()};$('#pq').oninput=e=>{q=e.target.value;paint()};
     $('#pl').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const li=b.closest('li'),id=b.dataset.id,at=li.querySelector('[data-open-at]');
-      if(b.dataset.a==='del')return run(li,async()=>{await Backend.vaultDelete(O.id,'pupils',[id]);toast('נמחק');await refresh(true)});
+      if(b.dataset.a==='del')return run(li,async()=>{await Backend.vaultDelete(O.id,'pupils',[id],[rows.find(r=>r.id===id).rev]);toast('הועבר לסל המחזור');await refresh(true)});
       if(at.innerHTML){at.innerHTML='';return}
       run(li,async()=>{const [x]=(await call('open',{ids:[id],why:'view'})).rows;if(!at.isConnected)return;if(!x)throw new Error('changed meanwhile');const h=x.hidden;
         at.innerHTML=`<dl class="vdl">${[h.id&&`<dt>מספר זהות או דרכון</dt><dd><bdi>${esc(h.id)}</bdi>${MosditValidate.badge('person',h.id)}</dd>`,h.birth&&`<dt>תאריך לידה</dt><dd><bdi>${esc(show(h.birth))}</bdi></dd>`].filter(Boolean).join('')||'<dt>אין פרטים נוספים</dt><dd></dd>'}</dl>`;setTimeout(()=>{if(at.isConnected)at.innerHTML=''},SHOW)})};
@@ -149,7 +149,7 @@ function pupils(m,t,H){const ST=window.MosditStudents,HEB=MosditCohort.HEB;
     $('#ob [data-b=save]').onclick=()=>run($('#ob'),async()=>{const S=w.S,no=S.list.filter(s=>!s.name).length;if(no){$('#ob [role=alert]').textContent=`ל-${no} תלמידים חסר שם. בלי שם אי אפשר לשמור.`;return}
       const el=$('#obd');el.inert=true;try{
         const L=S.list.filter(s=>{const o=w.base.get(s.key);return !o||o.json!==JSON.stringify(pupilRow(s,y))}),same=await rowsOf(L,y,(s,r)=>{s.key=r.id;w.base.set(r.id,{rev:r.rev,json:JSON.stringify(pupilRow(s,y))})});
-        const off=[...w.base.keys()].filter(k=>!S.list.some(s=>s.key===k));for(let k=0;k<off.length;k+=BATCH){const some=off.slice(k,k+BATCH);await Backend.vaultDelete(O.id,'pupils',some);some.forEach(x=>w.base.delete(x))}
+        const off=[...w.base.keys()].filter(k=>!S.list.some(s=>s.key===k));for(let k=0;k<off.length;k+=BATCH){const some=off.slice(k,k+BATCH);await Backend.vaultDelete(O.id,'pupils',some,some.map(x=>w.base.get(x).rev));some.forEach(x=>w.base.delete(x))}
         w.dirty=false;toast('נשמר בשרת');if(same&&box.isConnected)$('#ob [role=alert]').textContent='שימו לב: יש מספר זהות שמופיע פעמיים בשנה הזו. ייתכן שמישהו אחר הוסיף את אותו תלמיד.'}
       finally{el.inert=false;if(box.isConnected)board()}}).then(()=>{if(box.isConnected&&P[O.id]===w)state()})}
   refresh()}

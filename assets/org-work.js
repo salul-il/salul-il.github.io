@@ -46,6 +46,8 @@ const K={
     make:L=>({sets:MosditParents.load({kind:'parents',sets:L.filter(x=>!x.key.includes('/')).map(x=>({id:x.key,name:x.data.title,year:x.data.year,...x.hidden,pays:L.filter(y=>y.key.startsWith(x.key+'/')).flatMap(y=>y.hidden.pays||[])}))})})}};
 const mainFirst=L=>[...L].sort((a,b)=>txt(a.key).includes('/')-txt(b.key).includes('/'));
 const json=p=>text([p.data,p.hidden]);
+/* how many entries a part holds, to know that some of what the server has could not be shown */
+const size=v=>Array.isArray(v)?v.length+v.reduce((n,x)=>n+size(x),0):v&&typeof v==='object'?Object.entries(v).reduce((n,[k,x])=>n+size(x)+(/^(covers|over)$/.test(k)?Object.keys(x||{}).length:0),0):0;
 const partsOf=(kind,S)=>mainFirst(kind.parts(S)).map(p=>({...p,json:json(p)}));
 
 /* ---------- opening and saving, also for the move from the browser (org-move.js) ---------- */
@@ -54,7 +56,8 @@ const caller=(mod,org)=>(action,o)=>Backend.vaultCall({action,module:mod,org,...
 async function open(mod,org,kind=K[mod],why='view'){const call=caller(mod,org),l=(await call('list')).rows,ids=l.filter(r=>r.data).map(r=>r.id),h=new Map(ids.length?(await call('open',{ids,why})).rows.map(x=>[x.id,x]):[]);
   const seen=new Set(),L=[];for(const r of l){const x=r.data&&h.get(r.id);if(!x)continue;const key=kind.key?kind.key(r.data,x.hidden):r.data.name;if(!seen.has(key)){seen.add(key);L.push({key,id:r.id,rev:x.rev,data:r.data,hidden:x.hidden})}}
   const S=L.length?kind.make(L):kind.fresh(),now=new Map(partsOf(kind,S).map(p=>[p.key,p])),used=L.filter(x=>now.has(x.key));
-  return {S,base:new Map(used.map(x=>[x.key,{id:x.id,rev:x.rev,json:now.get(x.key).json}])),dirty:false,lost:l.length-used.length}}
+  return {S,base:new Map(used.map(x=>[x.key,{id:x.id,rev:x.rev,json:now.get(x.key).json}])),dirty:false,lost:l.length-used.length,
+    ids:new Set(l.map(r=>r.id)),less:used.reduce((n,x)=>n+Math.max(0,size(x.hidden)-size(now.get(x.key).hidden)),0)}}
 /* what a save would write, and what it would delete. A part that says no more than an empty record is not written the first time */
 function pending(w,kind){const L=partsOf(kind,w.S),none=new Map(partsOf(kind,kind.fresh()).map(p=>[p.key,p.json]));
   return {put:L.filter(p=>{const b=w.base.get(p.key);return b?b.json!==p.json:none.get(p.key)!==p.json}),off:[...w.base.keys()].filter(k=>!L.some(p=>p.key===k))}}
@@ -62,9 +65,11 @@ const isDirty=(w,kind)=>{const x=pending(w,kind);return x.put.length+x.off.lengt
 /* All of it in one call, which the database takes whole or not at all. Only a very large change is split */
 async function save(mod,org,w,kind=K[mod]){const {put,off}=pending(w,kind),call=caller(mod,org),groups=[];let size=0;
   for(const p of put){const n=p.json.length*1.1+300;if(!groups.length||size+n>CHARS||groups[groups.length-1].length>=ROWS){groups.push([]);size=0}groups[groups.length-1].push(p);size+=n}
+  /* a whole list goes only when nobody added another month to it since it was opened: that month would be left without its list */
+  if(mod==='fees'&&off.some(k=>!k.includes('/'))&&(await call('list')).rows.some(r=>!w.ids.has(r.id)))throw new Error('changed meanwhile');
   for(const g of groups){const out=(await call('save',{rows:g.map(p=>{const b=w.base.get(p.key);return {...(b?{id:b.id,rev:b.rev}:{}),data:{name:p.key,...p.data},hidden:p.hidden}})})).rows;
-    out.forEach((r,i)=>w.base.set(g[i].key,{id:r.id,rev:r.rev,json:g[i].json}))}
-  for(let i=0;i<off.length;i+=ROWS){const some=off.slice(i,i+ROWS);await Backend.vaultDelete(org,mod,some.map(k=>w.base.get(k).id));some.forEach(k=>w.base.delete(k))}
+    out.forEach((r,i)=>{w.base.set(g[i].key,{id:r.id,rev:r.rev,json:g[i].json});w.ids.add(r.id)})}
+  for(let i=0;i<off.length;i+=ROWS){const some=off.slice(i,i+ROWS);await Backend.vaultDelete(org,mod,some.map(k=>w.base.get(k).id),some.map(k=>w.base.get(k).rev));some.forEach(k=>w.base.delete(k))}
   w.dirty=isDirty(w,kind);return put.length+off.length}
 
 /* ---------- the screens ---------- */
@@ -110,13 +115,14 @@ async function screen(mod,m,t,H){const u=U[mod],kind=K[mod],F=MosditVault.frame(
   if(!box.isConnected)return;
   const w=W[at],again=()=>{delete W[at];return screen(mod,m,t,H)};
   box.innerHTML=(w.lost?`<p class="unote" role="alert">${w.lost===1?'חלק אחד לא נפתח':w.lost+' חלקים לא נפתחו'}, ולכן חסרים כאן נתונים. מה שבשרת לא השתנה. פונים למנהל המערכת.</p>`:'')
+    +(w.less?`<p class="unote" role="alert">${w.less===1?'רישום אחד שבשרת נשען':w.less+' רישומים שבשרת נשענים'} על תלמיד או רישום שכבר נמחק, ולכן לא מוצגים כאן. שמירה של אותו חלק תמחק אותם מהשרת.</p>`:'')
     +(O.can_write?bar('ob')+`<p class="note noprint">מה שכבר רשום במסך <a href="#${u.from[0]}">${u.from[1]}</a> בדפדפן הזה עובר לכאן במסך <a href="#org-move">העברה מהדפדפן לשרת</a>.</p>`:'<p class="note">יש לך הרשאת צפייה בלבד.</p>')+`<div id="obd"></div><div class="noprint">${MosditVault.boss.html(O,w.base.size,u.holds,esc)}</div>`;
   const state=()=>{if(O.can_write)w.dirty=isDirty(w,kind);barState($('#ob'),w.dirty);if($('#vx'))$('#vx').disabled=!w.base.size},el=$('#obd');
   u.board(el,w,{...more,store:state,alive:()=>W[at]===w,where:O.can_write?KEEP:'',name:O.name},H);
   if(!O.can_write)lookOnly(el,u.cut,u.off);state();
   if(O.can_write){$('#ob [data-b=undo]').onclick=again;
     $('#ob [data-b=save]').onclick=()=>run($('#ob'),async()=>{el.inert=true;try{await save(mod,O.id,w);toast('נשמר בשרת')}finally{el.inert=false}}).then(()=>{if(box.isConnected)state()})}
-  MosditVault.boss.wire(box,O,mod,{act:run,toast,esc,name:id=>{const b=[...w.base].find(([,x])=>x.id===id);return b?u.part(b[0],w.S):'חלק שנמחק'},done:again,
+  MosditVault.boss.wire(box,O,mod,{act:run,toast,esc,name:id=>{const b=[...w.base].find(([,x])=>x.id===id);return b?u.part(b[0],w.S):'חלק שנמחק'},title:d=>d.title?`${d.title} ${d.year||''}`:u.part(d.name,w.S),dirty:()=>w.dirty,done:again,
     file:async()=>{const S=kind.make((await MosditVault.boss.all(caller(mod,O.id),toast)).map(x=>({key:x.data.name,data:x.data,hidden:x.hidden}))),[name,table]=u.file(S,more);return {what:name+' של המוסד',name,table}}})}
 
 Object.assign(window.MosditCalcs,Object.fromEntries(Object.keys(K).map(mod=>[mod,(m,t,H)=>screen(mod,m,t,H)])));

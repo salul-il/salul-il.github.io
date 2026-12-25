@@ -8,7 +8,7 @@ const SHOW=60000,BATCH=100,YES='1';
 let B={};   // budgets by institution, so that changes not saved yet survive a move between screens: {data, was, dirty}
 const reset=()=>{B={}};
 addEventListener('beforeunload',e=>{if(Object.values(B).some(x=>x.dirty.size))e.preventDefault()});
-const locks=(toast,after)=>async(at,fn)=>{const bs=[...at.querySelectorAll('button')].filter(b=>!b.disabled);bs.forEach(b=>b.disabled=true);
+const locks=(toast,after)=>async(at,fn)=>{const was=at.querySelector('[role=alert]');if(was)was.textContent='';const bs=[...at.querySelectorAll('button')].filter(b=>!b.disabled);bs.forEach(b=>b.disabled=true);
   try{return await fn()}catch(e){const z=at.querySelector('[role=alert]');if(z)z.textContent=MosditVault.heb(e);else toast(MosditVault.heb(e));if(after)after(e)}finally{bs.forEach(b=>b.disabled=false)}};
 
 /* ---------- budgets ---------- */
@@ -41,7 +41,7 @@ async function budgets(m,t,H){
   const state=()=>{if(!O.can_write)return;const n=V.dirty.size;$('#bsv').disabled=$('#bsr').disabled=!n;$('#bsn').textContent=n?'יש שינויים שעוד לא נשמרו בשרת.':'הכול שמור בשרת.'};
   const board=OrgBudget.board($('#bb'),V.data,{name:O.name,write:O.can_write,note:'התקציב נשמר בשרת אחרי לחיצה על „שמירה בשרת”.',store:b=>{V.dirty.add(b.id);state();bring()},
     remove:async b=>{V.dirty.delete(b.id);state();bring();if(!V.rev.has(b.id))return;
-      try{await Backend.vaultDelete(O.id,'budgets',[b.id]);V.rev.delete(b.id);toast('התקציב נמחק מהשרת')}catch(e){V.data.push(b);if(box.isConnected){board.draw();bring()}toast(MosditVault.heb(e))}}},H);
+      try{await Backend.vaultDelete(O.id,'budgets',[b.id],[V.rev.get(b.id)]);V.rev.delete(b.id);toast('התקציב הועבר לסל המחזור')}catch(e){V.data.push(b);if(box.isConnected){board.draw();bring()}toast(MosditVault.heb(e))}}},H);
   /* a budget of the browser can be copied when the institution has none for that year yet */
   function bring(){const el=$('#bi');if(!el)return;const can=local.filter(b=>!V.data.some(x=>OrgBudget.sameYear(x.year,b.year)));el.hidden=!can.length;if(!can.length)return;
     el.innerHTML=`<h2>העתקה מהדפדפן הזה</h2><p>תקציב שהוכן במסך <a href="#orgbudget">תקציב שנתי ופעילויות</a>. הוא יהיה של ${esc(O.name)}, ומי שהורשה במוסד יראה אותו אחרי השמירה.</p><div class="fl"><label class="f">תקציב<select id="bic">${can.map((b,i)=>`<option value="${i}">${esc(b.name)} · ${esc(b.year)}</option>`).join('')}</select></label></div><div class="row"><button class="btn g" type="button">העתקה</button></div>`;
@@ -53,7 +53,7 @@ async function budgets(m,t,H){
       const two=out.some(x=>x.same);if(!box.isConnected)return;box.querySelector('#bs [role=alert]').textContent=two?'שימו לב: יש במוסד עוד תקציב לאותה שנה. ייתכן שמישהו אחר הוסיף אותו עכשיו.':'';board.draw(L[L.length-1].id);toast('נשמר בשרת')}).then(()=>box.isConnected&&state());
     $('#bsr').onclick=again}
   state();bring();
-  MosditVault.boss.wire(box,O,'budgets',{act,toast,esc,name:id=>(V.data.find(b=>b.id===id)||{year:'תקציב שנמחק'}).year,done:()=>budgets(m,t,H),file:async()=>{const L=(await MosditVault.boss.all(call,toast)).map(x=>toBudget(x,O.name));
+  MosditVault.boss.wire(box,O,'budgets',{act,toast,esc,name:id=>(V.data.find(b=>b.id===id)||{year:'תקציב שנמחק'}).year,dirty:()=>V.dirty.size>0,done:again,file:async()=>{const L=(await MosditVault.boss.all(call,toast)).map(x=>toBudget(x,O.name));
     return {what:'תקציבים של המוסד',name:'תקציבים',table:[['שנה','סוג','חלק','פעילות','פריט','ספק','תקציב או מתוכנן','בפועל'],...L.flatMap(b=>[[b.year,'מסגרת שנתית','','','','',b.frame,''],...b.parts.map(p=>[b.year,'חלק',p.name,'','','',p.amount,'']),...b.acts.flatMap(a=>a.items.filter(i=>i.name||i.plan||i.actual).map(i=>[b.year,a.cat,a.part,a.name,i.name,i.supplier,i.plan,i.actual]))])]}}})}
 
 /* ---------- transfers ---------- */
@@ -92,7 +92,7 @@ function transfers(m,t,H){
   async function view(id,li){const at=li.querySelector('[data-open-at]');if(at.innerHTML){at.innerHTML='';return}
     await act(li,async()=>{const [x]=(await call('open',{ids:[id],why:'view'})).rows;if(!at.isConnected)return;if(!x)throw new Error('changed meanwhile');const h=x.hidden,k=MosditBanks.check(h);
       at.innerHTML=`<dl class="vdl">${[['מספר מזהה',h.id],['בנק',h.bank&&h.bank+' '+(k.name||'')],['סניף',h.branch],['חשבון',h.account],['IBAN',h.iban]].filter(y=>y[1]).map(([l,v])=>`<dt>${l}</dt><dd><bdi>${esc(v)}</bdi></dd>`).join('')||'<dt>לא נשמרו פרטי בנק</dt><dd></dd>'}</dl>`;setTimeout(()=>{if(at.isConnected)at.innerHTML=''},SHOW)})}
-  const del=(id,li)=>act(li,async()=>{await Backend.vaultDelete(O.id,'transfers',[id]);if(edit&&edit.id===id)edit=null;toast('נמחק');await refresh()});
+  const del=(id,li)=>act(li,async()=>{await Backend.vaultDelete(O.id,'transfers',[id],[row(id).rev]);if(edit&&edit.id===id)edit=null;toast('הועבר לסל המחזור');await refresh()});
 
   function wire(from){
     const f=$('#tf');if(f){$('#tc').onclick=()=>{edit=null;draw()};f.onsubmit=ev=>{ev.preventDefault();const v={...edit.data};f.querySelectorAll('[data-v]').forEach(i=>v[i.dataset.v]=i.value.trim());v.amount=v.amount.replace(/[₪,\s]/g,'');

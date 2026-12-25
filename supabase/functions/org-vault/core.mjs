@@ -31,6 +31,7 @@ export const FIELDS={
   /* what parents were charged and paid. name: the id of a list, or the id/yyyy-mm of the payments of one month in it */
   fees:{list:{name:50,title:80,year:20,month:7},hidden:{},mask:{},index:'name',more:'fees'}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
+const day0=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});   // today, in Israel
 const digits=v=>String(v??'').replace(/[\s\-–\/]/g,'');
 export class Refuse extends Error{constructor(message,status=400){super(message);this.status=status}}
 /* a value longer than its field is refused, never cut: a cut account number is a wrong account number */
@@ -39,7 +40,7 @@ const pick=(o,spec)=>{const r={};for(const k in spec){const v=String(o[k]??'').t
 const masks=(o,spec)=>{const r={};for(const k in spec){const v=digits(o[k]);if(v)r[k]=v.length>spec[k]+1?v.slice(-spec[k]):''}return r};
 
 /* chg and log of a payee: known parts only, and anything else in them is refused. They hold account numbers, so they are hidden */
-const DAY=/^(\d{4}-\d{2}-\d{2})?$/,BANK={bank:40,branch:10,account:20,iban:40},MAXLOG=20;
+const DAY=/^(2[01]\d{2}-\d{2}-\d{2})?$/,BANK={bank:40,branch:10,account:20,iban:40},MAXLOG=20;
 const bad=()=>{throw new Refuse('bad request')},obj=o=>o&&typeof o==='object'&&!Array.isArray(o)?o:bad(),day=v=>DAY.test(v??'')?v||'':bad();
 const change=o=>{obj(o);if(o.t==='phone')return {t:'phone',at:day(o.at),...pick(o,{from:30,to:30})};
   if(o.t!=='ok'&&o.t!=='no'||o.src!=null&&!/^[a-z]{1,10}$/.test(o.src))bad();
@@ -58,6 +59,13 @@ const guard=(next,phone,old,oldPhone,by,today)=>{const base=old.chg?old.chg.from
     if(added.some(x=>x.t==='ok'&&x.who&&x.phone))delete r.chg;
     else r.chg={at:old.chg&&old.chg.at||today,from:pick(base,BANK),...pick({phone:old.chg?old.chg.phone:oldPhone},{phone:30}),other:!!(old.chg&&old.chg.other)}}
   return r};
+/* A card that gets its first account, or comes back from the recycle bin: is this a payee that has another account here? twins: the
+   other cards of the same payee, {data, hidden}, the latest first. Then the card waits for a phone call, as after a change of account.
+   mine: a verification that is written in the card itself is enough. Not for a card from the bin: it was written before the other one */
+const nameKey=v=>String(v||'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
+const waits=(card,twins,today,mine)=>{if(card.chg||!accounts(card).length)return card;const L=twins.map(x=>({base:x.hidden.chg?x.hidden.chg.from:x.hidden,phone:x.hidden.chg?x.hidden.chg.phone:x.data.phone})).filter(x=>accounts(x.base).length);
+  if(!L.length||L.some(x=>sameAccount(card,x.base))||mine&&(card.log||[]).some(x=>x.t==='ok'&&x.who&&x.phone&&sameAccount(card,x.to)))return card;
+  return {...card,chg:{at:today,from:pick(L[0].base,BANK),...pick(L[0],{phone:30}),other:true}}};
 const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:day(c.at),from:pick(obj(c.from),BANK),...pick(c,{phone:30}),other:c.other===true}}
   if(o.log!=null){if(!Array.isArray(o.log)||o.log.length>MAXLOG)bad();if(o.log.length)r.log=o.log.map(change)}return r},
   /* pay: what salaries cost for a part in some months, as totals */
@@ -112,7 +120,7 @@ export function service(env,send=fetch){
     if(!r.ok)throw new Refuse(known(j&&j.message),r.status===401||r.status===403||j&&j.code==='42501'?403:400);
     return j};
   /* only sentences we wrote ourselves go back; anything else could quote a value */
-  const KNOWN=['vault closed','not allowed','daily limit reached','changed meanwhile','key changed','row limit reached','bad request','export blocked','wrong master key'];
+  const KNOWN=['vault closed','not allowed','daily limit reached','changed meanwhile','key changed','row limit reached','bad request','export blocked','wrong master key','already there','bin full'];
   const known=m=>KNOWN.includes(m)?m:'database refused';
 
   async function run(token,q){
@@ -158,14 +166,35 @@ export function service(env,send=fetch){
       const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()}),T=await tools(w);
       const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()});   // tools() has just re-encrypted it
       const need=rows.filter(x=>x.rev!==null&&(spec.more==='guard'||!x.hidden)).map(x=>x.id);
-      if(need.length){const b=await rpc(token,'vault_before',{...base,ids:need}),by=new Map(b.rows.map(x=>[x.id,x])),today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+      if(need.length){const b=await rpc(token,'vault_before',{...base,ids:need}),by=new Map(b.rows.map(x=>[x.id,x])),today=day0();
         for(const x of rows)if(need.includes(x.id)){const o=by.get(x.id);if(!o||o.rev!==x.rev)throw new Refuse('changed meanwhile');
           const was=await T.open(o.body,place(x.id),'body');if(spec.more!=='guard'){x.last=was.last||{};continue}
-          const h=await T.open(o.secret,place(x.id),'secret');x.hidden=guard(x.hidden||h,x.data.phone||'',h,was.phone||'',pick({by:String(b.me||'').slice(0,60)},{by:60}).by||'',today)}}
+          const h=await T.open(o.secret,place(x.id),'secret');x.had=accounts(h.chg?h.chg.from:h).length>0;x.hidden=guard(x.hidden||h,x.data.phone||'',h,was.phone||'',pick({by:String(b.me||'').slice(0,60)},{by:60}).by||'',today)}}
+      for(const x of rows){x.idx=x.hidden?await T.index(same(x),mod):null;x.nidx=spec.more==='guard'?await T.index(nameKey(x.data.name),mod+'/name'):''}
+      const first=spec.more==='guard'?rows.filter(x=>!x.had&&!x.hidden.chg&&accounts(x.hidden).length):[];   // an account that was not compared with anything yet
+      if(first.length){const some=k=>[...new Set(first.map(x=>x[k]).filter(Boolean))],L=await rpc(token,'vault_twins',{...base,idxs:some('idx'),nidxs:some('nidx')}),seen=[];
+        for(const t of L)try{seen.push({...t,data:await T.open(t.body,place(t.id),'body'),hidden:await T.open(t.secret,place(t.id),'secret')})}catch(e){}   // a damaged card cannot be compared
+        for(const x of first)x.hidden=waits(x.hidden,seen.filter(t=>t.id!==x.id&&(t.idx&&x.idx?t.idx===x.idx:t.nidx&&t.nidx===x.nidx)),day0(),true)}
       for(const x of rows)x.data={...x.data,last:x.hidden?{...masks(x.hidden,spec.mask),...(x.hidden.chg?{chg:'1'}:{})}:x.last};   // chg: the list marks a card that waits for verification
       const out=await rpc(token,'vault_save',{...base,wrapped_seen:now,rows_in:await Promise.all(rows.map(async x=>({id:x.id,rev:x.rev,body:await T.seal(x.data,place(x.id),'body'),
-        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.hidden?await T.index(same(x),mod):null})))});
-      return {rows:out}}
+        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.idx,nidx:x.nidx})))});
+      return {rows:out.map((o,i)=>rows[i].data.last&&rows[i].data.last.chg?{...o,waits:true}:o)}}
+
+    /* the recycle bin: what was deleted, by deletion, with the list fields of the first cards of each */
+    if(q.action==='bin'){
+      const r=await rpc(token,'vault_bin',base);if(!r.rows.length)return {rows:[]};
+      const T=await tools(r.wrapped);
+      return {rows:await Promise.all(r.rows.map(async g=>({...g,cards:(await Promise.all(g.cards.map(c=>T.open(c.body,place(c.id),'body').catch(()=>null)))).filter(Boolean)})))}}
+
+    if(q.action==='restore'){
+      if(!UUID.test(q.batch))throw new Refuse('bad request');
+      const s=await rpc(token,'vault_restore_see',{...base,batch_:q.batch});if(!s.wrapped)throw new Refuse('changed meanwhile');
+      const T=await tools(s.wrapped),now=R.isCurrent(s.wrapped)?s.wrapped:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()}),again=[];
+      for(const x of s.rows){const twins=[];
+        for(const t of x.twins)try{twins.push({data:await T.open(t.body,place(t.id),'body'),hidden:await T.open(t.secret,place(t.id),'secret')})}catch(e){}
+        const data=await T.open(x.body,place(x.id),'body'),was=await T.open(x.secret,place(x.id),'secret'),h=waits(was,twins,day0(),false);
+        if(h!==was)again.push({id:x.id,body:await T.seal({...data,last:{...data.last,chg:'1'}},place(x.id),'body'),secret:await T.seal(h,place(x.id),'secret')})}
+      return {...await rpc(token,'vault_restore',{...base,batch_:q.batch,wrapped_seen:now,seen:s.seen,rows_in:again}),waits:again.length}}
     throw new Refuse('bad request')}
 
   return async function handle(req){
