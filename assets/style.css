@@ -736,6 +736,9 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 .lsign{display:grid;grid-template-columns:auto minmax(0,16em);gap:22px 12px;margin:36px 0 20px;align-items:end}.lsign dd{margin:0;border-bottom:1px solid var(--ink);min-height:1.5em}.lend{font-size:13px;color:var(--mut)}
 .olist :is(th,td){border:1px solid var(--line2)}.olist .oc{min-width:44px}
 .fl+.fl[role=group]{margin-top:12px}
+.pform{width:100%;table-layout:fixed;margin:10px 0}.pform :is(th,td){border:1px solid var(--line2);padding:8px 10px;height:3em;vertical-align:middle;white-space:normal}.pform th{width:38%;text-align:start}
+.fboxes,.fday{white-space:nowrap}.fday{display:inline-block;margin-inline-end:10px}.fbox{display:inline-block;width:1.45em;height:1.8em;border:1px solid var(--ink);margin-inline-end:2px;vertical-align:middle}   /* a box for each digit */
+@media (max-width:480px){.fbox{width:.95em;height:1.4em;margin-inline-end:1px}.pform :is(th,td){padding:6px}}
 @media print{.olist :is(th,td){padding:2px 6px;line-height:1.35}.olist.many :is(th,td){padding:1px 6px;font-size:13px;line-height:1.3}}   /* a class of forty on one page */
 .mlet .lh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.mlet article{max-width:46em}.mlet .scroll{margin:12px 0}
 @media print{

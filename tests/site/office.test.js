@@ -53,6 +53,30 @@ test('pupils: a certificate and a class list, without identity numbers until the
   await p.check('[data-o=id]');   // left on: must not reach the staff screen
 });
 
+test('parents: an empty form, also before there is a pupil, and only with what the list keeps', async () => {
+  await S.show(p, 'timetable'); await p.evaluate(() => MosditStudents.reset()); await S.show(p, 'students'); await p.click('[data-st=office]');
+  await p.click('#ofm'); assert.equal(await p.evaluate(() => document.activeElement.dataset.o), 'kind'); await wide();
+  const L = await go(); assert.equal(L.length, 1); for (const w of ['מספר זהות', 'מספר דרכון', 'שם משפחה', 'שם פרטי', 'תאריך לידה', 'נרשם לכיתה', 'תשפ״ז', 'מוסד לדוגמה', 'לשימוש המזכירות']) assert.ok(L[0].includes(w), w);
+  assert.ok(!/כתובת|טלפון|אלרג|תרופ|24\/12/.test(L[0]), 'nothing else is asked for, and no day of printing'); assert.equal(await p.locator('#ltr .fbox').count(), 17); await wide(); await journal('טופס ריק לפרטי תלמיד', 1);
+  const pdf = await p.pdf({ format: 'A4', margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } }); assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 1, 'one page');
+  await back(); await p.selectOption('[data-o=fy]', { index: 1 }); assert.match((await go())[0], /תשפ״ח/); await back();
+  await p.click('[data-st=list]'); await p.click('#sfp'); assert.equal(await p.inputValue('[data-o=kind]'), 'form', 'and from the list'); await opt('kind', 'cert'); assert.equal(await p.locator('#ofm').count(), 1);
+});
+
+test('a pile of forms is typed without the mouse', async () => {
+  await p.click('[data-st=list]'); await p.selectOption('[data-s=g]', '7'); await p.fill('[data-s=p]', '1'); await p.fill('[data-s=from]', '2026-09-01'); await p.check('#sq'); await wide();
+  const at = () => p.evaluate(() => document.activeElement.dataset.s), k = async s => { if (s) await p.keyboard.type(s); await p.keyboard.press('Enter'); }, msg = () => p.textContent('#sfm'), list = () => p.evaluate(() => MosditStudents.list().map(({ key, docs, ...s }) => s));
+  assert.deepEqual([await p.inputValue('[data-s=g]'), await p.inputValue('[data-s=p]'), await p.inputValue('[data-s=from]')], ['7', '1', '2026-09-01'], 'what was chosen before the tick stays');
+  await p.focus('[data-s=id]'); await k('123456789'); assert.equal(await at(), 'id'); assert.match(await msg(), /לא תקין/); await p.fill('[data-s=id]', '');
+  await k(ID); assert.equal(await at(), 'name'); await k('דוגמה א'); assert.equal(await at(), 'birth'); await k('31022014'); assert.equal(await at(), 'birth'); assert.match(await msg(), /לא ברור/); await p.fill('[data-s=birth]', ''); await k('05032014');
+  assert.equal(await at(), 'id', 'ready for the next form'); assert.equal(await p.inputValue('[data-s=id]'), ''); assert.match(await msg(), /נוסף: דוגמה א\. בכיתה ז1 יש תלמיד אחד/);
+  await k(ID); assert.equal(await at(), 'id'); assert.match(await msg(), /כבר ברשימה/); await p.fill('[data-s=id]', ''); await k('000000018'); await k('<b>ב</b>'); await k(); assert.match(await msg(), /<b>ב<\/b>.*יש 2 תלמידים/);
+  assert.deepEqual(await list(), [{ id: ID, name: 'דוגמה א', g: 7, p: '1', raw: '', track: '', birth: '2014-03-05', from: '2026-09-01', to: '' }, { id: '000000018', name: '<b>ב</b>', g: 7, p: '1', raw: '', track: '', birth: '', from: '2026-09-01', to: '' }]);
+  await wide(); await p.click('#sl [data-e]'); assert.equal(await p.locator('#sq').count(), 0); assert.equal(await p.inputValue('[data-s=birth]'), '2014-03-05'); assert.equal(await p.locator('[data-s=to]').count(), 1, 'editing shows everything');
+  await p.click('#sfc'); assert.ok(await p.isChecked('#sq')); await p.uncheck('#sq'); assert.equal(await p.getAttribute('[data-s=birth]', 'type'), 'date');
+  assert.deepEqual(await p.evaluate(() => ['5.3.2014', '5/3/14', '050314', '5-3-2014', '29.2.2015', '1.1.2099', '2014', ''].map(MosditStudents.typedDay)), ['2014-03-05', '2014-03-05', '2014-03-05', '2014-03-05', '', '', '', '']);
+});
+
 test('staff: a certificate of employment without salary, and what is missing stops it', async () => {
   const seal = c => p.evaluate(async ([c, w]) => { const uid = await Backend.uid(); MosditPeople.reset(); await LocalFiles.setNote(uid, 'people', await MosditPayments.seal(MosditPeople.clean({ v: 1, emp: { name: 'עמותה לדוגמה', num: '580000008' }, staff: [{ ...MosditPeople.blank(), ...c }] }), w, 'mosdit-people')); }, [c, PASS]);
   const at = async c => { await seal(c); await S.show(p, 'people'); await p.fill('#g1', PASS); await p.click('#pg button[type=submit]'); await p.click('[data-pt=cert]'); await p.waitForSelector('#ogo'); };

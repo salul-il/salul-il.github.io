@@ -1,5 +1,5 @@
-/* office.js: certificates and lists that the office prints: a certificate of studies and a class list (a tab of the pupils
-   screen, students.js), and a certificate of employment (a tab of the staff screen, people.js). For print only, through
+/* office.js: certificates and lists that the office prints: a certificate of studies, a class list and an empty form
+   for parents (a tab of the pupils screen, students.js), and a certificate of employment (a tab of the staff screen, people.js). For print only, through
    letters.js: nothing is sent, saved or downloaded. The identity number is printed only when the user asks for it each time,
    and only when it is valid. No salary, address, medical detail or free text about a person. The wording is of the institution
    and must not look like a form of the Ministry of Education. */
@@ -8,7 +8,7 @@
 const LANG=[['both','לשון זכר ונקבה (לומד/ת)'],['he','לשון זכר'],['she','לשון נקבה']];
 const say=(l,he,she,both)=>l==='he'?he:l==='she'?she:both;
 /* what is chosen on the screen. The staff have fields of their own (p, sto, slang, sid), so nothing passes from a pupil to an employee */
-const fresh=()=>({kind:'cert',cls:'',who:'',to:'',lang:'both',id:false,birth:false,cols:'5',title:'',from:true,scope:false,role:{},p:'',sto:'',slang:'both',sid:false});
+const fresh=()=>({kind:'cert',cls:'',who:'',to:'',lang:'both',fy:'',id:false,birth:false,cols:'5',title:'',from:true,scope:false,role:{},p:'',sto:'',slang:'both',sid:false});
 let V=fresh();
 /* the institution chosen at the top of the screen, or the only one there is */
 const school=()=>{const n=MosditScope.names();return MosditScope.instName()||(n.length===1?n[0]:'')};
@@ -36,16 +36,34 @@ const check=(k,l,on)=>`<label class="check"><input type="checkbox" data-o="${k}"
 const bind=(b,again)=>b.querySelectorAll('[data-o]').forEach(x=>x[x.tagName==='SELECT'||x.type==='checkbox'?'onchange':'oninput']=()=>{if((x.dataset.o==='who'||x.dataset.o==='cls')&&V.who&&V.to){V.to='';const t=b.querySelector('[data-o=to]');if(t)t.value=''}V[x.dataset.o]=x.type==='checkbox'?x.checked:x.value;if(again.includes(x.dataset.o))again.draw(x.dataset.o)});
 const redraw=(b,keys,fn)=>bind(b,Object.assign(keys,{draw:k=>{fn();const e=document.querySelector(`#main [data-o="${k}"]`);if(e)e.focus({preventScroll:true})}}));
 
+/* ---------- the form that parents fill in (M-052) ---------- */
+/* Only what the pupils' list keeps, in the order in which it is typed. No address, phone or medical detail: there is nowhere
+   to write them. The purpose is written on it, because parents are entitled to know why a detail is asked for */
+const line=n=>`<tr><th scope="row">${n}</th><td></td></tr>`,boxes=n=>'<span class="fbox"></span>'.repeat(n);
+const empty=(year,inst,esc)=>`<h2>פרטי תלמיד לשנת הלימודים ${esc(year)}</h2><p>נא למלא בכתב ברור, טופס אחד לכל ילד או ילדה, ולהחזיר למזכירות.</p>
+  <table class="pform"><tbody><tr><th scope="row">מספר זהות<br><small>9 ספרות, עם ספרת הביקורת</small></th><td><span class="fboxes" dir="ltr">${boxes(9)}</span></td></tr>${line('מספר דרכון, רק אם אין מספר זהות')+line('שם משפחה')+line('שם פרטי')}<tr><th scope="row">תאריך לידה לועזי</th><td><span class="fday">יום ${boxes(2)}</span> <span class="fday">חודש ${boxes(2)}</span> <span class="fday">שנה ${boxes(4)}</span></td></tr>${line('נרשם לכיתה')}</tbody></table>
+  <p>הפרטים נדרשים לרישום התלמיד ${inst?'ב'+(/^[א-ת]/.test(inst)?'':'-')+esc(inst):'במוסד'} ולדיווח על התלמידים למשרד החינוך. לא כותבים בטופס מידע רפואי.</p>
+  <table class="pform"><tbody>${line('שם ההורה שמילא')+line('תאריך וחתימה')}</tbody></table>
+  <h3>לשימוש המזכירות</h3><table class="pform"><tbody>${line('כיתה ומקבילה')+line('מסלול')+line('תאריך כניסה')}</tbody></table>`;
+const KINDS=[['cert','אישור לימודים'],['list','רשימת כיתה'],['form','טופס ריק להורים']];
+function form(b,c){const {S,H,redraw:back}=c,{esc}=H,HEB=MosditCohort.HEB,ys=[S.year,S.year+1].filter(y=>HEB[y]);if(!ys.includes(+V.fy))V.fy=String(S.year);
+  b.innerHTML=`<div class="panel"><h2>מה מדפיסים</h2><div class="fl"><label class="f">סוג<select data-o="kind">${opts(KINDS,V.kind,esc)}</select></label><label class="f">שנת לימודים<select data-o="fy">${opts(ys.map(y=>[String(y),HEB[y]]),V.fy,esc)}</select></label></div>
+     <p class="note">דף אחד עם הפרטים שהמצבת צריכה, ורק הם. מדפיסים עותק לכל תלמיד, וההורים ממלאים ביד. אחר כך מקלידים בלשונית הראשונה, בסימון „הקלדה מטפסים שההורים מילאו”. הנוסח לא נבדק בידי עורך דין.</p>
+     <div class="row"><button class="btn" type="button" id="ogo">הכנה להדפסה</button></div></div>`;
+  redraw(b,['kind'],back);
+  b.querySelector('#ogo').onclick=()=>MosditLetters.open(b,{title:'טופס ריק להורים',what:'טופס ריק לפרטי תלמיד',inst:schoolOf(S),count:1,plain:true,blank:true,words:['טופס אחד','טפסים','כולו'],note:'הטופס ריק ואין בו פרטים של אף תלמיד. טפסים מלאים שומרים במקום נעול.',back,page:inst=>[empty(HEB[V.fy],inst,esc)]},H)}
+
 /* ---------- pupils ---------- */
 /* c: what students.js lends: S (its state), H, today, label, inOn, redraw */
-function pupils(b,c){const {S,H,today,label,inOn,redraw:back}=c,{esc,nf0,toast}=H,yn=MosditCohort.HEB[S.year]||S.year,cn=s=>label(s.g,s.p)||'בלי כיתה';
+function pupils(b,c){if(V.kind==='form')return form(b,c);const {S,H,today,label,inOn,redraw:back}=c,{esc,nf0,toast}=H,yn=MosditCohort.HEB[S.year]||S.year,cn=s=>label(s.g,s.p)||'בלי כיתה';
   const on=studying(S.list,s=>inOn(s,today));
-  if(!on.length){b.innerHTML='<div class="empty">אין תלמידים שלומדים היום. קודם קולטים את המצבת בלשונית הראשונה, או פותחים שם קובץ מוצפן.</div>';return}
+  if(!on.length){b.innerHTML='<div class="empty">אין תלמידים שלומדים היום. קודם קולטים את המצבת בלשונית הראשונה, או פותחים שם קובץ מוצפן.</div><div class="row"><button class="btn g" type="button" id="ofm">טופס ריק להורים, להדפסה</button></div>';
+    b.querySelector('#ofm').onclick=()=>{V.kind='form';back();document.querySelector('#main [data-o=kind]').focus()};return}
   const cls=[...new Set(on.map(cn))];if(!cls.includes(V.cls))V.cls=cls[0];
   const cert=V.kind==='cert',mine=on.filter(s=>cn(s)===V.cls);if(!mine.some(s=>s.key===V.who))V.who='';
   /* a certificate is about today, so the list must be of this school year */
   const now=MosditCohort.schoolYear(new Date()),off=cert&&(S.draft||S.year!==now);
-  b.innerHTML=`<div class="panel"><h2>מה מדפיסים</h2><div class="fl"><label class="f">סוג<select data-o="kind"><option value="cert" ${cert?'selected':''}>אישור לימודים</option><option value="list" ${cert?'':'selected'}>רשימת כיתה</option></select></label>
+  b.innerHTML=`<div class="panel"><h2>מה מדפיסים</h2><div class="fl"><label class="f">סוג<select data-o="kind">${opts(KINDS,V.kind,esc)}</select></label>
       <label class="f">כיתה<select data-o="cls">${opts([...cls.map(n=>[n,n]),...(cert?[]:[['*','כל הכיתות, כל כיתה בדף נפרד']])],cert?V.cls:V.all?'*':V.cls,esc)}</select></label>
       ${cert?`<label class="f">תלמיד<select data-o="who"><option value="">כל הכיתה (${mine.length})</option>${opts(mine.map(s=>[s.key,s.name]),V.who,esc)}</select></label><label class="f">לכבוד (לא חובה)<input data-o="to" maxlength="80" value="${esc(V.to)}" autocomplete="off"></label><label class="f">נוסח<select data-o="lang">${opts(LANG,V.lang,esc)}</select></label>`
         :`<label class="f">כותרת (לא חובה)<input data-o="title" maxlength="80" value="${esc(V.title)}" placeholder="למשל: נוכחות בטיול" autocomplete="off"></label><label class="f">עמודות ריקות למילוי<input data-o="cols" type="number" min="0" max="12" value="${esc(V.cols)}"></label>`}</div>
@@ -79,5 +97,5 @@ function staff(b,c){const {p,e,pick,H,today,redraw:back}=c,{esc}=H,soon=p.start&
     MosditLetters.open(b,{title:'אישור העסקה',what:'אישור העסקה',inst:e.name||school(),instLabel:'שם המעסיק',count:1,sign:true,words:['אישור אחד','אישורים'],note:'הדף לא נשלח לאף אחד. בודקים את הפרטים, מדפיסים וחותמים.'+(o.id&&!ok?' בכרטיס אין מספר זהות תקין, והוא לא יודפס.':''),back,
       page:inst=>[sheet('אישור העסקה',o.sto,work({name:p.name,id:o.id&&ok?p.idn:'',emp:inst,num:inst===e.name?e.num:'',start:o.from?p.start:'',end:p.end,role:r,scope:o.scope?scope:'',today,lang:o.slang}),esc)]},H)}}
 
-window.MosditOffice=Object.freeze({pupils,staff,studies,work,studying,reset(){V=fresh();MosditLetters.reset()}});
+window.MosditOffice=Object.freeze({ask(k){V.kind=k},pupils,staff,studies,work,studying,reset(){V=fresh();MosditLetters.reset()}});
 })();
