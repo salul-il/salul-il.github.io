@@ -342,7 +342,7 @@ let expiring=false,kept=false; // kept: see reset() in drafts.js
 async function expire(why){
   if(expiring)return;expiring=true;
   const min=IDLE_MIN;kept=started||kept;const left=await out(true);expiring=false;
-  if(left){kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים את הדף.':''),true)}
+  if(left){kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים או מרעננים את הדף.':''),true)}
 }
 // The first click after a long break locks the system; it does not extend the session.
 const touch=()=>{if(entered()&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
