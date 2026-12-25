@@ -17,7 +17,7 @@ const next=mo=>{const [y,m]=mo.split('-').map(Number);return iso(new Date(y,m,1)
 const dmy=d=>d?d.split('-').reverse().join('/'):'';
 const isDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&iso(at(v))===v;
 /* "-1,234.5" -> number, or NaN */
-const money=v=>{const s=MosditExport.signed(v);return /^-?\d+(\.\d+)?$|^-?\.\d+$/.test(s)?r2(+s):NaN};
+const money=v=>{const s=MosditExport.typed(v);return /^-?\d+(\.\d+)?$|^-?\.\d+$/.test(s)?r2(+s):NaN};
 
 /* ---------- accounts ---------- */
 /* the balance of an account: from its files, or the one typed by the user when it is newer or the files have none */
@@ -74,12 +74,14 @@ function run(bal,date,evs,end){
 const endOf=(k,today)=>{const y=+today.slice(0,4);return k==='cal'?y+'-12-31':k==='y12'?eom(iso(new Date(y+1,+today.slice(5,7)-1,1)).slice(0,7)):(today>y+'-08-31'?y+1:y)+'-08-31'};
 
 /* everything expected after the date of the balance: the typed lines, and the two other screens when the user chose to include them.
-   par: MosditParents.expected, pay: MosditPayments.byMonth(the date of the balance), without what already left the bank */
+   par: MosditParents.expected, pay: MosditPayments.byMonth(the date of the balance), without what already left the bank.
+   past: what is still open there, but its day is not after the balance, so it is not in the estimate and the screen says so */
 function expected(data,P,far,par,pay){
-  const n=v=>parseFloat(MosditExport.signed(v))||0,rate=Math.min(100,Math.max(0,n(data.rate))),day=Math.min(31,Math.max(1,Math.floor(n(data.suppDay))||1)),evs=events(data.plan,P.date,far);
-  if(data.parents&&par)par.list.forEach(e=>evs.push({date:e.date,net:r2(e.ag*rate/1e4),kind:'parents'}));
-  if(data.supp)Object.entries(pay).filter(([,ag])=>ag).forEach(([mo,ag])=>dates({day,from:mo,to:mo},P.date,far).forEach(date=>evs.push({date,net:-ag/100,kind:'supp'})));
-  return{evs,rate,day}}
+  const n=v=>parseFloat(MosditExport.typed(v))||0,rate=Math.min(100,Math.max(0,n(data.rate))),day=Math.min(31,Math.max(1,Math.floor(n(data.suppDay))||1)),evs=events(data.plan,P.date,far);
+  const past={par:0,supp:0};
+  if(data.parents&&par)par.list.forEach(e=>{if(e.date<=P.date)past.par+=e.ag;evs.push({date:e.date,net:r2(e.ag*rate/1e4),kind:'parents'})});
+  if(data.supp)Object.entries(pay).filter(([,ag])=>ag).forEach(([mo,ag])=>{if(mo+'-'+String(Math.min(day,+eom(mo).slice(8))).padStart(2,'0')<=P.date)past.supp+=ag;dates({day,from:mo,to:mo},P.date,far).forEach(date=>evs.push({date,net:-ag/100,kind:'supp'}))});
+  return{evs,rate,day,past}}
 const ageOf=(date,now)=>Math.round((at(now)-at(date))/864e5);
 /* what came in and went out in one month, from the bank files. part: an account whose files do not cover the whole month */
 function moved(accounts,mo){
@@ -139,7 +141,7 @@ async function cash(m,t,H){
       <div class="sec"><h2>לפי סוג, עד סוף התקופה</h2><div class="scroll"><table><thead><tr><th>סוג</th><th class="n">צפוי להיכנס</th><th class="n">צפוי לצאת</th></tr></thead><tbody id="ckt"></tbody><tfoot id="ckf"></tfoot></table></div></div>`;
     if(!P){$('#cgo').onclick=()=>go('bank');return}
     const calc=()=>{
-      const end=endOf(data.end,now),me=eom(now.slice(0,7)),far=end>me?end:me,{evs,rate,day}=expected(data,P,far,par,pay);
+      const end=endOf(data.end,now),me=eom(now.slice(0,7)),far=end>me?end:me,{evs,rate,day,past}=expected(data,P,far,par,pay);
       const Y=run(P.bal,P.date,evs,end),M=run(P.bal,P.date,evs,me),floor=-P.line,mi=k=>r2(M.months.reduce((s,x)=>s+x[k],0));
       $('#ced').textContent=dmy(end);$('#cbig').textContent=ils(Y.close);
       $('#cdl').innerHTML=`<dt>יתרה ידועה, ${dmy(P.date)}</dt><dd>${ils(P.bal)}</dd><dt>צפוי להיכנס עד סוף החודש</dt><dd>${ils(mi('in'))}</dd><dt>צפוי לצאת עד סוף החודש</dt><dd>${ils(mi('out'))}</dd><dt>אומדן לסוף החודש, ${dmy(me)}</dt><dd>${ils(M.close)}</dd><dt>היתרה הנמוכה ביותר, ${dmy(Y.low.date)}</dt><dd>${ils(Y.low.bal)}</dd>${P.line?`<dt>מסגרת אשראי</dt><dd>${ils(P.line)}</dd>`:''}`;
@@ -147,7 +149,7 @@ async function cash(m,t,H){
       const K=Object.keys(KINDS).filter(k=>Y.kinds[k]),sum=d=>r2(K.filter(k=>KINDS[k][0]===d).reduce((s,k)=>s+Y.kinds[k],0));
       $('#ckt').innerHTML=K.map(k=>`<tr><td>${KINDS[k][1]}</td><td class="n">${KINDS[k][0]==='in'?ils(Y.kinds[k]):''}</td><td class="n">${KINDS[k][0]==='out'?ils(Y.kinds[k]):''}</td></tr>`).join('')||'<tr><td colspan="3" class="note">עוד לא הוזן מה צפוי להיכנס ולצאת.</td></tr>';
       $('#ckf').innerHTML=K.length?`<tr><td>סה״כ</td><td class="n">${ils(sum('in'))}</td><td class="n">${ils(sum('out'))}</td></tr>`:'';
-      const A=[`נקודת הפתיחה: ${ils(P.bal)} ב-${dmy(P.date)}. נספר רק מה שמועדו אחרי התאריך הזה, ומניחים שמה שמועדו לפניו כבר עבר בבנק.`],age=ageOf(P.date,now);
+      const A=[`נקודת הפתיחה: ${ils(P.bal)} ב-${dmy(P.date)}. נספר רק מה שמועדו אחרי התאריך הזה, ומניחים שמה שמועדו באותו יום או לפניו כבר עבר בבנק.`],age=ageOf(P.date,now);
       if(age>7)A.push(`היתרה בת ${age} ימים. כדאי להעלות דף בנק חדש.`);
       P.old.forEach(o=>A.push(`היתרה של „${o.a.name}” היא מ-${dmy(o.b.date)}, ישנה יותר. תנועות שהיו בו מאז לא נכללות.`));
       if(P.none.length)A.push(`לא נכללו, כי אין להם יתרה: ${P.none.map(a=>a.name).join(', ')}.`);
@@ -156,8 +158,8 @@ async function cash(m,t,H){
       if(!data.plan.some(l=>l.dir==='out')&&!data.supp)A.push('לא הוזנה אף הוצאה צפויה, ולכן היתרה בתחזית גבוהה מדי.');
       if(!data.plan.some(l=>l.kind==='moe'))A.push('לא הוזן תקציב צפוי ממשרד החינוך.');
       if(data.plan.filter(l=>l.kind==='moe'&&l.freq==='m').length>1)A.push('יש יותר משורה חודשית אחת של משרד החינוך. בדקו שאותו כסף לא נספר פעמיים.');
-      if(data.parents&&par){A.push(`תשלומי הורים: ${rate}% ממה שעוד לא הגיע מועדו, לפי מועדי התשלום. חוב שבאיחור לא נספר.`);if(data.plan.some(l=>l.kind==='parents'))A.push('תשלומי הורים נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
-      if(data.supp){A.push(`תשלומים לספקים לפי מסך התשלומים, ב-${day} בכל חודש.${gone?` תשלומים בסך ${ils(gone/100)} סומנו שכבר יצאו מהבנק, ולא נספרים שוב.`:''}`);if(data.plan.some(l=>l.kind==='supp'||String(l.src).startsWith('c:')))A.push('ספקים או התחייבויות נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
+      if(data.parents&&par){A.push(`תשלומי הורים: ${rate}% ממה שעוד לא הגיע מועדו, לפי מועדי התשלום. חוב שבאיחור לא נספר.${past.par?` גם ${ils(past.par/100)} שמועדם היום ועוד לא נרשמו כתשלום לא נספרו, כי היתרה כבר מהיום.`:''}`);if(data.plan.some(l=>l.kind==='parents'))A.push('תשלומי הורים נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
+      if(data.supp){A.push(`תשלומים לספקים לפי מסך התשלומים, ב-${day} בכל חודש.${gone?` תשלומים בסך ${ils(gone/100)} סומנו שכבר יצאו מהבנק, ולא נספרים שוב.`:''}${past.supp?` תשלומים בסך ${ils(past.supp/100)}, שיום התשלום שלהם עבר ועוד לא סומנו שיצאו, לא נספרו. אם הם עוד לא יצאו, היתרה בפועל תהיה נמוכה יותר.`:''}`);if(data.plan.some(l=>l.kind==='supp'||String(l.src).startsWith('c:')))A.push('ספקים או התחייבויות נספרים גם מהמסך שלהם וגם בשורה ידנית. בדקו שלא פעמיים.')}
       A.push('פעילויות ממסך „תקציב שנתי ופעילויות” לא נכללות לבד, כי אין להן תאריך.');
       A.push('ביום שבו כסף גם נכנס וגם יוצא, מניחים שהוא יוצא קודם.');
       $('#cas').innerHTML=A.map(x=>`<li>${esc(x)}</li>`).join('')};

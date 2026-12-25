@@ -11,7 +11,7 @@
 (function(){
 "use strict";
 const plain=s=>String(s||'').replace(/["'׳״„”“’‘`\s]/g,''),same=(a,b)=>!!plain(a)&&plain(a)===plain(b);
-const num=v=>Math.max(0,parseFloat(MosditExport.signed(v))||0),filled=v=>String(v??'').trim()!=='',r2=v=>Math.round(v*100)/100;
+const num=v=>Math.max(0,parseFloat(MosditExport.typed(v))||0),filled=v=>String(v??'').trim()!=='',r2=v=>Math.round(v*100)/100;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const L=b=>b.paid||[],total=l=>r2(l.reduce((s,x)=>s+x.sum,0));
 /* ---------- what counts (used by OrgBudget.summary) ---------- */

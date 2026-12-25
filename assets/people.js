@@ -76,7 +76,7 @@ function readStaff(staff,rows,xlDate){const R={add:[],same:0,diff:[],bad:[]},key
     if(v.idn){v.idn=v.idn.replace(/[\s-]/g,'');if(/^\d{5,8}$/.test(v.idn))v.idn=v.idn.padStart(9,'0');if(!MosditValidate.check('person',v.idn).ok)bad.push('ספרת הביקורת של מספר הזהות לא מתאימה')}
     if(v.start){v.start=BankBook.day(r.start,xlDate)||'';if(!v.start)bad.push('תאריך תחילת העבודה לא ברור')}
     if(v.marital){const x=FAMILY.find(x=>x[0]&&MosditIntake.norm(v.marital).replace(/ה$/,'').replace('נשוא','נשוי')===x[1]);v.marital=x?x[0]:'';if(!x)delete v.marital}
-    for(const k of ['gross','sen','kids','scope'])if(v[k]){let s=MosditExport.signed(v[k]).replace(/%/g,'');if(!/^\d+(\.\d+)?$/.test(s))bad.push(`${TITLE[k]}: לא מספר`);else{if(k==='scope'&&+s<=1.5&&!/%/.test(v[k]))s=String(Math.round(+s*1e4)/100);v[k]=s}}
+    for(const k of ['gross','sen','kids','scope'])if(v[k]){let s=MosditExport.signed(v[k]).replace(/%/g,'');if(!MosditExport.thousands(v[k])||!/^\d+(\.\d+)?$/.test(s))bad.push(`${TITLE[k]}: לא מספר`);else{if(k==='scope'&&+s<=1.5&&!/%/.test(v[k]))s=String(Math.round(+s*1e4)/100);v[k]=s}}
     if(!name)bad.unshift('חסר שם');
     if(!bad.length&&near(seen.i,seen.n,v,name).length)bad.push('מופיע פעמיים בקובץ');if(bad.length)return R.bad.push({who:name,why:bad.join(', ')});const it={name,idn:v.idn||''};if(it.idn)push(seen.i,bareId(it.idn),it);push(seen.n,key(name),it);
     const all=near(nums,names,v,name),here=all.filter(MosditScope.mine),free=here.length?[]:all.filter(p=>!MosditScope.bodyOf(p)),L=here.concat(free),show=[name,v.idn||'',v.phone||'',v.start?v.start.split('-').reverse().join('/'):'',FILL.filter(k=>v[k]&&!['idn','phone','start'].includes(k)).map(k=>TITLE[k]).join(', ')];

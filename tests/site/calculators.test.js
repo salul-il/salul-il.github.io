@@ -286,6 +286,25 @@ for (const [id, run] of Object.entries(EXAMPLES)) test('example: ' + id, async (
   try { await p.goto(S.HOME + '#' + (id === 'custom' ? 'new-topic' : id)); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
 });
 
+test('a comma that is typed as a decimal point', async () => {
+  const p = await C.newPage(), open = async id => { await p.goto(S.HOME + '#' + id); await p.reload(); await p.waitForSelector('#main h1'); };
+  await open('orgbudget'); await p.fill('#oi', 'מוסד לדוגמה'); await p.fill('#oy', 'תשפ״ח'); await p.click('#on [type=submit], #on button'); await p.fill('[data-o=frame]', '1000,50'); await p.fill('[data-o="parts.0.amount"]', '400,25'); await shows(p, '#od', /עוד לא חולק ₪600\.25/, '1000.50 - 400.25');
+  await open('vat'); await p.fill('[data-x=total]', '1234,50'); await p.fill('[data-w="0"]', '100'); await shows(p, '#vsp', /1,234\.50/, 'the sum that is divided, by num()');
+  assert.deepEqual(await p.evaluate(() => ['1234,50', '(1.234,50)', '1234,50-', '7,5', '0,125', '₪ 12,5', '1,234', '1,234.5', '1,234,567', '12,345', ''].map(MosditExport.typed)), ['1234.50', '-1234.50', '-1234.50', '7.5', '0.125', '12.5', '1234', '1234.5', '1234567', '12345', '']);
+  assert.equal(await p.evaluate(() => { const item = { name: 'פריט', supplier: '', plan: '', actual: '100,25' }; return OrgBudget.summary({ name: 'דוגמה', year: '2026', frame: '', parts: [{ name: 'א', amount: '1500,75' }], acts: [{ part: 'א', items: [item] }] }).parts[0].left; }), 1400.5);
+  await p.close();
+});
+
+test('what is due on the day of the balance is not in the estimate, and the screen says so', async () => {
+  const p = await C.newPage(); await p.goto(S.HOME + '#cash'); await p.waitForSelector('#main h1');
+  const show = date => p.evaluate(async date => { const u = await Backend.uid();
+    await LocalFiles.setNote(u, 'cash', { accounts: [{ id: 'a', name: 'חשבון', rows: [], manual: { bal: 1000, date }, line: 0 }], plan: [], commits: [], end: 'cal', parents: true, rate: '100', supp: false, suppDay: '10' });
+    await LocalFiles.setNote(u, 'parents', [{ id: 's', name: 'דוגמה', year: 'תשפ״ז', kids: [{ id: 'k', name: 'דוגמה אחת', cls: 'א', parent: '' }], over: {}, pays: [], charges: [{ id: 'c', name: 'חיוב', type: 'אחר', ag: 30000, due: '2026-12-24', n: 1, cls: '' }] }]); }, date).then(async () => { await p.reload(); await p.waitForSelector('#cbig'); });
+  await show('2026-12-24'); await shows(p, '#cbig', '₪1,000.00'); await shows(p, '#cas', /₪300\.00 שמועדם היום/, 'the clock stands on 24 December');
+  await show('2026-12-23'); await shows(p, '#cbig', '₪1,300.00'); assert.doesNotMatch(await text(p, '#cas'), /שמועדם היום/);
+  await p.evaluate(async () => { const u = await Backend.uid(); await LocalFiles.setNote(u, 'cash', null); await LocalFiles.setNote(u, 'parents', null); }); await p.close();
+});
+
 /* calculators that are a tab inside another one: [topic, what runs] */
 const SH = ['חודש חישוב', 'סמל מוסד', 'שם מוסד', 'סוג כיתה', 'חודש תחולה', 'מקבילה/כיתה', 'מסלול', 'מגמה', '(1) מספר תלמידים', '(2) שעות לתלמיד', '(3) עלות שעה שבועית', 'סכום מחושב'];
 const MH = ['חודש חישוב', 'חודש תחולה', 'סמל מוטב', 'סמל מוסד', 'שם מוסד', 'קוד נושא', 'נושא', 'מספר יחידות', 'עלות', 'סכום מחושב', 'הפרש מחושב', 'תאור יחידה'];

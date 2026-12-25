@@ -59,8 +59,11 @@ test('payments out of the bank: the focus goes to the button that undoes, and ba
     { accounts: [{ id: 'ac', name: 'חשבון ראשי', rows: [row('2026-11-02', 'העברה מאלמוג רותם', 100), row('2026-11-05', 'העברה להסעות דקל', -4200)], manual: null, line: 0 }], plan: [], commits: [], end: 'school', parents: false, rate: '100' }]);
   await S.show(p, 'parents'); await p.click('[data-qt=pay]'); await p.waitForSelector('#pbs');
   await press('#pbs'); await at('#pbu'); await press('#pbu'); await at('#pbs');
+  /* held down: one press, not writing and undoing in turns. */
+  const hold = async (b, undo) => { await p.focus(b); for (let i = 0; i < 4; i++) { await p.keyboard.down('Enter'); await p.waitForTimeout(150); } await p.keyboard.up('Enter'); await at(undo); };
+  await hold('#pbs', '#pbu');
   await S.show(p, 'payments'); await p.evaluate(() => { const x = MosditPayments.owner().x; x.suppliers = [{ key: 'h', kind: 'supplier', name: 'הסעות דקל', id: '', address: '', bank: '', branch: '', account: '', iban: '' }]; x.pays = [{ key: '1', sid: 'h', month: '2026-11', amount: '4200', ref: '', on: true, filed: '' }]; x.month = '2026-11'; });
-  await p.click('[data-pt=bank]'); await p.waitForSelector('#sbs'); await press('#sbs'); await at('#sbu'); await press('#sbu'); await at('#sbs');
+  await p.click('[data-pt=bank]'); await p.waitForSelector('#sbs'); await press('#sbs'); await at('#sbu'); await press('#sbu'); await at('#sbs'); await hold('#sbs', '#sbu');
 });
 test('a repeating task: after undoing the mark the focus is on the task', async () => {
   await p.evaluate(() => MosditApp.putTask({ kind: 'task', src: 'self', done: false, ts: 1, key: 'k1', name: 'דיווח שעות', due: '2026-12-31', rep: 'month' }));
