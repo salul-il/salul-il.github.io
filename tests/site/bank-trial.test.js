@@ -18,7 +18,7 @@ const note = (k, v) => p.evaluate(async ([k, v]) => { const u = await Backend.ui
 const cash = accounts => ({ accounts: accounts.map((a, i) => ({ id: 'a' + i, manual: null, line: 0, ...a })), plan: [], commits: [], end: 'cal', parents: false, rate: '100', supp: false, suppDay: '10' });
 const main = async (s = '#main') => (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
 const start = async (accounts, body = '') => { await note('cash', accounts ? cash(accounts) : null); await note('banktrial', null); await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'banktrial');
-  await p.evaluate(b => { const e = document.querySelector('#ctxBody'); if (e.value !== b) { e.value = b; e.onchange(); } }, body); await p.waitForSelector('#bt-f'); };
+  await p.evaluate(b => { window.MosditScope.choose(b); }, body); await p.waitForSelector('#bt-f'); };
 const pairs = (accounts, names = []) => p.evaluate(([a, n]) => window.MosditBankTrial.pairs(a, n).map(x => [x.from.name, x.to.name, x.amount, x.sure]), [accounts, names]);
 
 const ONE = { name: 'עו״ש ראשי', ...A, rows: moves(1000, [['2026-01-05', 'משרד החינוך', 9000], ['2026-02-01', 'העברה לחשבון גיוס', -2500], ['2026-03-01', 'משכורות', -4000], ['2026-12-28', 'שכירות', -500]]) };
