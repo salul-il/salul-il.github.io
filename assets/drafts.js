@@ -22,7 +22,9 @@ const main=()=>document.querySelector('#main'),copy=o=>JSON.parse(JSON.stringify
 
 /* ---------- keeping ---------- */
 const safe=v=>typeof v==='string'?LONG.test(v)?'':v:Array.isArray(v)?v.map(safe):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!k.startsWith('__')).map(([k,x])=>[k,safe(x)])):v;
-function write(){try{const j=uid&&Object.keys(D).length?JSON.stringify({uid,d:Object.fromEntries(Object.entries(D).map(([k,x])=>[k,{...x,o:safe(x.o)}]))}):'';
+/* the sample institution keeps nothing, and what the user typed on a real screen of the same tab waits there meanwhile */
+const none=()=>window.MosditDemo&&MosditDemo.on;
+function write(){if(!none())try{const j=uid&&Object.keys(D).length?JSON.stringify({uid,d:Object.fromEntries(Object.entries(D).map(([k,x])=>[k,{...x,o:safe(x.o)}]))}):'';
   if(j&&j.length<MAX)sessionStorage.setItem(KEY,j);else sessionStorage.removeItem(KEY)}catch(e){}}
 /* the fields under root, without the private ones */
 function fields(root){const o=app.formState(root);root.querySelectorAll(PRIVATE).forEach(e=>{delete o[app.fieldKey(e)]});return o}
@@ -93,9 +95,9 @@ window.MosditDrafts=Object.freeze({
   /* a: what app.js lends: formState, fieldKey, route, toast */
   init(a){app=a},
   /* what a refresh left, only for the user who typed it */
-  start(u){if(u&&u===uid&&Object.keys(D).length)return write();D={};uid=u;try{const x=JSON.parse(sessionStorage.getItem(KEY)||'null');if(x&&u&&x.uid===u&&x.d&&typeof x.d==='object')D=x.d;else sessionStorage.removeItem(KEY)}catch(e){}},
+  start(u){if(u&&u===uid&&Object.keys(D).length)return write();D={};uid=u;if(!none())try{const x=JSON.parse(sessionStorage.getItem(KEY)||'null');if(x&&u&&x.uid===u&&x.d&&typeof x.d==='object')D=x.d;else sessionStorage.removeItem(KEY)}catch(e){}},
   /* stay: the system locked itself. What was typed stays in memory only, for the same user */
-  reset(stay){if(stay&&cur)snap(cur);if(!stay){D={};uid=null}cur=null;asking=null;pass=false;touched.clear();try{sessionStorage.removeItem(KEY)}catch(e){}},
+  reset(stay){if(stay&&cur)snap(cur);if(!stay){D={};uid=null}cur=null;asking=null;pass=false;touched.clear();if(!none())try{sessionStorage.removeItem(KEY)}catch(e){}},
   any:()=>Object.keys(D).length>0,
   track,fields,mark,saved,guard,hold,leave
 });
