@@ -55,6 +55,8 @@ select t.ok((select count(*)>0 from net.sent), 'the emails go out also when the 
 set client_min_messages=warning;
 
 -- a run that did not happen
+-- due two hours ago, whatever the time is now: a run that is late by less than ten minutes is not counted as missed
+update cron.job set schedule=to_char(now() at time zone 'UTC' - interval '2 hours','FMMI FMHH24')||' * * *' where jobname='mosdit-task-reminders';
 delete from public.job_log where job='mosdit-task-reminders' and outcome<>'on';
 select t.back('mosdit-task-reminders','3 days'); select public.job_watch();
 select t.ok((t.last('mosdit-task-reminders')).outcome='missed' and (t.last('mosdit-task-reminders')).runs=3, 'three days without it: three missed runs in one line');
