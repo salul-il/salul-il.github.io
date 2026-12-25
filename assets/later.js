@@ -9,7 +9,7 @@
 
    data-screen="ofek": a large file that only that screen uses. It is downloaded when the screen is opened, and no other file may
    use it (with data-for as well, only the files of that data-for). Before that, a page that has been open for more than a minute
-   asks which version the site has now, so that a new file never joins an old page.
+   asks which version the site has now, so that a new file never joins an old page. A page from the cache asks at once.
 
    MosditLater.has(id) nothing is missing for this screen, apart from the files of everyone.
    MosditLater.open(id,f,fail) runs f when the files of everyone and of this screen are here. fail(true): there is a new version,
@@ -41,7 +41,7 @@ const old=()=>(failed||files.some(f=>f.ran))&&Date.now()-opened>OLD;
 async function start(){
   if(busy||!left().length)return;
   if(old())return tellFailed();
-  busy=true;failed=false;if(!files.some(f=>f.ran))files.forEach(f=>{f.hinted=false});hint();
+  busy=true;failed=false;await sure;if(!files.some(f=>f.ran))files.forEach(f=>{f.hinted=false});hint();
   try{for(let f;f=left()[0];)await load(f)}
   catch(e){busy=false;failed=true;return tellFailed()}
   busy=false;const w=waiting;waiting=[];onfail=[];
@@ -52,8 +52,16 @@ const ready=()=>!busy&&!left().length,when=f=>{if(ready())f();else waiting.push(
 /* fail: called when the files could not be loaded. The next run() or start() tries again from the file that failed */
 function run(f,fail){if(ready())return f();waiting.push(f);if(fail)onfail.push(fail);start()}
 /* The address of a file gives its newest content. errors.js knows its version, and says it when it is asked for again */
-const MINE=+(/\?v=(\d+)/.exec((document.querySelector('script[src*="assets/errors.js"]')||{}).src)||[])[1],FRESH=6e4;
-async function current(){if(Date.now()-opened<FRESH)return true;window.MOSDIT_BUILD=0;await add(`assets/errors.js?v=${MINE}&now=${Date.now()}`);return window.MOSDIT_BUILD===MINE}
+const MINE=+(/\?v=(\d+)/.exec((document.querySelector('script[src*="assets/errors.js"]')||{}).src)||[])[1],FRESH=6e4,WAIT=5000;
+const ask=async()=>{window.MOSDIT_BUILD=0;await add(`assets/errors.js?v=${MINE}&now=${Date.now()}`);return window.MOSDIT_BUILD};
+const current=async()=>Date.now()-opened<FRESH||await ask()===MINE;
+/* A page that the browser took from its cache (a tab that was put to sleep and returns, or a visit some minutes after the last)
+   comes with the first files of its own version, and may be older than the files that still have to arrive. So it asks before
+   them, and is loaded again, once. Without an answer (no network, or a slow one) the site goes on as usual. */
+const cached=()=>{const n=performance.getEntriesByType('navigation')[0];return !n||!n.transferSize};
+const sure=cached()?Promise.race([ask(),pause(WAIT).then(()=>MINE)]).then(b=>{
+  if(!(b>MINE))return;try{const s=sessionStorage;if(+s.fresh===b)return;s.fresh=b}catch(e){return}
+  location.reload();return new Promise(()=>{})},()=>{}):null;
 const missing=id=>files.filter(f=>!f.ran&&f.screens.includes(id));
 function open(id,f,fail){run(async()=>{
   try{if(missing(id).length&&!await current())return fail(true);for(const x of missing(id))await load(x)}catch(e){return fail()}
