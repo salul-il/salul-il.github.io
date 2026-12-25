@@ -232,7 +232,9 @@ function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
 
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
 /* what is marked for payment, by month, in agorot: {'2027-01': 125000} */
-const byMonth=()=>P.pays.reduce((o,p)=>{const a=agorot(p.amount);if(p.on&&a)o[p.month]=(o[p.month]||0)+a;return o},{});
+/* left: a date. Without what was marked as having left the bank until then, for a balance of that date that already holds it.
+   A month that was paid whole stays, with 0 */
+const byMonth=left=>P.pays.reduce((o,p)=>{const a=agorot(p.amount);if(p.on&&a)o[p.month]=(o[p.month]||0)+(left&&p.bk&&p.bd<=left?0:a);return o},{});
 window.MosditPayments={reset(){P=fresh();MosditSuppliersBank.reset()},owner:()=>({x:P,empty:!P.suppliers.length&&!P.pays.length,touch(){P.dirty=true}}),names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

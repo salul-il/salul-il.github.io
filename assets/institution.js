@@ -44,10 +44,10 @@ const VIEW={
     const R=S.map(s=>s.kids.reduce((o,k)=>{const a=MosditParents.account(s,k,now);o.total+=a.total;o.paid+=a.paid;o.open+=a.open;o.late+=a.late;if(a.late)o.n++;return o},{s,total:0,paid:0,open:0,late:0,n:0})),sum=k=>R.reduce((x,r)=>x+r[k],0);
     return kpis([[ils(sum('paid')/100),'שולם'],[ils(sum('open')/100),'עוד לא שולם'],[ils(sum('late')/100),sum('n')?`באיחור, ${n(sum('n'),'תלמיד אחד','תלמידים')}`:'באיחור']])+
       `<div class="scroll"><table><thead><tr><th>רשימה</th><th class="n">תלמידים</th><th class="n">חיובים</th><th class="n">שולם</th><th class="n">פתוח</th><th class="n">באיחור</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.s.name)}${r.s.year?', '+esc(r.s.year):''}</td><td class="n">${r.s.kids.length}</td>${['total','paid','open','late'].map(k=>`<td class="n${k==='late'&&r.late?' ch':''}">${ils(r[k]/100)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`+loose(all,'parents')},
-  sup({d,H}){const {ils}=H,o=MosditPayments.owner();let h='';
+  sup({d,H}){const {ils}=H,o=MosditPayments.owner(),all=MosditPayments.byMonth()[d.m]||0,gone=all-(MosditPayments.byMonth('9999-12-31')[d.m]||0);let h='';
     if(may('payments')){h+='<h3>תשלומים וקובץ מס״ב</h3>';
       h+=o.empty||!MosditScope.mine(o.x)?`<div class="empty"><p>${o.empty?'רשימת הספקים לא פתוחה עכשיו':'הרשימה הפתוחה עכשיו לא שייכת למוסד הזה'}. פרטי הבנק נשמרים רק בקובץ המוצפן שלך, ולכן פותחים אותו במסך התשלומים.</p><a class="btn g" href="#payments">לתשלומים</a></div>`
-        :kpis([[o.x.suppliers.length,'ספקים ומוטבים'],[ils((MosditPayments.byMonth()[d.m]||0)/100),'לתשלום החודש']])}
+        :kpis([[o.x.suppliers.length,'ספקים ומוטבים'],[ils(all/100),'לתשלום החודש'],...(gone?[[ils(gone/100),'מהם סומנו שיצאו מהבנק']]:[])])}
     if(may('expenses')&&d.req){const q=f=>{const l=d.req.rows.filter(f);return [l.length,ils(l.reduce((s,x)=>s+x.amount,0))]};
       h+=`<h3>אישורים והוצאות</h3><div class="scroll"><table><thead><tr><th>מצב</th><th class="n">בקשות</th><th class="n">סכום</th></tr></thead><tbody>${[['מחכות לאישור',x=>x.status==='submitted'],['הוצאות שאושרו ועוד לא שולמו',x=>x.kind==='expense'&&x.status==='approved'],['הוצאות ששולמו החודש',x=>x.kind==='expense'&&x.status==='paid'&&x.paid_on.slice(0,7)===d.m]].map(([t,f])=>{const [c,s]=q(f);return `<tr><td>${t}</td><td class="n">${c}</td><td class="n">${s}</td></tr>`}).join('')}</tbody></table></div>`}
     return h}

@@ -202,4 +202,66 @@ test('the page of the institution, when the site has it, repeats the figures of 
   await p.click('[data-it=sup]'); await has('#ib', '₪1,200.40', '₪800.10'); await body('');
 });
 
+/* ---------- the month goes on (version 1.44): what is recorded from the bank, the paid expense and the closing of the month ---------- */
+/* 15 December: supplier A was paid from the bank. 3,600.45 - 1,200.40 = 2,400.05 */
+const BANK2 = csv('bank2.csv', [['תאריך', 'תיאור', 'חובה', 'זכות', 'יתרה'], ['15/12/2026', 'ספק א', '1200.40', '', '2400.05']]);
+const estimate = async (dec, aug) => { await S.show(p, 'cash'); await p.click('[data-ct=fc]'); await p.selectOption('#cend', 'cal'); await has('#cbig', dec); await p.selectOption('#cend', 'school'); await has('#cbig', aug); await p.waitForTimeout(500); };
+test('a payment that already left the bank is not taken from the forecast once more', async () => {
+  await S.show(p, 'payments'); await p.click('[data-pt=list]'); await p.setInputFiles('#sx', PAY); await p.click('#iy');
+  await S.show(p, 'cash'); await p.click('[data-ct=bank]'); await p.setInputFiles('[data-f=file]', BANK2); await has('#main', '₪2,400.05'); await p.waitForTimeout(500);
+  await S.show(p, 'payments'); await p.click('[data-pt=bank]'); await p.waitForSelector('#sbd'); if (await p.inputValue('#sba') === '') await p.selectOption('#sba', { index: 1 });
+  await p.waitForSelector('#sbs'); assert.equal(await text('#sbs'), 'שמירת תנועה אחת'); assert.match(await text(), /15\/12\/2026 ספק א ₪1,200\.40/); await p.click('#sbs'); await p.waitForSelector('#sbu');
+  /* the bank has it and the forecast had it: the same estimate as before it was paid */
+  await estimate('₪2,099.95', '₪6,800.00'); await has('#main', '₪300.10');
+  assert.match(await report('2026-12'), /אומדן יתרה ל-31\/12\/2026 ₪2,099\.95/); await S.show(p, 'dashboard'); await p.waitForSelector('#bkb'); await p.click('#bkb'); await has('#bkt', '₪2,400.05'); await has('#bke', '₪2,099.95');
+  /* the month of the payments keeps its total, and a balance that is older than the movement still expects the payment */
+  assert.deepEqual(await p.evaluate(() => [MosditPayments.byMonth(), MosditPayments.byMonth('2026-12-15'), MosditPayments.byMonth('2026-12-14')]), [{ '2026-12': 150050 }, { '2026-12': 30010 }, { '2026-12': 150050 }]);
+  await p.evaluate(c => { MosditPayments.owner().x.inst = c; }, CA); await body('i:' + CA); await S.show(p, 'institution'); await p.click('[data-it=sup]'); await has('#ib', '₪1,500.50', '₪1,200.40'); await body('');
+  /* everything left: the forecast says so, and does not say that no payments are open */
+  await p.evaluate(() => MosditPayments.owner().x.pays.forEach(y => { y.bk = y.bk || 'x'; y.bd = y.bd || '2026-12-15'; })); await S.show(p, 'cash'); await p.click('[data-ct=fc]');
+  assert.doesNotMatch(await text(), /אין עכשיו תשלומים טעונים/); assert.match(await text(), /₪1,500\.50 סומנו שכבר יצאו מהבנק/); await p.evaluate(() => MosditPayments.owner().x.pays.forEach(y => { if (y.bk === 'x') { delete y.bk; delete y.bd; } }));
+});
+
+test('a deposit that is recorded for a pupil changes every screen by the same sum', async () => {
+  /* 500 of 10 December for the third pupil of A, who is late by 400: late 1,150, open 4,050.03, and 100 less are still to come */
+  await S.show(p, 'parents'); await p.click('[data-qt=pay]'); await p.waitForSelector('#pbk'); if (await p.inputValue('#pba') === '') { await p.selectOption('#pba', { index: 1 }); }
+  await p.waitForSelector('#pbk [data-r]', { state: 'attached' }); for (const d of await p.locator('#pbk details').all()) await d.evaluate(x => { x.open = true; });
+  const r = p.locator('#pbk tr', { hasText: '500.00' }).filter({ hasText: '10/12/2026' }); await r.locator('select').selectOption('other'); await r.locator('input').fill('תלמיד לדוגמה 3 · ז1'); await p.click('#pbs'); await p.waitForSelector('#pbu'); await p.waitForTimeout(500);
+  await p.click('[data-qt=st]'); await has('#main', '₪1,150.00', '₪4,050.03'); await p.click('[data-qt=fol]'); await has('#main .res', '4 משפחות', '₪1,150.00');
+  await body('i:' + CA); assert.match(await report(), /תשלומי הורים באיחור: ₪1,150\.00/); await S.show(p, 'institution'); await p.click('[data-it=par]'); await has('#ib', '₪1,150.00', '₪4,050.03', '4 תלמידים');
+  await body(''); assert.match(await report(), /תשלומי הורים באיחור: ₪1,900\.00/); await estimate('₪2,099.95', '₪6,700.00');
+});
+
+test('a paid expense enters the yearly budget once, with one sum on every screen', async () => {
+  /* maintenance: 30,500.35 + 640.30 = 31,140.65 of 30,000. All: 59,701.40 + 640.30, and 480,578.60 - 640.30 are left */
+  await body('i:' + CA); await S.show(p, 'orgbudget'); await p.waitForSelector('[data-pr]'); await has('#opd', '₪640.30'); assert.doesNotMatch(await text('#opd'), /800\.10|1,200\.40/);
+  await p.selectOption('[data-pt]', 'p.2'); await p.check('[data-pc]'); await p.click('[data-pb]'); await has('#ol', '₪479,938.30'); assert.equal(await text('[data-p="2.actual"]'), '₪31,140.65'); await p.waitForTimeout(500);
+  await report(); assert.deepEqual((await row('#mr table', 'אחזקה')).slice(1, 5), ['₪30,000.00', '₪31,140.65', '₪0.00', '₪-1,140.65']);
+  assert.deepEqual((await row('#mr table', 'סה״כ')).slice(1, 5), ['₪550,000.00', '₪60,341.70', '₪9,720.00', '₪479,938.30']); assert.deepEqual((await row('#mr table', 'הוצאות ששולמו בנובמבר 2026')).slice(1), ['1', '₪640.30']);
+  await S.show(p, 'institution'); await p.click('[data-it=bud]'); await has('#ib', '₪479,938.30', '₪60,341.70'); await body('');
+  await report(); assert.equal((await row('#mr table', A))[4], '₪479,938.30'); assert.equal((await row('#mr table', B))[4], '₪100,000.00');
+});
+
+test('the closing of the month says what the screens say, for each institution', async () => {
+  const line = async id => plain(await p.locator(`li:has([data-mk="${id}"])`).innerText()), open = async m => { await S.show(p, 'monthly'); await p.click('[data-mv=close]'); await p.waitForSelector('.mclose'); await p.selectOption('#mcm', m); await p.waitForSelector('.mclose'); await S.settle(p); };
+  await body('i:' + CA); await open('2026-11');
+  assert.match(await line('req'), /חלקי בקשה אחת מחכה לאישור\. הוצאה אחת אושרה ועוד לא שולמה/); assert.match(await line('abs'), /חלקי 3 שעות בלי החלטה/); assert.match(await line('par'), /נקלט 2 תשלומים/);
+  await open('2026-12'); assert.match(await line('par'), /נקלט נרשם תשלום אחד/);
+  await body('i:' + CB); await open('2026-12'); assert.match(await line('par'), /חסר יש חיובים לחודש הזה/); await open('2026-11'); assert.match(await line('par'), /נקלט 2 תשלומים/); assert.doesNotMatch(await line('abs'), /3 שעות/); assert.match(await line('req'), /נקלט אין בקשה/);
+  await body(''); await open('2026-11'); assert.match(await line('par'), /נקלט 4 תשלומים/); assert.match(await line('bank'), /נקלט יש תנועות לכל החודש/); await p.click('[data-mv=report]');
+});
+
+test('the class lists of the office have the pupils of the roster', async () => {
+  await S.show(p, 'students'); await p.setInputFiles('#sx', ROSTER); await p.click('#iy'); await p.waitForSelector('#sl table'); await has('#main', 'ז1 (3)', 'ח1 (2)');
+  await p.click('[data-st=office]'); await p.waitForSelector('#ogo'); await p.selectOption('[data-o=kind]', 'list'); await p.selectOption('[data-o=cls]', '*'); await p.click('#ogo'); await p.waitForSelector('#ltr article');
+  assert.deepEqual(await p.$$eval('#ltr article', l => l.map(a => a.querySelectorAll('tbody tr').length)), [3, 2]); await p.click('#ltb');
+});
+
+test('a file that is dropped gives the same figure as in its own screen', async () => {
+  const drop = async (f, kind) => { await p.evaluate(() => MosditFiles.reset()); await S.show(p, 'file-drop'); await p.setInputFiles('#fdi', [f]); await p.waitForSelector('#fdl [data-id]'); await S.settle(p); if (kind) await p.selectOption('[data-fk]', kind); await p.click('[data-fgo]'); };
+  await drop(MITAR); await has('#mft', '₪23,000.55');
+  /* the headings of this one are not those of the ministry, so it is asked and not guessed */
+  await drop(SACAL, 'sacal'); await has('#bsf', '₪2,063.28');
+});
+
 test('no errors in the browser', async () => S.clean());
