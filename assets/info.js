@@ -94,7 +94,7 @@ function edit(m,x,back){
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
-const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים','file-drop':'קליטת קבצים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
+const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',parts:'רכיב לפי חודש',menu:'התאמת התפריט',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים','file-drop':'קליטת קבצים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
   ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
@@ -117,7 +117,7 @@ function infoPage(m){
   draw()}
 
 /* ---------- help: the guide, by screen, and the questions. Only parts of screens that this user can open ---------- */
-const inGuide=x=>x.data.group==='guide',usable=x=>!x.data.go||(x.data.go==='admin'?admin():MosditApp.canOpen(x.data.go));
+const inGuide=x=>x.data.group==='guide',usable=x=>!x.data.go||(x.data.go==='admin'?admin():x.data.go==='members'?MosditMembers.has():MosditApp.canOpen(x.data.go));
 let helpTab='',helpWord='',helpAt='';
 function helpPage(m){
   const item=x=>{const d=x.data;return `<details class="faq" data-h="${esc(x.key)}"><summary>${esc(d.q)}${exposed(x)}</summary><p>${esc(d.a).replace(/\n/g,'<br>')}</p>${list(d.steps).length?`<ol class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}${d.tip?`<p class="note"><b>כדאי לדעת:</b> ${esc(d.tip)}</p>`:''}${noteOf(x)}${d.go||admin()?`<div class="row">${d.go?`<a class="btn g" href="#${esc(d.go)}">פתיחת המסך</a>`:''}${tools(x)}</div>`:''}</details>`};
@@ -199,7 +199,8 @@ function head(m){
       const live=['admin','account','activity','support','license','members'].includes(key);
       if(x.data.text&&!live){l.dataset.was=l.textContent;l.textContent=x.data.text}
       box=document.createElement('div');box.dataset.infoHead=key;box.className='info-head';
-      const g=of('faq').find(y=>inGuide(y)&&y.data.go===key&&usable(y));
+      /* a tab may have a guide of its own, by its key. It links to the screen, because a tab has no address */
+      const G=of('faq').filter(y=>inGuide(y)&&usable(y)),g=G.find(y=>y.key==='faq:g-'+key)||G.find(y=>y.data.go===key);
       box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||g||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${g?'<a class="btn g" href="#help" data-gd>איך משתמשים</a>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
       const b=box.querySelector('button');if(b)b.onclick=()=>{const p=box.querySelector('.panel');p.hidden=!p.hidden;b.setAttribute('aria-expanded',!p.hidden)};
       const gd=box.querySelector('[data-gd]');if(gd)gd.onclick=()=>{helpAt=g.key};
