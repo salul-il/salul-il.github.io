@@ -268,6 +268,14 @@ const EXAMPLES = {
     });
     /* 750 of 1000 is 75%. Only the part that passed its budget needs a decision */
     assert.deepEqual(r, [75, null, [[1, 'אחזקה: חריגה של ₪100 מהתקציב. לאשר תוספת או לצמצם.']]]);
+    /* spent to the last agora: 0 is left in each part and in all of them, and nothing is over. Plain sums miss it by a hair, up or down */
+    const x = await p.evaluate(() => {
+      const spent = [['1999.71', '7079.43', '6022.14'], ['0.10', '0.20'], ['1760.17', '1823.35', '1212.24', '2711.52']], amount = ['15101.28', '0.30', '7507.28'], item = v => ({ name: 'פריט', supplier: '', plan: '', actual: v });
+      const b = { name: 'דוגמה', year: '2026', frame: '22608.86', parts: amount.map((v, i) => ({ name: 'חלק ' + i, amount: v })), acts: spent.map((l, i) => ({ part: 'חלק ' + i, items: l.map(item) })) };
+      const s = window.OrgBudget.summary(b), M = window.MosditMonthly, [o] = M.budgets([b], { names: null }, '2026-05');
+      return { left: s.parts.map(q => q.left), all: s.left, free: s.free, part: o.parts.map(M.percent), decide: M.decisions({ body: { one: true }, bud: [o], tasks: [], late: 0 }, v => v.toFixed(2), d => d).map(d => [d.now, d.t]) };
+    });
+    assert.deepEqual(x, { left: [0, 0, 0], all: 0, free: 0, part: ['100%', '100%', '100%'], decide: [0, 1, 2].map(i => [0, `חלק ${i}: נוצלו או תוכננו 100% מהתקציב, ונשארו 0.00.`]) });
   },
   async expenses(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },
   async upkeep(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },

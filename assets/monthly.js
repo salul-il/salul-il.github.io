@@ -14,6 +14,7 @@ function clean(d){const o=x=>x&&typeof x==='object'?x:{},p=fresh(),tx=v=>String(
   for(const [k,x] of Object.entries(o(d.text)))if(o(x).add||o(x).note)p.text[k]={add:tx(x.add),note:tx(x.note)};
   return p}
 let D=null,gen=0,mo='';
+const r2=v=>Math.round(v*100)/100;
 const same=(a,b)=>String(a||'').trim()===String(b||'').trim();
 const shift=(m,n)=>{const [y,x]=m.split('-').map(Number),d=new Date(Date.UTC(y,x-1+n,1));return d.toISOString().slice(0,7)};
 const monthName=m=>new Date(m+'-01T00:00:00Z').toLocaleDateString('he-IL',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -30,7 +31,7 @@ const inBody=(b,name)=>!b.names||b.names.some(n=>same(n,name));
 /* the budgets of the year: the one chosen at the top, or the one the month is in (a school year, or a calendar year) */
 function budgets(all,b,m){
   const sy=MosditScope.schoolYear(),ty=MosditScope.taxYear(),[y,x]=m.split('-').map(Number),school=sy||(ty?0:MosditCohort.schoolYear(new Date(y,x-1,1))),tax=ty||(sy?0:y);
-  return all.filter(o=>!o.draft&&inBody(b,o.name)&&(school&&OrgBudget.yearNum(o.year)===school||tax&&same(o.year,tax))).map(o=>{const s=OrgBudget.summary(o),actual=s.parts.reduce((n,p)=>n+p.actual,0);
+  return all.filter(o=>!o.draft&&inBody(b,o.name)&&(school&&OrgBudget.yearNum(o.year)===school||tax&&same(o.year,tax))).map(o=>{const s=OrgBudget.summary(o),actual=r2(s.parts.reduce((n,p)=>n+p.actual,0));
     return {name:o.name,year:o.year,budget:s.split,actual,left:s.left,over:s.frame>0?Math.max(0,-s.free):0,frame:s.frame,parts:s.parts.map(p=>({name:p.name,budget:p.budget,actual:p.actual,left:p.left}))}})}
 const yearKey=y=>OrgBudget.yearNum(y)||String(y).trim();   // the same year, however its marks are typed
 /* spent and planned together, as a share of the budget */
@@ -88,7 +89,7 @@ function sheet(d,P,txt,{esc,ils}){
   const pill=([t,c])=>`<span class="pill ${c}">${t}</span>`,neg=v=>v<0?' class="n ch"':' class="n"';
   let h=`<header><h2>דוח חודשי: ${esc(d.body.title)}</h2><p>${esc(monthName(d.m))}${P.to.trim()?' · אל: '+esc(P.to):''} · הופק ב-${show(d.today)}</p></header>`;
   h+=`<section><h3>מה דורש החלטה</h3>${own.length||auto.length?`<ul class="mdec">${own.map(t=>`<li>${pill(['להחלטה','st-pending'])} ${esc(t)}</li>`).join('')}${auto.slice(0,room).map(x=>`<li>${pill(x.now?['דחוף','st-blocked']:['לשים לב','st-pending'])} ${esc(x.t)} <a class="noprint" href="#${x.to}">למסך</a></li>`).join('')}</ul>${auto.length>room?`<p class="note">ועוד ${auto.length-room} נושאים, שמפורטים במסכים עצמם.</p>`:''}`:`<p>${bare(d)?'עוד לא הוזנו נתונים שהדוח נבנה מהם. ממלאים תקציב, יתרת בנק או מסמכים במסכים שלהם, והדוח יתמלא לבד.':'לא נמצא דבר שדורש החלטה בנתונים שבמערכת.'}</p>`}</section>`;
-  if(on('budget')){const B=d.bud||[],one=B.length===1,R=one?B[0].parts:B,mix=new Set(B.map(b=>yearKey(b.year))).size>1,sum=k=>R.reduce((s,x)=>s+x[k],0);
+  if(on('budget')){const B=d.bud||[],one=B.length===1,R=one?B[0].parts:B,mix=new Set(B.map(b=>yearKey(b.year))).size>1,sum=k=>r2(R.reduce((s,x)=>s+x[k],0));
     h+=`<section><h3>${PARTS.budget}${one?` <small>${esc(B[0].name)}, ${esc(B[0].year)}</small>`:''}</h3>${no('budget')||(R.length?`<div class="scroll"><table><thead><tr><th>${one?'חלק':'מוסד'}</th><th class="n">תקציב</th><th class="n">בוצע</th><th class="n">מתוכנן שעוד לא בוצע</th><th class="n">נשאר</th><th class="n">נוצל או תוכנן</th></tr></thead><tbody>${R.slice().sort((a,b)=>(a.left<0?a.left:0)-(b.left<0?b.left:0)).slice(0,MAX.budget).map(x=>`<tr><td>${esc(x.name)}${one||!mix?'':', '+esc(x.year)}</td><td class="n">${ils(x.budget)}</td><td class="n">${ils(x.actual)}</td><td class="n">${ils(x.budget-x.left-x.actual)}</td><td${neg(x.left)}>${ils(x.left)}</td><td class="n">${percent(x)}</td></tr>`).join('')}</tbody>
       ${mix?'':`<tfoot><tr><td>סה״כ</td><td class="n">${ils(sum('budget'))}</td><td class="n">${ils(sum('actual'))}</td><td class="n">${ils(sum('budget')-sum('left')-sum('actual'))}</td><td class="n">${ils(sum('left'))}</td><td class="n">${percent({budget:sum('budget'),left:sum('left')})}</td></tr></tfoot>`}</table></div>${mix?'<p class="note">אין שורת סיכום, כי התקציבים הם לשנים שונות.</p>':''}${rest(R.length,MAX.budget,one?'חלקים':'מוסדות')}`:'<p class="note">אין תקציב שנתי לשנה הזו. <a class="noprint" href="#orgbudget">למילוי התקציב</a></p>')}</section>`}
   if(on('bank')){const k=d.bank,Q=k&&k.P;
