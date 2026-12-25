@@ -70,4 +70,38 @@ test('signing out while the files are still loading, and a direct link to a scre
   await c.close();
 });
 
+test('the files that load later are asked for only when the first screen is there, and no part of it is missing in silence', async () => {
+  const later = new Set(list().filter(x => x.later).map(x => '/' + x.file)), isLater = u => later.has(new URL(u).pathname);
+  const c = await S.context(), p = await S.signIn(c, user);
+  /* a refresh of a signed-in user: the user's data is asked for before the files */
+  const asked = []; c.on('request', r => asked.push(r.url())); await p.reload({ waitUntil: 'commit' }); await S.loaded(p);
+  const first = asked.findIndex(isLater); assert.ok(first > 0); assert.ok(asked.slice(0, first).some(u => /\/rest\/v1\/items/.test(u)), 'the files came before the data');
+  assert.match(await p.locator('#nav .ver').textContent(), /^גרסה \d/);
+  /* the files do not arrive: the first screen says what was not checked. The choice at the top does not break a screen that waits */
+  let blocked = true; await c.route(S.HOME + 'assets/**', r => blocked && isLater(r.request().url()) ? r.abort() : r.fallback());
+  await p.reload(); await p.waitForSelector('#attn [role=alert] button'); assert.match(await p.locator('#attn').innerText(), /לא נבדק מה דורש טיפול/); assert.equal(await p.locator('#nav .ver').textContent(), 'גרסאות המערכת');
+  await p.evaluate(() => { location.hash = 'payments'; }); await p.waitForSelector('#main > [role=alert]'); await p.selectOption('#ctxYear', { index: 2 }); await p.selectOption('#ctxYear', { index: 0 });
+  assert.match(await p.locator('#main').innerText(), /המסך לא נטען/);
+  /* back on the line soon after: everything comes by itself */
+  await p.evaluate(() => { location.hash = 'dashboard'; }); await p.waitForSelector('#attn [role=alert] button');
+  blocked = false; await p.evaluate(() => dispatchEvent(new Event('online'))); await S.loaded(p); await S.settle(p); assert.equal(await p.locator('#attn [role=alert]').count(), 0);
+  /* back after a long time: there may be a new version, so files are not added to the old page, and the button refreshes it */
+  blocked = true; await p.reload(); await p.waitForSelector('#attn [role=alert] button'); await c.clock.setFixedTime(new Date('2026-12-24T11:00:00+02:00')); blocked = false;
+  await p.evaluate(() => { window.same_ = true; dispatchEvent(new Event('online')); }); await S.settle(p); assert.equal(await p.evaluate(() => window.MosditLater.done), false);
+  await p.click('#attn [role=alert] button'); await p.waitForFunction(() => !window.same_ && window.MosditLater && window.MosditLater.done);
+  S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/Failed to load resource|preload/.test(x))); await c.close();
+});
+
+test('a file that the server does not have is reported to the admin, and a download that hangs offers a refresh', async () => {
+  const c = await S.context({ realClock: true }), p = await S.signIn(c, user), count = async () => (await S.server.root.query("select coalesce(sum(hits),0)::int n from public.client_errors where place like 'calcs.js%'")).rows[0].n, was = await count();
+  await c.route(S.HOME + 'assets/calcs.js**', r => r.fulfill({ status: 404, body: '' })); await p.reload(); await p.waitForSelector('#attn [role=alert] button');
+  for (let i = 0; i < 50 && await count() === was; i++) await p.waitForTimeout(100);
+  assert.equal(await count(), was + 1);
+  await c.close();
+  const d = await S.context({ realClock: true }), q = await S.signIn(d, user); await d.route(S.HOME + 'assets/calcs.js**', () => {});
+  await q.goto(S.HOME + '#loan', { waitUntil: 'commit' }); await q.reload({ waitUntil: 'commit' }); await q.waitForSelector('#main [role=status]');
+  await q.waitForSelector('#main [role=status] button', { timeout: 25000 }); assert.match(await q.locator('#main').innerText(), /נמשכת יותר מהרגיל/);
+  S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/Failed to load resource|preload/.test(x))); await d.close();
+});
+
 test('nothing failed in the browser', () => S.clean());

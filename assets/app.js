@@ -182,7 +182,7 @@ function renderNav(){
   const list=seenCats(open),own=ownField;
   Scope.draw();
   $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+(list.some(own)?'<hr>':'')+View.nav(a)+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+MosditDemo.link('sub')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>גרסה ${esc(version())}</a>`;
+    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+MosditDemo.link('sub')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>${version()?'גרסה '+esc(version()):'גרסאות המערכת'}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
@@ -227,8 +227,13 @@ function dashboard(m){
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
-  MosditLater.run(()=>{if(m.isConnected&&m.querySelector('#attn'))dashLater(m)});
+  dashWait(m);
 }
+function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.querySelector('#attn');
+  if(!MosditLater.done)box().innerHTML='<p class="note" role="status">בודק מה דורש טיפול…</p>';
+  const ask=()=>MosditLater.run(()=>{const b=box();if(!b)return;drawn=true;b.innerHTML='';dashLater(m)},()=>{const b=box();if(!b)return;
+    b.innerHTML=`<div class="empty" role="alert">חלק מהמסך הראשי לא נטען, ולכן לא נבדק מה דורש טיפול. ${NOT_LOADED}</div>`;b.querySelector('button').onclick=()=>again(ask)});
+  ask()}
 /* the parts of the dashboard that come from files that load later. They are added when they come, so the dashboard does not wait */
 function dashLater(m){
   MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:S.items,tasks:tasks()});
@@ -523,15 +528,19 @@ function budgetPage(m,t,tab){
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
 const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
-window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.run(()=>{MosditDocs.init(H());MosditNewYear.init(H())});
+window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.when(()=>{MosditDocs.init(H());MosditNewYear.init(H());const v=$('#nav .ver');if(v)v.textContent='גרסה '+version()});
 /* Screens whose code is all in the files that load first. Every other screen waits for the files that load later */
 const AT_ONCE=['dashboard','support','license'],atOnce=id=>AT_ONCE.includes(id)||id.startsWith('cat-')||MosditInfo.has(id);
+const NOT_LOADED='כדאי לבדוק את החיבור לאינטרנט. אם הוא תקין, לנסות שוב בעוד כמה דקות. <button class="btn g" type="button">ניסיון נוסף</button>';
+const again=f=>MosditLater.old?location.reload():f();
+const SLOW=20000;                                      // a download may hang without failing
 function wait(m,id){
   const here=()=>m.isConnected&&(location.hash.slice(1)||'dashboard')===id;
-  m.innerHTML='<p class="note" role="status">טוען את המסך…</p>';
+  m.innerHTML='<p class="note" role="status">טוען את המסך…</p>';const line=m.firstChild;
+  setTimeout(()=>{if(!line.isConnected||!here())return;line.innerHTML='הטעינה נמשכת יותר מהרגיל. אפשר להמתין, או לרענן את הדף. <button class="btn g" type="button">רענון הדף</button>';line.querySelector('button').onclick=()=>location.reload()},SLOW);
   MosditLater.run(()=>{if(here()&&!document.body.classList.contains('locked'))route()},()=>{if(!here())return;
-    m.innerHTML='<div class="empty" role="alert">המסך לא נטען. כדאי לבדוק את החיבור לאינטרנט. <button class="btn g" type="button">ניסיון נוסף</button></div>';
-    m.querySelector('button').onclick=()=>wait(m,id)})}
+    m.innerHTML='<div class="empty" role="alert">המסך לא נטען. '+NOT_LOADED+'</div>';
+    m.querySelector('button').onclick=()=>again(()=>wait(m,id))})}
 function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave(id);renderNav();if(opening&&opening.topic!==id)opening=null;
   /* a fresh <main> on every screen, so listeners of the previous calculator do not stay attached */
   const old=$('#main'),m=old.cloneNode(false);old.replaceWith(m);
@@ -561,7 +570,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
 const FOLLOW=['institution','absence','people','cash','parents','monthly','funds','docs','orgbudget','scenarios','timetable','search'];
-function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else{redraw();Scope.watch($('#main'),id)}}
+function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else if(MosditLater.done||atOnce(id)){redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
 function arrived(m){menu(false);

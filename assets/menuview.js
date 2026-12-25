@@ -33,7 +33,7 @@ const urgent=()=>hidden().filter(t=>hot.has(t.id)).map(t=>({id:t.id,name:t.name,
 const n=(k,one,many)=>k===1?one:k+' '+many;
 /* only for screens that are hidden, so whoever hid nothing pays nothing */
 async function check(){const g=gen,out=new Map();
-  if(hidden().length)await new Promise(MosditLater.run); // the checks belong to files that load later
+  if(hidden().length&&!await new Promise(ok=>MosditLater.run(()=>ok(true),()=>ok(false))))return false; // the checks belong to files that load later
   if(g!==gen)return false;
   for(const t of hidden()){
     try{const w=MosditAttention.text(await MosditAttention.of(t.id,uid,app.items()));if(g!==gen)return false;if(w)out.set(t.id,w)}catch(e){if(g!==gen)return false;if(hot.has(t.id))out.set(t.id,hot.get(t.id))}}

@@ -22,6 +22,8 @@ function report(e,text,place){
   const m=words(e,raw),k=m+place;
   if(!seen.has(k)&&seen.size<MAX){seen.add(k);send(place,m)}
   return true}
+/* a file of the site that the server does not have (assets/later.js) */
+function missing(src){const p=file(src)+':0:0',k='missing'+p;if(!seen.has(k)&&seen.size<MAX&&!document.body.classList.contains('locked')){seen.add(k);send(p,'Error: file not found')}}
 function send(place,m){try{Promise.resolve(window.Backend.logClientError(ver(),screen(),place,m)).catch(()=>{})}catch(e){}}
 /* The database failed: only its code. Left out: a refusal, a message of our own, an expired sign-in, and a file of supabase/ that was not run yet. */
 const EXPECTED=/^(42501|P0001|42P01|42703|42883|PGRST(116|2\d\d|3\d\d))$/;
@@ -83,5 +85,5 @@ async function recent(){try{const t=Date.now()-864e5;return new Set((await windo
 /* a line on the admin's dashboard */
 function notice(at){if(!at||!window.MosditAuth.isAdmin())return;
   recent().then(n=>{if(n&&at.isConnected)at.insertAdjacentHTML('beforebegin',`<p class="note" data-faults>ביממה האחרונה נרשמו תקלות אצל משתמשים ${n===1?'במסך אחד':`ב-${n} מסכים`}. <a href="#errors">לרשימה</a></p>`)})}
-window.MosditErrors=Object.freeze({page,failed,server,recent,notice});
+window.MosditErrors=Object.freeze({page,failed,server,missing,recent,notice});
 })();
