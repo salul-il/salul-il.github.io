@@ -30,7 +30,9 @@ const MODS=['payees','team','budgets','transfers','schedule','pupils','myschedul
 /* waiting: what two-factor would open. A manager sees every teacher's hours in the timetable, so „my hours” is not for managers */
 const has=id=>MODS.includes(id)&&S.on&&(S.need_2fa&&S.waiting.includes(id)||orgsOf(id).length>0);
 const can=(id,org)=>orgsOf(id).some(o=>o.id===org);
-const reset=()=>{run++;S=OFF;view={};window.MosditOrgMoney.reset();window.MosditOrgSchool.reset()};
+/* what the other files of the shared screens hold in memory. One that did not load holds nothing, and must not stop the sign-out */
+const forget=()=>['MosditOrgMoney','MosditOrgSchool'].forEach(k=>{if(window[k])window[k].reset()});
+const reset=()=>{run++;S=OFF;view={};forget()};
 
 const names=d=>d.f.filter(x=>!x[4]).map(x=>x[0]),secret=d=>d.f.filter(x=>x[4]).map(x=>x[0]);
 const today=()=>{const x=new Date();return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')};
@@ -64,7 +66,7 @@ const boss={
       $('#vew').textContent=!asked?'המחיקה דורשת שני אנשים: אחד מבקש, ומנהל נוסף מאשר תוך 14 ימים.':mine?`ביקשת למחוק ב-${day}. הבקשה מחכה לאישור של מנהל נוסף, ועד אז דבר לא נמחק.`:`יש בקשה למחוק הכול, של ${asked.by||'מנהל אחר'}, מ-${day}. אישור שלך מוחק מיד.`};look();
     $('#vec').onclick=()=>act($('#ve'),async()=>{await Backend.vaultEraseCancel(O.id);toast('הבקשה בוטלה')}).then(look);
     $('#ve').onsubmit=ev=>{ev.preventDefault();const n=$('#vne').value;act($('#ve'),async()=>{if(!asked){await Backend.vaultEraseAsk(O.id,n);$('#vne').value='';toast('הבקשה נרשמה. מנהל נוסף צריך לאשר');return}
-      const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);window.MosditOrgMoney.reset();window.MosditOrgSchool.reset();await done()}).then(look)}}};
+      const c=await Backend.vaultErase(O.id,n);toast(`נמחקו ${c} כרטיסים`);forget();await done()}).then(look)}}};
 
 function screen(mod,m,t,H){
   const {esc,toast}=H,d=DEF[mod],pay=mod==='payees',G=window.MosditPayGuard;
