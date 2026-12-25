@@ -2,7 +2,7 @@
    for a minute it sends every request as a visitor. What is saved once the network is back is saved, and a session that is over at the
    server still ends. All the data is invented. */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js'), { PASSWORD } = require('./supabase-stub');
 let S, all;
 before(async () => { S = await H.open(); all = await H.modules(S.server); });
 after(async () => { if (S) await S.stop(); });
@@ -33,4 +33,20 @@ test('a visitor who is refused is not sent again', async () => {
   const c = await S.context(), p = await c.newPage(); let n = 0; await p.goto(S.HOME); await p.waitForSelector('#v-login:not([hidden])');
   c.on('request', r => { if (/\/rest\/v1\/items/.test(r.url()) && r.method() === 'POST') n++; });
   assert.notEqual(await put(p, 'v'), 'saved'); assert.ok(n < 2); await c.close();
+});
+test('what one user sent as a visitor is not sent again for the next user of the page', async () => {
+  const c = await S.context({ realClock: true }), a = await S.server.addUser({ modules: all }), b = await S.server.addUser({ modules: all }), p = await S.signIn(c, a);
+  let go, came; const free = new Promise(r => { go = r; }), asked = new Promise(r => { came = r; }), auth = [];
+  await c.route(/rpc\/submit_setup_request/, async r => { if (r.request().method() === 'OPTIONS') return r.fallback(); auth.push(r.request().headers().authorization); if (auth.length === 1) { came(); await free; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"42501","message":"permission denied for function submit_setup_request"}' }); } return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: 'null' }); });
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#v-login:not([hidden])'); await S.settle(p);
+  await p.evaluate(() => { window.late = Backend.submitSetupRequest([{ name: 'של הראשון' }]).then(() => 'sent', e => e.message); }); await asked;
+  await p.waitForFunction(() => window.turnstile.o); await p.fill('#li-email', b.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]'); await p.waitForSelector('#app:not([hidden])'); await S.loaded(p); await S.settle(p); go(); const said = await p.evaluate(() => window.late);
+  assert.equal(auth.length, 1, said); await c.close();
+});
+/* the real clock, for the tries of the library */
+test('a computer that woke up after the quiet time, without a network, locks at once', async () => {
+  const c = await S.context({ realClock: true }), p = await S.signIn(c, await S.server.addUser({ modules: all })); await S.show(p, 'dates');
+  await c.route(/\/auth\/v1\//, r => r.request().method() === 'OPTIONS' ? r.fallback() : r.abort());
+  await p.evaluate(() => { const D = Date.now.bind(Date); Date.now = () => D() + 3 * 36e5; }); const t = Date.now(); await p.keyboard.press('Shift');
+  await p.waitForSelector('#v-login:not([hidden])', { timeout: 90000 }); assert.ok(Date.now() - t < 3000, 'locked after ' + (Date.now() - t)); await c.close();
 });
