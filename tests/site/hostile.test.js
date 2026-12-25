@@ -135,7 +135,7 @@ test('text from the server', async () => {
       if (who === boss) { await S.show(p, 'members'); for (const v of await p.locator('#mo option').evaluateAll(o => o.map(x => x.value))) { await p.selectOption('#mo', v); await settle(p); await found(p, bad); } }
       if (who === user) { await S.show(p, 'delete-data'); await p.click('#wipe'); await found(p, bad); await p.locator('dialog button').first().click(); }
       if (who === admin) for (const id of ['', '#aud', '#asup', '#aerr', '#asig', '#apk', '#aval']) {
-        await S.show(p, 'dashboard'); await S.show(p, 'admin'); await p.waitForSelector('.urow'); if (id) await p.click(id); else for (const b of await p.locator('.urow button').all()) if (await b.isVisible()) { await b.click(); break; }
+        await S.show(p, 'dashboard'); await S.show(p, 'admin'); await p.waitForSelector('.urow'); if (id) await p.click(id); else for (const b of await p.locator('.urow button:not([data-s])').all()) if (await b.isVisible()) { await b.click(); break; }
         await settle(p); await found(p, bad);
         if (id === '#aud') { await p.fill('#xf-code', 'ABCD2345'); await p.click('#xf-go'); await settle(p); await found(p, bad); }
         await press(p, 'admin', bad, id); if (id) continue;
