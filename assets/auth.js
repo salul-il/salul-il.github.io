@@ -191,7 +191,7 @@ async function doEvaluate(){
   isAdmin=pr.role==='admin';profile=pr;
   $('#adminLink').hidden=!isAdmin;
   await unlock();
-  if(isAdmin){MosditSignins.checkin();MosditLater.run(()=>{if(!isAdmin)return;MosditAdmin.refreshBadge();MosditAccountData.adminBadge()})}
+  if(isAdmin){MosditLater.run(()=>{if(!isAdmin)return;MosditSignins.checkin();MosditAdmin.refreshBadge();MosditAccountData.adminBadge()})}
 }
 
 async function fillName(){

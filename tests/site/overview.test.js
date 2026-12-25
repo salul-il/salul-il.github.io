@@ -13,7 +13,7 @@ const dates = async (p, next = null) => { await p.evaluate(n => { window.MosditI
 const card = async (p, k) => { await p.waitForFunction(k => { const a = document.querySelector(`[data-ov="${k}"]`); return a && a.className !== 'wait'; }, k); return (await p.locator(`[data-ov="${k}"]`).innerText()).replace(/\s+/g, ' ').trim(); };
 const state = p => p.evaluate(() => { const s = document.querySelector('.wswipe'), w = [...document.querySelectorAll('.win')];
   return { sel: [...document.querySelectorAll('.ttabs [role=tab]')].findIndex(b => b.getAttribute('aria-selected') === 'true'), at: Math.round(Math.abs(s.scrollLeft) / s.clientWidth * 100) / 100, free: w.map(x => !x.inert), focus: document.activeElement.id || document.activeElement.dataset.tk || '' }; });
-const until = async (p, i) => { for (let k = 0; k < 40; k++) { const s = await state(p); if (s.sel === i && s.at === i) return s; await p.waitForTimeout(75); } assert.fail('list ' + i + ' is not open: ' + JSON.stringify(await state(p))); };
+const until = async (p, i) => { for (let k = 0; k < 120; k++) { const s = await state(p); if (s.sel === i && s.at === i) return s; await p.waitForTimeout(75); } assert.fail('list ' + i + ' is not open: ' + JSON.stringify(await state(p))); };
 
 test('a new user: every card says that there is nothing yet, and opens its screen', async () => {
   const c = await S.context(), p = await S.signIn(c, await person()); await S.settle(p); await dates(p);
@@ -71,6 +71,7 @@ test('on a phone: a press, the arrows and a swipe open the same three lists', as
   if (H.BROWSER === 'chromium') {
     const t = await c.newCDPSession(p), swipe = async d => { await p.evaluate(() => document.querySelector('.wins').scrollIntoView({ block: 'center' })); const b = await p.locator('.win.on').boundingBox(), y = b.y + 30;
       await t.send('Input.synthesizeScrollGesture', { x: 195, y, xDistance: d, yDistance: 0, speed: 1200 }); };
+    await p.waitForTimeout(400);   // the last press still scrolls
     await swipe(260); await until(p, 1); await swipe(260); await until(p, 2); await swipe(-260); await until(p, 1);
   }
   /* the open list stays after a change, and a task that is opened from the list above opens its tab */

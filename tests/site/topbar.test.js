@@ -8,6 +8,8 @@ const INSTS = [inst('111111', 'תלמוד תורה <b>דוגמה</b> עם שם �
 before(async () => { S = await H.open(); all = await H.modules(S.server); user = await S.server.addUser({ modules: all, max_institutions: 5, institutions: INSTS }); });
 after(async () => { if (S) await S.stop(); });
 const names = p => p.$$eval('dialog.bodies .pk-i', l => l.map(b => b.dataset.v));
+/* the open registry has nothing about the invented numbers */
+const registry = c => c.route('https://data.gov.il/**', r => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"success":true,"result":{"records":[]}}' }));
 const chosen = p => p.getAttribute('#ctxBody', 'value');
 
 for (const width of [320, 390, 768, 901, 1000, 1366])
@@ -49,11 +51,11 @@ test('the list of bodies: search by a part of a name, by a code and by the numbe
 
 test('before an institution was added: the button is there, and leads to adding one', async () => {
   const c = await S.context({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), p = await S.signIn(c, { ...await S.server.addUser({ role: 'admin', modules: all }), admin: true });
-  assert.match(await p.innerText('#ctxBody'), /בחירת גוף/); await p.click('#ctxBody'); assert.match(await p.innerText('dialog.bodies'), /עוד לא נוספו מוסדות/);
+  await registry(c); assert.match(await p.innerText('#ctxBody'), /בחירת גוף/); await p.click('#ctxBody'); assert.match(await p.innerText('dialog.bodies'), /עוד לא נוספו מוסדות/);
   await p.click('dialog.bodies a'); await p.waitForSelector('#da'); await p.fill('#dac', '444444'); await p.fill('#dan', 'מוסד חדש'); await p.click('#da button');
   await p.waitForFunction(() => /כל הגופים/.test(document.querySelector('#ctxBody').textContent)); await S.body(p, 'i:444444'); assert.match(await p.innerText('#ctxBody'), /מוסד חדש/); await c.close();
   /* a user whose license allows institutions, and one who cannot have any */
-  const d = await S.context(), q = await S.signIn(d, await S.server.addUser({ modules: all, max_institutions: 1 })); await q.click('#ctxBody'); await q.click('dialog.bodies a'); await q.waitForSelector('#li-add');
+  const d = await S.context(), q = await S.signIn(d, await S.server.addUser({ modules: all, max_institutions: 1 })); await registry(d); await q.click('#ctxBody'); await q.click('dialog.bodies a'); await q.waitForSelector('#li-add');
   await q.fill('[data-i=code]', '555555'); await q.fill('[data-i=name]', 'מוסד יחיד'); await q.click('#li-add button'); await q.waitForSelector('#li-add', { state: 'detached' }); await S.body(q, 'i:555555'); await d.close();
   const e = await S.context(), r = await S.signIn(e, await S.server.addUser({ modules: all, max_institutions: 0 })); assert.equal(await r.locator('#ctxBody').count(), 0); assert.equal(await r.locator('#ctxYear').count(), 1); await e.close(); S.clean();
 });
