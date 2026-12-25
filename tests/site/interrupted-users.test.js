@@ -38,3 +38,9 @@ test('a new topic that was sent twice, or again after a lost answer, opens on it
     const l = await rows(u, 'topic'); assert.equal(l.length, 1); assert.equal(await p.evaluate(() => location.hash), '#t-' + l[0].key); assert.equal(await p.locator('#main h1').innerText(), 'נושא לדוגמה'); await c.close();
   }
 });
+test('signing out while the sample is open in this tab leaves nothing that was typed before it', async () => {
+  const c = await S.context({ realClock: true }), p = await S.signIn(c, await user()); p.on('dialog', d => d.accept());
+  await S.show(p, 'staff'); await p.fill('[data-i="0"][data-c=n]', 'הוקלד קודם'); await p.waitForTimeout(60); await p.goto(S.HOME + '?demo=1#dashboard'); await p.waitForSelector('.demobar'); await p.waitForSelector('#main h1'); await S.loaded(p);
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#v-login:not([hidden])');
+  assert.ok(!(await p.evaluate(() => JSON.stringify({ ...sessionStorage }))).includes('הוקלד קודם')); await c.close();
+});

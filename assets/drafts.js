@@ -97,7 +97,7 @@ window.MosditDrafts=Object.freeze({
   /* what a refresh left, only for the user who typed it */
   start(u){if(u&&u===uid&&Object.keys(D).length)return write();D={};uid=u;if(!none())try{const x=JSON.parse(sessionStorage.getItem(KEY)||'null');if(x&&u&&x.uid===u&&x.d&&typeof x.d==='object')D=x.d;else sessionStorage.removeItem(KEY)}catch(e){}},
   /* stay: the system locked itself. What was typed stays in memory only, for the same user */
-  reset(stay){if(stay&&cur)snap(cur);if(!stay){D={};uid=null}cur=null;asking=null;pass=false;touched.clear();if(!none())try{sessionStorage.removeItem(KEY)}catch(e){}},
+  reset(stay){if(stay&&cur)snap(cur);if(!stay){D={};uid=null}cur=null;asking=null;pass=false;touched.clear();try{sessionStorage.removeItem(KEY)}catch(e){}}, // also in the sample: signing out leaves nothing in the tab
   any:()=>Object.keys(D).length>0,
   track,fields,mark,saved,guard,hold,leave
 });
