@@ -58,5 +58,7 @@ test('the window follows the focus when a press moves it out of sight', async ()
   await S.show(p, 'cash'); await tab('התחייבויות'); await enter(p.locator('#main tr button', { hasText: 'עריכה' }).last()); let at = await place(); assert.equal(at.id, 'kn'); assert.ok(at.seen);
   await S.show(p, 'scenarios'); await enter(p.locator('#sa')); at = await place(); assert.equal(at.tag, 'INPUT'); assert.ok(at.seen);
   /* but a page that was scrolled by hand stays where it was put */
-  await S.show(p, 'cash'); await tab('התחייבויות'); await p.focus('#main h2, #main button'); await p.mouse.move(600, 500); await p.mouse.wheel(0, 700); await p.waitForTimeout(200); const y = await p.evaluate(() => scrollY); await p.evaluate(() => document.querySelector('#main').append(document.createElement('i'))); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => scrollY), y);
+  await S.show(p, 'cash'); await tab('התחייבויות'); await p.focus('#main h2, #main button'); await p.mouse.move(600, 500); await p.mouse.wheel(0, 700);
+  const y = await p.evaluate(async () => { for (let was = -1; was !== scrollY;) { was = scrollY; await new Promise(r => setTimeout(r, 200)); } return scrollY; });   // Safari's engine is still gliding after the wheel stopped
+  await p.evaluate(() => document.querySelector('#main').append(document.createElement('i'))); await p.waitForTimeout(150); assert.equal(await p.evaluate(() => scrollY), y);
 });

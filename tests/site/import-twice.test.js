@@ -163,7 +163,7 @@ test('scenarios and absences: the amounts that are written, and the whole list, 
   await p.fill('#fp', 'Sisma-Bduya-9'); await p.setInputFiles('#fu', g); await answer(true); await wait('#toast', /הגיבוי נטען/); assert.equal(await end(), '2026-12-03'); S.clean();
 });
 
-test('an invoice does not replace what was typed before the file was chosen', async () => {
+test('an invoice does not replace what was typed before the file was chosen', { skip: H.BROWSER !== 'chromium' && 'no PDF in this browser' }, async () => {
   const q = await C.newPage(); await q.setContent('<div dir="rtl" style="font:20px Arial"><p>דפוס הדוגמה בע"מ</p><p>תאריך: 14/12/2026</p><p>חשבונית מס מספר 20418</p><p>סה"כ לתשלום: 1,770.00</p></div>'); const buffer = await q.pdf(); await q.close();
   await fresh('expenses'); await p.locator('#main [data-t=expense]').click(); await p.waitForSelector('#rf #ff'); await p.fill('#fv', '1500');
   await p.setInputFiles('#ff', { name: 'i.pdf', mimeType: 'application/pdf', buffer }); await wait('#fm', /זוהה/);

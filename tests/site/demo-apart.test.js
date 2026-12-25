@@ -16,7 +16,7 @@ const browser = p => p.evaluate(async () => {
   o.bases = (await indexedDB.databases()).map(d => d.name).sort();
   const db = await new Promise((y, n) => { const r = indexedDB.open('mosdit-files'); r.onsuccess = () => y(r.result); r.onerror = () => n(r.error); });
   const rows = await new Promise(y => { const r = db.transaction('files').objectStore('files').getAll(); r.onsuccess = () => y(r.result); }); db.close();
-  for (const r of rows) o.files[r.id] = r.ts + ' ' + r.uid + ' ' + await r.blob.text();
+  for (const r of rows) o.files[r.id] = r.ts + ' ' + r.uid + ' ' + await (r.blob || new Blob([r.buf])).text();   // a private window of Safari keeps the bytes
   return o;
 });
 

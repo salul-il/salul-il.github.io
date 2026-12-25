@@ -1,5 +1,5 @@
 /* What was found by looking at every screen as a customer does (work 26): on paper, in the list of saved calculations and in the yearly budget. */
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),{open,modules}=require('./harness.js');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),{open,modules,BROWSER}=require('./harness.js');
 let S,p;
 before(async()=>{S=await open();const u=await S.server.addUser({modules:await modules(S.server),max_institutions:3,license_until:'2099-01-01',institutions:[{code:'900001',name:'בית ספר לדוגמה'}]});
   p=await S.signIn(await S.context(),u);await p.evaluate(fs.readFileSync(path.join(__dirname,'../../assets/demo-data.js'),'utf8'));
@@ -7,7 +7,7 @@ before(async()=>{S=await open();const u=await S.server.addUser({modules:await mo
 after(()=>S&&S.stop());
 const pages=async()=>(await p.pdf({format:'A4'})).toString('latin1').match(/\/Type\s*\/Page\b/g).length;
 
-test('a screen that is printed on its side has no empty page before it or after it',async()=>{
+test('a screen that is printed on its side has no empty page before it or after it',{skip:BROWSER!=='chromium'&&'no PDF in this browser'},async()=>{
   await S.show(p,'absence');await p.locator('#main .btabs button:visible').nth(1).click();await S.settle(p);assert.equal(await pages(),2,'the month of absences: its table is as wide as the page on its side, and the note under it goes to the next one');
   await S.show(p,'timetable');await p.locator('#main .btabs button:visible').nth(4).click();await S.settle(p);assert.equal(await pages(),3,'the timetable, two days on a page')});
 

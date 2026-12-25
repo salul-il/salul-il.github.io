@@ -10,7 +10,9 @@ const person = () => S.server.addUser({ modules: all, max_institutions: 2, licen
 /* bad: {name of a note: how many reads of it fail}. how: the read itself, or the content that was read */
 const FAULT = () => { window.bad = {}; window.how = 'get'; const G = IDBObjectStore.prototype.get, T = Blob.prototype.text, hit = k => { const n = String(k).split(':')[2]; if (!(window.bad[n] > 0)) return false; window.bad[n]--; window.failed = (window.failed || 0) + 1; return true; };
   IDBObjectStore.prototype.get = function (k) { if (window.how === 'get' && hit(k)) throw new DOMException('could not read', 'UnknownError'); const r = G.call(this, k);
-    if (window.how === 'text') r.addEventListener('success', () => { if (r.result && r.result.blob && hit(k)) r.result.blob.text = () => Promise.reject(new DOMException('gone', 'NotReadableError')); }); return r; }; };
+    if (window.how === 'text') r.addEventListener('success', () => { const o = r.result; if (!o || !(o.blob || o.buf) || !hit(k)) return;
+      if (o.buf) { delete o.buf; o.blob = {}; }   // a private window of Safari keeps the bytes
+      o.blob.text = () => Promise.reject(new DOMException('gone', 'NotReadableError')); }); return r; }; };
 const kept = (p, n) => p.evaluate(async n => { const b = window.bad; window.bad = {}; try { return JSON.stringify(await LocalFiles.getNote(await Backend.uid(), n)); } finally { window.bad = b; } }, n);
 /* every text and number of the first copy is still there */
 const leaves = t => { const o = []; (function w(x) { if (x && typeof x === 'object') Object.values(x).forEach(w); else if (typeof x === 'string' && x.length > 5) o.push(x); })(JSON.parse(t)); return o; };
