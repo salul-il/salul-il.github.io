@@ -67,9 +67,9 @@ function readRows(list,rows,xlDate,uid,show,free=[]){const R={add:[],same:0,diff
 
 /* ---------- the tab ---------- */
 let edit=null,note='';
-/* data: what is shown for the chosen body. keep: everything. put and cut work on both */
-function tab(b,{data,keep,put,cut,again:redraw,store,go,H,today,where,money,dmy,uid}){
-  const $=s=>b.querySelector(s),{ils,toast}=H,docs=fromDocs(H.items('docs')),L=data.commits;
+/* data: what is shown for the chosen body. keep: everything. put and cut work on both. scope and files: see board() in cashflow.js. into: {name} of the institution, when the list is on the server */
+function tab(b,{scope:MosditScope,files,data,keep,put,cut,again:redraw,store,go,into,H,today,where,money,dmy,uid}){
+  const $=s=>b.querySelector(s),{ils,toast}=H,docs=fromDocs(files),L=data.commits;
   const e=edit||{type:'lease',freq:'1',after:'ask',before:BEFORE},src=e.doc&&docs.find(d=>d.key===e.doc);
   const opt=(o,cur)=>Object.entries(o).map(([k,n])=>`<option value="${k}" ${k===String(cur)?'selected':''}>${Array.isArray(n)?n[0]:n}</option>`).join('');
   const names=window.MosditPayments?[...new Set(MosditPayments.names())]:[],free=docs.filter(d=>MosditScope.mine(d.own)&&!keep.commits.some(c=>c.doc===d.key));
@@ -94,7 +94,7 @@ function tab(b,{data,keep,put,cut,again:redraw,store,go,H,today,where,money,dmy,
      <p class="note">שום התחייבות לא נכנסת לתחזית לבד. מוסיפים אותה בלשונית „צפוי להיכנס ולצאת”. ${wait?`<button class="link" type="button" id="kg">${wait===1?'הצעה אחת מחכה':wait+' הצעות מחכות'} שם</button>`:''}</p>
      <div class="row"><button class="btn g" type="button" id="kd">הורדה לאקסל</button></div>`:'<div class="empty">עוד לא נרשמו התחייבויות. רושמים כאן שכירות, חוזים, ביטוחים והלוואות, כדי לא לפספס מועד חידוש.</div>'}</div><div class="sec panel" id="kin"></div>`;
   const cells=c=>[TYPES[c.type][0],c.name,dmy(c.end)||'',c.amount||'',c.amount?FREQ[c.freq]:'',dmy(c.pay)||''];
-  MosditIntake.box($('#kin'),{id:'kx0',title:'קליטת התחייבויות מאקסל',note:'שורה לכל חוזה, ביטוח, שכירות או הלוואה. שום דבר לא נכנס לתחזית לבד.',what:'מרשם התחייבויות',file:'התחייבויות לדוגמה',unit:'התחייבויות',head:['סוג','עם מי ועל מה','סיום או חידוש','סכום (₪)','כל כמה זמן','התשלום הקרוב'],cols:FROM,need:[['name']],
+  MosditIntake.box($('#kin'),{id:'kx0',...(into?{into}:{}),title:'קליטת התחייבויות מאקסל',note:'שורה לכל חוזה, ביטוח, שכירות או הלוואה. שום דבר לא נכנס לתחזית לבד.',what:'מרשם התחייבויות',file:'התחייבויות לדוגמה',unit:'התחייבויות',head:['סוג','עם מי ועל מה','סיום או חידוש','סכום (₪)','כל כמה זמן','התשלום הקרוב'],cols:FROM,need:[['name']],
     sample:[['שכירות','דוגמה: מבנה ברחוב הדוגמה','31/08/2027',AFTER.ask,90,12000,FREQ[1],'01/01/2027']],read:r=>readRows(L,r,H.xlDate,uid,cells,keep.commits.filter(c=>!L.includes(c)&&!MosditScope.bodyOf(c))),
     take:N=>{const was=JSON.stringify(keep.commits);const by=new Map(keep.commits.map((x,i)=>[x.id,i]));N.forEach(c=>{const i=by.get(c.id);if(i===undefined)return keep.commits.push(Object.assign(c,MosditScope.mark()));const o=keep.commits[i];keep.commits[i]=Object.assign(c,MosditScope.mine(o)?MosditScope.kept(o):MosditScope.mark())});edit=null;redraw();return()=>{keep.commits=JSON.parse(was);redraw()}}},H);
   const again=(focus,text)=>{note=text||'';go('com');const f=document.querySelector(focus);if(f)f.focus({preventScroll:focus==='#kh'?false:true});note=''};
@@ -128,5 +128,5 @@ function tab(b,{data,keep,put,cut,again:redraw,store,go,H,today,where,money,dmy,
 const isDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v));
 const load=l=>(Array.isArray(l)?l:[]).filter(c=>c&&typeof c==='object'&&c.id&&typeof c.name==='string'&&Object.hasOwn(TYPES,c.type)&&Object.hasOwn(FREQ,c.freq)&&Object.hasOwn(AFTER,c.after)
   &&Number.isInteger(c.before)&&c.before>=0&&c.before<=3650&&(!c.end||isDay(c.end))&&(!c.pay||isDay(c.pay)));
-window.MosditCommit={tab,readRows,load,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
+window.MosditCommit={TYPES,tab,readRows,load,offers,line,state,due,fromDocs,FREQ,reset(){edit=null;note=''},leave(){edit=null}};
 })();

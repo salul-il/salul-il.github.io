@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the whole database from the files in supabase/ on an EMPTY local PostgreSQL 17 and runs supabase/tests.
+# Builds the whole database from the files in supabase/ on an EMPTY local PostgreSQL 17 and runs supabase/tests. Needs node.
 # Uses the usual PG* variables. Refuses anything that is not a local address, so it can never touch the real project.
 # The files and their order are in supabase/install-order.txt.
 #   --keep             only build the database, for the browser tests in tests/site
@@ -63,5 +63,6 @@ for f in $(awk '$1 == "upgrade" && /no change/ { print $2 }' $LIST); do
 done
 scripts/test-access.sh --built
 for t in isolation secrets limits errors together exports setup-request content docs signins my-devices keepalive mail packages weekly jobs member-access org-leave; do run -f "supabase/tests/$t.sql"; done
+PGDATABASE=$DB node supabase/tests/vault_test.mjs
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."

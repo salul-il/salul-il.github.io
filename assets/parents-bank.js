@@ -121,13 +121,15 @@ const key=p=>typeof p.b==='string'&&p.b?{b:p.b.slice(0,60),...(typeof p.bc==='st
 
 /* the account of another institution is never taken by itself: the same body, one that has no body, or the association of the two */
 const fit=(a,x)=>{const B=MosditScope.bodyOf;return !B(a)||!B(x)||B(a)===B(x)||(!a.inst||!x.inst)&&a.amuta===x.amuta};
-/* ---------- screen ---------- */
+/* ---------- screen ----------
+   org: a list that an institution shares on the server (org-work.js). There the movements come only from a file that is chosen here,
+   because the accounts of the browser may be of another body. */
 let V=null; // what is chosen here for one list, until sign-out: {id, acc, from, file, msg, undo}
 async function panel(el,o){
-  const {set,sets,id,H,uid,save}=o,{esc,toast}=H,$=q=>el.querySelector(q),money=a=>H.ils(a/100),dmy=d=>d.split('-').reverse().join('/'),iso=MosditLicense.todayIL();
-  if(!V||V.id!==set.id)V={id:set.id};
+  const {set,sets,id,H,uid,save,org=false,key=set.id}=o,{esc,toast}=H,$=q=>el.querySelector(q),money=a=>H.ils(a/100),dmy=d=>d.split('-').reverse().join('/'),iso=MosditLicense.todayIL();
+  if(!V||V.id!==key)V={id:key};
   const v=V,L=window.LocalFiles;let data=null;
-  try{data=id&&L&&L.available()?await L.getNote(id,'cash'):null}catch(e){}
+  try{data=!org&&id&&L&&L.available()?await L.getNote(id,'cash'):null}catch(e){}
   if(!el.isConnected||V!==v)return;
   const accs=(data&&Array.isArray(data.accounts)?data.accounts:[]).filter(a=>a&&(a.rows||[]).length&&MosditScope.mine(a)),same=accs.find(a=>MosditScope.bodyOf(a)===MosditScope.bodyOf(set));
   if(!v.file&&!accs.some(a=>a.id===v.acc))v.acc=(same||accs.find(a=>fit(a,set))||{}).id||'';
@@ -139,9 +141,9 @@ async function panel(el,o){
       return `<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${money(r.ag)}</td><td><select data-r="${i}" aria-label="תלמיד להפקדה מ-${esc(who)}"><option value="">לא לרשום</option>${r.opts.map((p,j)=>`<option value="${j}" ${g==='sure'&&!j?'selected':''}>${esc(label(p))}</option>`).join('')}<option value="other">תלמיד אחר…</option></select><input data-n="${i}" list="pbl" maxlength="440" autocomplete="off" placeholder="שם התלמיד" aria-label="שם התלמיד להפקדה מ-${esc(who)}" hidden><small data-s="${i}"></small></td><td>${esc(r.why)}</td></tr>`}).join('')}</tbody></table></div>${l.length>SHOW?`<p class="note">מוצגות ${SHOW} הראשונות מתוך ${l.length}. אחרי הרישום יופיעו הבאות.</p>`:''}`};
   const part=(g,title,open)=>{const n=G(g).length;return !n?'':open?`<h3>${title} <small class="note">${n}</small></h3>${table(g)}`:`<details><summary>${title} (${n})</summary>${table(g)}</details>`};
   el.innerHTML=`<div class="panel sec" id="pbk"><h2>תשלומים מתוך דף הבנק</h2>
-    <p class="note">המערכת מציעה למי שייכת כל הפקדה, לפי שם התלמיד או ההורה ולפי הסכום הפתוח. שום תשלום לא נרשם בלי לחיצה שלכם, והפקדה שנרשמה לא תוצע שוב. הכול נשאר בדפדפן הזה.</p>
+    <p class="note">המערכת מציעה למי שייכת כל הפקדה, לפי שם התלמיד או ההורה ולפי הסכום הפתוח. שום תשלום לא נרשם בלי לחיצה שלכם, והפקדה שנרשמה לא תוצע שוב. ${org?'התנועות ושמות המשלמים כפי שהם בדף הבנק נשארים בדפדפן הזה. לשרת עולה רק התשלום, עם סימון של ההפקדה בלי התיאור שלה.':'הכול נשאר בדפדפן הזה.'}</p>
     <div class="fl">${accs.length?`<label class="f">חשבון ממסך הבנקים<select id="pba">${v.acc||v.file?'':'<option value="" selected>בחירת חשבון</option>'}${accs.map(a=>`<option value="${esc(a.id)}" ${!v.file&&a.id===v.acc?'selected':''}>${esc(a.name)}</option>`).join('')}${v.file?`<option value="" selected>${esc(v.file.name)}</option>`:''}</select></label>`:''}<label class="f">${accs.length?'או קובץ אחר מהבנק':'קובץ מהבנק, אקסל או CSV'}<input id="pbf" type="file" accept=".xlsx,.xls,.csv"></label><label class="f">מתאריך<input id="pbd" type="date" value="${esc(v.from)}"></label></div>
-    ${accs.length?'':'<p class="note">דף בנק ששומרים ב<a href="#cash">מצב הבנקים ותחזית</a> יופיע כאן לבד, בלי לבחור קובץ בכל פעם.</p>'}
+    ${accs.length||org?'':'<p class="note">דף בנק ששומרים ב<a href="#cash">מצב הבנקים ותחזית</a> יופיע כאן לבד, בלי לבחור קובץ בכל פעם.</p>'}
     <p id="pbm" role="status">${esc(v.msg||'')}</p>${v.undo?'<div class="row"><button class="btn g" type="button" id="pbu">ביטול הרישום האחרון</button></div>':''}
     ${!R?rows.length?'<p class="note">קודם מוסיפים תלמידים.</p>':'':!R.rows.length?'<div class="empty">אין הפקדות חדשות לרישום מהתאריך הזה.</div>':`${set.charges.length?'':'<p class="note">עוד אין חיובים, ולכן אי אפשר להשוות את הסכומים.</p>'}
       ${part('sure','נמצא תלמיד, והסכום מתאים',true)}${part('pick','צריך לבחור',true)}${part('have','כנראה כבר נרשמו ביד')}${part('none','לא נמצא תלמיד')}

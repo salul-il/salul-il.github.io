@@ -274,6 +274,70 @@ table task_reminders, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table task_reminders, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_config, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_config, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_config, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_config, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_erasures, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_erasures, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_erasures, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_erasures, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_keys, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_keys, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_keys, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_keys, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_log, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_log, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_log, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_log, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_marks, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_marks, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_marks, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_marks, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_records, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_records, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_records, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_records, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_trash, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_trash, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_trash, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_trash, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function admin_answer_support
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
     yes: admin
@@ -582,6 +646,126 @@ function today_il
 function user_add_institution
     x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1
     yes: user admin
+function vault_before, a payee of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_before, a payee of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_bin, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_bin, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_delete, a payee of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_delete, a payee of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_erase, timetables of A1, asked by the owner
+    x: visitor pending blocked expired user half staff external owner owner1 other ended left removed admin1
+    yes: manager admin
+function vault_erase, timetables of B, asked by other
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function vault_erase_ask, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
+    yes: manager owner admin
+function vault_erase_ask, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function vault_erase_cancel, timetables of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
+    yes: manager owner admin
+function vault_erase_cancel, timetables of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function vault_erase_state, timetables of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
+    yes: manager owner admin
+function vault_erase_state, timetables of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function vault_history, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_history, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_key, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_key, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_list, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    sees 1: manager owner
+function vault_list, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    sees 1: other
+function vault_list, payees of A1 with a wrong secret
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_mine, own hours in A1
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_mine, own hours in B
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_open, a payee of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_open, a payee of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_people_list, A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_people_list, B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_people_set, staff in A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_people_set, staff in B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_restore, a payee of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    error: changed meanwhile: manager owner
+function vault_restore, a payee of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    error: changed meanwhile: other
+function vault_restore_see, a payee of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_restore_see, a payee of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_rewrap, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_rewrap, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function vault_save, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    error: bad request: manager owner
+function vault_save, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    error: bad request: other
+function vault_state
+    x: visitor
+    -: pending blocked expired user half staff external owner1 ended left removed admin1 admin
+    A1: manager
+    A,A1,A2: owner
+    B: other
+function vault_twins, payees of A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
+    yes: manager owner
+function vault_twins, payees of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
 function weekly_mail_active
     x: visitor
     false: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
@@ -653,4 +837,17 @@ closed signin_mail(jsonb,text,text[])
 closed signin_net(inet)
 closed support_guard()
 closed task_holder(text)
+closed vault_access(uuid,text)
+closed vault_bin_days()
+closed vault_bin_purge()
+closed vault_check(text,uuid,text,boolean)
+closed vault_erase_check(uuid,text,text)
+closed vault_erase_open(uuid,text)
+closed vault_fields()
+closed vault_marked(text,text)
+closed vault_modules()
+closed vault_note(uuid,text,text,uuid[])
+closed vault_pairs(uuid,uuid)
+closed vault_people_left()
+closed vault_seen(uuid,text,uuid)
 closed weekly_mail_switch(boolean)

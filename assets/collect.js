@@ -33,8 +33,8 @@ const told=c=>`${dmy(c.at)}, ${HOW[c.how]}: ${RES[c.res]}${c.by?' '+dmy(c.by):''
 /* ---------- screen ---------- */
 let V=null; // for one list, until sign-out: {id, cls, open, msg, undo}
 function panel(el,o){
-  const {set,H,uid,today,classes,save,letters}=o,{esc,toast}=H,$=q=>el.querySelector(q),money=a=>H.ils(a/100);
-  if(!V||V.id!==set.id)V={id:set.id,cls:'',open:'',msg:'',undo:null};const v=V;if(!classes.includes(v.cls))v.cls='';
+  const {set,key=set.id,H,uid,today,classes,save,letters}=o,{esc,toast}=H,$=q=>el.querySelector(q),money=a=>H.ils(a/100);
+  if(!V||V.id!==key)V={id:key,cls:'',open:'',msg:'',undo:null};const v=V;if(!classes.includes(v.cls))v.cls='';
   if(!set.kids.length||!set.charges.length){el.innerHTML='<div class="empty sec">קודם מוסיפים תלמידים וחיובים. אחר כך יופיעו כאן המשפחות שהמועד של התשלום שלהן עבר.</div>';return}
   const F=families(set,today).filter(f=>!v.cls||f.kids.some(k=>k.cls===v.cls)),G=g=>F.filter(f=>f.g===g),sum=l=>l.reduce((s,f)=>s+f.ag,0),now=[...G('broken'),...G('call')];
   const kids=f=>f.kids.map(k=>k.name+(k.cls?' · '+k.cls:'')).join(', '),name=f=>f.parent||kids(f),cur=F.find(f=>f.key===v.open);
@@ -66,5 +66,5 @@ function panel(el,o){
   $('#cox').onclick=async()=>{const N={broken:'הבטיחו, והתאריך עבר',call:'לפנות',wait:'בהמתנה'},x=$('#cos'),D=d=>d?new Date(d+'T12:00'):'';
     x.textContent=await MosditExport.file({what:'תשלומי הורים, מעקב גבייה',name:`מעקב גבייה ${today}.xlsx`,count:F.length,table:[['הורה','תלמידים','באיחור','מאז','מצב','פנייה אחרונה','איך','מה היה','הבטיחו עד'],...F.map(f=>[f.parent,kids(f),f.ag/100,D(f.since),N[f.g],D(f.last&&f.last.at),f.last?HOW[f.last.how]:'',f.last?RES[f.last.res]:'',D(f.last&&f.last.by)])]})?'הקובץ ירד. הוא לא מוצפן ויש בו שמות, אז שומרים אותו במקום מוגן.':'הקובץ לא ירד.'};
 }
-window.MosditCollect=Object.freeze({families,kept,forget,panel,reset(){V=null}});
+window.MosditCollect=Object.freeze({HOW,RES,families,kept,forget,panel,reset(){V=null}});
 })();

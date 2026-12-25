@@ -233,5 +233,7 @@ addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
 Object.assign(window.MosditCalcs,{people});
 /* roster(): the names in the list, for a screen that offers them, or null while the list is locked */
 const roster=()=>D?D.staff.map(c=>({id:c.id,name:c.name,...MosditScope.kept(c)})):null;
-window.MosditPeople={readStaff,reset,flush,clean,blank,contrib,roster,match,fits,alike,twins,join};
+/* a copy of the staff for org-vault.js, or null while the screen is locked */
+const list=()=>D&&D.staff.map(p=>({...p}));
+window.MosditPeople={list,readStaff,reset,flush,clean,blank,contrib,roster,match,fits,alike,twins,join};
 })();
