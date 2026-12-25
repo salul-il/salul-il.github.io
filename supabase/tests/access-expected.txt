@@ -558,6 +558,14 @@ function org_cancel_invite, of A1
 function org_cancel_invite, of B
     x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
     yes: other admin
+function org_covers, A1 today
+    x: visitor
+    -: pending blocked expired user half owner1 other ended left removed admin1 admin
+    true: staff external manager owner
+function org_covers, B today
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    true: other
 function org_invite, staff to A1
     x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
     yes: manager owner admin

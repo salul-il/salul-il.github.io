@@ -46,7 +46,7 @@
 
 ## סדר ההפעלה
 
-1. במסד: `supabase/orgs.sql`, אחריו `supabase/org-vault.sql`, ואז שוב `supabase/account-data.sql`. שום דבר עוד לא נדלק.
+1. במסד: `supabase/orgs.sql`, אחריו `supabase/org-vault.sql`, ואז שוב `supabase/account-data.sql`, ו-`supabase/next-year.sql` לפני התקנת הרכיב: בלעדיו שנה שעוד לא התחילה לא נשמרת. שום דבר עוד לא נדלק.
 2. שני סודות במנהל סיסמאות, כל אחד 43 תווים אקראיים, אותיות באנגלית וספרות בלבד.
 3. ב-Supabase, ‏Edge Functions, ‏Secrets:
    - `MOSDIT_VAULT_KEYS`: מזהה קצר, נקודתיים והסוד הראשון, למשל `2027a:…`

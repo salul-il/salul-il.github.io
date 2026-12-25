@@ -21,6 +21,7 @@ install requests           # needs orgs
 install save-once          # needs requests and support
 install org-vault          # needs orgs and account-data; the module stays closed until a license opens it
 install org-vault-pupils   # needs org-vault; nobody is allowed until a manager says so
+install next-year          # needs orgs; org-vault asks it before a year that did not start yet
 install limits             # needs requests
 install signins
 install my-devices         # needs signins

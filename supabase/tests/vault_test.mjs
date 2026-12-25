@@ -443,6 +443,25 @@ check('another site is refused',(await list('v_head','payees',A1,{origin:'https:
 check('no sign-in is refused',(await raw({headers:{origin:SITE}})).status===401);
 r=await fn(new Request('http://f/',{method:'OPTIONS',headers:{origin:SITE}}));check('the browser check passes for the site',r.status===204&&r.headers.get('access-control-allow-origin')===SITE);
 for(const q of [{},{action:'list',module:'__proto__',org:A1},{action:'list',module:'payees',org:"x' or 1=1"},{action:'open',module:'payees',org:A1,ids:['1'],why:'view'},{action:'open',module:'payees',org:A1,ids:[],why:'steal'},{action:'save',module:'payees',org:A1,rows:[null]},{action:'save',module:'payees',org:A1,rows:[]}])refused('bad request '+JSON.stringify(q).slice(0,60),await call('v_head',q),'bad request');
+/* ---- a year that did not start yet needs a license for it (M-157) ---- */
+{const d=new Date(db('select public.today_il()')+'T12:00Z'),y=d.getUTCFullYear()+(d.getUTCMonth()>=8?1:0)+1,first=`${y-1}-09-01`,HEB={2027:'תשפ״ז',2028:'תשפ״ח',2029:'תשפ״ט',2030:'תש״ץ',2031:'תשצ״א',2032:'תשצ״ב'}[y];
+ const V0={vid:'v1',hours:[7,7,7,7,7,4],classes:[{id:'c1',name:'ד1'}],staff:[],slots:{},acts:[]},plan={parts:[],acts:[]},was=db(`select license_until from public.orgs where id='${A}'`),until=x=>db(`update public.orgs set license_until=${x} where id='${A}'`);
+ const next={schedule:{data:{name:first},hidden:V0},budgets:{data:{name:HEB,draft:'1'},hidden:plan},pupils:{data:{name:'תלמיד לשנה הבאה',year:String(y)},hidden:{id:'000000018'}},fees:{data:{name:'nextyear1',title:'רשימה',year:HEB},hidden:{kids:[],charges:[],over:{}}}};
+ const save=(m,row,who='v_head',o=A1)=>call(who,{action:'save',module:m,org:o,rows:[row]}),all=()=>db('select count(*) from public.vault_records');
+ until(`'${first}'::date-1`);const n=all();
+ for(const m in next)refused('next year without a license for it: '+m,await save(m,next[m]),'license ends first');
+ refused('also as a calendar year',await save('budgets',{data:{name:String(y+1)},hidden:plan}),'license ends first');
+ refused('one row of the next year stops the others with it',await call('v_head',{action:'save',module:'schedule',org:A1,rows:[{data:{name:`${y-1}-03-01`},hidden:V0},next.schedule]}),'license ends first');
+ check('nothing was saved',all()===n);
+ let r=await save('schedule',{data:{name:`${y-1}-08-31`},hidden:V0});check('the last day of this year is this year',!r.error,r);
+ if(r.rows){refused('an existing version does not move into it',await save('schedule',{id:r.rows[0].id,rev:1,data:{name:first},hidden:null}),'license ends first');db(`delete from public.vault_records where id='${r.rows[0].id}'`)}
+ r=await save('budgets',{data:{name:'תקציב כללי'},hidden:plan});check('a name that is not a year is not guessed',!r.error,r);if(r.rows)db(`delete from public.vault_records where id='${r.rows[0].id}'`);
+ const asks=(who,o,day)=>as(who,`select public.org_covers('${o}','${day}')`).out;
+ until(`'${first}'::date`);for(const m in next){r=await save(m,next[m]);check('with a license from its first day: '+m,!r.error,r);if(r.rows)db(`delete from public.vault_records where id='${r.rows[0].id}'`)}
+ check('staff of an institution hear yes or no about the license of its owner',asks('v_office',A1,first)==='t'&&asks('v_office',A1,`${y}-09-01`)==='f');
+ check('and nothing about another institution',asks('v_office',B1,'2026-01-01')==='f'&&asks('v_other',A1,'2026-01-01')==='f');
+ check('a visitor may not ask',/permission denied/.test(psql(`set role anon; select public.org_covers('${A1}','2026-01-01')`).err||''));
+ until(`'${was}'`)}
 /* ---- state ---- */
 check('state: what each one has',st('v_office').orgs.length===1&&st('v_office').orgs[0].can_write&&!st('v_office').orgs[0].manages&&st('v_top').orgs.length===33,st('v_top'));
 check('state: told to turn on two-factor',st('v_weak').need_2fa===true&&st('v_weak').orgs.length===0&&st('v_vat').need_2fa===false);
