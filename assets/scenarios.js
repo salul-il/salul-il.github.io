@@ -108,7 +108,8 @@ function board(box,{P,budgets,store,alive,head},H){
       $('#sr').innerHTML=[{name:'בלי שינוי',r:Z}].concat(P.list.map(x=>({name:x.name||'בלי שם',r:run(P.base,x)}))).map(x=>`<tr class="${x.r.slice(1).some(y=>y.left<0)?'ch':''}"><td>${esc(x.name)}</td>${x.r.slice(1).map(y=>`<td class="n">${money(y.left)}</td>`).join('')}<td class="n"><b>${money(x.r[YEARS].sum)}</b></td><td class="n">${x.r===Z?'—':money(r2(x.r[YEARS].sum-Z[YEARS].sum))}</td></tr>`).join('')};
     box.oninput=e=>{const p=e.target.dataset.s;if(!p)return;const k=p.split('.'),last=k.pop(),o=k[0]==='base'?P.base:k.length?S()[k[0]]:S();o[last]=e.target.value;if(k[0]==='base'&&P.src){P.src='';$('#ss').textContent=''}store();live()};
     $('#sy').onchange=e=>{P.year=+e.target.value;store();draw('#sy')};
-    box.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{P.cur=+b.dataset.sc;store();draw(`[data-sc="${P.cur}"]`)});
+    /* looking at another scenario is not a change: a save here would say that the backup is out of date */
+    box.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{P.cur=+b.dataset.sc;draw(`[data-sc="${P.cur}"]`)});
     const add=x=>{P.list.push(x);P.cur=P.list.length-1;store();draw('[data-s=name]')};
     if($('#sa'))$('#sa').onclick=()=>add(scenario('תרחיש '+(P.list.length+1)));
     if($('#sc'))$('#sc').onclick=()=>{const c=JSON.parse(JSON.stringify(S()));c.name=(c.name+' (עותק)').slice(0,40);add(c)};

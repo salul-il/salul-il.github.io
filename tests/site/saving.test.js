@@ -53,4 +53,12 @@ test('data of this browser: another tab that wrote over what is open here is ann
   await q.close();
 });
 
+test('looking at another scenario does not save, so the backup is not said to be out of date', async () => {
+  const at = () => p.evaluate(async () => { const l = await LocalFiles.all(await Backend.uid()); return (l.find(x => x.type === 'note' && x.name === 'scenarios') || {}).ts; });
+  await S.show(p, 'scenarios'); await p.click('#sa'); await p.fill('[data-s="base.students"]', '100'); await p.waitForTimeout(600); const was = await at(); assert.ok(was);
+  await p.clock.setFixedTime(new Date('2026-12-24T10:01:00+02:00'));
+  for (const i of [0, 1]) await p.click(`[data-sc="${i}"]`); await p.waitForTimeout(600); assert.equal(await at(), was);
+  await p.fill('[data-s="base.students"]', '101'); await p.waitForTimeout(600); assert.ok(await at() > was, 'a change is saved');
+});
+
 test('no errors, and no request to another site', () => S.clean());
