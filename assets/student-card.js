@@ -74,7 +74,7 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
     b.querySelectorAll('[data-ko]').forEach(x=>x.onclick=()=>{view.key=x.dataset.ko;view.spec=false;redraw();const k=document.querySelector('#kc');k.focus();k.scrollIntoView({block:'nearest'})});
     b.querySelectorAll('[data-kq]').forEach(x=>x.onchange=()=>{const s=on.find(o=>o.key===x.dataset.kq);mark(s,quick,x.checked?'have':'',year,today);touch();again(`[data-kq="${s.key}"]`)})};
   draw();
-  $('#kf').onchange=e=>{view.cls=e.target.value;draw()};$('#kw').oninput=e=>{view.q=e.target.value;draw()};$('#km').onchange=e=>{view.miss=e.target.checked;draw()};$('#ku').onchange=e=>{view.quick=e.target.value;again('#ku')};
+  $('#kf').onchange=e=>{view.cls=e.target.value;draw()};let wait=0;$('#kw').oninput=e=>{view.q=e.target.value;clearTimeout(wait);wait=setTimeout(()=>{if(e.target.isConnected)draw()},150)};$('#km').onchange=e=>{view.miss=e.target.checked;draw()};$('#ku').onchange=e=>{view.quick=e.target.value;again('#ku')};
   b.querySelectorAll('[data-kr]').forEach(x=>x.onchange=()=>{S.need=DOCS.map(d=>d.id).filter(i=>i===x.dataset.kr?x.checked:S.need.includes(i));touch();again(`[data-kr="${x.dataset.kr}"]`)});
   if(cur){const doc=i=>known().find(d=>d.id===i);
     if($('#kp'))$('#kp').onclick=()=>letters([cur]);

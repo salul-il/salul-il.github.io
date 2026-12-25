@@ -11,7 +11,11 @@
 /* screens that are left as they are for now */
 const OFF=['#strength'],main=()=>OFF.includes(location.hash)?null:document.getElementById('main'),say=t=>{const s=document.getElementById('say');if(s){s.textContent='';setTimeout(()=>{s.textContent=t},60)}};
 const CAN='button:not([disabled]),a[href],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex="0"]';
-const shown=e=>e.getClientRects().length>0,words=e=>e.textContent.replace(/\s+/g,' ').trim();
+/* Asking the browser about a control makes it lay out the line of that control. The lines of a long list are laid out only when they
+   come into sight (.ulist.long in style.css), and asking about each of a thousand lines took half a minute on a phone. There the
+   answer is in the markup */
+const folded=e=>{const d=e.closest('details:not([open])');return !!d&&!(e.tagName==='SUMMARY'&&e.parentNode===d&&!folded(d.parentElement))};
+const shown=e=>e.closest('.ulist.long')?!e.closest('[hidden]')&&!folded(e):e.getClientRects().length>0,words=e=>e.textContent.replace(/\s+/g,' ').trim();
 const reach=m=>[...m.querySelectorAll(CAN)].filter(shown);
 
 /* what a control is, without its place: the same kind may be drawn many times */

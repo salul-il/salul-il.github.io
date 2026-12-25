@@ -194,7 +194,8 @@ function board(m,t,H,X){
       $('#sl').querySelectorAll('[data-d]').forEach(x=>x.onclick=()=>{S.list=S.list.filter(s=>s.key!==x.dataset.d);if(edit&&edit.key===x.dataset.d)edit=null;touch();go('list')})};
     draw();
     if($('#sdo'))$('#sdo').onclick=()=>{if(!MosditNewYear.licensed(S.year))return;S.draft=false;touch();toast('השנה הופעלה. שמרו שוב את הקובץ המוצפן');go('list')};
-    $('#fq').oninput=ev=>{filter.q=ev.target.value;draw()};$('#fc').onchange=ev=>{filter.c=ev.target.value;draw()};$('#fb').onchange=ev=>{filter.bad=ev.target.checked;draw()};if(!X.org)$('#sy').onchange=ev=>{S.year=+ev.target.value;go('list')};
+    let wait=0;$('#fq').oninput=ev=>{filter.q=ev.target.value;clearTimeout(wait);wait=setTimeout(()=>{if(ev.target.isConnected)draw()},150)};   // the table is drawn when the typing stops
+    $('#fc').onchange=ev=>{filter.c=ev.target.value;draw()};$('#fb').onchange=ev=>{filter.bad=ev.target.checked;draw()};if(!X.org)$('#sy').onchange=ev=>{S.year=+ev.target.value;go('list')};
     const say=(x,k)=>{$('#sfm').textContent=x;if(k)$(`[data-s=${k}]`).focus()},twice=(i,k,o)=>i.v&&S.list.some(x=>x.key!==k&&x.id===i.v&&overlap(x,o)),BAD='מספר הזהות לא תקין. כדאי לבדוק מול הספח.',TWICE='התלמיד כבר ברשימה. אפשר לערוך אותו שם.';
     if($('#sq'))$('#sq').onchange=ev=>{b.querySelectorAll('[data-s]').forEach(i=>{if(i.dataset.s in last)last[i.dataset.s]=i.value.trim()});fast=ev.target.checked;go('list');m.querySelector('#sq').focus()};
     /* a pile of forms, without the mouse: a wrong number stops here, before the rest is typed */
