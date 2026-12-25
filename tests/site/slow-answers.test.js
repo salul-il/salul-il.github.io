@@ -63,3 +63,22 @@ for (const [name, profile, view] of [
     assert.deepEqual(await views(p), ['v-login']); assert.ok(await p.locator('#su-out').isHidden());
     await c.close();
   });
+
+/* the token is old and has to be renewed, and another tab wrote it. A real clock: the library tries for half a minute before it gives up */
+test('no network when the session has to be renewed: the page of who signed in stays, with the code to scan', async () => {
+  const u = await S.server.addUser({ role: 'admin' }), c = await S.context({ realClock: true }), p = await c.newPage(); await form(p, u); await p.waitForSelector('#v-enroll:not([hidden])'); await S.settle(p);
+  await p.click('#en-start'); await p.waitForFunction(() => document.querySelector('#en-box').children.length); let tries = 0, last = 0;
+  await c.route(x => x.pathname.endsWith('/auth/v1/token'), r => { tries++; last = Date.now(); return r.abort(); }); await c.route(S.HOME + 'blank.html', r => r.fulfill({ contentType: 'text/html', body: '<p>-' }));
+  const o = await c.newPage(); await o.goto(S.HOME + 'blank.html');
+  await o.evaluate(() => { const k = Object.keys(localStorage).find(x => /^sb-.+-auth-token$/.test(x)), s = JSON.parse(localStorage[k]); s.expires_at = Math.floor(Date.now() / 1000) - 60; localStorage.setItem(k, JSON.stringify(s)); });
+  for (const end = Date.now() + 60000; Date.now() < end && !(tries > 5 && Date.now() - last > 15000);) await p.waitForTimeout(500);
+  assert.ok(tries > 5); assert.ok(await p.locator('#v-enroll').isVisible()); assert.ok(await p.evaluate(() => document.querySelector('#en-box').children.length)); await c.close();
+});
+
+test('a link to a new password that waits for the code, and signed out in another tab: the next user is not asked for a new password', async () => {
+  const a = await S.server.addUser({ role: 'admin' }), b = await S.server.addUser({ modules: ['budget'] }), first = await S.context(); await S.signIn(first, { ...a, admin: true }); await first.close();
+  const c = await S.context(), q = await c.newPage(), p = await c.newPage(); await form(q, a); await q.waitForSelector('#v-mfa:not([hidden])');
+  await p.goto(S.HOME + '#type=recovery'); await p.waitForSelector('#v-mfa:not([hidden])'); await S.settle(p); await q.evaluate(() => window.Backend.signOut()); await p.waitForSelector('#v-login:not([hidden])');
+  await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.fill('#li-email', b.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]');
+  await p.waitForSelector('#app:not([hidden])', { timeout: 15000 }); await c.close();
+});

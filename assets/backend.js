@@ -86,7 +86,8 @@ window.Backend=Object.freeze({
 
   /* ---- session ---- */
   onAuth(cb){if(!sb)return;sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>cb(ev,session),0))},
-  async session(){if(!sb)return null;const {data}=await sb.auth.getSession();return data.session},
+  /* null: nobody is signed in. sure: when the session has to be renewed and no answer came, it is still kept, so that is an error and not null */
+  async session(sure){if(!sb)return null;const {data,error}=await sb.auth.getSession();if(sure&&!data.session&&error&&error.name==='AuthRetryableFetchError')throw error;return data.session},
   /* When the sign-in started, and when the current token was issued and ends (server clock, seconds). null when the token does not say. */
   sessionSpan(s){try{const c=JSON.parse(atob(s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
     const t=(c.amr||[]).map(a=>a.timestamp).filter(Number.isFinite);return t.length&&Number.isFinite(c.iat)&&Number.isFinite(c.exp)?{start:Math.min(...t),iat:c.iat,exp:c.exp}:null}catch(e){return null}},
