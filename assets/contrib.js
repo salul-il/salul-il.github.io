@@ -9,6 +9,7 @@ const SRC={
   pform:{t:'משרד החינוך, טופס א׳1 הפקדות לקרן פנסיה',u:'https://meyda.education.gov.il/files/Hashavut/tfasim/NsmKerenPensiaA1.pdf',d:'08.2025'},
   poh:{t:'משרד החינוך, הפרשות לפנסיה לעובדי הוראה',u:'https://poh.education.gov.il/administrative/salary/training-gemel/pension/',d:'נבדק 24.12.2026'},
   eform:{t:'משרד החינוך, טופס א׳4 קרן השתלמות לעובד הוראה',u:'https://meyda.education.gov.il/files/Hashavut/tfasim/NsmKerenHeshtlmotA4.pdf',d:'08.2025'},
+  circ:{t:'משרד החינוך, חוזר לבעלויות תשפ״ז/5, קרן השתלמות לעובדי הוראה',u:'https://meyda.education.gov.il/files/Sherut/tashpaz5.pdf',d:'26.08.2026, נבדק 25.12.2026'},
   /* The order itself was read on a payroll company's site, not on gov.il. The screen says so. */
   order:{t:'צו ההרחבה להגדלת ההפרשות לביטוח פנסיוני, 23.05.2016',u:'https://www.hilan.co.il/מרכז-ידע/חקיקה/צווי-הרחבה/צו-הרחבה-בדבר-הגדלת-ההפרשות-לביטוח-פנסיוני-במשק/',d:'נוסח הצו באתר חילן, נבדק 24.12.2026'}
 };
@@ -44,6 +45,8 @@ const STUDY={
   reg:{name:'קרן השתלמות רגילה',edu:2.5,redu:7.5,src:['eform','state']},
   none:{name:'בלי קרן השתלמות',edu:0,redu:0,src:[]}
 };
+/* A teacher without a study fund. The form of the Ministry that the circular links to */
+const NOFUND='https://meyda.education.gov.il/files/sherut/topeskeren.pdf';
 /* kind of job -> its pension and study fund */
 const JOBS=[
   ['teach','עובד הוראה, פנסיה צוברת','teach','teach'],
@@ -81,7 +84,9 @@ const todayIL=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusale
 const options=(L,v)=>L.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('');
 const jobOptions=v=>options([['','לבחירה'],...JOBS.map(j=>[j.id,j.name])],v),statusOptions=v=>options(Object.entries(NI).map(([k,x])=>[k,x.name]),v||'reg');
 const about=(job,when)=>{const r=rates(job),T=table(when)||LAST;if(!r)return '';
-  return `<p class="note">${r.pension.name}, ${r.study.name}. ${r.pension.note}${r.cap?` ההפרשה לפנסיה מחושבת עד השכר הממוצע במשק, ${T.avg.toLocaleString('he-IL')} ₪ (${T.year}).`:''}</p>${r.src.length?`<p class="note">מקור: ${r.src.map(cite).join(', ')}.</p>`:''}${/^teach/.test(job)||job==='adminst'?'<p class="note"><b>השיעורים האלה הם של עובדי המדינה. לא אומת שהם מחייבים גם מוסד מוכר שאינו רשמי, ולכן בודקים מול ההסכם או החוזה.</b></p>':''}`};
+  return `<p class="note">${r.pension.name}, ${r.study.name}. ${r.pension.note}${r.cap?` ההפרשה לפנסיה מחושבת עד השכר הממוצע במשק, ${T.avg.toLocaleString('he-IL')} ₪ (${T.year}).`:''}</p>${r.src.length?`<p class="note">מקור: ${r.src.map(cite).join(', ')}.</p>`:''}${/^teach/.test(job)?`<p class="note">קרן השתלמות: העובד בוחר בין הקרן הייעודית לקרן רגילה, ויכול להצטרף בכל עת. ההפרשה מתחילה כשהצטרף ומסר את האישורים. מקור: ${cite('circ')}.</p>`:''}${/^teach/.test(job)||job==='adminst'?`<p class="note"><b>השיעורים האלה הם של עובדי המדינה. ${job==='adminst'?'לא אומת שהם מחייבים':'שיעורי קרן ההשתלמות מופיעים בחוזר לבעלויות, אבל לא אומת ששיעורי הפנסיה מחייבים'} גם מוסד מוכר שאינו רשמי, ולכן בודקים מול ההסכם או החוזה.</b></p>`:''}${job==='wait'?`<p class="note">לעובד הוראה: ההמתנה כאן היא לפנסיה בלבד. החוזר לא קובע תקופת המתנה לקרן השתלמות, ואם העובד הצטרף, ממלאים את אחוזי הקרן ביד. מקור: ${cite('circ')}.</p>`:''}`};
+/* a teacher's card with no study fund: allowed only when the employee signed that they do not want one */
+const fundNote=(job,edu,redu)=>/^teach/.test(job)&&!(edu>0&&redu>0)?`<p class="warnline"><b>${edu>0||redu>0?'ממולא רק צד אחד של קרן ההשתלמות.':'אין הפרשה לקרן השתלמות.'}</b> לפי משרד החינוך, אם עובד הוראה לא חתם על טופס שהוא לא רוצה להצטרף, המעסיק חייב להפריש. את הטופס החתום שומרים אצל הבעלות. <a href="${NOFUND}" target="_blank" rel="noopener noreferrer">הטופס של משרד החינוך</a>. מקור: ${cite('circ')}.</p>`:'';
 
 /* ---------- inside the salary calculator ---------- */
 /* Fills the calculator's own percentage fields. Its calculation does not change. */
@@ -96,5 +101,5 @@ function attach(m,H,done){
     put('e-ni',x.ni);put('e-health',x.health);put('e-pen',x.pen);put('e-edu',x.edu);put('r-ni',x.rni);put('r-pen',x.rpen);put('r-sev',x.sev);put('r-edu',x.redu);
     $('#ca').innerHTML=about($('#cj').value,w)+(w===NEXT?LATER+(x.capped?'<p class="note">השכר הקובע גבוה מהתקרה של השנה הקודמת, והתקרה החדשה לא עודכנה. לכן גם הפנסיה לא מולאה.</p>':''):periodNote(w,today))+`<p class="note">האחוזים מולאו לשכר של ${H.ils(g)}. אם השכר משתנה, לוחצים שוב. מס הכנסה ממלאים ידנית. מקור: ${cite('btl')}.</p>`;done()};
 }
-window.MosditContrib={SRC,cite,PENSION,STUDY,JOBS,FIELDS,NI,PERIODS,NEXT,LAST,period,table,rates,insurance,calc,asks,periodNote,todayIL,monthOptions,LATER,jobOptions,statusOptions,about,attach};
+window.MosditContrib={SRC,cite,PENSION,STUDY,JOBS,FIELDS,NI,PERIODS,NEXT,LAST,period,table,rates,insurance,calc,asks,periodNote,todayIL,monthOptions,LATER,jobOptions,statusOptions,about,fundNote,attach};
 })();
