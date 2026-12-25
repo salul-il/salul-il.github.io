@@ -65,7 +65,7 @@ async function open() {
     await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await loaded(p); return p;
   }
   /* the files that load after the first screen (assets/later.js). A version from before 1.43 has none */
-  const loaded = p => p.waitForFunction(() => !window.MosditLater || window.MosditLater.done);
+  const loaded = p => p.waitForFunction(() => document.readyState === 'complete' && (!window.MosditLater || window.MosditLater.done)); // also right after a reload that only began
   /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
   async function show(p, id) {
     await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);

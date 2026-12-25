@@ -29,8 +29,8 @@ const fill = p => p.evaluate(async () => {
   for (const [k, v] of Object.entries(all)) await L.setNote(u, k, v);
 });
 /* everything in the browser of the signed-in user, or of the id: name and content, without the notes that are not backed up */
-const dump = (p, id) => p.evaluate(async id => { const o = {}, hide = window.MosditBackup.SKIP;
-  for (const r of await window.LocalFiles.all(id || await window.Backend.uid())) if (r.type !== 'note' || !hide.includes(r.name)) o[r.type + '/' + r.name] = await r.blob.text(); return o; }, id);
+const dump = async (p, id) => (await S.loaded(p), p.evaluate(async id => { const o = {}, hide = window.MosditBackup.SKIP;
+  for (const r of await window.LocalFiles.all(id || await window.Backend.uid())) if (r.type !== 'note' || !hide.includes(r.name)) o[r.type + '/' + r.name] = await r.blob.text(); return o; }, id));
 const download = async (p, to) => {
   await S.show(p, 'backup'); await p.fill('#bk-1', PASS); await p.fill('#bk-2', PASS);
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#bk button[type=submit]')]); await d.saveAs(to); return fs.readFileSync(to, 'utf8');
