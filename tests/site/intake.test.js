@@ -112,6 +112,16 @@ test('payees: known ones are not doubled, and another bank account waits for ver
   await p.close();
 });
 
+test('payees: another spelling of a known name is the same payee', async () => {
+  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForSelector('#iy'); return text(p, '#sxr'); };
+  await load([['ספק בדוי', '10', '600', '123456']]); await p.click('#iy'); await p.click('[data-pt=list]');
+  for (const name of ['ספק\u200f בדוי', 'ספק\u200b בדוי', 'ספק-בדוי', 'סֵפק  בדוי.']) {
+    assert.match(await load([[name, '10', '600', '654321']]), /החשבון בקובץ שונה/, escape(name));
+    assert.match(await load([[name, '10', '600', '123456']]), /ייכנסו: 0 כרטיסים/, escape(name));
+  }
+  assert.doesNotMatch(await load([['ספק בדוי אחר', '10', '600', '654321']]), /החשבון בקובץ שונה/); await p.close();
+});
+
 test('commitments and staff', async () => {
   let p = await open('cash'); await p.click('[data-ct=com]'); await example(p, 'kx0', ['type', 'name', 'end', 'after', 'before', 'amount', 'freq', 'pay']);
   const rows = [['סוג', 'שם', 'תאריך סיום', 'סכום', 'תדירות', 'תשלום קרוב'], ['שכירות', 'מבנה', '31/08/2027', '9000', 'רבעוני', '1/1/2027'], ['ביטוח', 'רכב הסעות', '1/3/2027', '', '', ''], ['אבג', 'א', '', '', '', ''], ['ביטוח', 'ב', '', '10', '', ''], ['ביטוח', 'ג', '40/1/2027', '', '', '']];
