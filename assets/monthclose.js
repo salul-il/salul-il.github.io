@@ -83,7 +83,7 @@ function mount(box,o){
     if(mr){C.off[key]=off().filter(k=>k!==mr);if(!C.off[key].length)delete C.off[key]}
     if(mx){C.own=C.own.filter(l=>l.id!==mx);for(const M of Object.values(C.marks))for(const r of Object.values(M))delete r[mx]}
     save(mr?`[data-mk="${mr}"]`:'#mcs')};
-  $('#mcf').onsubmit=e=>{e.preventDefault();const v=$('#mcn').value.trim();if(!v||!x)return;if(C.own.length>=OWN)return toast(`אפשר להוסיף עד ${OWN} שורות`);
+  $('#mcf').onsubmit=e=>{e.preventDefault();const v=$('#mcn').value.trim();if(!v){toast('צריך שם לשורה');return $('#mcn').focus()}if(!x)return;if(C.own.length>=OWN)return toast(`אפשר להוסיף עד ${OWN} שורות`);
     const l={id:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:v};C.own.push(l);$('#mcn').value='';save(`[data-mk="${l.id}"]`)};
   $('#mcm').onchange=e=>{o.month(o.mo=e.target.value);mount(box,o);box.querySelector('#mcm').focus()};
   $('#mcp').onclick=()=>MosditExport.print('סגירת חודש',1);

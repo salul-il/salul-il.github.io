@@ -23,18 +23,21 @@ const strong=(p,admin)=>p.length>=(admin?12:8)&&(admin?/[a-z]/.test(p)&&/[A-Z]/.
 /* ---------- show / hide password (eye button on every password field) ---------- */
 const EYE='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+/* in a form with two passwords the button also says which one */
+function eyeName(inp,b,show){const t=show?'הסתרת הסיסמה':'הצגת הסיסמה',l=inp.closest('label'),two=inp.form&&inp.form.querySelectorAll('.pw').length>1;
+  b.title=t;b.setAttribute('aria-label',two&&l?t+': '+l.textContent.trim():t)}
 function eyes(root){
   for(const inp of (root||document).querySelectorAll('input[type=password]:not([data-eye])')){
     inp.dataset.eye='1';
     const w=document.createElement('span');w.className='pw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
     const b=document.createElement('button');b.type='button';b.className='pw-eye';b.innerHTML=EYE;
-    b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה';
     b.addEventListener('click',e=>{e.preventDefault();const show=inp.type==='password';inp.type=show?'text':'password';
-      b.innerHTML=show?EYE_OFF:EYE;const t=show?'הסתרת הסיסמה':'הצגת הסיסמה';b.setAttribute('aria-label',t);b.title=t;inp.focus()});
+      b.innerHTML=show?EYE_OFF:EYE;eyeName(inp,b,show);inp.focus()});
     w.appendChild(b);
   }
+  for(const inp of (root||document).querySelectorAll('input[data-eye]'))eyeName(inp,inp.parentNode.querySelector('.pw-eye'),inp.type==='text');
 }
-function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה'}}}
+function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;eyeName(inp,b,false)}}}
 const emailOk=e=>{
   if(typeof e!=='string'||e.length>254)return false;
   const m=/^([A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*)@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})$/.exec(e);

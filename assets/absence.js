@@ -180,11 +180,11 @@ function board(m,X,H){
     if($('#pr'))$('#pr').onclick=()=>window.MosditExport.print('מילוי מקום ליום',need.length);
     if($('#ax'))$('#ax').onclick=()=>{edit=null;draw()};
     $('#a1').onchange=ev=>{if($('#a2').value<ev.target.value)$('#a2').value=ev.target.value};
-    $('#af0').onsubmit=ev=>{ev.preventDefault();const say=s=>{$('#am').textContent=s},r={id:edit?edit.id:uid(),who:$('#aw').value,from:$('#a1').value,to:$('#a2').value,type:$('#at').value},h1=$('#h1').value,h2=$('#h2').value||h1;
-      if(!r.who||!r.type)return say('חסרים עובד או סוג.');if(parse(r.from)==null||parse(r.to)==null)return say('חסר תאריך.');if(r.to<r.from)return say('תאריך הסיום מוקדם מתאריך ההתחלה.');
-      if(parse(r.to)-parse(r.from)>MAXDAYS*DAY)return say(`אפשר לרשום עד ${MAXDAYS} ימים ברצף.`);
-      if(h1||h2){const a=+(h1||1),b=+h2;if(!(Number.isInteger(a)&&Number.isInteger(b)&&a>=1&&b<=14&&a<=b))return say('השעות לא תקינות.');r.h1=a;r.h2=b}
-      const o=overlap(D,r);if(o)return say(`כבר רשומה לעובד הזה היעדרות מ-${show(o.from)} עד ${show(o.to)}, ${hrs(o)}.`);
+    $('#af0').onsubmit=ev=>{ev.preventDefault();const say=(s,f)=>{$('#am').textContent=s;$(f).focus()},r={id:edit?edit.id:uid(),who:$('#aw').value,from:$('#a1').value,to:$('#a2').value,type:$('#at').value},h1=$('#h1').value,h2=$('#h2').value||h1;
+      if(!r.who||!r.type)return say('חסרים עובד או סוג.',r.who?'#at':'#aw');if(parse(r.from)==null||parse(r.to)==null)return say('חסר תאריך.',parse(r.from)==null?'#a1':'#a2');if(r.to<r.from)return say('תאריך הסיום מוקדם מתאריך ההתחלה.','#a2');
+      if(parse(r.to)-parse(r.from)>MAXDAYS*DAY)return say(`אפשר לרשום עד ${MAXDAYS} ימים ברצף.`,'#a2');
+      if(h1||h2){const a=+(h1||1),b=+h2;if(!(Number.isInteger(a)&&Number.isInteger(b)&&a>=1&&b<=14&&a<=b))return say('השעות לא תקינות.','#h1');r.h1=a;r.h2=b}
+      const o=overlap(D,r);if(o)return say(`כבר רשומה לעובד הזה היעדרות מ-${show(o.from)} עד ${show(o.to)}, ${hrs(o)}.`,'#a1');
       if(edit&&edit.who!==r.who)for(const k in D.covers)if(k.startsWith(r.id+'|'))delete D.covers[k];
       D.rows=D.rows.filter(y=>y.id!==r.id).concat(r).sort((a,b)=>a.from<b.from?-1:1);trim(D);edit=null;if(date<r.from||date>r.to)date=r.from;save();draw();toast('נשמר')}},
 
@@ -229,9 +229,9 @@ function board(m,X,H){
      <div class="sec panel"><h2>מחיקת רשומות ישנות</h2><p class="note">כדאי למחוק מה שכבר לא צריך לשכר.</p><div class="row abd"><label class="f">היעדרויות שהסתיימו לפני<input type="date" id="od"></label><button class="btn g" type="button" id="ob" data-ask="כל ההיעדרויות שהסתיימו לפני התאריך שנבחר">מחיקה</button>${X.org?'':`<button class="btn g" type="button" id="oz" data-ask="${hidden.size?'כל ההיעדרויות של הגוף שמוצג כאן':'כל ההיעדרויות וההגדרות במסך הזה'}">מחיקת הכול</button>`}</div></div>`;
     B().querySelectorAll('[data-of]').forEach(c=>c.onchange=()=>{const on=new Set(D.offer);c.checked?on.add(c.dataset.of):on.delete(c.dataset.of);D.offer=STATES.map(s=>s[0]).filter(s=>on.has(s));save()});
     $('#oa').onchange=e=>{D.admin=e.target.checked;save()};$('#oi').onchange=e=>{D.ind=e.target.checked;save()};
-    $('#xf').onsubmit=e=>{e.preventDefault();const n=$('#xn').value.trim();if(!n)return;D.ext.push({id:uid(),name:n});save();draw();$('#xn').focus()};
+    $('#xf').onsubmit=e=>{e.preventDefault();const n=$('#xn').value.trim();if(!n){toast('צריך שם');return $('#xn').focus()}D.ext.push({id:uid(),name:n});save();draw();$('#xn').focus()};
     B().querySelectorAll('[data-xx]').forEach(b=>b.onclick=()=>{const k='x:'+b.dataset.xx;if(Object.values(D.covers).some(c=>c.by===k))return toast('יש שעות שרשומות על השם הזה, ולכן הוא לא הוסר');D.ext=D.ext.filter(x=>x.id!==b.dataset.xx);save();draw()});
-    $('#vf0').onsubmit=e=>{e.preventDefault();const a=$('#v1').value,b=$('#v2').value||a;if(parse(a)==null||parse(b)==null||b<a)return toast('בדקו את התאריכים');D.off.push({name:$('#vn').value.trim(),from:a,to:b});D.off.sort((x,y)=>x.from<y.from?-1:1);save();draw();$('#vn').focus()};
+    $('#vf0').onsubmit=e=>{e.preventDefault();const a=$('#v1').value,b=$('#v2').value||a;if(parse(a)==null||parse(b)==null||b<a){toast('בדקו את התאריכים');return $(parse(a)==null?'#v1':'#v2').focus()}D.off.push({name:$('#vn').value.trim(),from:a,to:b});D.off.sort((x,y)=>x.from<y.from?-1:1);save();draw();$('#vn').focus()};
     B().querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{D.off.splice(+b.dataset.vx,1);save();draw()});
     if(!X.org)$('#fd').onclick=async()=>{const p=$('#fp').value;if(p.length<MIN)return say(`בוחרים סיסמה של ${MIN} תווים לפחות.`);
       try{const x=await MosditPayments.seal(D,p,APP);say(await MosditExport.file({what:'היעדרויות, קובץ מוצפן',count:D.rows.length,name:'mosdit-absence-'+today()+'.mosdit',body:x})?'הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.':'הקובץ לא ירד.')}catch(e){say('ההצפנה נכשלה, ולכן הקובץ לא נשמר. נסו שוב.')}};

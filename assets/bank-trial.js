@@ -165,7 +165,8 @@ async function banktrial(m,t,H){
     each('[data-un]','onclick',e=>{delete rec().own[Q[+e.dataset.un].key];save();draw('#bt-t')});
     each('[data-k]','onclick',async e=>{const a=R.accounts[+e.dataset.k];
       const to=await SectionPicker.open({root:m,esc,title:'לאיזה סעיף שייך החשבון?',sub:`${a.name} · ${ils(Math.abs(a.net))} ${a.net>0?'חובה':'זכות'}`,groups:groups(),skip:SKIP,cats:()=>[],cur:{k:a.k},hint:a.net<0?'inc_other':'ex_other',plain:true});
-      if(to&&m.isConnected&&D===keep){rec().sec[a.key]=to.k;save();draw('#bt-h')}});
+      if(!to){if(e.isConnected)e.focus();return} // closed with no choice: back to the button
+      if(m.isConnected&&D===keep){rec().sec[a.key]=to.k;save();draw('#bt-h')}});
     if($('#bt-c'))$('#bt-c').onclick=()=>{delete keep.by[bk];save();draw('#bt-h')};
     $('#bt-x').onclick=()=>MosditExport.file({what:'מאזן מתנועות בנק',name:`מאזן-מתנועות-בנק-${V.year}.xlsx`,table:table(R.accounts),count:R.accounts.length,text:[1]});
     $('#bt-p').onclick=()=>{const d=$('#bt-da');d.open=true;MosditExport.print('מאזן מתנועות בנק',R.accounts.length)}}

@@ -223,11 +223,11 @@ function board(m,X,H){
       ${S.length?`<div class="scroll"><table><thead><tr><th>תיאור</th><th>סוג</th><th>יום</th><th class="n">ממוצע לחודש</th><th class="n">הנמוך והגבוה</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${S.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.dir==='in'?'נכנס':'יוצא'}: ${KINDS[s.kind][1]}</td><td>${s.day}</td><td class="n">${ils(s.amount)}</td><td class="n">${ils(s.min)} – ${ils(s.max)}</td><td><button class="btn g" type="button" data-s="${esc(s.key)}">הוספה לתחזית</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
     MosditScope.take(b,keep.plan.map(x=>({x})),again);MosditScope.own(b,k=>keep.plan.find(l=>l.id===k),again);
     const vis=()=>b.querySelectorAll('[data-w]').forEach(x=>x.hidden=x.dataset.w!==($('#cf').value==='o'?'o':'m'));vis();$('#cf').onchange=vis;
-    $('#cp').onsubmit=ev=>{ev.preventDefault();const kind=$('#ck').value,step=+$('#cf').value||1,freq=$('#cf').value==='o'?'o':'m',amount=money($('#cam').value),say=x=>{$('#cpm').textContent=x};
-      if(!(amount>0))return say('הסכום צריך להיות מספר גדול מאפס. הסוג קובע אם הכסף נכנס או יוצא.');
+    $('#cp').onsubmit=ev=>{ev.preventDefault();const kind=$('#ck').value,step=+$('#cf').value||1,freq=$('#cf').value==='o'?'o':'m',amount=money($('#cam').value),say=(x,f)=>{$('#cpm').textContent=x;$(f).focus()};
+      if(!(amount>0))return say('הסכום צריך להיות מספר גדול מאפס. הסוג קובע אם הכסף נכנס או יוצא.','#cam');
       const l={id:edit?edit.id:uid(),dir:KINDS[kind][0],kind,name:$('#cn').value.trim(),amount,freq,src:edit&&edit.src||''};
-      if(freq==='o'){l.date=$('#cdt').value;if(!isDate(l.date))return say('צריך תאריך.')}
-      else{const d=$('#cd').value.trim();if(!/^\d{1,2}$/.test(d)||+d<1||+d>31)return say('יום בחודש: מספר בין 1 ל-31.');l.day=+d;l.from=$('#cfr').value;l.to=$('#cto').value;if(l.from&&l.to&&l.from>l.to)return say('חודש הסיום לפני חודש ההתחלה.');if(step>1){if(!l.from)return say('כשלא משלמים בכל חודש צריך לבחור מאיזה חודש, כדי לדעת מתי התשלום הבא.');l.step=step}}
+      if(freq==='o'){l.date=$('#cdt').value;if(!isDate(l.date))return say('צריך תאריך.','#cdt')}
+      else{const d=$('#cd').value.trim();if(!/^\d{1,2}$/.test(d)||+d<1||+d>31)return say('יום בחודש: מספר בין 1 ל-31.','#cd');l.day=+d;l.from=$('#cfr').value;l.to=$('#cto').value;if(l.from&&l.to&&l.from>l.to)return say('חודש הסיום לפני חודש ההתחלה.','#cto');if(step>1){if(!l.from)return say('כשלא משלמים בכל חודש צריך לבחור מאיזה חודש, כדי לדעת מתי התשלום הבא.','#cfr');l.step=step}}
       const old=edit&&data.plan.find(x=>x.id===edit.id);if(old){Object.assign(l,MosditScope.kept(old));for(const p of [data.plan,keep.plan])p[p.indexOf(old)]=l}else put('plan',l);edit=null;store();go('plan')};
     if($('#cx'))$('#cx').onclick=()=>{edit=null;go('plan')};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=data.plan.find(l=>l.id===x.dataset.e);go('plan');m.querySelector('#cam').focus()});

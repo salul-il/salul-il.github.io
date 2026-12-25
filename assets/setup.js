@@ -55,7 +55,7 @@ function picker(k){
       picker(k)}
     if(errors.length){if(fresh.length)box().querySelector('#se-in').value='';say(errors.slice(0,5).join(' | '))}
     return !errors.length};
-  q('#se-add').onsubmit=e=>{e.preventDefault();if(!inp.value.trim())return say('הקלידו מספר.');add()};
+  q('#se-add').onsubmit=e=>{e.preventDefault();if(!inp.value.trim()){say('הקלידו מספר.');return inp.focus()}add()};
   for(const li of b.querySelectorAll('li')){const e=rows[+li.dataset.i],n=li.querySelector('[data-name]'),o=li.querySelector('[data-owner]');
     if(n)n.oninput=()=>{e.name=n.value};
     if(o)o.onchange=()=>{e.amuta=o.value};
@@ -113,7 +113,7 @@ function body(b,o,done,later){
   inp.oninput=()=>{got=null;box.innerHTML='';z.textContent='';btn.textContent='זיהוי'};
   if(later)q('[data-later]').onclick=()=>done(false);
   q('form').onsubmit=async e=>{e.preventDefault();z.textContent='';
-    const w=words(inp.value.replace(/\s/g,''))[0];if(!w){z.textContent='הקלידו מספר.';return}
+    const w=words(inp.value.replace(/\s/g,''))[0];if(!w){z.textContent='הקלידו מספר.';inp.focus();return}
     const r=own?s.read(w):/^0*[1-9]\d{0,8}$/.test(w)?{code:w.replace(/^0+/,'')}:{error:'סמל מוסד הוא מספר, עד 9 ספרות'};
     if(r.error){z.textContent=r.error;return}
     btn.disabled=true;

@@ -146,7 +146,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
      <div class="sec panel" id="oby"></div>
      <div class="row"><button class="btn g" type="button" id="obd" data-ask="התקציב של ${esc(b.name)}, ${esc(b.year)}">מחיקת התקציב הזה</button></div>`:'<div class="empty sec">עוד אין תקציב. כותבים למעלה את שם המוסד ואת השנה, ולוחצים „תקציב חדש”. אחר כך מחלקים את הסכום לחלקים ומוסיפים פעילויות.</div>');
     const $=s=>box.querySelector(s);
-    $('#on').onsubmit=e=>{e.preventDefault();if(!write)return;const name=only||$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year)return toast('צריך שם מוסד ושנה');if(data.some(x=>x.name===name&&bare(x.year)===bare(year)))return toast('כבר יש תקציב למוסד ולשנה האלה');
+    $('#on').onsubmit=e=>{e.preventDefault();if(!write)return;const name=only||$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year){toast('צריך שם מוסד ושנה');return $(name?'#oy':'#oi').focus()}if(data.some(x=>x.name===name&&bare(x.year)===bare(year)))return toast('כבר יש תקציב למוסד ולשנה האלה');
       const old=data.filter(x=>x.name===name).pop();cur=uid();data.push({id:cur,name,year,frame:'',parts:(old?old.parts.map(p=>p.name):PARTS).map(n=>({name:n,amount:''})),acts:[]});store(B());draw()};
     if($('#oc'))$('#oc').onchange=e=>{cur=e.target.value;draw()};
     if(!b)return;
@@ -222,7 +222,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
       $('#oqa').onclick=()=>{const p=now();if(!b.parts.some(x=>x.name===p.part))b.parts.push({name:p.part,amount:''});addPay(b,p);store(b);draw();toast('השכר נוסף לתקציב')}};
     $('#ox').onchange=totals;
     $('#opa').onclick=()=>{const n=$('#opn').value.trim();if(!n||b.parts.some(p=>p.name===n))return toast('צריך שם שעוד לא קיים');b.parts.push({name:n,amount:''});store(b);draw()};
-    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:ITEMS.map(n=>({name:n,supplier:'',plan:'',actual:''}))});store(b);draw()};
+    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:ITEMS.map(n=>({name:n,supplier:'',plan:'',actual:''}))});store(b);draw();toast('הפעילות נוספה')};
     box.querySelectorAll('[data-ia]').forEach(x=>x.onclick=()=>{act(x.dataset.ia).items.push({name:'',supplier:'',plan:'',actual:''});store(b);draw()});
     box.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{const [i,j]=x.dataset.ix.split('.');b.acts[i].items.splice(+j,1);store(b);draw()});
     box.querySelectorAll('[data-ad]').forEach(x=>x.onclick=()=>{b.acts=b.acts.filter(a=>a.id!==x.dataset.ad);store(b);draw()});

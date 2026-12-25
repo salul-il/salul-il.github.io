@@ -642,7 +642,7 @@ document.addEventListener('change',e=>{const el=e.target;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tundo]');if(b){ticked.k='';editTask(b.dataset.tundo,b.dataset,Tasks.undo)}});
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.tmore;if(k&&e.target.isConnected)openTasks[e.target.open?'add':'delete'](k)},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-hold]');if(b){const id=b.dataset.hold;holdBy=id===holdBy?'':id;refresh()}});
-document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;
+document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const i=f.querySelector('input'),v=i.value.trim();if(!v){toast('כותבים קודם את המשימה');return i.focus()}
   putNew({kind:'task',key:'k'+Date.now().toString(36),name:v,src:f.dataset.src||'self',done:false,due:'',...Scope.bodyTag(),ts:Date.now()})});
 
 

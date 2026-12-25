@@ -109,9 +109,9 @@ async function adminRows(m,users,reload){
   const byId=new Map(users.map(u=>[u.id,u]));
   list.querySelectorAll('[data-acct]').forEach(box=>{
     const u=byId.get(box.dataset.acct);if(!u)return;
-    box.innerHTML=`<button class="btn g" type="button" data-more>${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
+    box.innerHTML=`<button class="btn g" type="button" data-more aria-expanded="false">${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
     box.querySelector('[data-more]').onclick=()=>{
-      const li=box.closest('li'),old=li.querySelector('[data-acctbox]');if(old)return old.remove();
+      const li=box.closest('li'),old=li.querySelector('[data-acctbox]');box.firstChild.setAttribute('aria-expanded',!old);if(old)return old.remove();
       const d=document.createElement('div');d.className='udata';d.dataset.acctbox='';
       d.innerHTML=`${at.has(u.id)?`<p>המשתמש ביקש למחוק את החשבון ב-${esc(dt(at.get(u.id)))}.</p>`:''}
         <h3>ייצוא כל הנתונים</h3><div class="row">${XBTN}</div>${u.role==='admin'?'':`

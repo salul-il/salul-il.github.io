@@ -146,7 +146,7 @@ async function funds(m,t,H){
     $('#fe').onsubmit=ev=>{ev.preventDefault();const o={},bad=x=>{$('#fem').textContent=x};
       if($('#fsk').checked)o.skip=true;
       else{const val=k=>$(`[data-r=${k}]`).value.trim();
-        for(const k of ['rep','dep','acc','ret','base']){const a=amount(val(k));if(Number.isNaN(a))return bad('יש סכום לא תקין. כותבים מספר חיובי, עד שתי ספרות אחרי הנקודה.');if(a!=null)o[k]=a}
+        for(const k of ['rep','dep','acc','ret','base']){const a=amount(val(k));if(Number.isNaN(a)){bad('יש סכום לא תקין. כותבים מספר חיובי, עד שתי ספרות אחרי הנקודה.');return $(`[data-r=${k}]`).focus()}if(a!=null)o[k]=a}
         for(const k of ['repD','depD','accD','fixD','dl'])if(val(k)){if(!isDate(val(k)))return bad('יש תאריך לא תקין.');if(k!=='dl'&&val(k)>today)return bad('תאריך של פעולה שכבר נעשתה לא יכול להיות בעתיד.');if(val(k)<mo+'-01')return bad('יש תאריך לפני החודש שעבורו משלמים.');o[k]=val(k)}
         if((o.acc||0)+(o.ret||0)>0&&o.dep==null)return bad('נרשם סכום שנקלט או חזר, ולכן צריך גם את הסכום שהופקד.');
         if(o.fixD&&!o.ret)return bad('נרשם תאריך תיקון בלי סכום שחזר לתיקון.');
@@ -187,10 +187,10 @@ async function funds(m,t,H){
        <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה'}</button>${edit?'<button class="btn g" type="button" id="lx">ביטול</button>':''}</div><p id="lm" role="alert"></p></form>
       <div class="sec"><h2>הקופות <small class="note">${S.length}</small></h2>${S.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th>סוג</th><th>מוסד או עמותה</th><th>מעקב</th><th aria-label="פעולות"></th></tr></thead><tbody>${S.map(f=>`<tr><td>${esc(f.name)}</td><td>${KINDS[f.kind]}</td><td>${esc(bodyName(f))||'כולם'}</td><td>מ${esc(monthName(f.from))}${f.to?' עד '+esc(monthName(f.to)):''}</td><td><button class="btn g" type="button" data-e="${esc(f.id)}" aria-label="עריכת ${esc(f.name)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(f.id)}" data-ask="${esc('הקופה '+f.name+' וכל החודשים שלה')}" aria-label="מחיקת ${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:none()}</div>`;
     const kind=()=>{const s=$('#lk').value==='study';$('#lr1').hidden=s;$('#lr2').hidden=!s};$('#lk').onchange=kind;kind();
-    $('#ln').onsubmit=ev=>{ev.preventDefault();const bad=x=>{$('#lm').textContent=x},k=$('#lk').value,own=edit?{...(edit.inst?{inst:edit.inst}:{}),...(edit.amuta?{amuta:edit.amuta}:{})}:{...(tag.inst?{inst:tag.inst}:{}),...(tag.amuta?{amuta:tag.amuta}:{})};
+    $('#ln').onsubmit=ev=>{ev.preventDefault();const bad=(x,i)=>{$('#lm').textContent=x;$(i).focus()},k=$('#lk').value,own=edit?{...(edit.inst?{inst:edit.inst}:{}),...(edit.amuta?{amuta:edit.amuta}:{})}:{...(tag.inst?{inst:tag.inst}:{}),...(tag.amuta?{amuta:tag.amuta}:{})};
       const f={id:edit?edit.id:uid(),name:str($('#lname').value),kind:k,rate:k==='study'?'':$('#lr').value,rate2:k==='study'?$('#ls').value:'',from:$('#lf').value,to:$('#lt').value,...own};
-      if(!f.name)return bad('צריך שם לקופה.');if(!isMonth(f.from)||f.to&&!isMonth(f.to))return bad('חודש לא תקין. כותבים שנה וחודש, למשל 2026-11.');if(f.from<'2015-01'||f.from>shift(today.slice(0,7),12))return bad('חודש ההתחלה לא סביר.');if(f.to&&f.to<f.from)return bad('חודש הסיום לפני חודש ההתחלה.');
-      if(d.funds.some(x=>x.id!==f.id&&bodyKey(x)===bodyKey(f)&&norm(x.name)===norm(f.name)))return bad('כבר יש קופה בשם הזה.');
+      if(!f.name)return bad('צריך שם לקופה.','#lname');if(!isMonth(f.from)||f.to&&!isMonth(f.to))return bad('חודש לא תקין. כותבים שנה וחודש, למשל 2026-11.',isMonth(f.from)?'#lt':'#lf');if(f.from<'2015-01'||f.from>shift(today.slice(0,7),12))return bad('חודש ההתחלה לא סביר.','#lf');if(f.to&&f.to<f.from)return bad('חודש הסיום לפני חודש ההתחלה.','#lt');
+      if(d.funds.some(x=>x.id!==f.id&&bodyKey(x)===bodyKey(f)&&norm(x.name)===norm(f.name)))return bad('כבר יש קופה בשם הזה.','#lname');
       if(edit)d.funds[d.funds.findIndex(x=>x.id===f.id)]=f;else d.funds.push(f);edit=null;store();draw();toast('נשמר');$('#lname').focus()};
     if($('#lx'))$('#lx').onclick=()=>{edit=null;draw()};
     all('[data-e]').forEach(b=>b.onclick=()=>{edit=d.funds.find(f=>f.id===b.dataset.e);draw();$('#lname').focus()});

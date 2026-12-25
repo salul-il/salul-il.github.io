@@ -152,8 +152,8 @@ function body(box,a,draw){
   each('[data-ks]',s=>s.onchange=()=>{const id=s.dataset.ks;put(r=>{if(!s.value)delete r.docs[id];else r.docs[id]={s:s.value,x:s.value==='have'&&r.docs[id]&&r.docs[id].x||''}},`[data-ks="${id}"]`)});
   each('[data-kx]',d=>date(d,v=>{const id=d.dataset.kx;put(r=>{r.docs[id]={s:'have',x:v}},`[data-kx="${id}"]`)}));
   const full=k=>Object.keys(a.rec&&a.rec[k]||{}).length>=300&&(H.toast('אפשר לרשום עד 300 שורות. מחקו שורות ישנות.'),true);
-  q('#mf').onsubmit=ev=>{ev.preventDefault();const on=q('#mo').value,k=q('#mk').value;if(!okDate(on))return H.toast('בחרו את תאריך הישיבה.');if(!full('mt'))put(r=>{if(!twice(r.mt,k,on))r.mt[newId()]={k,on}},'#mk',true)};
-  q('#cf').onsubmit=ev=>{ev.preventDefault();const on=q('#co').value,k=q('#ck').value;if(!okDate(on))return H.toast('בחרו את תאריך השינוי.');if(on>today)return H.toast('תאריך השינוי עוד לא הגיע.');if(!full('ev'))put(r=>{if(!twice(r.ev,k,on))r.ev[newId()]={k,on}},'#ck',true)};
+  q('#mf').onsubmit=ev=>{ev.preventDefault();const on=q('#mo').value,k=q('#mk').value;if(!okDate(on)){H.toast('בחרו את תאריך הישיבה.');return q('#mo').focus()}if(!full('mt'))put(r=>{if(!twice(r.mt,k,on))r.mt[newId()]={k,on}},'#mk',true)};
+  q('#cf').onsubmit=ev=>{ev.preventDefault();const on=q('#co').value,k=q('#ck').value;if(!okDate(on)){H.toast('בחרו את תאריך השינוי.');return q('#co').focus()}if(on>today)return H.toast('תאריך השינוי עוד לא הגיע.');if(!full('ev'))put(r=>{if(!twice(r.ev,k,on))r.ev[newId()]={k,on}},'#ck',true)};
   each('[data-mp]',c=>c.onchange=()=>put(r=>{if(r.mt[c.dataset.mp])r.mt[c.dataset.mp].p=c.checked},`[data-mp="${c.dataset.mp}"]`));
   each('[data-cd]',d=>date(d,v=>put(r=>{const o=r.ev[d.dataset.cd];if(o){if(v)o.d=v;else delete o.d}},`[data-cd="${d.dataset.cd}"]`)));
   const drop=(k,id,f,focus)=>async()=>{if(await save(a,r=>{delete r[k][id]})!==false)await dropFiles(ftype(a.no,f+id));draw(focus)};

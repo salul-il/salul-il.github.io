@@ -129,7 +129,7 @@ function payments(m,t,H){
       <div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="ep" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב, לשמירה<input id="ep2" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">קובץ לפתיחה<input id="ef" type="file" accept=".mosdit"></label></div>
       <div class="row"><button class="btn" type="button" id="es">שמירת קובץ מוצפן</button><button class="btn g" type="button" id="eo">פתיחת הקובץ</button></div><p id="em" role="status"></p></div>`;
     $('#sf').onsubmit=ev=>{ev.preventDefault();const s={key:edit?edit.key:uid()};b.querySelectorAll('[data-s]').forEach(i=>s[i.dataset.s]=i.value.trim());
-      const c=checkSupplier(s);if(c.errors.length){$('#sfm').innerHTML=issues(c.errors,c.warns);return}
+      const c=checkSupplier(s);if(c.errors.length){$('#sfm').innerHTML=issues(c.errors,c.warns);const w=[['שם','name'],['סניף','branch'],['מזהה','id'],['חשבון','account'],['בנק','bank']].find(x=>c.errors[0].includes(x[0])),i=w&&b.querySelector(`[data-s=${w[1]}]`);if(i)i.focus();return}
       s.id=idOk(s.id);if(!s.bank&&!s.account){s.bank=c.b.bank;s.branch=c.b.branch;s.account=c.b.account.replace(/^0+/,'')}
       const wait=G.track(s,edit,P.suppliers,iso(new Date()));
       if(edit)P.suppliers[P.suppliers.findIndex(x=>x.key===edit.key)]=s;else P.suppliers.push(s);
@@ -184,7 +184,7 @@ function payments(m,t,H){
     const upd=()=>{const R=problems(rows);$('#pt').textContent=money(R.total);$('#pd').innerHTML=`<dt>תשלומים מסומנים</dt><dd>${R.on.length}</dd><dt>עם בעיה לתיקון</dt><dd>${R.bad}</dd><dt>חשד לתשלום כפול</dt><dd>${R.dups.length}</dd><dt>סה״כ בחודש הקודם</dt><dd>${money(prev.reduce((s,p)=>s+(p.on&&agorot(p.amount)||0),0))}</dd>`;
       b.querySelectorAll('[data-pk]').forEach(tr=>{const x=R.by[tr.dataset.pk];tr.classList.toggle('ch',!!x.errors.length);tr.querySelector('[data-pi]').innerHTML=issues(x.errors,x.dup.map(y=>'ייתכן תשלום כפול: '+y).concat(x.warns))})};
     $('#pm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('pay')}};
-    $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=$('#pa').value.replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();if(!sid)return toast('קודם מוסיפים כרטיס');if(Number.isNaN(agorot(amount)))return toast('סכום לא תקין');if(ref&&!/^\d+$/.test(ref))return toast('אסמכתה: ספרות בלבד');
+    $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=$('#pa').value.replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();const bad=(x,f)=>{toast(x);$(f).focus()};if(!sid)return bad('קודם מוסיפים כרטיס','#ps');if(Number.isNaN(agorot(amount)))return bad('סכום לא תקין','#pa');if(ref&&!/^\d+$/.test(ref))return bad('אסמכתה: ספרות בלבד','#pr');
       P.pays.push({key:uid(),sid,month:P.month,amount,ref,on:true,filed:''});touch();go('pay')};
     $('#pc').onclick=()=>{for(const p of prev)P.pays.push(MosditSuppliersBank.unlink({...p,key:uid(),month:P.month,ref:'',filed:'',req:''}));touch();go('pay')};
     b.oninput=e=>{const k=e.target.dataset.pf;if(!k)return;const p=P.pays.find(x=>x.key===e.target.closest('tr').dataset.pk);p[k]=k==='on'?e.target.checked:e.target.value.trim();touch();upd()};
