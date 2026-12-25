@@ -5,7 +5,7 @@
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), H = require('./harness.js'), { CODE, PASSWORD } = require('./supabase-stub.js');
 let S, school, asker, owner, payer, A, B, C, n = 0;   // A asks, B approves, C pays
 const q = async (...a) => (await S.server.root.query(...a)).rows, one = async (...a) => (await q(...a))[0];
-const RPC = f => new RegExp('/rest/v1/rpc/' + f + '$');
+const RPC = f => new RegExp(`/rest/v1/rpc/(${f === 'req_save' ? 'req_save|save_once' : f})$`);   // a new request goes through save_once when it is installed
 
 async function signIn(user) {
   if (user !== owner) return S.signIn(await S.context(), user);

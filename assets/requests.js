@@ -333,18 +333,21 @@ async function screen(mod,m,t,H){
 
     /* Saving. The same request is never saved twice: when an answer was lost, the list is read before anything is sent again.
        When somebody else changed the request meanwhile, what was typed stays here, and the list under the form shows the new version. */
-    async function store(o_,o,send){const key='new '+mod+' '+k,say=x=>{throw Object.assign(new Error('told'),{user:x})};
+    async function store(o_,o,send){const key='new '+mod+' '+k,EARLIER='הבקשה ששלחת קודם כן נשמרה, והיא ברשימה שמתחת. כדי לתקן אותה לוחצים שם על „עריכה”. לחיצה נוספת כאן תשמור בקשה חדשה.',say=x=>{throw Object.assign(new Error('told'),{user:x})};
       const relist=()=>{rs=mineOnly().filter(r=>r.kind===k);who()};
       const found=(h,l)=>l.find(r=>!h.known.includes(r.id)&&r.by===D.me&&r.org===h.org&&r.kind===k&&holds(r,h.o));
       const before=!e&&unsure[key];
       if(before){let l;try{l=await read()}catch(er){say(LOST)}
         const was=found(before,l.rows);delete unsure[key];adopt(l);
-        if(was){if(before.org===o_&&holds(was,o)&&before.send===send)return;relist();say('הבקשה ששלחת קודם כן נשמרה, והיא ברשימה שמתחת. כדי לתקן אותה לוחצים שם על „עריכה”. לחיצה נוספת כאן תשמור בקשה חדשה.')}}
+        if(was){await Backend.savedBefore('request '+k);if(before.org===o_&&holds(was,o)&&before.send===send)return;relist();say(EARLIER)}}
       const h={org:o_,o,send,known:D.rows.map(r=>r.id)};
       try{await Backend.reqSave(e&&e.id,e&&e.rev,o_,k,o,send)}
-      catch(er){const cut=lost(er);if(!cut&&!(e&&/changed meanwhile|locked/.test(er.message)))throw er;
+      catch(er){const cut=lost(er);
+        /* the server knew the id of an earlier try, which had arrived with other details (save-once.sql) */
+        if(er.code==='SAVED'){try{adopt(await read())}catch(x){throw er}relist();say(EARLIER)}
+        if(!cut&&!(e&&/changed meanwhile|locked/.test(er.message)))throw er;
         let l;try{l=await read()}catch(x){if(!e)unsure[key]=h;say(LOST)}
-        if(!e){if(found(h,l.rows))return;throw er}
+        if(!e){if(found(h,l.rows))return Backend.savedBefore('request '+k);throw er}
         const n=l.rows.find(r=>r.id===e.id),sent=k==='expense'?send?'submitted':'recorded':k==='repair'?'open':'submitted';
         if(n&&n.rev>e.rev&&n.status===sent&&holds(n,o))return;   // it is already there as typed
         if(cut&&n&&n.rev===e.rev)throw er;

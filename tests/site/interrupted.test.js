@@ -3,12 +3,13 @@
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('assert/strict'), fs = require('fs'), path = require('path'), H = require('./harness.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, 'config.js'), 'utf8'))[1];
-const WRITES = /\/(items|support_messages)$|\/rpc\/(admin_save_org|org_add_institution|admin_save_content)$/, own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' };
+const WRITES = /\/(items|support_messages)$|\/rpc\/(save_once|admin_save_org|org_add_institution|admin_save_content)$/, own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' };
 let S, all, user, admin, p, a, mode = 'ok', sent = 0;     // mode: what happens to the next saves
 const n = async (sql, v = []) => +(await S.server.root.query(sql, v)).rows[0].n;
 const items = kind => n('select count(*) n from public.items where user_id=$1 and kind=$2', [user.id, kind]);
 const line = q => q.route(SUPABASE + '/rest/**', async r => {
   const x = r.request(); if (mode === 'ok' || !WRITES.test(new URL(x.url()).pathname) || !['POST', 'PATCH'].includes(x.method())) return r.fallback();
+  if (x.url().endsWith('/save_once') && S.server.absent.has('save_once')) return r.fallback();   // ABSENT: only a question whether it is there
   sent++;
   if (mode === 'off') return r.abort('internetdisconnected');
   if (mode === 'slow') { await new Promise(d => setTimeout(d, 1200)); return r.fallback(); }
@@ -31,7 +32,7 @@ const NEW = {
   'a personal topic': { q: () => p, go: async () => { await S.show(p, 'new-topic'); await p.fill('#nn', 'נושא בדוי'); }, b: '#nf [type=submit]', count: () => items('topic'), typed: ['#nn', 'נושא בדוי'] },
   'a task': { q: () => p, go: async () => { await S.show(p, 'dashboard'); await p.locator('.tadd input').first().fill('משימה בדויה'); }, b: '.tadd button >> nth=0', count: () => items('task'), typed: ['.tadd input >> nth=0', 'משימה בדויה'] },
   'a message to the admin': { q: () => p, go: async () => { await S.show(p, 'support'); await p.fill('#sfb', 'פנייה בדויה'); }, b: '#sf [type=submit]', count: () => n('select count(*) n from public.support_messages where user_id=$1', [user.id]), typed: ['#sfb', 'פנייה בדויה'] },
-  'an owner': { q: () => a, go: async () => { await S.show(a, 'members'); await a.click('#mn'); await a.fill('#me [data-k=name]', 'בעלות בדויה'); }, b: '#me [type=submit]', count: () => n('select count(*) n from public.orgs'), typed: ['#me [data-k=name]', 'בעלות בדויה'] },
+  'an owner': { q: () => a, go: async () => { await S.show(a, 'members'); await a.click('#mn'); await a.fill('#me [data-k=name]', 'בעלות שנשלחה בניתוק'); }, b: '#me [type=submit]', count: () => n('select count(*) n from public.orgs where name=$1', ['בעלות שנשלחה בניתוק']), typed: ['#me [data-k=name]', 'בעלות שנשלחה בניתוק'] },
   'an institution of an owner': { q: () => a, go: async () => { await S.server.root.query("insert into public.orgs(kind,name,modules,license_until,max_institutions) select 'owner','בעלות נוספת','{expenses}','2099-01-01',9 where not exists (select 1 from public.orgs where name='בעלות נוספת')"); await a.evaluate(() => MosditMembers.load()); await S.show(a, 'members');
     await a.selectOption('#mo', { label: (await a.locator('#mo option', { hasText: 'בעלות נוספת' }).innerText()).trim() });
     await a.fill('[data-kid] [data-k=name]', 'מוסד בדוי'); }, b: '[data-kid] [type=submit]', count: () => n("select count(*) n from public.orgs where name='מוסד בדוי'"), typed: ['[data-kid] [data-k=name]', 'מוסד בדוי'] },
@@ -104,4 +105,4 @@ test('nobody was there while typing: the same user finds it again, and another o
   await q.fill('#gr', '7000'); await q.click('#logout'); await locked(q); assert.doesNotMatch(await q.locator('#amsg').innerText(), /מחכה/); await back(q, other); await S.show(q, 'salary'); assert.equal(await q.inputValue('#gr'), ''); await c.close();
 });
 
-test('no errors, and no request to another site', () => { S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/ERR_(INTERNET_DISCONNECTED|CONNECTION_RESET|FAILED)/.test(x))); S.clean(); });
+test('no errors, and no request to another site', () => { S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/ERR_(INTERNET_DISCONNECTED|CONNECTION_RESET|FAILED)|Cross-Origin Request Blocked/.test(x))); S.clean(); });

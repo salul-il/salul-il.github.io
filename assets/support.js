@@ -35,7 +35,7 @@ async function mine(m){
     if(v.length<5){$('#sfe').textContent='כתבו את תוכן הפנייה.';$('#sfb').focus();return}
     b.disabled=true;$('#sfe').textContent='';
     const t=$('#sft').value,sig=t+' '+v;
-    try{if(lost!==sig||!(await Backend.supportList()).some(x=>x.id>last&&x.topic===t&&x.body===v))await Backend.supportSend(t,v);MosditDrafts.saved('support');MosditAuth.toast('הפנייה נשלחה');await mine(m)}
+    try{if(lost===sig&&(await Backend.supportList()).some(x=>x.id>last&&x.topic===t&&x.body===v))await Backend.savedBefore('support');else await Backend.supportSend(t,v);MosditDrafts.saved('support');MosditAuth.toast('הפנייה נשלחה');await mine(m)}
     catch(er){b.disabled=false;if(MosditAuth.offline(er))lost=sig;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעת למספר הפניות המרבי ליום. נסו שוב מחר.':MosditAuth.heb(er)}};
 }
 

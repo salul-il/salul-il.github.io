@@ -35,6 +35,25 @@ const myEmail=async()=>{const {data}=await sb.auth.getSession();if(!data.session
 const beside=()=>window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{auth:{flowType:'pkce',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'mosdit-confirm'}});
 const endBeside=async c=>{try{await c.auth.signOut({scope:'local'})}catch(e){}};
 
+/* ---- a new row is saved once, also when it reaches the server twice (supabase/save-once.sql) ---- */
+/* Every form that adds a row has one waiting id. It is made before the first try and goes with every other try, also after the
+   page is refreshed, until the server answers that it was saved. So a request that arrives late finds that its id was already used.
+   Only the random ids are kept, for a day, in this tab. Without save-once.sql the row is saved directly, as before. */
+const SAVES='mosdit-saves';
+let saves=null,noOnce=false;
+async function waiting(){const uid=await myId();
+  if(!saves||saves.uid!==uid){saves={uid,k:{}};try{const x=JSON.parse(sessionStorage.getItem(SAVES));if(x&&x.uid===uid&&x.k&&typeof x.k==='object')saves=x}catch(e){}}
+  return saves}
+function wait(w,form,id){if(id)w.k[form]=[id,Date.now()];else delete w.k[form];try{sessionStorage.setItem(SAVES,JSON.stringify(w))}catch(e){}}
+async function once(form,what,args,direct){const w=await waiting(),old=w.k[form],id=old&&Date.now()-old[1]<864e5?old[0]:crypto.randomUUID();
+  if(!noOnce){
+    wait(w,form,id);const {data,error}=await sb.rpc('save_once',{save_id:id,what,args});
+    if(error&&['PGRST202','42883'].includes(error.code))noOnce=true;   // the function is not there, so nothing was saved
+    else{chk(error);wait(w,form);
+      if(!data.same)throw Object.assign(new Error('saved before'),{code:'SAVED'});   // the earlier version was saved, and this one was not
+      return data.result}}
+  const r=await direct();wait(w,form);return r}
+
 /* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
    A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
 const SHORT=100;
@@ -137,7 +156,10 @@ window.Backend=Object.freeze({
   /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
   async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
   async reqList(mod,since){const {data,error}=await sb.rpc('req_list',{mod,since:since||null});chk(error);return data},
-  async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
+  async reqSave(id,rev,org,kind,d,send){const save=async()=>{const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data};
+    return id?save():once('request '+kind,'request',{org,req_kind:kind,d,send:!!send},save)},
+  /* the screen found by itself that the waiting save of this form was done */
+  async savedBefore(form){wait(await waiting(),form)},
   async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
 
   /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
@@ -154,16 +176,19 @@ window.Backend=Object.freeze({
   async leaveClose(org,name){const {error}=await sb.rpc('leave_close',{target:org,confirm_name:name});chk(error)},
   async orgMembers(org){const {data,error}=await sb.rpc('org_list_members',{target:org});chk(error);return data||[]},
   async orgInvites(org){const {data,error}=await sb.from('org_invites').select('id,email,role,title,perms,valid_until,expires_at').eq('org_id',org).is('accepted_at',null).is('cancelled_at',null).gt('expires_at',new Date().toISOString()).order('created_at');chk(error);return data||[]},
-  async orgInvite(org,email,v){const {data,error}=await sb.rpc('org_invite',{target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error);return data},
+  async orgInvite(org,email,v){const a={target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until};
+    return once('invite '+org,'invite',a,async()=>{const {data,error}=await sb.rpc('org_invite',a);chk(error);return data})},
   async orgSetMember(org,member,v){const {error}=await sb.rpc('org_set_member',{target:org,member,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error)},
   async orgRemoveMember(org,member){const {error}=await sb.rpc('org_remove_member',{target:org,member});chk(error)},
   async orgAcceptInvite(id){const {error}=await sb.rpc('org_accept_invite',{invite:id});chk(error)},
   async orgCancelInvite(id){const {error}=await sb.rpc('org_cancel_invite',{invite:id});chk(error)},
-  async orgAddInstitution(owner,name,code,mods){const {data,error}=await sb.rpc('org_add_institution',{owner_id:owner,org_name:name,org_code:code,mods});chk(error);return data},
+  async orgAddInstitution(owner,name,code,mods){const a={owner_id:owner,org_name:name,org_code:code,mods};
+    return once('org','institution',a,async()=>{const {data,error}=await sb.rpc('org_add_institution',a);chk(error);return data})},
   /* the manager fills in the missing number of an owner or an institution (supabase/identify-org.sql). Without an id: is it installed */
   async identifyOrg(id,number){const {error}=await sb.rpc('identify_org',{target:id||null,reg_number:number||''});chk(error)},
   async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
-  async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
+  async adminSaveOrg(o){const a={org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active};
+    const save=async()=>{const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,...a});chk(error);return data};return o.id?save():once('new org','org',a,save)},
 
   /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
@@ -205,7 +230,7 @@ window.Backend=Object.freeze({
   async hasAccess(){const {data,error}=await sb.rpc('has_access');if(error&&error.code==='PGRST202')return false;chk(error);return data===true},
   async supportList(){const id=await myId();
     const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
-  async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
+  async supportSend(topic,body){await once('support','support',{topic,body},async()=>{const {error}=await sb.from('support_messages').insert({topic,body});chk(error)})},
   async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
   async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
 

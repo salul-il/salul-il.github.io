@@ -4,7 +4,7 @@
 select
   -- every table is there
   (select count(*) from unnest(array['profiles','items','activity_log','audit_log','deletion_requests','support_messages','client_errors',
-     'orgs','org_members','org_invites','org_items','setup_requests','site_content','task_reminders','org_requests','org_request_steps',
+     'orgs','org_members','org_invites','org_items','setup_requests','site_content','task_reminders','org_requests','org_request_steps','save_keys',
      'signin_log','admin_devices','mail_boxes','mail_drafts','license_packages','job_log','org_closures','leave_rules',
      'vault_config','vault_keys','vault_marks','vault_records','vault_trash','vault_log','vault_people','vault_people_pupils','vault_erasures']) t where to_regclass('public.' || t) is null) = 0 as all_tables,
   -- row level security on every table, for everybody

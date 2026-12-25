@@ -66,8 +66,8 @@ test('every note that the site keeps in the browser is in the list of the backup
     const code = fs.readFileSync(path.join(SITE, 'assets', f), 'utf8');
     /* a helper that gets the name from its caller cannot be checked, so the name is written where the note is read */
     if (!['localfiles.js', 'demo.js'].includes(f)) for (const n of notesIn(code)) n[0] === '?' ? odd.push(`${f}: ${n.slice(1)}`) : found.add(n);
-    /* and nothing is kept outside LocalFiles, where the backup and the deletion would miss it. Those that do: the time of the last action, the code of the device, and what was typed and not saved, which belongs to one tab (drafts.js) */
-    if (!['localfiles.js', 'auth.js', 'signins.js', 'drafts.js'].includes(f) && /\b(localStorage|sessionStorage|indexedDB)\s*[.[]|\bcaches\s*\./.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ''))) odd.push(f + ': keeps data without LocalFiles');
+    /* and nothing is kept outside LocalFiles, where the backup and the deletion would miss it. Those that do: the time of the last action, the code of the device, what was typed and not saved, which belongs to one tab (drafts.js), and the random ids of saves that were not answered (backend.js) */
+    if (!['localfiles.js', 'auth.js', 'signins.js', 'drafts.js', 'backend.js'].includes(f) && /\b(localStorage|sessionStorage|indexedDB)\s*[.[]|\bcaches\s*\./.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ''))) odd.push(f + ': keeps data without LocalFiles');
   }
   assert.deepEqual(odd, []);
   assert.deepEqual([...found].filter(n => !NAMES.includes(n) && !SKIP.includes(n)), [], 'a new note: add a line to NOTES in assets/backup.js (or to SKIP, when it is not data)');

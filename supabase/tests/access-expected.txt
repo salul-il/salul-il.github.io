@@ -225,6 +225,14 @@ table profiles, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table profiles, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table setup_requests, read
     x: visitor
     own: pending blocked expired user staff external manager owner owner1 other ended left removed admin1
@@ -654,6 +662,30 @@ function request_account_deletion
     x: visitor half
     yes: pending blocked expired user staff external manager owner owner1 other ended left removed
     error: an admin account cannot be deleted from the site: admin1 admin
+function save_once, a call in A1
+    x: visitor pending blocked expired user half external owner1 other ended left removed admin1 admin
+    yes: staff manager owner
+function save_once, a call in B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function save_once, an invitation to A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
+    yes: manager owner admin
+function save_once, an invitation to B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function save_once, a school under A
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    yes: owner admin
+function save_once, a school under B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function save_once, a new owner
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function save_once, a message
+    x: visitor pending blocked expired half owner1 ended left removed admin1
+    yes: user staff external manager owner other admin
 function submit_setup_request
     x: visitor blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
     yes: pending

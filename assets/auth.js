@@ -56,6 +56,7 @@ function heb(e){
   if(c==='insufficient_aal'||/AAL2 session is required/i.test(m))return 'צריך קודם להקליד את הקוד מאפליקציית האימות. היכנסו מחדש ונסו שוב.';
   if(/mfa|totp|factor/i.test(c+m))return 'הקוד מהאפליקציה שגוי. נסו את הקוד הנוכחי.';
   if(c==='signup_disabled')return 'ההרשמה סגורה כרגע.';
+  if(c==='SAVED')return 'מה ששלחת קודם כן נשמר, ולכן מה שכתוב כאן עכשיו עוד לא נשמר. לחיצה נוספת תשמור גם אותו.';
   if(offline(e))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
   return 'משהו השתבש. נסו שוב.'+(c?' ('+c+')':'');
 }

@@ -27,7 +27,8 @@ async function start() {
   const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights
   /* what this test file says the database does not have yet: a function, or 'table.column'. Never rename or drop it in the
      database itself: other test files run at the same moment on the same database */
-  const absent = new Set();
+  const absent = new Set((process.env.ABSENT || '').split(',').filter(Boolean));   // ABSENT=save_once: a database that did not get this function yet
+  if (!(await root.query("select to_regclass('public.save_keys') t")).rows[0].t) absent.add('save_once');   // a database that really did not: a test then cuts the save itself and not the question before it
   const users = new Map(), refresh = new Map(), started = new Map(), links = new Map();
 
   /* a user whose request to join was already handled. profile: values for public.profiles */
