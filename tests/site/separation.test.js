@@ -160,6 +160,10 @@ function pool(u) {
 const sure = { bigint: ['1'], integer: ['1'], boolean: ['true'], date: [null], 'integer[]': [null] };
 function values(fn, name, type, u, P) {
   const f = P.f, h = u.body ? u.body + (u.at || '1') : f + '1', orgs = [O[f], O[f + '1'], ...(u.body ? [O[u.body], O[u.body + '1'], O[u.body + '2']] : [])];
+  /* save_once() calls other functions by the name in `what`: each of them, with every body */
+  if (fn === 'save_once') return name === 'save_id' ? [uuid()] : name === 'what' ? ['request', 'institution', 'invite', 'org', 'support'] :
+    orgs.map(o => ({ org: o, req_kind: values('req_save', 'req_kind', 'text', u, P)[0], d: values('req_save', 'd', 'jsonb', u, P)[0], send: true, owner_id: o, org_parent: o, target: o, org_name: 'xxx', org_code: '55', org_reg_no: '5',
+      org_kind: 'institution', mods: ['budget'], to_email: 'new@test.invalid', new_role: 'staff', new_title: 'x', new_perms: { budget: 'read' }, until: null, max_inst: 1, max_memb: 1, is_active: true, topic: 'x', body: 'x' }));
   if (type === 'uuid') {
     if (fn.startsWith('vault_') && name === 'target' || fn === 'req_save' && name === 'org' || /^(org_|leave_|identify)/.test(fn) && name !== 'member' && name !== 'invite') return orgs;
     if (fn === 'req_save') return [null, ID[f + '1'].expense, ID[f + '1'].repair, ID[h].expense];
