@@ -16,7 +16,7 @@ const opt = (k, v) => p.selectOption(`[data-o=${k}]`, v);
 async function wide() { const size = p.viewportSize(); await p.setViewportSize({ width: 320, height: 700 }); const w = await p.evaluate(() => document.documentElement.scrollWidth); await p.setViewportSize(size); assert.ok(w <= 320, 'as wide as a small phone: ' + w); }
 async function journal(what, count) {
   const n = await p.evaluate(() => window.printed_); await p.click('#ltp'); await p.waitForFunction(k => window.printed_ > k, n);
-  const d = (await S.server.root.query("select detail from public.audit_log where detail ? 'rows' order by id desc limit 1")).rows[0].detail, t = JSON.stringify(d);
+  const d = (await S.server.root.query("select detail from public.audit_log where detail ? 'rows' and actor=$1 order by id desc limit 1", [await p.evaluate(() => Backend.uid())])).rows[0].detail, t = JSON.stringify(d);
   assert.ok(t.includes(what), t); assert.equal(Number(d.rows), count, t); assert.ok(!/דוגמה א|<b>|123456782/.test(t), 'no name or number in the journal');
 }
 
