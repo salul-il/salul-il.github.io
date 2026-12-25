@@ -4,9 +4,17 @@
 "use strict";
 const C=window.MOSDIT_CONFIG||{};
 const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supabaseUrl));
+/* The clock of the computer was set back during the visit: the page takes a token that ended for a good one, and the server refuses it
+   before anything is done. The request is sent once more with a new token. Without a new one the sign-in is over. */
+const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Authorization');
+  if(!/\/rest\/v1\//.test(String(url))||!/JWT expired/.test(await r.clone().text().catch(()=>'')))return r;
+  let s=(await sb.auth.getSession()).data.session;
+  if(s&&'Bearer '+s.access_token===was){const {data,error}=await sb.auth.refreshSession();s=data.session;
+    if(error&&error.status>=400&&error.status<500&&error.status!==429)await sb.auth.signOut({scope:'local'}).catch(()=>{})}
+  if(!s)return r;h.set('Authorization','Bearer '+s.access_token);return fetch(url,{...o,headers:h})};
 /* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
    clock is an hour ahead every session looked expired, and new ones were asked for without end. */
-const bySeconds=async(url,o)=>{const r=await fetch(url,o);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
+const bySeconds=async(url,o)=>{const r=await fetch(url,o);if(r.status===401)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
   const b=await r.clone().json().catch(()=>null);if(!b||!b.access_token||!b.expires_in||!b.expires_at)return r;
   delete b.expires_at;return new Response(JSON.stringify(b),{status:r.status,headers:r.headers})};
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{

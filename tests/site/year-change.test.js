@@ -37,6 +37,20 @@ test('with two-factor sign-in too, on a computer whose clock is ahead', async ()
   const p = await S.signIn(c, Object.assign(await S.server.addUser({ role: 'admin' }), { admin: true })); await S.show(p, 'dates'); await p.waitForTimeout(1500); assert.equal(asked, 1); await c.close();
 });
 
+/* the clock was set back during the visit: the page takes the token for a good one, and the server says that it ended */
+for (const over of [false, true]) test('the clock of the computer was set right during the visit' + (over ? ', and the sign-in is over at the server' : ': what is saved is saved once, with a new session'), async () => {
+  const c = await S.context({ at: new Date(Date.now() + 61 * 6e4) }), p = await S.signIn(c, await person()); await S.show(p, 'dates'); await p.waitForTimeout(500);
+  let refused = 0, asked = 0, fresh = false;
+  await c.route(/\/auth\/v1\/token\?grant_type=refresh_token/, r => { asked++; if (over) return r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"refresh_token_not_found","message":"Invalid Refresh Token"}' }); fresh = true; return r.fallback(); });
+  await c.route(/\/rest\/v1\//, r => { if (fresh || r.request().method() === 'OPTIONS') return r.fallback(); refused++; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"PGRST301","message":"JWT expired"}' }); });
+  await c.clock.setFixedTime(new Date());
+  const said = await p.evaluate(() => Backend.put({ kind: 'task', key: 'back', src: 'self', name: 'דוגמה', done: false, ts: 1 }).then(() => 'saved', e => e.message));
+  assert.equal(asked, 1); assert.equal(refused, 1);
+  if (over) { assert.notEqual(said, 'saved'); await p.waitForSelector('#app', { state: 'hidden' }); assert.equal(await p.locator('#v-login').isVisible(), true); }
+  else { assert.equal(said, 'saved'); assert.equal(await p.locator('#app').isVisible(), true); assert.equal((await p.evaluate(() => Backend.list())).filter(x => x.key === 'back').length, 1); }
+  S.clean(); await c.close();
+});
+
 test('a page that stayed open past midnight goes on to the new year without a reload', async () => {
   const c = await S.context({ at: il('2026-12-31T23:50') }), p = await S.signIn(c, await person()); await seed(p);
   await p.evaluate(() => Backend.put({ kind: 'task', key: 'k1', src: 'self', name: 'משימה לדוגמה', due: '2026-12-31', done: false, ts: 1 })); await p.reload(); await p.waitForSelector('#main h1'); await S.loaded(p);
