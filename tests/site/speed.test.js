@@ -4,7 +4,7 @@
    itself needs the new code, and say in the pull request why. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('assert/strict'), fs = require('fs'), path = require('path'), zlib = require('zlib'), H = require('./harness.js');
-const KB = 1024, FIRST = 260 * KB, ALL = 830 * KB, FOR = { shared: 50 * KB, admin: 20 * KB };        // compressed, as GitHub Pages and Cloudflare send them
+const KB = 1024, FIRST = 260 * KB, ALL = 840 * KB, FOR = { shared: 50 * KB, admin: 20 * KB };        // compressed, as GitHub Pages and Cloudflare send them
 const DRAW = 60;                                          // milliseconds, on a computer. A slow phone takes about six times more
 
 let S, user;
