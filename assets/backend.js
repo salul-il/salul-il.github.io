@@ -123,6 +123,9 @@ window.Backend=Object.freeze({
 
   /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
   async orgState(){const {data,error}=await sb.rpc('org_state');chk(error);return data},
+  /* where the signed-in user belongs, with the permissions and the end date. Each one may read only their own rows and organizations */
+  async myMemberships(){const uid=await this.uid(),[a,b]=await Promise.all([sb.from('org_members').select('org_id,role,title,perms,valid_until').eq('user_id',uid),sb.from('orgs').select('id,name,kind')]);chk(a.error);chk(b.error);
+    return (a.data||[]).map(m=>({...m,org:(b.data||[]).find(o=>o.id===m.org_id)||null}))},
   /* a copy and an orderly closing of an institution or an owner (supabase/org-leave.sql) */
   async leaveState(){const {data,error}=await sb.rpc('leave_state');chk(error);return data},
   async leaveCopy(org){const {data,error}=await sb.rpc('leave_copy',{target:org});chk(error);return data},

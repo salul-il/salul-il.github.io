@@ -42,7 +42,7 @@ const find=b=>{const g=k=>b.querySelector(`[data-i=${k}]`);MosditSetup.fill(g('c
 function page(m){
   const p=mine(),list=p.institutions||[],max=p.max_institutions||0,left=daysLeft(p),mods=MODULES.filter(x=>(p.modules||[]).includes(x));
   if(p.role==='admin'){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">מנהל המערכת לא צריך רישיון. רישיונות של משתמשים מנהלים <a href="#admin">בעמוד הניהול</a>.</div>';return}
-  if(!valid(p)){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">אין לך רישיון אישי בתוקף. מה שפתוח לך הוא דרך המוסד או הבעלות שצירפו אותך.</div>';return}
+  if(!valid(p)){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">אין לך רישיון אישי בתוקף. מה שפתוח לך הוא דרך המוסד או הבעלות שצירפו אותך.</div>'+MosditMembers.access();return}
   m.innerHTML=`<h1>הרישיון והמוסדות שלי</h1><p class="lead">מה כלול ברישיון שלך ועד מתי הוא בתוקף. לשינוי או לחידוש פונים למנהל המערכת.</p>
   <div class="acc"><section class="panel"><h2>תוקף</h2><p><span class="pill ${left>30?'on':'st-pending'}">בתוקף עד ${esc(show(p.license_until))}</span></p>
     <p>${left===0?'הרישיון מסתיים היום.':left===1?'נשאר יום אחד.':`נשארו ${left} ימים.`} אחרי התאריך הזה לא תהיה גישה למערכת עד לחידוש.</p></section>
@@ -50,7 +50,7 @@ function page(m){
   <div class="sec"><h2>המוסדות שלי (${list.length} מתוך ${Math.max(max,list.length)})</h2>
    ${list.length?`<div class="scroll"><table><thead><tr><th>סמל מוסד</th><th>שם המוסד</th><th>מספר עמותה או חברה</th><th>שם העמותה או החברה</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.amuta)}${MosditValidate.badge('amuta',e.amuta)}</td><td>${esc(e.amuta_name)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}</div>
   ${list.length<max?`<form class="panel sec" id="li-add" novalidate><h2>הוספת מוסד</h2>${instFields()}<p class="note">אחרי ההוספה רק מנהל המערכת יכול לתקן או להסיר מוסד, אז כדאי לבדוק את הפרטים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`
-   :'<p class="note">הגעת למספר המוסדות שהרישיון כולל. להוספת מוסד פונים למנהל המערכת.</p>'}`;
+   :'<p class="note">הגעת למספר המוסדות שהרישיון כולל. להוספת מוסד פונים למנהל המערכת.</p>'}`+MosditMembers.access();
   const f=m.querySelector('#li-add');if(!f)return;
   find(f);
   f.onsubmit=async ev=>{ev.preventDefault();

@@ -21,12 +21,12 @@ const heb=e=>{const m=e&&e.message||'';for(const [r,t] of ERR)if(r.test(m))retur
 
 /* ---------- what the database says about the signed-in user ---------- */
 const NONE={member:false,need_2fa:false,invites:[],orgs:[]};
-let S=NONE,on=false,run=0,later=false,view='';   // on: orgs.sql is installed. view: the organization open on the screen
-async function load(){const me=++run;let r=null;try{r=await Backend.orgState()}catch(e){}
-  if(me===run){on=!!r;S=Object.assign({},NONE,r||{});if(S.orgs.length)await MosditOrgLeave.load();else MosditOrgLeave.reset()}return has()}
+let S=NONE,mine=[],on=false,run=0,later=false,view='';   // on: orgs.sql is installed. view: the organization open on the screen
+async function load(){const me=++run;let r=null,w=[];try{r=await Backend.orgState();if(r&&r.member)w=await Backend.myMemberships().catch(()=>[])}catch(e){}
+  if(me===run){on=!!r;mine=w;S=Object.assign({},NONE,r||{});if(S.orgs.length)await MosditOrgLeave.load();else MosditOrgLeave.reset()}return has()}
 const has=()=>on&&(MosditAuth.isAdmin()||S.orgs.length>0||S.need_2fa||S.invites.length>0);
 const inside=()=>on&&(S.orgs.length>0||S.need_2fa);   // may enter the site without a personal license
-const reset=()=>{run++;MosditOrgLeave.reset();S=NONE;on=false;view=''};
+const reset=()=>{run++;MosditOrgLeave.reset();S=NONE;mine=[];on=false;view=''};
 const signedOut=()=>{reset();later=false};
 const org=id=>S.orgs.find(o=>o.id===id),orgName=id=>(org(id)||{}).name||'';
 
@@ -184,7 +184,11 @@ function gate(box,again){box.innerHTML='<h1>קיבלת הזמנה</h1><div data-
 /* for the list on the first screen: lines {go, title, level, why, due}. The last 30 days of an owner's or an institution's
    license, for whoever manages it (the mail reminder covers personal licenses only), and what waits for the user */
 const ending=()=>MosditAuth.isAdmin()?[]:S.orgs.filter(o=>o.active&&!org(o.parent)&&o.until>=L().todayIL()&&o.until<=L().addDays(L().todayIL(),30)).map(o=>({go:'members',title:'הרישיון של '+o.name,level:'soon',why:'מסתיים בקרוב',due:o.until}));
-const pending=()=>[...ending(),...MosditOrgLeave.pending(orgName),...(S.invites.length?[{go:'members',title:'הזמנה למוסד',level:'wait',why:S.invites.length===1?'להצטרף אל '+S.invites[0].org_name:S.invites.length+' הזמנות'}]:S.need_2fa?[{go:'account',title:'אימות דו-שלבי',level:'wait',why:'בלעדיו נתוני המוסד לא נפתחים'}]:[])];
+/* the same for a person's own permission, which ends on a date that only the manager saw */
+const soon=()=>mine.filter(x=>x.org&&x.valid_until&&x.valid_until>=L().todayIL()&&x.valid_until<=L().addDays(L().todayIL(),30)).map(x=>({go:'license',title:'ההרשאה שלך אצל '+x.org.name,level:'soon',why:'מסתיימת בקרוב',due:x.valid_until}));
+/* for the page of the license: what is open to the signed-in user through an owner or an institution, and until when */
+const access=()=>{const l=mine.filter(x=>x.org&&(!x.valid_until||x.valid_until>=L().todayIL()));return l.length?`<div class="sec"><h2>הגישה שלי דרך המוסד</h2><ul class="ulist">${l.map(x=>`<li class="urow"><div class="uinfo"><div><b>${esc(x.org.name)}</b>${x.title?' · '+esc(x.title):''} <span class="pill ${x.role==='manager'?'on':''}">${esc(ROLE[x.role]||x.role)}</span></div><small>${esc(perms(x.role,x.perms))}${x.org.kind==='owner'?' · גם בכל המוסדות של הבעלות':''} · ${x.valid_until?'עד '+esc(day(x.valid_until)):'בלי תאריך סיום'}</small></div></li>`).join('')}</ul><p class="note">לשינוי או להארכה פונים למי שמנהל את המוסד או את הבעלות.</p></div>`:''};
+const pending=()=>[...ending(),...soon(),...MosditOrgLeave.pending(orgName),...(S.invites.length?[{go:'members',title:'הזמנה למוסד',level:'wait',why:S.invites.length===1?'להצטרף אל '+S.invites[0].org_name:S.invites.length+' הזמנות'}]:S.need_2fa?[{go:'account',title:'אימות דו-שלבי',level:'wait',why:'בלעדיו נתוני המוסד לא נפתחים'}]:[])];
 
 /* one row of the audit log (admin.js): roles, permissions and dates. Names are never in the log itself. */
 const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה',until:'נסגר ב',rows:'שורות'};
@@ -192,5 +196,5 @@ const say=(k,v)=>v===null||v===undefined||v===''?'ריק':k==='role'?ROLE[v]||v:
 function logText(action,d){const ch=/_change$/.test(action);
   return [orgName(d.org),d.module?name(d.module):'',...Object.keys(F).filter(k=>k in d&&(ch||d[k]!==null)).map(k=>F[k]+': '+(ch?say(k,d[k][0])+' ← '+say(k,d[k][1]):say(k,d[k])))].filter(Boolean).join(' · ')}
 
-window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,nameless,invited,gate,pending,page,logText});
+window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,nameless,invited,gate,pending,access,page,logText});
 })();
