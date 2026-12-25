@@ -27,7 +27,7 @@ const heb=e=>{const m=e&&e.message||'',x=ERR.find(([r])=>r.test(m));return x?x[1
 const {orgsOf,can,has,writable}=MosditShared;   // shared.js
 let view={};
 /* what the other files of the shared screens hold in memory */
-const forget=()=>['MosditOrgMoney','MosditOrgSchool','MosditOrgWork','MosditOrgMove'].forEach(k=>window[k].reset());
+const forget=()=>['MosditOrgMoney','MosditOrgSchool','MosditOrgWork','MosditOrgMove'].forEach(k=>{if(window[k])window[k].reset()});   // one that did not load holds nothing, and must not stop the sign-out
 const reset=()=>{view={};forget()};
 
 const names=d=>d.f.filter(x=>!x[4]).map(x=>x[0]),secret=d=>d.f.filter(x=>x[4]).map(x=>x[0]);
