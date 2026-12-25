@@ -218,7 +218,8 @@ let eye=null;
 function watch(m){if(eye)eye.disconnect();eye=new MutationObserver(()=>head(m));eye.observe(m,{childList:true});head(m)}
 
 const PAGES={info:['info','מרכז מידע',infoPage],calendar:['date','מועדים ומשימות',calendarPage],help:['faq','עזרה',helpPage]};
-const open=()=>Object.entries(PAGES).filter(([,[k]])=>api.installed&&(admin()||of(k).length));
+/* the calendar is open also before any date was published, since it holds the user's own tasks */
+const open=()=>Object.entries(PAGES).filter(([id,[k]])=>api.installed&&(admin()||id==='calendar'||of(k).length));
 const api=window.MosditInfo={
   installed:false,next,tasksChanged(){},
   /* not awaited: the site opens at once, and the texts join when they arrive */
@@ -231,7 +232,7 @@ const api=window.MosditInfo={
   nav:a=>open().map(([id,[,n]])=>a(id,n)).join(''),
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},
-  search(){return open().length?[{name:'מידע, מועדים ועזרה',entries:of('info').map(x=>({href:'info',title:x.data.title,note:x.data.cat,more:[x.data.text,x.data.who,...list(x.data.steps)].join(' ')}))
+  search(){return open().length?[{name:'מידע, מועדים ועזרה',entries:open().map(([id,[,n]])=>({href:id,title:n,more:''})).concat(of('info').map(x=>({href:'info',title:x.data.title,note:x.data.cat,more:[x.data.text,x.data.who,...list(x.data.steps)].join(' ')})))
     .concat(of('date').map(x=>{const n=next(x.data,today());return {href:'calendar',title:x.data.title,note:x.data.when||(n?show(n.from):'עבר'),more:x.data.who||''}}),of('faq').filter(usable).map(x=>({href:'help',title:x.data.q,note:x.data.cat,more:[x.data.a,...list(x.data.steps)].join(' ')})))}]:[]}
 };
 })();
