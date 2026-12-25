@@ -73,11 +73,16 @@ function record(set,L,uid){
 /* a payment that the user deletes: its deposit is not chosen in advance again */
 function removed(set,p){if(p&&p.b&&!(set.off||[]).includes(p.b))set.off=[...(set.off||[]),p.b]}
 function forget(set,kid){if(set.payers)set.payers=set.payers.map(([w,l])=>[w,l.filter(x=>x!==kid)]).filter(x=>x[1].length)}
+/* what each pupil is called in the lists. Two of one name and class are told apart by the parent, and then by a number */
+function called(kids){const base=k=>k.name+(k.cls?' · '+k.cls:''),n=new Map(),out=new Map(),seen=new Map();kids.forEach(k=>n.set(base(k),(n.get(base(k))||0)+1));
+  kids.forEach(k=>{let s=base(k);if(n.get(s)>1&&k.parent)s+=' · '+k.parent;if(n.get(base(k))>1){const i=(seen.get(s)||0)+1;seen.set(s,i);if(i>1)s+=` (${i})`}out.set(k.id,s)});return out}
 /* the fields of this file when a saved list is opened */
 function kept(s,K){const t=(v,n)=>typeof v==='string'?v.slice(0,n):'',o={},P=(Array.isArray(s.payers)?s.payers:[]).filter(Array.isArray).map(([w,l])=>[t(w,80),(Array.isArray(l)?l:[]).filter(x=>K.has(x))]).filter(x=>x[0]&&x[1].length),F=(Array.isArray(s.off)?s.off:[]).map(x=>t(x,60)).filter(Boolean);
   if(P.length)o.payers=P;if(F.length)o.off=F;return o}
 const key=p=>typeof p.b==='string'&&p.b?{b:p.b.slice(0,60)}:{};
 
+/* the account of another institution is never taken by itself: the same body, one that has no body, or the association of the two */
+const fit=(a,x)=>{const B=MosditScope.bodyOf;return !B(a)||!B(x)||B(a)===B(x)||(!a.inst||!x.inst)&&a.amuta===x.amuta};
 /* ---------- screen ---------- */
 let V=null; // what is chosen here for one list, until sign-out: {id, acc, from, file, msg, undo}
 async function panel(el,o){
@@ -87,17 +92,17 @@ async function panel(el,o){
   try{data=id&&L&&L.available()?await L.getNote(id,'cash'):null}catch(e){}
   if(!el.isConnected||V!==v)return;
   const accs=(data&&Array.isArray(data.accounts)?data.accounts:[]).filter(a=>a&&(a.rows||[]).length&&MosditScope.mine(a)),same=accs.find(a=>MosditScope.bodyOf(a)===MosditScope.bodyOf(set));
-  if(!v.file&&!accs.some(a=>a.id===v.acc))v.acc=(same||accs[0]||{}).id||'';
+  if(!v.file&&!accs.some(a=>a.id===v.acc))v.acc=(same||accs.find(a=>fit(a,set))||{}).id||'';
   if(v.from==null){const d=set.charges.map(c=>c.due).sort()[0];v.from=d?new Date(Date.parse(d)-31*864e5).toISOString().slice(0,10):''}
   const rows=v.file?v.file.rows:(accs.find(a=>a.id===v.acc)||{}).rows||[];
-  const R=rows.length&&set.kids.length?suggest(set,sets,rows,v.from,iso):null,by=new Map(set.kids.map(k=>[k.id,k])),name=k=>k.name+(k.cls?' · '+k.cls:''),G=g=>R.rows.filter(r=>r.g===g);
+  const R=rows.length&&set.kids.length?suggest(set,sets,rows,v.from,iso):null,by=new Map(set.kids.map(k=>[k.id,k])),names=called(set.kids),name=k=>names.get(k.id),G=g=>R.rows.filter(r=>r.g===g);
   const label=p=>p.length===1?name(by.get(p[0][0])):'חלוקה: '+p.map(([k,a])=>`${by.get(k).name} ${money(a)}`).join(', ');
   const table=g=>{const l=G(g);return `<div class="scroll"><table class="pbk"><thead><tr><th>תאריך</th><th>התיאור בבנק</th><th class="n">סכום</th><th>לרשום לתלמיד</th><th>למה</th></tr></thead><tbody>${l.slice(0,SHOW).map(r=>{const i=R.rows.indexOf(r),who=`${dmy(r.date)}, ${money(r.ag)}`;
-      return `<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${money(r.ag)}</td><td><select data-r="${i}" aria-label="תלמיד להפקדה מ-${esc(who)}"><option value="">לא לרשום</option>${r.opts.map((p,j)=>`<option value="${j}" ${g==='sure'&&!j?'selected':''}>${esc(label(p))}</option>`).join('')}<option value="other">תלמיד אחר…</option></select><input data-n="${i}" list="pbl" maxlength="110" autocomplete="off" placeholder="שם התלמיד" aria-label="שם התלמיד להפקדה מ-${esc(who)}" hidden><small data-s="${i}"></small></td><td>${esc(r.why)}</td></tr>`}).join('')}</tbody></table></div>${l.length>SHOW?`<p class="note">מוצגות ${SHOW} הראשונות מתוך ${l.length}. אחרי הרישום יופיעו הבאות.</p>`:''}`};
+      return `<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${money(r.ag)}</td><td><select data-r="${i}" aria-label="תלמיד להפקדה מ-${esc(who)}"><option value="">לא לרשום</option>${r.opts.map((p,j)=>`<option value="${j}" ${g==='sure'&&!j?'selected':''}>${esc(label(p))}</option>`).join('')}<option value="other">תלמיד אחר…</option></select><input data-n="${i}" list="pbl" maxlength="440" autocomplete="off" placeholder="שם התלמיד" aria-label="שם התלמיד להפקדה מ-${esc(who)}" hidden><small data-s="${i}"></small></td><td>${esc(r.why)}</td></tr>`}).join('')}</tbody></table></div>${l.length>SHOW?`<p class="note">מוצגות ${SHOW} הראשונות מתוך ${l.length}. אחרי הרישום יופיעו הבאות.</p>`:''}`};
   const part=(g,title,open)=>{const n=G(g).length;return !n?'':open?`<h3>${title} <small class="note">${n}</small></h3>${table(g)}`:`<details><summary>${title} (${n})</summary>${table(g)}</details>`};
   el.innerHTML=`<div class="panel sec" id="pbk"><h2>תשלומים מתוך דף הבנק</h2>
     <p class="note">המערכת מציעה למי שייכת כל הפקדה, לפי שם התלמיד או ההורה ולפי הסכום הפתוח. שום תשלום לא נרשם בלי לחיצה שלכם, והפקדה שנרשמה לא תוצע שוב. הכול נשאר בדפדפן הזה.</p>
-    <div class="fl">${accs.length?`<label class="f">חשבון ממסך הבנקים<select id="pba">${accs.map(a=>`<option value="${esc(a.id)}" ${!v.file&&a.id===v.acc?'selected':''}>${esc(a.name)}</option>`).join('')}${v.file?`<option value="" selected>${esc(v.file.name)}</option>`:''}</select></label>`:''}<label class="f">${accs.length?'או קובץ אחר מהבנק':'קובץ מהבנק, אקסל או CSV'}<input id="pbf" type="file" accept=".xlsx,.xls,.csv"></label><label class="f">מתאריך<input id="pbd" type="date" value="${esc(v.from)}"></label></div>
+    <div class="fl">${accs.length?`<label class="f">חשבון ממסך הבנקים<select id="pba">${v.acc||v.file?'':'<option value="" selected>בחירת חשבון</option>'}${accs.map(a=>`<option value="${esc(a.id)}" ${!v.file&&a.id===v.acc?'selected':''}>${esc(a.name)}</option>`).join('')}${v.file?`<option value="" selected>${esc(v.file.name)}</option>`:''}</select></label>`:''}<label class="f">${accs.length?'או קובץ אחר מהבנק':'קובץ מהבנק, אקסל או CSV'}<input id="pbf" type="file" accept=".xlsx,.xls,.csv"></label><label class="f">מתאריך<input id="pbd" type="date" value="${esc(v.from)}"></label></div>
     ${accs.length?'':'<p class="note">דף בנק ששומרים ב<a href="#cash">מצב הבנקים ותחזית</a> יופיע כאן לבד, בלי לבחור קובץ בכל פעם.</p>'}
     <p id="pbm" role="status">${esc(v.msg||'')}</p>${v.undo?'<div class="row"><button class="btn g" type="button" id="pbu">ביטול הרישום האחרון</button></div>':''}
     ${!R?rows.length?'<p class="note">קודם מוסיפים תלמידים.</p>':'':!R.rows.length?'<div class="empty">אין הפקדות חדשות לרישום מהתאריך הזה.</div>':`${set.charges.length?'':'<p class="note">עוד אין חיובים, ולכן אי אפשר להשוות את הסכומים.</p>'}
@@ -123,5 +128,5 @@ async function panel(el,o){
   $('#pbs').onclick=()=>{const {out,bad}=chosen();if(bad.length){$('#pbe').textContent='יש הפקדה שנבחר לה „תלמיד אחר” בלי שם מהרשימה. בחרו שם, או „לא לרשום”.';bad[0].focus();return}
     const payers=set.payers&&set.payers.slice(),ids=record(set,out,uid);v.undo={ids,payers};v.msg=out.length===1?'הפקדה אחת נרשמה.':`${out.length} הפקדות נרשמו.`;save();toast('התשלומים נרשמו')};
 }
-window.MosditParentsBank=Object.freeze({words,keyed,BANK,BACK,suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
+window.MosditParentsBank=Object.freeze({fit,words,keyed,BANK,BACK,suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
 })();

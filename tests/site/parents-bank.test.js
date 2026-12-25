@@ -95,3 +95,36 @@ test('a large school: 1,500 pupils and two years of movements', async () => {
     const r = window.MosditParentsBank.suggest(s, [s], rows, '', '2026-12-24'); return [performance.now() - t, r.rows.length]; });
   assert.equal(ms[1], 12000); assert.ok(ms[0] < 3000, 'took ' + ms[0]);
 });
+
+const INSTS = [{ code: '111111', name: 'מוסד ראשון', amuta: '580000008', amuta_name: 'עמותה' }, { code: '222222', name: 'מוסד שני', amuta: '580000008', amuta_name: 'עמותה' }];
+const screen = async (sets, accounts) => { const c = await S.context(), q = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: INSTS }));
+  await q.evaluate(async ([s, a]) => { const u = await Backend.uid(); await LocalFiles.setNote(u, 'parents', s); await LocalFiles.setNote(u, 'cash', { accounts: a, plan: [], commits: [], end: 'school', parents: false, rate: '100', supp: false, suppDay: '10' }); }, [sets, accounts]);
+  await q.reload(); await q.waitForSelector('#main h1'); await S.show(q, 'parents'); await q.click('[data-qt=pay]'); await q.waitForSelector('#pbk'); return { c, q }; };
+const acc = (id, inst, rows) => ({ id, name: 'חשבון ' + id, rows, manual: null, line: 0, amuta: '580000008', ...(inst ? { inst } : {}) });
+
+test('two pupils of one name and class are told apart, and the chosen one is written', async () => {
+  const s = list(); s.kids = [kid('t1', 'תאנה גל', 'ז1', 'תאנה רון'), kid('t2', 'תאנה גל', 'ז1', 'תאנה מור')];
+  const { c, q } = await screen([s], [acc('x', '', [row('2026-09-12', 'העברה מסבתא פלונית כלשהי', 100)])]);
+  await q.locator('#pbk details summary').click(); const L = await q.$$eval('#pbl option', x => x.map(o => o.value)); assert.equal(new Set(L).size, 2); assert.match(L[0], /רון/);
+  await q.locator('#pbk [data-r]').selectOption('other'); await q.locator('#pbk [data-n]').fill(L[0]); await q.click('#pbs'); await q.waitForSelector('#pbu'); await q.waitForTimeout(450);
+  assert.deepEqual(await q.evaluate(async () => (await LocalFiles.getNote(await Backend.uid(), 'parents'))[0].pays.map(x => x.kid)), ['t1']); await c.close();
+});
+
+test('the account of another institution is not taken by itself', async () => {
+  const one = { ...list(), inst: '111111', amuta: '580000008' }, R = [row('2026-09-11', 'העברה מאלמוג רותם', 100)];
+  let { c, q } = await screen([one], [acc('other', '222222', R)]); assert.equal(await q.inputValue('#pba'), ''); assert.equal(await q.locator('#pbk [data-r]').count(), 0);
+  await q.selectOption('#pba', 'other'); await q.waitForSelector('#pbk [data-r]'); await c.close();
+  ({ c, q } = await screen([one], [acc('other', '222222', R), acc('shared', '', R)])); assert.equal(await q.inputValue('#pba'), 'shared', 'the account of the association'); await c.close();
+});
+
+test('a file of payments does not write again what came from the bank, and undo ends when another list is opened', async () => {
+  const s = list(); s.pays = [{ id: 'x', kid: 'b', date: '2026-09-11', ag: 10000, how: 'שיק', c: '', b: 'k1' }, { id: 'y', kid: 'e', date: '2026-09-11', ag: 10000, how: 'שיק', c: '' }];
+  const r = await p.evaluate(s => { const f = (full, date) => ({ full, cls: '', amount: '100', date }), x = MosditParents.readPays(s, [f('ברוש נועה', '10/09/2026'), f('ברוש נועה', '10/10/2026'), f('הדס טל', '10/09/2026')], { xlDate: () => null, num: v => +v }); return [x.add.map(p => [p.o.kid, p.o.date]), x.diff.map(p => [p.o.kid, p.why]), x.bad]; }, s);
+  assert.deepEqual(r[0], [['b', '2026-10-10'], ['e', '2026-09-10']]); assert.deepEqual(r[1].map(x => x[0]), ['b']); assert.match(r[1][0][1], /מדף הבנק ב-11\/09\/2026/); assert.deepEqual(r[2], []);
+  const { c, q } = await screen([list()], [acc('x', '', [row('2026-09-11', 'העברה מאלמוג רותם', 100)])]);
+  await q.click('#pbs'); await q.waitForSelector('#pbu'); await q.waitForTimeout(450);
+  const body = await q.evaluate(async () => MosditPayments.seal({ kind: 'parents', sets: await LocalFiles.getNote(await Backend.uid(), 'parents') }, 'סיסמה-לדוגמה-1').then(x => typeof x === 'string' ? x : JSON.stringify(x)));
+  await q.click('[data-qt=file]'); await q.setInputFiles('#ff', { name: 'a.mosdit', mimeType: 'text/plain', buffer: Buffer.from(body) }); await q.fill('#fp', 'סיסמה-לדוגמה-1');
+  await q.evaluate(() => document.querySelector('#fo').click()); await q.waitForTimeout(300); if (await q.locator('#fo').count()) await q.evaluate(() => document.querySelector('#fo').click()); await q.waitForSelector('[data-qt=st][aria-pressed=true]');
+  await q.click('[data-qt=pay]'); await q.waitForSelector('#pbk'); assert.equal(await q.locator('#pbu').count(), 0); await c.close();
+});

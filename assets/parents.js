@@ -71,7 +71,11 @@ function readPays(set,rows,H){const R={add:[],same:0,diff:[],bad:[]},have={},nam
   pupilRows(rows).forEach(r=>{const k=match(set,r,names),date=BankBook.day(r.date,H.xlDate),a=ag(r.amount),c=r.charge&&set.charges.find(x=>norm(x.name)===norm(r.charge));
     const why=!k?'לא נמצא ברשימה תלמיד אחד בשם ובכיתה האלה':!date?'תאריך לא ברור':!a?'סכום לא תקין':'';if(why)return R.bad.push({who:called(r),why});
     const p={id:uid(),kid:k.id,date,ag:a,how:HOW.find(h=>norm(h)===norm(r.how))||'אחר',c:c?c.id:''};if(have[payKey(p)]){have[payKey(p)]--;R.same++;return}
-    R.add.push({o:p,show:[k.name,dmy(date),a/100,p.how],why:r.charge&&!c?`אין חיוב בשם „${str(r.charge,40)}”. התשלום יכסה את החוב הישן ביותר`:''})});return R}
+    R.add.push({o:p,show:[k.name,dmy(date),a/100,p.how],why:r.charge&&!c?`אין חיוב בשם „${str(r.charge,40)}”. התשלום יכסה את החוב הישן ביותר`:''})});
+  /* what came from the bank has the bank's day, and the file may say the day it was given. Each such payment holds one row until the user marks it */
+  const bank=MosditIntake.index(set.pays.filter(p=>p.b&&have[payKey(p)]-->0),p=>p.kid+'|'+p.ag);
+  R.add=R.add.filter(x=>{const l=bank.get(x.o.kid+'|'+x.o.ag)||[],i=l.findIndex(b=>Math.abs(Date.parse(b.date)-Date.parse(x.o.date))<=5*864e5);if(i<0)return true;
+    R.diff.push({...x,why:`כנראה כבר נרשם מדף הבנק ב-${dmy(l[i].date)}. לסמן רק אם זה תשלום נוסף`});l.splice(i,1);return false});return R}
 function readCharges(set,rows,H){const R={add:[],same:0,diff:[],bad:[]},known=new Set(set.kids.map(k=>norm(k.cls)).filter(Boolean)),seen=new Set();
   rows.filter(r=>!MosditIntake.total(r.name)&&!MosditIntake.example(r.name)).forEach(r=>{
     const c={id:uid(),name:str(r.name),type:TYPES.find(t=>norm(t)===norm(r.type))||'אחר',ag:ag(r.amount),due:BankBook.day(r.date,H.xlDate)||'',n:r.n?+r.n:1,cls:str(String(r.cls||'').split(/[,;]/).map(x=>x.trim()).filter(Boolean).join(', '),200)};
@@ -238,7 +242,7 @@ async function parents(m,t,H){
     let sure=false;$('#ff').onchange=()=>{sure=false};
     $('#fo').onclick=async()=>{const f=$('#ff').files[0];if(!f)return say('בחרו קובץ לפתיחה.');if(all.length&&!sure){sure=true;return say('הפתיחה תחליף את כל הרשימות, של כל המוסדות. ללחוץ שוב כדי להמשיך.')}say('פותח…');
       let n;try{n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value))}catch(e){return say(e.user||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
-      if(!m.isConnected||D!==all)return;D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
+      if(!m.isConnected||D!==all)return;MosditParentsBank.reset();MosditCollect.reset();D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
 window.MosditParents={reset(){gen++;MosditLetters.reset();MosditParentsBank.reset();MosditCollect.reset();D=null;cur='';tab='st';open=''},data,dues,account,expected,match,CREDIT,readKids,readPays,readCharges,readOpening,putOpening,load,later};
 Object.assign(window.MosditCalcs,{parents});
