@@ -71,7 +71,7 @@ function box(host,spec,H){
     const stop=e=>{if(host.contains(e.target)&&e.target.id!==id+'-f')return;main.removeEventListener('input',stop,true);u.remove()};main.addEventListener('input',stop,true)}
   q(`#${id}-s`).onclick=()=>sample(spec);
   q(`#${id}-f`).onchange=async e=>{const f=e.target.files[0];out.innerHTML='';if(!f)return;say('קורא את הקובץ…');let rows;
-    try{rows=await H.readFile(f,MAX)}catch(er){if(host.isConnected)say(er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.');return}
+    try{rows=await H.readFile(f,MAX,{fits:r=>{const F=find(spec,r);return !missing(spec,F.map).length}})}catch(er){if(host.isConnected)say(er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.');return}
     if(!host.isConnected)return;e.target.value='';rows=rows.filter(r=>r.some(c=>String(c??'').trim()));
     if(!rows.length)return say('הקובץ ריק.');if(rows.length>MAX)return say(`בקובץ יותר מ-${H.nf0.format(MAX)} שורות. מחלקים אותו לכמה קבצים.`);say('');const F=find(spec,rows);
     preview(rows,F.at,F.map,Object.fromEntries((spec.ask||[]).map(a=>[a.k,a.value])))};

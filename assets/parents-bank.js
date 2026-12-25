@@ -154,7 +154,7 @@ async function panel(el,o){
   if($('#pba'))$('#pba').onchange=e=>{v.file=null;v.acc=e.target.value;again()};
   $('#pbd').onchange=e=>{v.from=e.target.value;again()};
   $('#pbf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#pbm').textContent='קורא את הקובץ…';
-    try{const k=await BankBook.read(f,H);if(V!==v||!el.isConnected)return;v.file={name:f.name.slice(0,80),rows:k.rows};again()}
+    try{const k=await BankBook.read(f,H,{ask:true});if(V!==v||!el.isConnected)return;v.file={name:f.name.slice(0,80),rows:k.rows};again()}
     catch(er){if($('#pbm'))$('#pbm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   /* the button that was pressed is gone: the focus goes to what undoes it, or back to it after undoing */
   const land=()=>{const e=v.to&&$(v.to);v.to='';if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}};

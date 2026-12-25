@@ -176,7 +176,7 @@ async function banktrial(m,t,H){
     const names=all().map(a=>a.name),free=()=>{let i=1;while(names.includes('חשבון '+i))i++;return 'חשבון '+i},name=typedName||free();
     const old=V.files.filter(S.mine).find(a=>a.name===name);if(!old&&names.includes(name)){V.msg='כבר יש חשבון בשם הזה ממסך הבנקים. בחרו שם אחר, או הוסיפו את הקובץ שם.';return draw('#bt-n')}
     $('#bt-m').textContent='קורא את הקובץ…';const out=[];let a=old;
-    for(const f of fs){try{const k=await BankBook.read(f,H);if(V!==v||D!==keep||!m.isConnected)return;
+    for(const f of fs){try{const k=await BankBook.read(f,H,{ask:true});if(V!==v||D!==keep||!m.isConnected)return;
         if(!a)V.files.push(a={id:uid(),name,rows:k.rows,open:k.open,own:k.own||'',manual:null,...S.mark()});
         else if(MosditCash.foreign(a.rows,k.rows)){out.push(`${f.name}: לא נקלט. בימים שכבר קיימים התנועות שונות, וכנראה זה דף של חשבון אחר. הוסיפו אותו בשם אחר.`);continue}
         else{a.rows=BankBook.merge(a.rows,k.rows);a.open=null}

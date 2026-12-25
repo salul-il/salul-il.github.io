@@ -153,7 +153,7 @@ function board(m,t,H,X){
     el.querySelector('#in').onclick=()=>{S.imp=null;el.innerHTML=''};
     el.querySelector('#iy').onclick=()=>{S.imp=null;done(P)}}
   const choose=(input,el,done,verb,into)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
-    try{const rows=await readFile(f,1e4);if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
+    try{const rows=await readFile(f,1e4,{fits:r=>MosditPayments.detect(r,ALIAS,'id').at>=0||MosditPayments.detect(r,ALIAS,'name').at>=0});if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
 
   function list(b){const $=s=>b.querySelector(s),e=edit||{...last,id:'',name:'',birth:'',to:''},C=check(S.list,S.year),bad=S.list.filter(s=>C[s.key].errors.length).length,now=iso(new Date());
     const on=S.list.filter(s=>inOn(s,now)),cls={};on.forEach(s=>{const k=label(s.g,s.p)||'בלי כיתה';cls[k]=cls[k]||{n:0,o:s.g*100+ +(s.p||0)};cls[k].n++});const names=Object.keys(cls).sort((x,y)=>cls[x].o-cls[y].o);

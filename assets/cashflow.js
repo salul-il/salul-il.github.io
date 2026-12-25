@@ -195,7 +195,7 @@ function board(m,X,H){
         a.manual={bal:v,date:d};const last=(a.rows||[]).reduce((x,r)=>r.date>x?r.date:x,'');a.msg=d<last&&BankBook.follow(a.rows,null).close!=null?'היתרה בדף הבנק חדשה יותר מזו שהוקלדה, ולכן נלקחת היתרה מהדף.':'';store();go('bank')};
       q('bal').onchange=typed;q('date').onchange=typed;
       q('file').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;say('קורא את הקובץ…');const out=[];
-        for(const f of fs){try{const k=await BankBook.read(f,H);if(!alive()||!keep.accounts.includes(a))return;const old=a.rows||[],n=old.length;
+        for(const f of fs){try{const k=await BankBook.read(f,H,{ask:true});if(!alive()||!keep.accounts.includes(a))return;const old=a.rows||[],n=old.length;
             if(old.length&&foreign(old,k.rows)){out.push(`${f.name}: לא נקלט. בימים שכבר קיימים התנועות שונות, וכנראה זה דף של חשבון אחר.`);continue}
             const rows=k.rows.map(r=>({date:r.date,net:r.net,text:String(r.text).slice(0,120),bal:r.bal==null?null:r.bal}));
             if(k.close!=null&&!rows.some(r=>r.bal!=null))rows[rows.length-1].bal=k.close;
@@ -235,7 +235,7 @@ function board(m,X,H){
     b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const s=S.find(o=>o.key===x.dataset.s);put('plan',{id:uid(),dir:s.dir,kind:s.kind,name:s.name,amount:s.amount,freq:'m',day:s.day,from:'',to:'',src:s.key});store();go('plan')});
     b.querySelectorAll('[data-sc]').forEach(x=>x.onclick=()=>{const o=wait.find(y=>y.c.id===x.dataset.sc),l={from:'',to:'',...o.l,id:o.old?o.old.id:uid()};if(o.old){Object.assign(l,MosditScope.kept(o.old));for(const p of [data.plan,keep.plan]){const i=p.indexOf(o.old);if(i>=0)p[i]=l}}else put('plan',Object.assign(l,MosditScope.kept(o.c)));store();go('plan')});
     $('#cmi').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;const say=x=>{const p=m.querySelector('#cmm');if(p)p.textContent=x};say('קורא את הקבצים…');
-      const d=await MitarData.load(fs,H);if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;
+      const d=await MitarData.load(fs,H,{ask:true});if(!m.isConnected||tab!=='plan')return;const s=d.files?fromMitar(d.rows):null;
       if(!s)return say(d.files?'צריך קבצים של שלושה חודשי חישוב רצופים, עם סכום חיובי.':d.big?`הקובץ לא נקרא: ${d.bad.join(', ')}.`:'לא נמצאו בקבצים הכותרות של מיתר. בחרו את הקבצים כפי שירדו ממיתר.');
       sug.mitar=s;data.plan.filter(l=>l.src==='mitar').forEach(l=>l.src='');go('plan');say(`הוצע ממוצע של ${s.months.map(x=>x.split('-').reverse().join('/')).join(', ')}. היום בחודש הוא הנחה. בדקו אותו מול הבנק.`)}}
 

@@ -50,6 +50,9 @@ async function unzip(buf){
     p+=46+nl+xl+cl}
   return out;
 }
+/* is a cell with this number format a date? id: the number of the format, code: its text when the file has one */
+const isDate=(id,code)=>code==null?id>=14&&id<=17||id===22||id>=27&&id<=36||id>=50&&id<=58:/[dy]/i.test(String(code).replace(/"[^"]*"|\[[^\]]*\]|\\.|_./g,''));
+const MAC=1462; // days between the two ways of Excel to count dates: from 1900, and from 1904 (files of old Macs)
 const els=(n,t)=>[...n.getElementsByTagNameNS('*',t)];
 const kids=(n,t)=>{const o=[];for(let c=n.firstElementChild;c;c=c.nextElementSibling)if(c.localName===t)o.push(c);return o};
 async function xlsx(buf){try{return await workbook(buf)}catch(e){throw e.user?e:broken()}}
@@ -62,24 +65,29 @@ async function workbook(buf){
   const text=n=>els(n,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join('');
   const ss=await xml('xl/sharedStrings.xml'),strs=ss?els(ss,'si').map(n=>text(n)):[];
   const rel={},rd=await xml('xl/_rels/workbook.xml.rels');if(rd)els(rd,'Relationship').forEach(r=>{rel[r.getAttribute('Id')]=r.getAttribute('Target')});
+  /* a workbook that counts dates from 1904: its dates, and only its dates, are moved to the usual count. Which cells are dates is in the styles */
+  const pr=els(wb,'workbookPr')[0],mac=!!pr&&/^(1|true)$/.test(pr.getAttribute('date1904')||''),dates=new Set();
+  if(mac){const st=await xml('xl/styles.xml'),own={};if(st){els(st,'numFmt').forEach(f=>{own[f.getAttribute('numFmtId')]=f.getAttribute('formatCode')||''});
+    const xf=els(st,'cellXfs')[0];if(xf)kids(xf,'xf').forEach((x,i)=>{const id=x.getAttribute('numFmtId')||'0';if(isDate(+id,own[id]))dates.add(String(i))})}}
   const sheets=[];
   for(const s of els(wb,'sheet')){
     G.sheet();const t=rel[s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')]||'';
     const doc=await xml(t.startsWith('/')?t.slice(1):'xl/'+t);if(!doc)continue;
-    const rows=[],line={};let at=performance.now();
-    for(const r of els(doc,'row')){const row=[],cs=kids(r,'c');if(!cs.length)continue;line[r.getAttribute('r')]=rows.length;
+    const rows=[],line={},hide=new Set(),errs=[];let dry=0,at=performance.now();
+    for(const r of els(doc,'row')){const row=[],cs=kids(r,'c');if(!cs.length)continue;line[r.getAttribute('r')]=rows.length;if(/^(1|true)$/.test(r.getAttribute('hidden')||''))hide.add(row);
       if(performance.now()-at>200){await rest();at=performance.now()}
       G.row();cs.forEach(c=>{const m=/^[A-Z]+/.exec(c.getAttribute('r')||'');let i=row.length;
         if(m)i=[...m[0]].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
         const v=kids(c,'v')[0],ty=c.getAttribute('t');
         if(i>=MAXCOL)throw tooBig();G.cells(Math.max(1,i+1-row.length));
         while(row.length<i)row.push('');
-        row[i]=G.text(ty==='inlineStr'?text(c):!v||ty==='e'?'':ty==='s'?strs[+v.textContent]||'':v.textContent)});
+        row[i]=G.text(ty==='inlineStr'?text(c):!v||ty==='e'?'':ty==='s'?strs[+v.textContent]||'':mac&&(!ty||ty==='n')&&+v.textContent>=1&&dates.has(c.getAttribute('s')||'0')?String(+v.textContent+MAC):v.textContent);
+        if(ty==='e'&&v)errs.push([row,i,G.text(v.textContent)]);else if(!(v&&v.textContent)&&ty!=='str'&&ty!=='inlineStr'&&kids(c,'f').length)dry++});
       rows.push(row)}
     /* merged cells, [row, column, last row, last column] in rows. n: how many rows there were, to know that none was removed since */
     const col=a=>[...a].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1,list=[];
     els(doc,'mergeCell').slice(0,20000).forEach(g=>{const m=/^([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$/.exec(g.getAttribute('ref')||'');if(m&&line[m[2]]!=null&&line[m[4]]!=null)list.push([line[m[2]],col(m[1]),line[m[4]],col(m[3])])});
-    sheets.push({name:s.getAttribute('name')||'',rows,merges:{n:rows.length,list}})}
+    sheets.push({name:s.getAttribute('name')||'',rows,merges:{n:rows.length,list},hide,errs,dry,out:/idden$/.test(s.getAttribute('state')||'')})}
   return sheets;
 }
 
@@ -178,7 +186,7 @@ async function imageLines(file,{side=4000,up=1}={}){
 function kind(buf){const b=new Uint8Array(buf.slice(0,1024)),s=String.fromCharCode(...b);
   return s.startsWith('PK')?'xlsx':s.includes('%PDF-')?'pdf':b[0]===0xD0&&b[1]===0xCF?'xls':'text'}
 
-window.MosditReaders={kind,xlsx,pdfLines,toLines,imageLines,fail,bytes,textOf,gauge,tags,rest,MAX};
+window.MosditReaders={isDate,MAC,kind,xlsx,pdfLines,toLines,imageLines,fail,bytes,textOf,gauge,tags,rest,MAX};
 /* the text of a Word file, or null for another zip. For the number hidden in a file (exports.js) */
 window.MosditReaders.docText=async buf=>{const f=(await unzip(buf))['word/document.xml'];return f?(await f()).replace(/<[^>]*>/g,''):null};
 })();

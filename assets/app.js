@@ -422,12 +422,13 @@ function csv(txt,by=','){const rows=[],G=window.MosditReaders.gauge();let r=[],f
   if(f||r.length){cell();line()}return rows}
 /* the character between the columns of a text file: the one that appears most in its first lines, outside quotes */
 const sep=t=>{const h=t.split('\n',10).join('\n').replace(/(^|[,;\t])"[^"]*"/g,'$1'),n=c=>h.split(c).length;return [',','\t',';'].reduce((a,c)=>n(c)>n(a)?c:a)};
-/* First sheet of an Excel file, or the rows of a CSV file. max: the most rows a screen that lists them can show */
-async function readFile(file,max){const r=(await readBook(file))[0].rows;
+/* The rows of a file. What is not clear in it (which sheet, hidden rows, the order of the date) is asked first, in bookcheck.js.
+   max: the most rows a screen that lists them can show. o.fits(rows): the screen can read this sheet. o.ask false: the first sheet, as it is */
+async function readFile(file,max,o={}){const L=await readBook(file),r=o.ask===false?L[0].rows:await window.MosditBookCheck.one(L,o);
   if(max&&r.length>max)throw window.MosditReaders.fail('big',`בקובץ ${nf0.format(r.length)} שורות. במסך הזה אפשר לקלוט עד ${nf0.format(max)}. שמרו קובץ רק עם השורות הדרושות ונסו שוב.`);return r}
 /* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table or XML saved as xls, or text
    with commas, tabs or semicolons, in UTF-8, UTF-16 or Windows-1255. */
-async function readBook(file){return (await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}))} // a file that was downloaded from here reads like the original
+async function readBook(file,o){const L=(await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}));return o&&o.ask?window.MosditBookCheck.each(L):L} // a file that was downloaded from here reads like the original
 async function sheets(file){const R=window.MosditReaders,buf=await R.bytes(file),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.some(x=>x.rows.length))return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
@@ -493,9 +494,9 @@ function budget(m,t){
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
-  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f),got=kind==='s'?sacalRows(rows):mucRows(rows);
+  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const take=kind==='s'?sacalRows:mucRows,dated=L=>L.some(r=>/^\d\d\/\d{4}$/.test(r.m)),got=take(await readFile(f,0,{fits:r=>dated(take(r))}));
       /* another file, or the two files swapped, has no month in its month column. Nothing is replaced then. */
-      if(!got.some(r=>/^\d\d\/\d{4}$/.test(r.m))){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
+      if(!dated(got)){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
       $('#bopen').textContent='';
       if(kind==='s')B.sacal=got;else B.muc=got;B.hours={};B.aff={};
       B.code[kind]=(f.name.match(/^0*(\d{1,9})_\d{1,2}_\d{4}/)||[])[1]||'';codes();

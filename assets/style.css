@@ -163,6 +163,10 @@ dialog.sure ul{margin:0 0 12px;padding-inline-start:20px}
 dialog.sure p{margin:0}
 dialog.sure .err{margin-top:12px;color:var(--danger)}
 dialog.sure .row{justify-content:space-between}
+dialog.sure .bk{display:grid;gap:8px;margin-top:16px;max-height:55vh;overflow:auto}
+dialog.sure .bk .btn{text-align:start;height:auto;white-space:normal}
+dialog.sure .bk small{display:block;font-weight:400;color:var(--mut)}
+dialog.sure .bk .link{justify-self:start}
 /* what a backup file holds (backup.js) */
 ul.bk{list-style:none;margin:12px 0;padding:0}
 ul.bk li{padding:10px 0;border-top:1px solid var(--line)}

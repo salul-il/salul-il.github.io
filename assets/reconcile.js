@@ -115,7 +115,7 @@ function mount({el,H,rows,changed}){
     say(was?'האישור הזה כבר נמצא בהשוואה, ולא נוסף שוב.':`נוסף אישור לשנת ${year}.`);fill()});
   $('#r8w').addEventListener('click',e=>{const i=e.target.dataset.w8x;if(i!=null){drop(+i);say('האישור הסרוק לא נוסף להשוואה.')}});
   input('#rt',async fs=>{const d=await window.TrialBalance.read(fs[0],{readBook,findCol,progress:(i,n)=>say(`הקובץ סרוק. קורא עמוד ${i} מתוך ${n}…`)});return{set:()=>{st.tb=d},msg:`נקלט מאזן בוחן עם ${d.accounts.length} חשבונות.`}});
-  input('#rb',async fs=>{const b=await window.BankBook.read(fs[0],H);return{set:()=>{st.book=b;st.pick=new Set(b.rows.filter(r=>r.net>0&&/חינוך/.test(r.text+' '+r.cat)).map(r=>r.text))},msg:`נקלטו ${b.rows.length} תנועות בנק.`}});
+  input('#rb',async fs=>{const b=await window.BankBook.read(fs[0],H,{ask:true});return{set:()=>{st.book=b;st.pick=new Set(b.rows.filter(r=>r.net>0&&/חינוך/.test(r.text+' '+r.cat)).map(r=>r.text))},msg:`נקלטו ${b.rows.length} תנועות בנק.`}});
   $('#ry').onchange=e=>{st.year=+e.target.value;show()};$('#rs').onchange=e=>{st.sym=e.target.value;show()};
   $('#rout').addEventListener('change',e=>{const i=e.target.dataset.rp;if(i==null)return;const n=st.names[+i];e.target.checked?st.pick.add(n):st.pick.delete(n);show()});
   return{refresh:fill,files:()=>({tb:st.tb,book:st.book})}}
