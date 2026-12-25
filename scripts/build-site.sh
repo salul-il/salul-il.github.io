@@ -18,6 +18,7 @@ if [ "${CF_PAGES_BRANCH:-main}" != main ]; then
 import re, sys
 out, url, key = sys.argv[1:]
 if url and not re.fullmatch(r'https://[a-z0-9]+\.supabase\.co', url): sys.exit('MOSDIT_TEST_URL is not a Supabase address')
+if url and f'"{url}"' in open(f'{out}/config.js', encoding='utf-8').read(): sys.exit('MOSDIT_TEST_URL is the real project: a test copy must not use it')
 if key and not re.fullmatch(r'sb_publishable_[A-Za-z0-9_-]+', key): sys.exit('MOSDIT_TEST_KEY must be the publishable key')
 def edit(name, pairs):
     s = open(f'{out}/{name}', encoding='utf-8').read()

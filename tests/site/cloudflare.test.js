@@ -77,6 +77,7 @@ test('a test copy of another branch never talks to the real database', async () 
     S.files.root = build('empty', { CF_PAGES_BRANCH: 'some-branch' });
     const p = await c.newPage(); await p.goto(S.HOME); await p.waitForSelector('#setup:not([hidden])');
     assert.deepEqual(asked, []);
+    assert.throws(() => build('real', { CF_PAGES_BRANCH: 'some-branch', MOSDIT_TEST_URL: live, MOSDIT_TEST_KEY: 'sb_publishable_example' }), /is the real project/);
     const own = 'https://example.supabase.co'; S.files.root = build('test', { CF_PAGES_BRANCH: 'some-branch', MOSDIT_TEST_URL: own, MOSDIT_TEST_KEY: 'sb_publishable_example' });
     for (const f of ['index.html', 'config.js', '_headers']) { const s = fs.readFileSync(path.join(S.files.root, f), 'utf8'); assert.ok(!s.includes(live), f); assert.ok(s.includes(own), f); }
   } finally { S.files.root = LIVE; }
