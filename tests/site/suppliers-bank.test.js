@@ -103,3 +103,10 @@ test('no sideways overflow, and many suppliers and movements', async () => {
     return [performance.now() - t, r.rows.filter(x => x.g === 'sure').length, r.open.length]; });
   assert.deepEqual(ms.slice(1), [800, 0]); assert.ok(ms[0] < 3000, 'took ' + ms[0]); console.log('# ms', Math.round(ms[0]));
 });
+
+test('the same movement in two accounts: marked in one, and in the other the user decides', async () => {
+  const rows = [row('2026-11-03', 'העברה להסעות דקל', -100)], k = (await compare([], rows)).rows[0].key;
+  const run = acc => p.evaluate(([r, k, acc]) => window.MosditSuppliersBank.compare({ suppliers: [{ key: 'h', name: 'הסעות דקל' }], pays: [{ key: '1', sid: 'h', month: '2026-11', amount: '100', on: true, bk: k, bc: 'A', bd: '2026-11-03' }, { key: '2', sid: 'h', month: '2026-11', amount: '100', on: true }] }, r, '2026-11', window.MosditPayments.agorot, acc).rows.map(x => [x.g, x.opts, x.why]), [rows, k, acc]);
+  assert.deepEqual(await run('A'), []); assert.deepEqual(await run(''), []);
+  const [r] = await run('B'); assert.equal(r[0], 'pick'); assert.deepEqual(r[1], [['2']]); assert.match(r[2], /כבר סומנה בחשבון בנק אחר/);
+});

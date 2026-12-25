@@ -1,7 +1,8 @@
 /* parents-bank.js: which deposits in the bank belong to which pupil (M-225). A part of the payments tab of parents.js.
    The movements are those of the bank screen (LocalFiles note 'cash') or of a file read here and not kept.
    Everything runs in this browser. A deposit is only suggested: a payment is written when the user presses the button.
-   In the list of the parents: a payment from the bank has b (the key of its movement, so it is never written twice),
+   In the list of the parents: a payment from the bank has b (the key of its movement, so it is never written twice) and bc (the
+   account of the bank screen, when it came from there: two accounts may hold the same movement),
    off holds keys of payments that were deleted, and payers holds [the payer as the bank writes it, pupils]. */
 (function(){
 "use strict";
@@ -18,14 +19,19 @@ const ago=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
 /* the key of each movement: day, amount, wording, and a number when all three are the same */
 function keyed(rows){const n=new Map();return rows.map(r=>{const ag=Math.round(r.net*100),k=[r.date,ag,hash(BankBook.plain(r.text))].join('|'),i=(n.get(k)||0)+1;n.set(k,i);return{date:r.date,ag,text:String(r.text||''),key:k+'|'+i}})}
 
+/* a payment whose movement is in this account. Without an account, as in a file, it may be the same one */
+const here=(p,acc)=>!acc||!p.bc||p.bc===acc;
 /* set: the list. sets: all the lists, because a movement may already be a payment of another year or institution.
    Returns {rows, back}. Each row has g:
    sure  one family by name, and the amount is what they owe: chosen in advance
    pick  a possible family, or an amount that does not fit: the user chooses
    have  looks like a payment that was already written by hand
    none  no family found */
-function suggest(set,sets,movements,from,now){
-  const all=keyed(movements),used=new Set(sets.flatMap(s=>s.pays.map(p=>p.b).filter(Boolean))),off=new Set(set.off||[]),by=new Map(set.kids.map(k=>[k.id,k]));
+function suggest(set,sets,movements,from,now,acc=''){
+  const all=keyed(movements),used=new Map(),off=new Set(set.off||[]),by=new Map(set.kids.map(k=>[k.id,k]));
+  sets.forEach(s=>s.pays.forEach(p=>{if(p.b){const l=used.get(p.b);l?l.push(p):used.set(p.b,[p])}}));
+  /* what is still not written of a movement: all of it, or a part when one payment of a division was deleted. twin: written from another account */
+  const rest=r=>{const l=used.get(r.key)||[],m=l.filter(p=>here(p,acc)),ag=r.ag-m.reduce((s,p)=>s+p.ag,0);return{...r,ag,left:m.length>0,twin:!m.length&&l[0]}};
   const index=new Map(),full=new Map(),put=(w,id)=>{const s=index.get(w);s?s.add(id):index.set(w,new Set([id]))};
   set.kids.forEach(k=>{const l=[words(k.name),words(k.parent)];full.set(k.id,l.filter(x=>x.length>1));l.flat().forEach(w=>put(w,k.id))});
   const pays=new Map();set.pays.forEach(p=>{const l=pays.get(p.kid);l?l.push(p):pays.set(p.kid,[p])});
@@ -37,7 +43,7 @@ function suggest(set,sets,movements,from,now){
   /* one deposit for brothers and sisters: the next payment of each, all that is due by that day, or all that is open */
   const split=(ids,ag,day)=>{for(const f of [l=>l[0]?l[0].ag:0,l=>sum(l.filter(d=>d.date<=day)),sum]){const p=ids.map(id=>[id,f(owes(id))]).filter(x=>x[1]);if(p.length>1&&p.reduce((s,x)=>s+x[1],0)===ag)return p}return null};
   const known=new Map(set.payers||[]);
-  const rows=all.filter(r=>r.ag>0&&r.date>=from&&r.date<=now&&!used.has(r.key)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(r=>{
+  const rows=all.filter(r=>r.ag>0&&r.date>=from&&r.date<=now).map(rest).filter(r=>r.ag>0).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(r=>{
     const W=new Set(words(r.text));[...W].forEach(w=>{if(w[0]==='מ'&&w.length>2)W.add(w.slice(1))});
     const near=new Set([...W].filter(w=>w.length>2&&!BANK.has(w)).flatMap(w=>[...index.get(w)||[]])),name=[...near].filter(id=>full.get(id).some(l=>l.every(w=>W.has(w))));
     const old=(known.get(payer(r.text))||[]).filter(id=>by.has(id));
@@ -49,6 +55,7 @@ function suggest(set,sets,movements,from,now){
   rows.forEach(r=>{const one=l=>l.map(id=>[[id,r.ag]]);
     const home=r.ids.length>1&&words(by.get(r.ids[0]).parent).length>1&&new Set(r.ids.map(id=>words(by.get(id).parent).join(' '))).size===1; // one parent
     const kin=home||r.ids.length>1&&r.why!=='לפי השם';
+    if(r.twin){r.g='have';r.opts=by.has(r.twin.kid)?one([r.twin.kid]):[];r.why='הפקדה זהה כבר נרשמה מחשבון בנק אחר';return}
     if(r.was){r.g='have';r.opts=one([r.was.kid]);r.why='כבר נרשם תשלום באותו סכום, בתאריך קרוב';return}
     if(r.ids.length===1){const id=r.ids[0],ok=fits(id,r.ag);r.opts=one([id]);
       if(ok&&!off.has(r.key)){r.g='sure';take(id,r.ag);return}
@@ -58,14 +65,15 @@ function suggest(set,sets,movements,from,now){
       r.g='pick';r.why+=kin?', כמה ילדים במשפחה':', כמה תלמידים מתאימים';return}
     const L=[...r.near].filter(id=>fits(id,r.ag));if(L.length){r.g='pick';r.opts=one(L.slice(0,8));r.why='חלק מהשם, והסכום מתאים';return}
     const A=byAmount(r.ag).filter(id=>fits(id,r.ag));r.g='none';r.opts=A.length<=5?one(A):[];r.why=r.opts.length?'לא נמצא שם. ברשימה: מי שהסכום מתאים לו':'לא נמצא תלמיד מתאים'});
+  rows.forEach(r=>{if(r.left){if(r.g==='sure')r.g='pick';r.why+=', וחלק מההפקדה כבר רשום'}});
   /* money that went back: a returned cheque or standing order, in the amount of a payment that is written */
   const back=all.filter(r=>r.ag<0&&r.date>=from&&BACK.test(BankBook.plain(r.text)))
     .map(r=>({...r,ag:-r.ag,who:[...new Set(set.pays.filter(p=>p.ag===-r.ag&&p.date<=r.date&&ago(p.date,r.date)<=60).map(p=>p.kid))].map(id=>by.get(id)).filter(Boolean)})).filter(r=>r.who.length);
   return{rows,back}}
 
 /* L: [{r: a row of suggest, p: [[pupil, amount]]}]. Writes the payments, and remembers who paid when the name did not tell */
-function record(set,L,uid){
-  const ids=[];L.forEach(({r,p})=>{const how=(HOWTO.find(x=>x[0].test(r.text))||[0,'העברה בנקאית'])[1];p.forEach(([kid,ag])=>{const id=uid();ids.push(id);set.pays.push({id,kid,date:r.date,ag,how,c:'',b:r.key})});
+function record(set,L,uid,acc=''){
+  const ids=[];L.forEach(({r,p})=>{const how=(HOWTO.find(x=>x[0].test(r.text))||[0,'העברה בנקאית'])[1];p.forEach(([kid,ag])=>{const id=uid();ids.push(id);set.pays.push({id,kid,date:r.date,ag,how,c:'',b:r.key,...(acc?{bc:acc}:{})})});
     const w=payer(r.text);if(!w||r.why.startsWith('לפי השם')&&p.every(([k])=>r.ids.includes(k)))return;
     /* a wording that came with several pupils is kept with all of them, and then the user chooses. With many it says nothing */
     const was=(set.payers||[]).find(x=>x[0]===w),ks=[...new Set([...(was?was[1]:[]),...p.map(x=>x[0])])];set.payers=(set.payers||[]).filter(x=>x[0]!==w);if(ks.length<=6)set.payers.push([w,ks])});
@@ -79,7 +87,7 @@ function called(kids){const base=k=>k.name+(k.cls?' · '+k.cls:''),n=new Map(),o
 /* the fields of this file when a saved list is opened */
 function kept(s,K){const t=(v,n)=>typeof v==='string'?v.slice(0,n):'',o={},P=(Array.isArray(s.payers)?s.payers:[]).filter(Array.isArray).map(([w,l])=>[t(w,80),(Array.isArray(l)?l:[]).filter(x=>K.has(x))]).filter(x=>x[0]&&x[1].length),F=(Array.isArray(s.off)?s.off:[]).map(x=>t(x,60)).filter(Boolean);
   if(P.length)o.payers=P;if(F.length)o.off=F;return o}
-const key=p=>typeof p.b==='string'&&p.b?{b:p.b.slice(0,60)}:{};
+const key=p=>typeof p.b==='string'&&p.b?{b:p.b.slice(0,60),...(typeof p.bc==='string'&&p.bc?{bc:p.bc.slice(0,40)}:{})}:{};
 
 /* the account of another institution is never taken by itself: the same body, one that has no body, or the association of the two */
 const fit=(a,x)=>{const B=MosditScope.bodyOf;return !B(a)||!B(x)||B(a)===B(x)||(!a.inst||!x.inst)&&a.amuta===x.amuta};
@@ -95,7 +103,7 @@ async function panel(el,o){
   if(!v.file&&!accs.some(a=>a.id===v.acc))v.acc=(same||accs.find(a=>fit(a,set))||{}).id||'';
   if(v.from==null){const d=set.charges.map(c=>c.due).sort()[0];v.from=d?new Date(Date.parse(d)-31*864e5).toISOString().slice(0,10):''}
   const rows=v.file?v.file.rows:(accs.find(a=>a.id===v.acc)||{}).rows||[];
-  const R=rows.length&&set.kids.length?suggest(set,sets,rows,v.from,iso):null,by=new Map(set.kids.map(k=>[k.id,k])),names=called(set.kids),name=k=>names.get(k.id),G=g=>R.rows.filter(r=>r.g===g);
+  const R=rows.length&&set.kids.length?suggest(set,sets,rows,v.from,iso,v.file?'':v.acc):null,by=new Map(set.kids.map(k=>[k.id,k])),names=called(set.kids),name=k=>names.get(k.id),G=g=>R.rows.filter(r=>r.g===g);
   const label=p=>p.length===1?name(by.get(p[0][0])):'חלוקה: '+p.map(([k,a])=>`${by.get(k).name} ${money(a)}`).join(', ');
   const table=g=>{const l=G(g);return `<div class="scroll"><table class="pbk"><thead><tr><th>תאריך</th><th>התיאור בבנק</th><th class="n">סכום</th><th>לרשום לתלמיד</th><th>למה</th></tr></thead><tbody>${l.slice(0,SHOW).map(r=>{const i=R.rows.indexOf(r),who=`${dmy(r.date)}, ${money(r.ag)}`;
       return `<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${money(r.ag)}</td><td><select data-r="${i}" aria-label="תלמיד להפקדה מ-${esc(who)}"><option value="">לא לרשום</option>${r.opts.map((p,j)=>`<option value="${j}" ${g==='sure'&&!j?'selected':''}>${esc(label(p))}</option>`).join('')}<option value="other">תלמיד אחר…</option></select><input data-n="${i}" list="pbl" maxlength="440" autocomplete="off" placeholder="שם התלמיד" aria-label="שם התלמיד להפקדה מ-${esc(who)}" hidden><small data-s="${i}"></small></td><td>${esc(r.why)}</td></tr>`}).join('')}</tbody></table></div>${l.length>SHOW?`<p class="note">מוצגות ${SHOW} הראשונות מתוך ${l.length}. אחרי הרישום יופיעו הבאות.</p>`:''}`};
@@ -126,7 +134,7 @@ async function panel(el,o){
   el.querySelectorAll('[data-r]').forEach(s=>s.onchange=()=>{const i=s.nextElementSibling;i.hidden=s.value!=='other';if(!i.hidden)i.focus();parts(s);count()});
   el.querySelectorAll('[data-n]').forEach(i=>i.oninput=count);count();
   $('#pbs').onclick=()=>{const {out,bad}=chosen();if(bad.length){$('#pbe').textContent='יש הפקדה שנבחר לה „תלמיד אחר” בלי שם מהרשימה. בחרו שם, או „לא לרשום”.';bad[0].focus();return}
-    const payers=set.payers&&set.payers.slice(),ids=record(set,out,uid);v.undo={ids,payers};v.msg=out.length===1?'הפקדה אחת נרשמה.':`${out.length} הפקדות נרשמו.`;save();toast('התשלומים נרשמו')};
+    const payers=set.payers&&set.payers.slice(),ids=record(set,out,uid,v.file?'':v.acc);v.undo={ids,payers};v.msg=out.length===1?'הפקדה אחת נרשמה.':`${out.length} הפקדות נרשמו.`;save();toast('התשלומים נרשמו')};
 }
-window.MosditParentsBank=Object.freeze({fit,words,keyed,BANK,BACK,suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
+window.MosditParentsBank=Object.freeze({fit,here,words,keyed,BANK,BACK,suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
 })();

@@ -128,3 +128,13 @@ test('a file of payments does not write again what came from the bank, and undo 
   await q.evaluate(() => document.querySelector('#fo').click()); await q.waitForTimeout(300); if (await q.locator('#fo').count()) await q.evaluate(() => document.querySelector('#fo').click()); await q.waitForSelector('[data-qt=st][aria-pressed=true]');
   await q.click('[data-qt=pay]'); await q.waitForSelector('#pbk'); assert.equal(await q.locator('#pbu').count(), 0); await c.close();
 });
+
+test('the same movement in two accounts is shown, and half of a division that was deleted is offered again', async () => {
+  const run = (s, acc) => p.evaluate(([s, acc]) => { const rows = [{ date: '2026-09-11', text: 'העברה מגפן אורי', net: 200, bal: null }], B = window.MosditParentsBank, r = B.suggest(s, [s], rows, '2026-08-10', '2026-12-24', acc).rows; return r.map(x => [x.g, x.ag, x.why]); }, [s, acc]);
+  const k = (await suggest(list(), [row('2026-09-11', 'העברה מגפן אורי', 200)])).rows[0].key, s = list();
+  const paid = (id, ag, bc) => ({ id, kid: s.kids.find(x => x.parent === 'גפן אורי').id, date: '2026-09-11', ag, how: 'העברה בנקאית', c: '', b: k, ...(bc ? { bc } : {}) });
+  s.pays = [paid('1', 20000, 'A')]; assert.deepEqual(await run(s, 'A'), []); assert.deepEqual(await run(s, ''), [], 'a file may be the same account');
+  assert.deepEqual(await run(s, 'B'), [['have', 20000, 'הפקדה זהה כבר נרשמה מחשבון בנק אחר']]);
+  s.pays = [paid('1', 10000, 'A')]; const [r] = await run(s, 'A'); assert.deepEqual(r.slice(0, 2), ['pick', 10000]); assert.match(r[2], /חלק מההפקדה כבר רשום/);
+  assert.deepEqual(await p.evaluate(b => window.MosditParentsBank.key(b), paid('1', 1, 'A')), { b: k, bc: 'A' });
+});

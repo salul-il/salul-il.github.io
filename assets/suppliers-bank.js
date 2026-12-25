@@ -1,7 +1,7 @@
 /* suppliers-bank.js: the payments of payments.js against what left the bank (M-226). A tab of that screen.
    The movements are those of the bank screen (LocalFiles note 'cash') or of a file read here and not kept.
    Nothing is marked without a press of the button. What is marked lives with the payments: in the memory of the page,
-   and in the encrypted file. In a payment: bk (the key of its movement), bd (the day), ba (the sum in agorot, when it is
+   and in the encrypted file. In a payment: bk (the key of its movement), bc (its account in the bank screen), bd (the day), ba (the sum in agorot, when it is
    not the sum that was written). skip, beside the payments: wordings of movements that are not payments to suppliers. */
 (function(){
 "use strict";
@@ -27,8 +27,8 @@ const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5),sum=l=>l.reduc
    none   no payment fits, so it left without being written
    other  a fee, salaries or a tax by its wording
    open   payments of the month that are not in sure. back: money that came back. last: the last day in the movements */
-function compare(P,movements,month,agorot){
-  const from=month+'-01',until=next(month,1)+'-'+String(TAIL).padStart(2,'0'),all=B().keyed(movements),used=new Set(P.pays.map(p=>p.bk).filter(Boolean)),skip=new Set(P.skip||[]);
+function compare(P,movements,month,agorot,acc=''){
+  const from=month+'-01',until=next(month,1)+'-'+String(TAIL).padStart(2,'0'),all=B().keyed(movements),used=new Set(P.pays.filter(p=>p.bk&&B().here(p,acc)).map(p=>p.bk)),twin=new Set(P.pays.filter(p=>p.bk&&!B().here(p,acc)).map(p=>p.bk)),skip=new Set(P.skip||[]);
   const last=all.reduce((d,r)=>r.date>d?r.date:d,''),sup=new Map(P.suppliers.map(s=>[s.key,{s,w:own(s.name)}]));
   const pays=P.pays.filter(p=>p.on&&!p.bk&&sup.has(p.sid)&&p.month>=next(month,-1)&&p.month<=next(month,1)).map(p=>({key:p.key,sid:p.sid,month:p.month,ref:String(p.ref||'').replace(/^0+/,''),filed:p.filed||'',ag:agorot(p.amount)})).filter(p=>p.ag>0),taken=new Set();
   const free=l=>l.filter(p=>!taken.has(p.key)),held=p=>!!sup.get(p.sid).s.chg;
@@ -41,7 +41,7 @@ function compare(P,movements,month,agorot){
   const own1=(r,l)=>{const m=l.filter(p=>p.month===r.mo);return m.length?m:l}; // of the same month first
   const set=(r,g,opts,why)=>{r.g=g;r.opts=opts.map(l=>l.map(p=>p.key));r.why=why;if(g==='sure')opts[0].forEach(p=>taken.add(p.key))};
   const safe=(r,l,why)=>{if(l.some(held))return false;set(r,'sure',[l],why);return true};
-  for(const pass of ['ref','one','group','batch'])for(const r of out){if(r.g)continue;const can=free(pays).filter(p=>soon(r,p));
+  for(const pass of ['ref','one','group','batch'])for(const r of out){if(r.g||twin.has(r.key))continue;const can=free(pays).filter(p=>soon(r,p));
     if(pass==='ref'){const l=can.filter(p=>p.ag===r.ag&&p.ref.length>3&&r.nums.has(p.ref));if(l.length===1)safe(r,l,'לפי האסמכתה והסכום')}
     if(pass==='one'){const l=own1(r,can.filter(p=>p.ag===r.ag&&r.full.has(p.sid)));if(l.length&&new Set(l.map(p=>p.sid)).size===1)safe(r,[l[0]],'לפי השם והסכום')}
     /* some payments to one supplier that left together */
@@ -58,6 +58,8 @@ function compare(P,movements,month,agorot){
     const all1=can.filter(p=>p.month===r.mo);if(all1.length>1&&sum(all1)===r.ag){set(r,'pick',[all1],'הסכום הכולל של כל התשלומים בחודש');continue}
     const other=OTHER.test(words(r.text).join(' '));if(same.some(p=>soon(r,p))&&!other){set(r,'pick',one(same.filter(p=>soon(r,p))),'רק הסכום מתאים');continue}
     set(r,other?'other':'none',[],'')}
+  /* the same movement was marked in another account: the user decides if this is one more */
+  out.forEach(r=>{if(twin.has(r.key)){r.g='pick';r.why='תנועה זהה כבר סומנה בחשבון בנק אחר'+(r.why?'. '+r.why:'')}});
   const inMonth=new Set(pays.filter(p=>p.month===month).map(p=>p.key));
   const rows=out.filter(r=>r.mo===month||r.opts.flat().some(k=>inMonth.has(k)));
   const back=all.filter(r=>r.ag>0&&r.date>=from&&B().BACK.test(BankBook.plain(clean(r.text)))).map(r=>({...r,who:P.pays.filter(p=>p.bk&&p.bd<=r.date&&days(p.bd,r.date)<=60&&(p.ba||agorot(p.amount))===r.ag)})).filter(r=>r.who.length);
@@ -65,9 +67,9 @@ function compare(P,movements,month,agorot){
 
 /* the fields of this file when an encrypted file is opened */
 const text=(v,n)=>typeof v==='string'?v.slice(0,n):'';
-function kept(x){return typeof x.bk==='string'&&x.bk&&/^\d{4}-\d{2}-\d{2}$/.test(x.bd)?{bk:text(x.bk,60),bd:x.bd,...(Number.isSafeInteger(x.ba)&&x.ba>0?{ba:x.ba}:{})}:{}}
+function kept(x){return typeof x.bk==='string'&&x.bk&&/^\d{4}-\d{2}-\d{2}$/.test(x.bd)?{bk:text(x.bk,60),bd:x.bd,...(text(x.bc,40)?{bc:text(x.bc,40)}:{}),...(Number.isSafeInteger(x.ba)&&x.ba>0?{ba:x.ba}:{})}:{}}
 const skips=o=>[...new Set((Array.isArray(o.skip)?o.skip:[]).map(x=>text(x,80)).filter(Boolean))];
-const unlink=p=>{delete p.bk;delete p.bd;delete p.ba;return p};
+const unlink=p=>{delete p.bk;delete p.bc;delete p.bd;delete p.ba;return p};
 const dmy=d=>d.split('-').reverse().join('/');
 
 /* ---------- screen ---------- */
@@ -79,7 +81,7 @@ async function panel(el,o){
   if(!el.isConnected||V!==v)return;
   const accs=(data&&Array.isArray(data.accounts)?data.accounts:[]).filter(a=>a&&(a.rows||[]).length&&MosditScope.mine(a)),same=accs.find(a=>MosditScope.bodyOf(a)===MosditScope.bodyOf(P));
   if(!v.file&&!accs.some(a=>a.id===v.acc))v.acc=(same||accs.find(a=>B().fit(a,P))||{}).id||'';
-  const moves=v.file?v.file.rows:(accs.find(a=>a.id===v.acc)||{}).rows||[],R=moves.length?compare(P,moves,P.month,agorot):null;
+  const moves=v.file?v.file.rows:(accs.find(a=>a.id===v.acc)||{}).rows||[],R=moves.length?compare(P,moves,P.month,agorot,v.file?'':v.acc):null;
   const pay=new Map(P.pays.map(p=>[p.key,p])),sup=new Map(P.suppliers.map(s=>[s.key,s])),name=k=>(sup.get(pay.get(k).sid)||{}).name||'';
   const mine=P.pays.filter(p=>p.month===P.month&&p.on),done=mine.filter(p=>p.bk),G=g=>R.rows.filter(r=>r.g===g),total=l=>l.reduce((s,p)=>s+(agorot(p.amount)||0),0);
   const end=new Date(Date.parse(next(P.month,1)+'-01')-864e5).toISOString().slice(0,10);
@@ -118,11 +120,11 @@ async function panel(el,o){
   el.querySelectorAll('[data-r]').forEach(s=>{show(s);s.onchange=()=>{const i=s.nextElementSibling;i.hidden=s.value!=='new';if(!i.hidden)i.focus();show(s);$('#sbe').textContent='';count()}});
   el.querySelectorAll('[data-n]').forEach(i=>i.oninput=count);count();
   $('#sbs').onclick=()=>{const c=chosen();if(c.bad.length){$('#sbe').textContent=c.bad[0][1];c.bad[0][0].focus();return}
-    const u={keys:[],made:[],skip:(P.skip||[]).slice()};
-    c.out.forEach(({r,l})=>l.forEach(k=>{const p=pay.get(k);p.bk=r.key;p.bd=r.date;if(l.length===1&&agorot(p.amount)!==r.ag)p.ba=r.ag;u.keys.push(k)}));
-    c.made.forEach(({r,s})=>{const key=uid();P.pays.push({key,sid:s.key,month:r.mo,amount:String(r.ag/100),ref:'',on:true,filed:'',bk:r.key,bd:r.date});u.made.push(key)});
+    const from=v.file?'':v.acc,u={keys:[],made:[],skip:(P.skip||[]).slice()};
+    c.out.forEach(({r,l})=>l.forEach(k=>{const p=pay.get(k);p.bk=r.key;p.bd=r.date;if(from)p.bc=from;if(l.length===1&&agorot(p.amount)!==r.ag)p.ba=r.ag;u.keys.push(k)}));
+    c.made.forEach(({r,s})=>{const key=uid();P.pays.push({key,sid:s.key,month:r.mo,amount:String(r.ag/100),ref:'',on:true,filed:'',bk:r.key,bd:r.date,...(from?{bc:from}:{})});u.made.push(key)});
     if(c.skip.length)P.skip=[...new Set([...u.skip,...c.skip.map(r=>mute({...r}))])];
-    const n=u.keys.length+u.made.length;v.undo=u;v.msg=[n===1?'תשלום אחד סומן שיצא מהבנק.':n?`${n} תשלומים סומנו שיצאו מהבנק.`:'',c.skip.length?'התנועות שסימנתם לא יוצגו שוב.':''].filter(Boolean).join(' ')+' כדי לשמור גם לפעם הבאה, שומרים קובץ מוצפן בלשונית הראשונה.';touch();again();toast('נשמר בדף')};
+    const n=u.keys.length+u.made.length;v.undo=u;v.msg=[n===1?'תשלום אחד סומן שיצא מהבנק.':n?`${n} תשלומים סומנו שיצאו מהבנק.`:'',c.skip.length?'התנועות שסימנתם לא יוצגו שוב, גם בחודשים הבאים כשהתיאור זהה. אפשר להחזיר אותן בסוף העמוד.':''].filter(Boolean).join(' ')+' כדי לשמור גם לפעם הבאה, שומרים קובץ מוצפן בלשונית הראשונה.';touch();again();toast('נשמר בדף')};
 }
 window.MosditSuppliersBank=Object.freeze({compare,kept,skips,unlink,panel,reset(){V=null}});
 })();
