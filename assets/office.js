@@ -32,8 +32,8 @@ function studying(list,on){const seen=new Set();return list.filter(s=>s.name&&on
 const sheet=(title,to,L,esc)=>`<h2>${title}</h2>${to.trim()?`<p>לכבוד ${esc(to.trim())}</p>`:''}${L.map(x=>`<p>${esc(x)}</p>`).join('')}`;
 const opts=(L,v,esc)=>L.map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('');
 const check=(k,l,on)=>`<label class="check"><input type="checkbox" data-o="${k}" ${on?'checked':''}> ${l}</label>`;
-/* fields with data-o belong to V */
-const bind=(b,again)=>b.querySelectorAll('[data-o]').forEach(x=>x[x.tagName==='SELECT'||x.type==='checkbox'?'onchange':'oninput']=()=>{V[x.dataset.o]=x.type==='checkbox'?x.checked:x.value;if(again.includes(x.dataset.o))again.draw(x.dataset.o)});
+/* fields with data-o belong to V. The addressee of one pupil does not go on to the next one */
+const bind=(b,again)=>b.querySelectorAll('[data-o]').forEach(x=>x[x.tagName==='SELECT'||x.type==='checkbox'?'onchange':'oninput']=()=>{if((x.dataset.o==='who'||x.dataset.o==='cls')&&V.who&&V.to){V.to='';const t=b.querySelector('[data-o=to]');if(t)t.value=''}V[x.dataset.o]=x.type==='checkbox'?x.checked:x.value;if(again.includes(x.dataset.o))again.draw(x.dataset.o)});
 const redraw=(b,keys,fn)=>bind(b,Object.assign(keys,{draw:k=>{fn();const e=document.querySelector(`#main [data-o="${k}"]`);if(e)e.focus({preventScroll:true})}}));
 
 /* ---------- pupils ---------- */

@@ -44,7 +44,8 @@ test('pupils: a certificate and a class list, without identity numbers until the
   await p.fill('#lti', 'מוסד לדוגמה'); await journal('אישורי לימודים', 2);
   await back(); await p.check('[data-o=id]'); await opt('who', { label: 'דוגמה א' }); await p.fill('[data-o=to]', 'למי שנוגע בדבר');
   L = await go(); assert.equal(L.length, 1); assert.match(L[0], /מספר זהות 123456782/); assert.match(L[0], /לכבוד למי שנוגע בדבר/);
-  await back(); assert.equal(await p.isChecked('[data-o=id]'), false, 'asked for again each time'); await p.check('[data-o=id]'); await opt('who', ''); L = await go(); assert.ok(!L.join().includes('123456789'), 'a wrong number is not certified'); assert.match(await p.textContent('#main'), /לתלמיד אחד אין מספר זהות תקין/);
+  await back(); assert.equal(await p.inputValue('[data-o=to]'), 'למי שנוגע בדבר'); await opt('who', ''); assert.equal(await p.inputValue('[data-o=to]'), '', 'the addressee of one pupil does not go on to another'); await opt('who', { label: 'דוגמה א' });
+  assert.equal(await p.isChecked('[data-o=id]'), false, 'asked for again each time'); await p.check('[data-o=id]'); await opt('who', ''); L = await go(); assert.ok(!L.join().includes('123456789'), 'a wrong number is not certified'); assert.match(await p.textContent('#main'), /לתלמיד אחד אין מספר זהות תקין/);
   await back(); await opt('kind', 'list'); await opt('cls', '*'); await p.fill('[data-o=cols]', '3'); await p.fill('[data-o=title]', 'טיול');
   L = await go(); assert.equal(L.length, 2); assert.match(L[0], /טיול, כיתה ז1/); assert.match(L[1], /כיתה ח2/); assert.ok(!/123456|עזב/.test(L.join()));
   assert.equal(await p.locator('#ltr article').first().locator('thead th').count(), 5); assert.equal(await p.locator('#lts').count(), 0); await wide(); await journal('רשימות כיתה', 2);
