@@ -8,12 +8,9 @@
    An approval here is internal to the institution. It is not an electronic signature, and the screens say so (LAW). */
 (function(){
 "use strict";
-const KIND={activity:'פעילות',expense:'הוצאה',contract:'חוזה',report:'דיווח',order:'הזמנה',repair:'קריאה'};
+const {KIND,ST,STEP,ONCE}=MosditRequests.NAMES;   // requests-menu.js, which loads with the first screen
 const DOC={invoice:'חשבונית מס',demand:'דרישת תשלום או חשבון עסקה',receipt:'קבלה',none:'עוד אין מסמך'};
 const PAY={supplier:'תשלום לספק',me:'החזר למי שהגיש',none:'כבר שולם, לרישום בלבד'};
-const ST={recorded:'רשומה',submitted:'מחכה לאישור',returned:'הוחזרה לתיקון',rejected:'לא אושרה',approved:'אושרה',paid:'שולמה',ordered:'הוזמנה',open:'פתוחה',in_progress:'בטיפול',done:'הסתיימה',cancelled:'בוטלה'};
-const STEP={record:'נרשמה',submit:'נשלחה',change:'עודכנה',approve:'אושרה',return:'הוחזרה לתיקון',reject:'לא אושרה',pay:'סומנה כשולמה',unpay:'סימון התשלום בוטל',invoice:'נוסף מספר חשבונית מס',cancel:'בוטלה',ordered:'הוזמנה מהספק',start:'התחיל טיפול',done:'הסתיימה',reopen:'נפתחה מחדש',assign:'נקבע מטפל',note:'הערה'};
-const ONCE={contract:'נחתם מול הצד השני',report:'הוגש'};   // what "done" means for a paper that was approved
 const PAPER=['contract','report'],stName=r=>r.status==='done'&&ONCE[r.kind]||ST[r.status],stepName=(r,a)=>a==='done'&&ONCE[r.kind]||STEP[a]||a;
 const LAW='זהו אישור פנימי של המוסד, שנרשם במערכת עם שם המאשר, התאריך והשעה. הוא לא חתימה אלקטרונית לפי החוק, ולא מחליף חתימה על חוזה מול הצד השני או חתימה שהבנק או רשות דורשים.';
 /* the fingerprint of a file: the same file always gives the same one, and any change gives another */
@@ -29,13 +26,6 @@ const day=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const when=v=>{const d=new Date(v||NaN);return isNaN(d)?'—':WHENF.format(d)}; // format() throws on a date that cannot be read
 const money=v=>String(v??'').replace(/[₪,\s]/g,'');
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
-
-/* ---------- which of the two screens the user has ---------- */
-let mods=[],need2fa=false,wait={};
-async function load(){try{const r=await Backend.reqModules();mods=r.modules||[];need2fa=!!r.need_2fa;wait=r.waiting||{}}catch(e){mods=[];need2fa=false;wait={}}return mods.length>0||need2fa}
-const has=id=>mods.includes(id)||need2fa;
-let view={};   // chosen tab, institution and period on each screen
-const reset=()=>{mods=[];need2fa=false;wait={};view={}};
 
 const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. הרשימה עודכנה, בדקו שוב.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
   [/activity not approved/,'הפעילות עוד לא אושרה, ולכן אי אפשר לרשום או לאשר עליה הוצאה.'],[/has approved expenses/,'כבר אושרו הוצאות לפעילות הזו. קודם מחזירים אותן.'],[/has expenses/,'רשומות הוצאות לפעילות הזו. קודם מבטלים אותן.'],
@@ -77,13 +67,13 @@ function keep(file){const u=URL.createObjectURL(file),a=document.createElement('
 
 /* ---------- screen ---------- */
 async function screen(mod,m,t,H){
-  const {esc,ils,toast,topicHead}=H,v=view[mod]=view[mod]||{tab:'',org:'',all:false};
+  const {esc,ils,toast,topicHead}=H,v=MosditRequests.view[mod]=MosditRequests.view[mod]||{tab:'',org:'',all:false};
   const lead=topicHead(t);
-  if(!mods.includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל ולגורם חיצוני צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
+  if(!MosditRequests.modules().includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל ולגורם חיצוני צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
   m.innerHTML=lead+'<div id="rq"><p class="note">טוען…</p></div>';
   let D=null,edit=null,picked={};   // picked: request id to the fingerprint of the file the approver chose
   const box=m.querySelector('#rq'),org=id=>D.orgs.find(o=>o.id===id)||{},row=id=>D.rows.find(r=>r.id===id);
-  const fetchAll=async()=>{D=await Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));picked={};wait[mod]=D.rows.filter(askable).length};
+  const fetchAll=async()=>{D=await Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));picked={};MosditRequests.count(mod,D.rows.filter(askable).length)};
   const refresh=async keep=>{try{await fetchAll()}catch(e){if(box.isConnected)box.innerHTML=`<div class="empty">${esc(heb(e))}</div>`;return}if(box.isConnected)draw(keep)};
   const askable=r=>acts(r).some(x=>x[0]==='approve');
   const writable=()=>D.orgs.filter(o=>o.write),many=()=>D.orgs.length>1;
@@ -349,5 +339,5 @@ async function screen(mod,m,t,H){
   await refresh()}
 
 window.MosditCalcs=Object.assign(window.MosditCalcs||{},{expenses:(m,t,H)=>screen('expenses',m,t,H),upkeep:(m,t,H)=>screen('upkeep',m,t,H)});
-window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,waiting:id=>mods.includes(id)?+wait[id]||0:0,readDoc,kindName:k=>KIND[k]||k,stepName:(a,k)=>stepName({kind:k},a),statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
+window.MosditInvoice=Object.freeze({readDoc});
 })();
