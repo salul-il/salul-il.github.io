@@ -609,7 +609,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   else if(id==='versions')versions(m);
   else if(id==='search')window.MosditSearch.page(m);
   else if(id==='support')window.MosditSupport.page(m);
-  else if(id==='members'&&MosditMembers.has())MosditMembers.page(m);
+  else if(id==='members'&&MosditMembers.has())MosditOrgPeople.page(m);
   else if(id==='org-move'&&MosditShared.moves().length)MosditOrgMove.page(m,H());
   else if(id==='mailin')window.MosditMailIn.page(m);
   else if(id==='file-drop')window.MosditFiles.page(m);
