@@ -36,3 +36,30 @@ test('the log of sign-ins: left before it arrived, nothing breaks', async () => 
   const answered = p.waitForResponse(r => /admin_list_signins/.test(r.url())); log.go(); await answered; await S.settle(p); S.clean();                 // no error in the browser
   await c.close();
 });
+
+/* fills the sign-in form of a user whose system does not open: S.signIn waits for one that does */
+async function form(p, u) {
+  await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.fill('#li-email', u.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]');
+}
+const views = p => p.evaluate(() => [...document.querySelectorAll('.view:not([hidden])')].map(x => x.id).filter(x => x !== 'setup-box'));
+
+test('signed out while the system still checks who signed in: the sign-in form, and not "no license yet"', async () => {
+  const u = await S.server.addUser({ license_until: null }), c = await S.context(), p = await c.newPage(), orgs = await hold(c, x => x.pathname === '/rest/v1/rpc/org_state');
+  await form(p, u); await orgs.asked; await p.evaluate(() => window.Backend.signOut());
+  orgs.go(); await S.settle(p); await p.waitForSelector('#v-login:not([hidden])', { timeout: 5000 }); await S.settle(p);
+  assert.deepEqual(await views(p), ['v-login']); assert.ok(await p.locator('#app').isHidden());
+  await c.close();
+});
+
+for (const [name, profile, view] of [
+  ['no license yet', { license_until: null }, 'v-pending'], ['the request waits for an approval', { status: 'pending', org_name: 'מוסד לדוגמה', license_until: null }, 'v-setup'],
+  ['the details of the request', { status: 'pending', org_name: '', license_until: null }, 'v-signup'], ['two-factor of an admin', { role: 'admin' }, 'v-enroll'], ['the code of an admin', { role: 'admin', coded: true }, 'v-mfa']])
+  test('signed out in another tab: this one goes back to the sign-in form (' + name + ')', async () => {
+    const { coded, ...rest } = profile, u = await S.server.addUser(rest);
+    if (coded) { const first = await S.context(); await S.signIn(first, { ...u, admin: true }); await first.close(); }   // turns two-factor on
+    const c = await S.context(), p = await c.newPage(); await form(p, u); await p.waitForSelector(`#${view}:not([hidden])`); await S.settle(p);
+    const other = await c.newPage(); await other.goto(S.HOME); await other.waitForSelector(`#${view}:not([hidden])`); await S.settle(other);
+    await other.evaluate(() => window.Backend.signOut()); await p.waitForSelector('#v-login:not([hidden])', { timeout: 5000 }); await S.settle(p);
+    assert.deepEqual(await views(p), ['v-login']); assert.ok(await p.locator('#su-out').isHidden());
+    await c.close();
+  });
