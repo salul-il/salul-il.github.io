@@ -161,7 +161,7 @@ begin
     end case;
     -- these return 0 also when they cannot send at all
     if k.mails and (select count(distinct split_part(name, '_', 2) || split_part(name, '_', 3)) from vault.decrypted_secrets
-                     where name in ('mosdit_brevo_api_key','cnet_brevo_api_key','mosdit_notify_sender','cnet_notify_sender') and coalesce(decrypted_secret, '') <> '') < 2 then
+                     where name in ('mosdit_brevo_api_key','mosdit_notify_sender') and coalesce(decrypted_secret, '') <> '') < 2 then
       o := 'error'; code := 'no_mail_settings';
     end if;
   exception when others then

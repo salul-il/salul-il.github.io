@@ -2,11 +2,11 @@
 -- Replace the two values in the lines marked <<< , then: SQL Editor > New query > paste > Run.
 -- Running it again replaces the old values (for example a new API key).
 
--- The secrets were renamed in version 1.5.9. On a project that still has the old names, stop here:
+-- The email secrets are named mosdit_*. If this project has another name for them, stop here:
 -- otherwise the emails would stop without a warning.
 do $$ begin
-  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
-    raise exception 'Run supabase/rename-secrets.sql first';
+  if exists (select 1 from vault.secrets where name ~ '_(brevo_api_key|notify_sender|site_url)$' and name !~ '^mosdit_') then
+    raise exception 'The email secrets have an old name: rename them to mosdit_* first';
   end if;
 end $$;
 

@@ -30,7 +30,6 @@
 ## מה לא מריצים על מסד חדש
 
 - `add-org-fields.sql` ו-`fix-license-modules.sql`: שדרוגים ישנים. על מסד חדש הם **מחזירים נוסח ישן** של פונקציות.
-- `rename-secrets.sql`: רק למסד עם השמות הישנים. על מסד חדש הוא נעצר.
 - `close-keepalive.sql` ו-`notify-selected-admins.sql`: החלטות של בעל המערכת, לא חלק מההקמה.
 
 ## הרצה חוזרת

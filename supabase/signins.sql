@@ -1,5 +1,5 @@
 -- Sign-in log, alerts on suspicious sign-ins, and the list of approved admin devices (version 1.32).
--- Run once, after schema.sql, audit-log.sql and (on a project that still has the old secret names) rename-secrets.sql.
+-- Run once, after schema.sql and audit-log.sql.
 -- Safe to run again. Run account-data.sql again too, so that an admin's export of an account includes its sign-ins.
 --
 -- What it does:
@@ -18,8 +18,8 @@
 begin;
 
 do $$ begin
-  if exists (select 1 from vault.secrets where name like 'cnet\_%') then
-    raise exception 'Run supabase/rename-secrets.sql first';
+  if exists (select 1 from vault.secrets where name ~ '_(brevo_api_key|notify_sender|site_url)$' and name !~ '^mosdit_') then
+    raise exception 'The email secrets have an old name: rename them to mosdit_* first';
   end if;
 end $$;
 
