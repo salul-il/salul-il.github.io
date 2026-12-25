@@ -65,7 +65,7 @@ function draw(){const b=main()&&main().querySelector('#fdl');if(!b)return;
   each('[data-fgo]',e=>e.onclick=()=>{const g=G[+e.dataset.fgo];send(g.t,g.files)});
   if(at){const e=b.querySelector(`[data-fk="${at}"]`);if(e)e.focus()}}
 function page(m){
-  m.innerHTML=`<h1>קליטת קבצים</h1><p class="lead">גוררים לכאן קובץ, המערכת מזהה מה יש בו ופותחת אותו במסך המתאים. שום דבר לא נכנס לנתונים בלי אישור במסך עצמו.</p>
+  m.innerHTML=`<h1>קליטת קבצים</h1><p class="lead">בוחרים קובץ או גוררים אותו לכאן, והמערכת מזהה מה יש בו ופותחת אותו במסך המתאים. שום דבר לא נכנס לנתונים בלי אישור במסך עצמו.</p>
    <div class="panel fdz" id="fdz"><label class="f">קבצים, אפשר כמה יחד<input id="fdi" type="file" accept=".xlsx,.xls,.csv" multiple></label><p class="note">מזוהים קובצי MUCARIM ו-SACAL, תשלומים ממיתר, תנועות בנק, מצבת תלמידים, דוח עלות שכר ורשימת ספקים. הקבצים נקראים בדפדפן ולא נשלחים לשרת.</p><p id="fds" role="status"></p></div><div id="fdl"></div>`;
   m.querySelector('#fdi').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)take(f)};draw()}
 

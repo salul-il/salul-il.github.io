@@ -129,17 +129,19 @@ async function panel(el,o){
   $('#pbf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#pbm').textContent='קורא את הקובץ…';
     try{const k=await BankBook.read(f,H);if(V!==v||!el.isConnected)return;v.file={name:f.name.slice(0,80),rows:k.rows};again()}
     catch(er){if($('#pbm'))$('#pbm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
-  if($('#pbu'))$('#pbu').onclick=()=>{const u=v.undo;set.pays=set.pays.filter(p=>!u.ids.includes(p.id));if(u.payers)set.payers=u.payers;else delete set.payers;v.undo=null;v.msg='הרישום בוטל.';save()};
-  if(!$('#pbs'))return;
+  /* the button that was pressed is gone: the focus goes to what undoes it, or back to it after undoing */
+  const land=()=>{const e=v.to&&$(v.to);v.to='';if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}};
+  if($('#pbu'))$('#pbu').onclick=()=>{const u=v.undo;set.pays=set.pays.filter(p=>!u.ids.includes(p.id));if(u.payers)set.payers=u.payers;else delete set.payers;v.undo=null;v.msg='הרישום בוטל.';v.to='#pbs';save()};
+  if(!$('#pbs'))return land();
   const byName=new Map(set.kids.map(k=>[name(k),k.id])),chosen=()=>{const out=[],bad=[];el.querySelectorAll('[data-r]').forEach(s=>{const r=R.rows[+s.dataset.r];if(!s.value)return;
     if(s.value!=='other')return out.push({r,p:r.opts[+s.value]});const i=s.nextElementSibling,k=byName.get(i.value.trim());k?out.push({r,p:[[k,r.ag]]}):bad.push(i)});return{out,bad}};
   const count=()=>{const c=chosen(),n=c.out.length;$('#pbs').disabled=!n&&!c.bad.length;$('#pbs').textContent=n===1?`רישום הפקדה אחת, ${money(c.out[0].r.ag)}`:`רישום ${n} הפקדות, ${money(c.out.reduce((s,x)=>s+x.r.ag,0))}`};
   /* a division is written in full under the choice, because a closed list cuts it */
   const parts=s=>{const p=R.rows[+s.dataset.r].opts[+s.value];s.parentNode.querySelector('[data-s]').textContent=s.value&&p&&p.length>1?p.map(([k,a])=>`${by.get(k).name}: ${money(a)}`).join(', '):''};el.querySelectorAll('[data-r]').forEach(parts);
   el.querySelectorAll('[data-r]').forEach(s=>s.onchange=()=>{const i=s.nextElementSibling;i.hidden=s.value!=='other';if(!i.hidden)i.focus();parts(s);count()});
-  el.querySelectorAll('[data-n]').forEach(i=>i.oninput=count);count();
+  el.querySelectorAll('[data-n]').forEach(i=>i.oninput=count);count();land();
   $('#pbs').onclick=()=>{const {out,bad}=chosen();if(bad.length){$('#pbe').textContent='יש הפקדה שנבחר לה „תלמיד אחר” בלי שם מהרשימה. בחרו שם, או „לא לרשום”.';bad[0].focus();return}
-    const payers=set.payers&&set.payers.slice(),ids=record(set,out,uid,v.file?'':v.acc);v.undo={ids,payers};v.msg=out.length===1?'הפקדה אחת נרשמה.':`${out.length} הפקדות נרשמו.`;save();toast('התשלומים נרשמו')};
+    const payers=set.payers&&set.payers.slice(),ids=record(set,out,uid,v.file?'':v.acc);v.undo={ids,payers};v.msg=out.length===1?'הפקדה אחת נרשמה.':`${out.length} הפקדות נרשמו.`;v.to='#pbu';save();toast('התשלומים נרשמו')};
 }
 window.MosditParentsBank=Object.freeze({fit,here,words,keyed,BANK,BACK,suggest,record,removed,forget,kept,key,payer,panel,reset(){V=null}});
 })();

@@ -111,23 +111,25 @@ async function panel(el,o){
   $('#sbf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#sbm').textContent='קורא את הקובץ…';
     try{const k=await BankBook.read(f,H);if(V!==v||!el.isConnected)return;v.file={name:f.name.slice(0,80),rows:k.rows};fresh()}
     catch(er){if($('#sbm'))$('#sbm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
-  if($('#sbu'))$('#sbu').onclick=()=>{const u=v.undo;P.pays=P.pays.filter(p=>!u.made.includes(p.key));P.pays.forEach(p=>{if(u.keys.includes(p.key))unlink(p)});P.skip=u.skip;v.undo=null;v.msg='הסימון בוטל.';touch();again()};
+  /* the button that was pressed is gone: the focus goes to what undoes it, or back to it after undoing */
+  const land=()=>{const e=v.to&&$(v.to);v.to='';if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}};
+  if($('#sbu'))$('#sbu').onclick=()=>{const u=v.undo;P.pays=P.pays.filter(p=>!u.made.includes(p.key));P.pays.forEach(p=>{if(u.keys.includes(p.key))unlink(p)});P.skip=u.skip;v.undo=null;v.msg='הסימון בוטל.';v.to='#sbs';touch();again()};
   el.querySelectorAll('[data-un]').forEach(b=>b.onclick=()=>{unlink(pay.get(b.dataset.un));touch();fresh()});
   el.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{P.skip=P.skip.filter((x,i)=>i!==+b.dataset.sk);touch();fresh()});
-  if(!$('#sbs'))return;
+  if(!$('#sbs'))return land();
   const chosen=()=>{const out=[],bad=[],made=[],skip=[],seen=new Set();el.querySelectorAll('[data-r]').forEach(s=>{const r=R.rows[+s.dataset.r],x=s.value;if(!x)return;
     if(x==='skip')return skip.push(r);if(x==='new'){const i=s.nextElementSibling,c=P.suppliers.filter(c=>called(c)===i.value.trim());return c.length?made.push({r,s:c[0]}):bad.push([i,'בחרו מוטב מהרשימה, או „לא לרשום”.'])}
     const l=r.opts[+x];if(l.some(k=>seen.has(k)))return bad.push([s,'אותו תשלום נבחר לשתי תנועות. השאירו רק אחת.']);l.forEach(k=>seen.add(k));out.push({r,l})});return{out,made,skip,bad}};
   const show=s=>{const r=R.rows[+s.dataset.r],l=r.opts[+s.value];s.parentNode.querySelector('[data-s]').textContent=s.value&&l?full(r)(l):''};
   const count=()=>{const c=chosen(),n=c.out.length+c.made.length+c.skip.length;$('#sbs').disabled=!n&&!c.bad.length;$('#sbs').textContent=n===1?'שמירת תנועה אחת':`שמירת ${n} תנועות`};
   el.querySelectorAll('[data-r]').forEach(s=>{show(s);s.onchange=()=>{const i=s.nextElementSibling;i.hidden=s.value!=='new';if(!i.hidden)i.focus();show(s);$('#sbe').textContent='';count()}});
-  el.querySelectorAll('[data-n]').forEach(i=>i.oninput=count);count();
+  el.querySelectorAll('[data-n]').forEach(i=>i.oninput=count);count();land();
   $('#sbs').onclick=()=>{const c=chosen();if(c.bad.length){$('#sbe').textContent=c.bad[0][1];c.bad[0][0].focus();return}
     const from=v.file?'':v.acc,u={keys:[],made:[],skip:(P.skip||[]).slice()};
     c.out.forEach(({r,l})=>l.forEach(k=>{const p=pay.get(k);p.bk=r.key;p.bd=r.date;if(from)p.bc=from;if(l.length===1&&agorot(p.amount)!==r.ag)p.ba=r.ag;u.keys.push(k)}));
     c.made.forEach(({r,s})=>{const key=uid();P.pays.push({key,sid:s.key,month:r.mo,amount:String(r.ag/100),ref:'',on:true,filed:'',bk:r.key,bd:r.date,...(from?{bc:from}:{})});u.made.push(key)});
     if(c.skip.length)P.skip=[...new Set([...u.skip,...c.skip.map(r=>mute({...r}))])];
-    const n=u.keys.length+u.made.length;v.undo=u;v.msg=[n===1?'תשלום אחד סומן שיצא מהבנק.':n?`${n} תשלומים סומנו שיצאו מהבנק.`:'',c.skip.length?'התנועות שסימנתם לא יוצגו שוב, גם בחודשים הבאים כשהתיאור זהה. אפשר להחזיר אותן בסוף העמוד.':''].filter(Boolean).join(' ')+' כדי לשמור גם לפעם הבאה, שומרים קובץ מוצפן בלשונית הראשונה.';touch();again();toast('נשמר בדף')};
+    const n=u.keys.length+u.made.length;v.undo=u;v.msg=[n===1?'תשלום אחד סומן שיצא מהבנק.':n?`${n} תשלומים סומנו שיצאו מהבנק.`:'',c.skip.length?'התנועות שסימנתם לא יוצגו שוב, גם בחודשים הבאים כשהתיאור זהה. אפשר להחזיר אותן בסוף העמוד.':''].filter(Boolean).join(' ')+' כדי לשמור גם לפעם הבאה, שומרים קובץ מוצפן בלשונית הראשונה.';v.to='#sbu';touch();again();toast('נשמר בדף')};
 }
 window.MosditSuppliersBank=Object.freeze({compare,kept,skips,unlink,panel,reset(){V=null}});
 })();

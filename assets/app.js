@@ -260,8 +260,8 @@ function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><
 function refresh(){const a=document.activeElement,inMain=!!(a&&a.closest&&a.closest('#main')),d=a&&a.dataset||{},f=a&&a.closest&&a.closest('.tadd');
   redraw();
   if(!inMain||a.isConnected)return;
-  const same=d.tf?`[data-tk2="${CSS.escape(d.tk2)}"][data-tf="${d.tf}"]`:d.hold!=null?`[data-hold="${d.hold}"]`:d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
-  ((same&&$('#main '+same))||$('#main')).focus({preventScroll:true})}
+  const same=d.tf?`[data-tk2="${CSS.escape(d.tk2)}"][data-tf="${d.tf}"]`:d.hold!=null?`[data-hold="${d.hold}"]`:d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.tundo?`[data-tk="${CSS.escape(d.tundo)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
+  const e=(same&&$('#main '+same))||$('#main');e.focus({preventScroll:true});if(d.tundo)e.scrollIntoView({block:'nearest'})} // the task went back to its old date, and to another place in the list
 function redraw(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=topicList(h.dataset.t)}
 
 /* ---------- VAT & percent ---------- */
