@@ -39,7 +39,7 @@ test('with two-factor sign-in too, on a computer whose clock is ahead', async ()
 
 /* the clock was set back during the visit: the page takes the token for a good one, and the server says that it ended */
 for (const over of [false, true]) test('the clock of the computer was set right during the visit' + (over ? ', and the sign-in is over at the server' : ': what is saved is saved once, with a new session'), async () => {
-  const c = await S.context({ at: new Date(Date.now() + 61 * 6e4) }), p = await S.signIn(c, await person()); await S.show(p, 'dates'); await p.waitForTimeout(500);
+  const c = await S.context({ at: new Date(Date.now() + 61 * 6e4) }), p = await S.signIn(c, await person()); await S.show(p, 'dates'); await p.waitForTimeout(1200); /* the stand-in gives the same token twice within one second */
   let refused = 0, asked = 0, fresh = false;
   await c.route(/\/auth\/v1\/token\?grant_type=refresh_token/, r => { asked++; if (over) return r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"refresh_token_not_found","message":"Invalid Refresh Token"}' }); fresh = true; return r.fallback(); });
   await c.route(/\/rest\/v1\//, r => { if (fresh || r.request().method() === 'OPTIONS') return r.fallback(); refused++; return r.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"code":"PGRST301","message":"JWT expired"}' }); });
