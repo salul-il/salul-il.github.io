@@ -128,7 +128,7 @@ function convCheck(r,num){
     if(v.includes('|'))say('אסור שיופיע בו הסימן |');
     if(v==='')return;
     if(LEN[i]&&v.length>LEN[i])say(`ארוך מדי, עד ${LEN[i]} תווים`);
-    if(i<=TEXTCOLS){if([0,5,8,10].includes(i)&&!/^\d+$/.test(v))say('ספרות בלבד');return}
+    if(i<=TEXTCOLS){if(/(^|[,;\t])\s*[=+@-]/.test(v))say('סימן שאקסל קורא כנוסחה');if([0,5,8,10].includes(i)&&!/^\d+$/.test(v))say('ספרות בלבד');return}
     if(!/^-?[\d,]+(\.\d+)?$/.test(v)){say('לא מספר');return}
     const n=num(v);
     if(n<0)say('צריך ערך חיובי');
