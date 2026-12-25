@@ -3,7 +3,7 @@
    It never contacts the real project. Tokens are not signed, and the authenticator code is always CODE. */
 'use strict';
 const crypto = require('crypto'), pg = require('pg');
-const CODE = '123456', PASSWORD = 'Test-only-12345';
+const CODE = '123456', MAIL_CODE = '654321', PASSWORD = 'Test-only-12345';
 pg.types.setTypeParser(1082, v => v);                     // date stays text, as Supabase returns it
 pg.types.setTypeParser(20, v => Number(v));               // bigint is a number in Supabase's JSON
 
@@ -15,6 +15,8 @@ const name = s => {                                       // a column, or json->
 };
 const problem = (status, code, msg) => [status, { code: status, error_code: code, msg }];
 
+const ROWS = 1000; // Supabase returns at most this many rows for one request, whatever the site asks for
+
 async function start() {
   const host = process.env.PGHOST || 'localhost';
   if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
@@ -23,7 +25,7 @@ async function start() {
     await c.connect(); return c;
   };
   const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights
-  const users = new Map(), refresh = new Map(), started = new Map();
+  const users = new Map(), refresh = new Map(), started = new Map(), links = new Map();
 
   /* a user whose request to join was already handled. profile: values for public.profiles */
   async function addUser(profile = {}, meta = {}) {
@@ -32,7 +34,14 @@ async function start() {
     const p = { status: 'approved', role: 'user', license_until: '2099-01-01', ...profile }, k = Object.keys(p);
     await root.query(`update public.profiles set ${k.map((x, i) => `${name(x)}=$${i + 2}`).join(',')} where id=$1`,
       [id, ...k.map(x => x === 'institutions' ? JSON.stringify(p[x]) : p[x])]);
-    const u = { id, email, factors: [] }; users.set(id, u); return u;
+    const u = { id, email, password: PASSWORD, factors: [] }; users.set(id, u); return u;
+  }
+  /* what the link in the confirmation mail does: the address is verified, and the browser returns to the site with a code.
+     Only the browser that asked to join can exchange the code for a sign-in, as in Supabase (PKCE) */
+  async function confirm(email) {
+    const u = [...users.values()].find(x => x.email === email), code = crypto.randomUUID();
+    await root.query('update auth.users set email_confirmed_at=now() where id=$1', [u.id]);
+    u.unconfirmed = false; links.set(code, u); return '?code=' + code;
   }
   async function publicUser(u) {
     const r = await root.query('select raw_user_meta_data m from auth.users where id=$1', [u.id]);
@@ -70,17 +79,46 @@ async function start() {
       if (q.get('grant_type') === 'password') {
         if (!(body.gotrue_meta_security || {}).captcha_token) return problem(400, 'captcha_failed', 'captcha');
         const u = [...users.values()].find(x => x.email === body.email);
-        return u && body.password === PASSWORD ? [200, await session(u, 'aal1')] : problem(400, 'invalid_credentials', 'Invalid login credentials');
+        if (!u || body.password !== (u.password || PASSWORD)) return problem(400, 'invalid_credentials', 'Invalid login credentials');
+        return u.unconfirmed ? problem(400, 'email_not_confirmed', 'Email not confirmed') : [200, await session(u, 'aal1')];
+      }
+      if (q.get('grant_type') === 'pkce') {
+        const u = links.get(body.auth_code), proof = crypto.createHash('sha256').update(body.code_verifier || '').digest('base64url');
+        if (!u || proof !== u.challenge) return problem(400, 'bad_code_verifier', 'code challenge does not match');
+        links.delete(body.auth_code); return [200, await session(u, 'aal1')];
       }
       const s = refresh.get(body.refresh_token);
-      return s ? [200, await session(s.u, s.aal, s.sid)] : problem(400, 'refresh_token_not_found', 'refresh token');
+      return s && (await root.query('select 1 from auth.sessions where id=$1', [s.sid])).rowCount ? [200, await session(s.u, s.aal, s.sid)] : problem(400, 'refresh_token_not_found', 'refresh token');
+    }
+    if (action === 'otp') return [200, {}];
+    if (action === 'verify') {
+      const u = [...users.values()].find(x => x.email === body.email);
+      return u && body.token === MAIL_CODE ? [200, await session(u, 'aal1')] : problem(403, 'otp_expired', 'Token has expired or is invalid');
+    }
+    if (action === 'signup') {                            // the answer has no session: the address is not verified yet
+      if (!(body.gotrue_meta_security || {}).captcha_token) return problem(400, 'captcha_failed', 'captcha');
+      const u = { id: crypto.randomUUID(), email: body.email.toLowerCase(), factors: [], password: body.password, challenge: body.code_challenge, unconfirmed: true };
+      if ([...users.values()].some(x => x.email === u.email)) return problem(422, 'user_already_exists', 'User already registered');
+      await root.query('insert into auth.users(id,email,raw_user_meta_data) values($1,$2,$3)', [u.id, u.email, body.data || {}]);
+      users.set(u.id, u); return [200, await publicUser(u)];
     }
     const u = claims && users.get(claims.sub); if (!u) return problem(401, 'no_authorization', 'not signed in');
     if (action === 'user') {
       if (method === 'PUT' && body.data) await root.query('update auth.users set raw_user_meta_data=raw_user_meta_data||$2 where id=$1', [u.id, body.data]);
+      if (method === 'PUT' && body.password) { u.password = body.password; u.sentCurrent = body.current_password; }
       return [200, await publicUser(u)];
     }
-    if (action === 'logout') return [204, null];
+    if (action === 'logout') {
+      const scope = q.get('scope') || 'global';
+      await root.query(`delete from auth.sessions where user_id=$1 and ($2='global' or (id=$3) = ($2='local'))`, [u.id, scope, claims.session_id]);
+      return [204, null];
+    }
+    const gone = method === 'DELETE' && /^factors\/([^/]+)$/.exec(action);
+    if (gone) {                                             // as Supabase: only a session that passed the second step
+      if (claims.aal !== 'aal2') return problem(422, 'insufficient_aal', 'AAL2 session is required to unenroll a verified factor');
+      u.factors = u.factors.filter(x => x.id !== gone[1]); await root.query('delete from auth.mfa_factors where id=$1', [gone[1]]);
+      return [200, { id: gone[1] }];
+    }
     if (action === 'factors') {
       const f = { id: crypto.randomUUID(), friendly_name: body.friendly_name, factor_type: 'totp', status: 'unverified', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
       u.factors.push(f);
@@ -89,7 +127,7 @@ async function start() {
     const m = /^factors\/([^/]+)\/(challenge|verify)$/.exec(action), f = m && u.factors.find(x => x.id === m[1]);
     if (f && m[2] === 'challenge') return [200, { id: 'challenge', type: 'totp', expires_at: seconds() + 300 }];
     if (f) {
-      if (body.code !== CODE) return problem(422, 'mfa_verification_failed', 'Invalid TOTP code entered');
+      if (body.code !== (f.code || CODE)) return problem(422, 'mfa_verification_failed', 'Invalid TOTP code entered');
       f.status = 'verified';
       await root.query("insert into auth.mfa_factors(id,user_id,status) values($1,$2,'verified') on conflict(id) do nothing", [f.id, u.id]);
       return [200, await session(u, 'aal2', claims.session_id)];
@@ -105,25 +143,29 @@ async function start() {
       if (!f) return [404, { code: 'PGRST202', message: 'Could not find the function' }];
       const isJson = x => /^json/.test(f.types[(f.proargnames || []).indexOf(x)] || '');
       const r = await asCaller(claims, `select * from public.${name(rpc[1])}(${k.map((x, i) => name(x) + '=>$' + (i + 1)).join(',')})`, k.map(x => isJson(x) && body[x] !== null ? JSON.stringify(body[x]) : body[x]));
-      if (f.proretset) return [200, r.rows];
+      if (f.proretset) { const at = +q.get('offset') || 0; return [200, r.rows.slice(at, at + Math.min(+q.get('limit') || ROWS, ROWS))]; }
       const v = r.rows[0] ? Object.values(r.rows[0])[0] : null; return v === '' || v === null ? [204, null] : [200, v];
     }
-    const where = [], values = [];
+    const where = [], values = [], page = ` limit ${Math.min(+q.get('limit') || ROWS, ROWS)} offset ${+q.get('offset') || 0}`;
     for (const [k, v] of q) {
-      const x = /^(eq|lt)\.(.*)$/.exec(v);
-      if (x && !['select', 'order', 'limit'].includes(k)) { values.push(x[2]); where.push(`${name(k)}${x[1] === 'eq' ? '=' : '<'}$${values.length}`); }
+      if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
+      const x = /^(eq|lt|gt|is)\.(.*)$/.exec(v);
+      if (!x || x[1] === 'is' && x[2] !== 'null') return [400, { message: 'filter not supported by the stand-in: ' + k + '=' + v }];
+      if (x[1] === 'is') where.push(name(k) + ' is null');
+      else { values.push(x[2]); where.push(name(k) + { eq: '=', lt: '<', gt: '>' }[x[1]] + '$' + values.length); }
     }
     const table = 'public.' + name(path), filter = where.length ? ' where ' + where.join(' and ') : '';
     if (method === 'GET') {
       const o = q.get('order'), order = o ? ` order by ${name(o.split('.')[0])}${/desc/.test(o) ? ' desc' : ''}` : '';
-      return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order} limit ${+q.get('limit') || 1000}`, values)).rows];
+      return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order}${page}`, values)).rows];
     }
     if (method === 'DELETE') { await asCaller(claims, `delete from ${table}${filter}`, values); return [204, null]; }
     if (method === 'POST') {
       const k = Object.keys(body), on = q.get('on_conflict');
-      await asCaller(claims, `insert into ${table}(${k.map(name)}) values(${k.map((_, i) => '$' + (i + 1))})` +
-        (on ? ` on conflict(${on.split(',').map(name)}) do update set ${k.map(x => `${name(x)}=excluded.${name(x)}`)}` : ''), k.map(x => json(body[x])));
-      return [201, null];
+      const back = q.get('select');
+      const r = await asCaller(claims, `insert into ${table}(${k.map(name)}) values(${k.map((_, i) => '$' + (i + 1))})` +
+        (on ? ` on conflict(${on.split(',').map(name)}) do update set ${k.map(x => `${name(x)}=excluded.${name(x)}`)}` : '') + (back ? ` returning ${back.split(',').map(name)}` : ''), k.map(x => json(body[x])));
+      return [201, back ? r.rows : null];
     }
     return [405, { message: 'not supported by the stand-in: ' + method }];
   }
@@ -137,6 +179,6 @@ async function start() {
       return [e.code === '42501' ? 403 : 400, { code: e.code, message: e.message }];
     }
   }
-  return { root, addUser, answer, stop: () => Promise.all([root.end(), site.end()]) };
+  return { root, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
 }
-module.exports = { start, CODE, PASSWORD };
+module.exports = { start, CODE, MAIL_CODE, PASSWORD };

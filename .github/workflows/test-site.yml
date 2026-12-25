@@ -1,24 +1,36 @@
-# Opens the site in a browser on every pull request: an example with a known result for every calculator, and every screen
-# on a computer and on a phone, with automatic accessibility checks (tests/site). Invented data only, on a database that is
-# built here from supabase/*.sql and thrown away. It has no secrets, keeps no files, and never contacts the real project.
-# No "paths" filter on purpose: a check that is required for merging must always report a result.
+# Everything that must pass before a pull request is merged, in one run, so that a problem sends one email and not three:
+# - tests: opens the site in Chromium, Firefox and WebKit (the engine of Safari): an example with a known result for every
+#   calculator, and every screen on a computer and on a phone, with automatic accessibility checks (tests/site).
+# - database: builds the database from supabase/*.sql on an empty server and checks who may do what. The build is part of
+#   "tests" too; the long checks run only when a file of the database changed.
+# - site: the one check that is required for merging. Green only when all the others are green.
+# Nothing runs while a pull request is a draft: a draft cannot be merged, and its checks run on our side before a push.
+# "Ready for review" starts everything. To try a draft here anyway: Actions > Site > Run workflow, on its branch.
+# Invented data only, on databases that are built here and thrown away. No secrets, and the real project is never contacted.
 name: Site
 
 on:
-  pull_request:
+  pull_request:   # no "paths" filter: a required check that does not start would block the merge forever
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
+concurrency:   # a new push stops the run of the previous one
   group: site-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  site:
+  tests:
+    name: tests in ${{ matrix.browser }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, firefox, webkit] }
+    env: { BROWSER: "${{ matrix.browser }}" }
     services:
       postgres:
         image: postgres:17
@@ -28,10 +40,53 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with: { persist-credentials: false }
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: python3 scripts/release.py check
+      # downloads are tried three times, so a hiccup of the network does not send an email; the tests are never repeated
+      - run: for i in 1 2 3; do npm ci --ignore-scripts --no-audit --no-fund && exit 0; sleep 20; done; exit 1
         working-directory: tests/site
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: |
+          [ "$BROWSER" = chromium ] && only=--only-shell || only=
+          for i in 1 2 3; do npx playwright install --with-deps $only "$BROWSER" && exit 0; sleep 20; done; exit 1
         working-directory: tests/site
       - run: scripts/test-db.sh --keep
       - run: npm test
         working-directory: tests/site
+
+  database:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { persist-credentials: false, fetch-depth: 2 }
+      # On a pull request HEAD is its merge into main, so the first parent is main itself. No "|| true": when the
+      # comparison fails, so does the check.
+      - name: Check the database, if one of its files changed
+        env: { EVENT: "${{ github.event_name }}" }
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- supabase scripts/test-db.sh scripts/test-access.sh .github/workflows/test-site.yml)
+            if [ -z "$changed" ]; then echo "No file of the database changed"; exit 0; fi
+            echo "$changed"
+          fi
+          scripts/test-db.sh
+
+  # GitHub counts a skipped check as passed. So this job runs also after a failure (always), and on a draft, where it is
+  # skipped, it does not carry the name of the required check. Keep the id different from "site" for the same reason.
+  gate:
+    name: ${{ github.event.pull_request.draft && 'draft, nothing was checked' || 'site' }}
+    if: ${{ always() && !github.event.pull_request.draft }}
+    needs: [tests, database]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { TESTS: "${{ needs.tests.result }}", DATABASE: "${{ needs.database.result }}" }
+        run: |
+          echo "tests: $TESTS, database: $DATABASE"
+          [ "$TESTS" = success ] && [ "$DATABASE" = success ]

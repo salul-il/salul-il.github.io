@@ -2,25 +2,43 @@
    reported as a failure, so the tests can never reach the real project or any other site. */
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
-const { chromium } = require('playwright'), stub = require('./supabase-stub.js');
+const playwright = require('playwright'), stub = require('./supabase-stub.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
+const SLOW = +process.env.SLOW || 1;                        // SLOW=4: a computer four times slower, as the one of GitHub can be. Run it before a push (Chromium only; speed.test.js measures time and is left out)
+const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or webkit (the engine of Safari and of every browser on an iPhone)
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
 const SUPABASE = /supabaseUrl: "([^"]+)"/.exec(fs.readFileSync(path.join(SITE, 'config.js'), 'utf8'))[1];
+/* a request that is still on its way when a page closes skips the handlers below, so the browser itself has no network */
+const NOWHERE = { server: 'http://127.0.0.1:9' };
+/* exact colors of pictures in a PDF: not among the site's files. pdf.js goes on without it, and only the text is read */
+const MISSING_OK = /pdfjs[^/]*\/wasm\/qcms_bg\.wasm$/;
+/* not faults: the server's refusals (whether the screen handles them is checked there), a note of the text recognition, and
+   Firefox telling that it did not look for an icon of the site, and Safari's words for a request that was cut off because the page was left */
+const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico/;
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
-async function open() {
-  const server = await stub.start(), browser = await chromium.launch();
-  const problems = [];                                   // everything that went wrong in any page
+process.env.LC_ALL = 'C.UTF-8';                          // otherwise a browser on Linux cannot give a file a Hebrew name
 
-  async function context(options = {}) {
-    const c = await browser.newContext({ locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options });
-    await c.clock.setFixedTime(NOW);
+async function open() {
+  const server = await stub.start(), browser = await playwright[BROWSER].launch({ proxy: NOWHERE });
+  const profiles = [], problems = [];                    // everything that went wrong in any page
+  const files = { root: SITE };                          // rollback.js replaces the site under an open browser
+
+  /* realClock: for a test that goes back and forth with dates of the database, whose clock cannot be stopped.
+     profile: a folder of a browser that is closed and opened again, as on a real computer. Otherwise nothing is kept */
+  /* at: another moment for the page's clock, for a test about a change of month or year */
+  async function context({ isMobile, profile, realClock, at = NOW, ...options } = {}) {
+    if (isMobile && BROWSER !== 'firefox') options.isMobile = true;       // Firefox cannot act as a phone; it gets the same size and touch
+    const o = { locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1366, height: 900 }, ...options };
+    const c = profile ? await playwright[BROWSER].launchPersistentContext(profile, { proxy: NOWHERE, ...o }) : await browser.newContext(o);
+    if (profile) profiles.push(c);
+    if (!realClock) await c.clock.setFixedTime(at);
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', r => {
-      const file = path.join(SITE, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
-      if (!file.startsWith(SITE + path.sep) || !fs.existsSync(file)) { problems.push('missing file: ' + file.slice(SITE.length)); return r.fulfill({ status: 404, body: '' }); }
+      const file = path.join(files.root, decodeURIComponent(new URL(r.request().url()).pathname).replace(/\/$/, '/index.html'));
+      if (!file.startsWith(files.root + path.sep) || !fs.existsSync(file)) { if (!MISSING_OK.test(file)) problems.push('missing file: ' + file.slice(files.root.length)); return r.fulfill({ status: 404, body: '' }); }
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
     });
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
@@ -32,10 +50,10 @@ async function open() {
     });
     c.setDefaultTimeout(15000);
     c.on('page', p => {
+      if (SLOW > 1 && BROWSER === 'chromium') c.newCDPSession(p).then(d => d.send('Emulation.setCPUThrottlingRate', { rate: SLOW })).catch(() => {});
       const where = () => new URL(p.url()).hash || 'sign-in';
-      p.on('pageerror', e => problems.push(`${where()}: ${e.message}`));
-      /* a refused answer of the server is shown by the screen itself; whether the screen handles it is checked there */
-      p.on('console', m => { if (m.type() === 'error' && !/the server responded with a status of 4\d\d/.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
+      p.on('pageerror', e => { if (!NOISE.test(e.message)) problems.push(`${where()}: ${e.message}`); });
+      p.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
     });
     return c;
   }
@@ -46,10 +64,13 @@ async function open() {
     if (user.admin) {
       await p.click('#en-start'); await p.fill('#en-box input', stub.CODE); await p.click('#en-box button');
     }
-    await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); return p;
+    await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await loaded(p); return p;
   }
+  /* the files that load after the first screen (assets/later.js). A version from before 1.43 has none */
+  const loaded = p => p.waitForFunction(() => document.readyState === 'complete' && (!window.MosditLater || window.MosditLater.done)); // also right after a reload that only began
   /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
   async function show(p, id) {
+    await loaded(p);
     await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);
     await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
     await settle(p);
@@ -61,7 +82,7 @@ async function open() {
     look();
   }));
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, context, signIn, show, settle, clean, problems, HOME, stop: async () => { await browser.close(); await server.stop(); } };
+  return { server, files, context, signIn, loaded, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */
@@ -76,4 +97,4 @@ async function organisation(server, user, mods) {
   const owner = await add('owner', null, 'בעלות לדוגמה', '2099-01-01'), school = await add('institution', owner, 'מוסד לדוגמה', null);
   await server.root.query("insert into public.org_members(org_id,user_id,role,perms) values($1,$2,'staff',$3)", [school, user.id, JSON.stringify(Object.fromEntries(mods.map(m => [m, 'write'])))]);
 }
-module.exports = { open, modules, topics, organisation };
+module.exports = { BROWSER, open, modules, topics, organisation };

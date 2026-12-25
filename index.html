@@ -8,9 +8,9 @@
 <meta name="robots" content="noindex, nofollow">
 <title>מוסדית</title>
 <link rel="preload" href="assets/fonts/assistant-hebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/fonts/fonts.css?v=89">
-<link rel="stylesheet" href="assets/style.css?v=89">
-<link rel="stylesheet" href="assets/timetable.css?v=89">
+<link rel="stylesheet" href="assets/fonts/fonts.css?v=90">
+<link rel="stylesheet" href="assets/style.css?v=90">
+<link rel="stylesheet" href="assets/timetable.css?v=90">
 </head>
 <body class="locked">
 
@@ -32,13 +32,13 @@
       <div id="views">
         <div class="tabs" role="tablist" id="tabs" aria-label="דרכי כניסה">
           <button role="tab" data-v="login" id="t-login" aria-controls="v-login" aria-selected="true">כניסה</button>
-          <button role="tab" data-v="code" id="t-code" aria-controls="v-code" aria-selected="false">קוד לדוא"ל</button>
+          <button role="tab" data-v="code" id="t-code" aria-controls="v-code" aria-selected="false">קוד למייל</button>
           <button role="tab" data-v="signup" id="t-signup" aria-controls="v-signup" aria-selected="false">בקשת הצטרפות</button>
         </div>
 
         <form id="v-login" class="view" novalidate>
           <h1>כניסה</h1>
-          <label class="f">אימייל<input id="li-email" type="email" autocomplete="username" required dir="ltr"></label>
+          <label class="f">מייל<input id="li-email" type="email" autocomplete="username" required dir="ltr"></label>
           <label class="f">סיסמה<input id="li-pass" type="password" autocomplete="current-password" required dir="ltr"></label>
           <button class="btn wide" type="submit">כניסה</button>
           <button class="link" type="button" data-go="forgot">שכחתי סיסמה</button>
@@ -46,8 +46,8 @@
 
         <form id="v-code" class="view" novalidate hidden>
           <h1>כניסה עם קוד</h1>
-          <p class="note">למשתמשים קיימים בלבד: נשלח קוד חד-פעמי לדוא"ל.<br>אין לך חשבון? שלחו בקשת הצטרפות.</p>
-          <label class="f">אימייל<input id="co-email" type="email" autocomplete="email" required dir="ltr"></label>
+          <p class="note">למשתמשים קיימים בלבד: נשלח קוד חד-פעמי למייל.<br>אין לך חשבון? שלחו בקשת הצטרפות.</p>
+          <label class="f">מייל<input id="co-email" type="email" autocomplete="email" required dir="ltr"></label>
           <div id="co-step2" hidden><label class="f">הקוד מהמייל<input id="co-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" dir="ltr" class="code"></label></div>
           <button class="btn wide" type="submit" id="co-btn">שליחת קוד</button>
           <button class="link" type="button" id="co-again" hidden>שליחה מחדש / מייל אחר</button>
@@ -66,7 +66,7 @@
           </div>
           <div class="pair pe">
             <label class="f">טלפון נייד<input id="su-phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="16" dir="ltr" placeholder="05X-XXXXXXX"></label>
-            <label class="f">דוא"ל<input id="su-email" type="email" autocomplete="email" required maxlength="254" dir="ltr" spellcheck="false" autocapitalize="off" placeholder="name@example.com"></label>
+            <label class="f">מייל<input id="su-email" type="email" autocomplete="email" required maxlength="254" dir="ltr" spellcheck="false" autocapitalize="off" placeholder="name@example.com"></label>
           </div>
           <div class="pair">
             <label class="f">סיסמה<input id="su-pass" type="password" autocomplete="new-password" required dir="ltr"></label>
@@ -83,7 +83,7 @@
         <form id="v-forgot" class="view" novalidate hidden>
           <h1>איפוס סיסמה</h1>
           <p class="note">נשלח קישור לאיפוס, אם הכתובת רשומה במערכת.</p>
-          <label class="f">אימייל<input id="fo-email" type="email" autocomplete="email" required dir="ltr"></label>
+          <label class="f">מייל<input id="fo-email" type="email" autocomplete="email" required dir="ltr"></label>
           <button class="btn wide" type="submit">שליחת קישור</button>
           <button class="link" type="button" data-go="login">חזרה לכניסה</button>
         </form>
@@ -120,7 +120,7 @@
         <div id="v-invite" class="view" hidden></div>
         <div id="v-pending" class="view" hidden>
           <h1 id="pe-title">הבקשה ממתינה לאישור</h1>
-          <p id="pe-text">החשבון שלך נוצר ומחכה לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
+          <p id="pe-text">החשבון שלך נוצר וממתין לאישור של מנהל המערכת. אחרי האישור אפשר יהיה להיכנס ולהשתמש במוסדית.</p>
           <button class="btn wide" type="button" id="pe-check">בדיקה שוב</button>
           <button class="btn g wide" type="button" id="pe-setup" hidden></button>
           <button class="link" type="button" id="pe-out">יציאה</button>
@@ -155,81 +155,111 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div class="vh" id="say" role="status"></div>
+<div role="status"><div class="capwarn noprint" id="changed" hidden><span id="changed-t"></span><button class="btn g" id="changed-go" type="button"></button><button class="btn g" id="changed-x" type="button">סגירה</button></div></div>
 <div role="alert"><div class="capwarn noprint" id="capwarn" hidden><span id="capwarn-t"></span><button class="btn g" id="capwarn-x" type="button">הבנתי</button></div></div>
 
 <!-- defer: the page has its security policy in a meta tag, and then browsers fetch ordinary scripts one after the other.
      Deferred scripts are fetched together and still run in this order. -->
-<script defer src="config.js?v=89"></script>
+<script defer src="config.js?v=90"></script>
 <script defer src="assets/vendor/supabase-2.119.2.js"></script>
-<script defer src="assets/backend.js?v=89"></script>
-<script defer src="assets/errors.js?v=89"></script>
-<script defer src="assets/exports.js?v=89"></script>
-<script defer src="assets/expr.js?v=89"></script>
-<script defer src="assets/changelog.js?v=89"></script>
-<script defer src="assets/reforms.js?v=89"></script>
-<script defer src="assets/readers.js?v=89"></script>
-<script defer src="assets/xls.js?v=89"></script>
-<script defer src="assets/ocr.js?v=89"></script>
-<script defer src="assets/trialbalance.js?v=89"></script>
-<script defer src="assets/finreport.js?v=89"></script>
-<script defer src="assets/bankbook.js?v=89"></script>
-<script defer src="assets/reconcile.js?v=89"></script>
-<script defer src="assets/ministries.js?v=89"></script>
-<script defer src="assets/yearcheck.js?v=89"></script>
-<script defer src="assets/section-picker.js?v=89"></script>
-<script defer src="assets/fin-import.js?v=89"></script>
-<script defer src="assets/strength-import.js?v=89"></script>
-<script defer src="assets/contrib.js?v=89"></script>
-<script defer src="assets/calcs.js?v=89"></script>
-<script defer src="assets/vacation.js?v=89"></script>
-<script defer src="assets/tln.js?v=89"></script>
-<script defer src="assets/validate.js?v=89"></script>
-<script defer src="assets/staffrules.js?v=89"></script>
-<script defer src="assets/ofek.js?v=89"></script>
-<script defer src="assets/timetable.js?v=89"></script>
-<script defer src="assets/absence.js?v=89"></script>
-<script defer src="assets/localfiles.js?v=89"></script>
-<script defer src="assets/banks.js?v=89"></script>
-<script defer src="assets/masav.js?v=89"></script>
-<script defer src="assets/payguard.js?v=89"></script>
-<script defer src="assets/payments.js?v=89"></script>
-<script defer src="assets/notice.js?v=89"></script>
-<script defer src="assets/people.js?v=89"></script>
-<script defer src="assets/scope.js?v=89"></script>
-<script defer src="assets/newyear.js?v=89"></script>
-<script defer src="assets/orgbudget.js?v=89"></script>
-<script defer src="assets/parents.js?v=89"></script>
-<script defer src="assets/cashflow.js?v=89"></script>
-<script defer src="assets/bankcard.js?v=89"></script>
-<script defer src="assets/monthly.js?v=89"></script>
-<script defer src="assets/student-card.js?v=89"></script>
-<script defer src="assets/students.js?v=89"></script>
-<script defer src="assets/requests.js?v=89"></script>
-<script defer src="assets/members.js?v=89"></script>
-<script defer src="assets/license.js?v=89"></script>
-<script defer src="assets/search.js?v=89"></script>
-<script defer src="assets/account-data.js?v=89"></script>
-<script defer src="assets/backup.js?v=89"></script>
-<script defer src="assets/support.js?v=89"></script>
-<script defer src="assets/registry.js?v=89"></script>
-<script defer src="assets/setup.js?v=89"></script>
-<script defer src="assets/reminders.js?v=89"></script>
-<script defer src="assets/info.js?v=89"></script>
-<script defer src="assets/mailparse.js?v=89"></script>
-<script defer src="assets/mailin.js?v=89"></script>
-<script defer src="assets/licensing-docs.js?v=89"></script>
-<script defer src="assets/amuta-docs.js?v=89"></script>
-<script defer src="assets/amuta.js?v=89"></script>
-<script defer src="assets/docs.js?v=89"></script>
-<script defer src="assets/scenarios.js?v=89"></script>
-<script defer src="assets/audit-docs.js?v=89"></script>
-<script defer src="assets/audit-check.js?v=89"></script>
-<script defer src="assets/audit.js?v=89"></script>
-<script defer src="assets/validity.js?v=89"></script>
-<script defer src="assets/app.js?v=89"></script>
-<script defer src="assets/signins.js?v=89"></script>
-<script defer src="assets/packages.js?v=89"></script>
-<script defer src="assets/admin.js?v=89"></script>
-<script defer src="assets/auth.js?v=89"></script>
+<script defer src="assets/backend.js?v=90"></script>
+<script defer src="assets/later.js?v=90"></script>
+<script defer src="assets/localfiles.js?v=90"></script>
+<script defer src="assets/demo.js?v=90"></script>
+<script defer src="assets/errors.js?v=90"></script>
+<script defer src="assets/sheet.js?v=90"></script>
+<script defer src="assets/exports.js?v=90"></script>
+<script defer src="assets/expr.js?v=90"></script>
+<script defer src="assets/validate.js?v=90"></script>
+<script defer src="assets/years.js?v=90"></script>
+<script defer src="assets/scope.js?v=90"></script>
+<script defer src="assets/drafts.js?v=90"></script>
+<script defer src="assets/requests.js?v=90"></script>
+<script defer src="assets/orgleave.js?v=90"></script>
+<script defer src="assets/members.js?v=90"></script>
+<script defer src="assets/license.js?v=90"></script>
+<script defer src="assets/search.js?v=90"></script>
+<script defer src="assets/support.js?v=90"></script>
+<script defer src="assets/registry.js?v=90"></script>
+<script defer src="assets/setup.js?v=90"></script>
+<script defer src="assets/reminders.js?v=90"></script>
+<script defer src="assets/info.js?v=90"></script>
+<script defer src="assets/menuview.js?v=90"></script>
+<script defer src="assets/trail.js?v=90"></script>
+<script defer src="assets/tasks.js?v=90"></script>
+<script defer src="assets/app.js?v=90"></script>
+<script defer src="assets/a11y.js?v=90"></script>
+<script defer src="assets/signins.js?v=90"></script>
+<script defer src="assets/confirm.js?v=90"></script>
+<script defer src="assets/auth.js?v=90"></script>
+<!-- the files that load after the first screen, in this order (assets/later.js) -->
+<script type="later" defer data-src="assets/changelog.js?v=90"></script>
+<script type="later" defer data-src="assets/reforms.js?v=90"></script>
+<script type="later" defer data-src="assets/readers.js?v=90"></script>
+<script type="later" defer data-src="assets/xls.js?v=90"></script>
+<script type="later" defer data-src="assets/ocr.js?v=90"></script>
+<script type="later" defer data-src="assets/trialbalance.js?v=90"></script>
+<script type="later" defer data-src="assets/finreport.js?v=90"></script>
+<script type="later" defer data-src="assets/bankbook.js?v=90"></script>
+<script type="later" defer data-src="assets/reconcile.js?v=90"></script>
+<script type="later" defer data-src="assets/ministries.js?v=90"></script>
+<script type="later" defer data-src="assets/mitar-months.js?v=90"></script>
+<script type="later" defer data-src="assets/yearcheck.js?v=90"></script>
+<script type="later" defer data-src="assets/section-picker.js?v=90"></script>
+<script type="later" defer data-src="assets/fin-import.js?v=90"></script>
+<script type="later" defer data-src="assets/strength-import.js?v=90"></script>
+<script type="later" defer data-src="assets/contrib.js?v=90"></script>
+<script type="later" defer data-src="assets/calcs.js?v=90"></script>
+<script type="later" defer data-src="assets/vacation.js?v=90"></script>
+<script type="later" defer data-src="assets/tln.js?v=90"></script>
+<script type="later" defer data-src="assets/staffrules.js?v=90"></script>
+<script type="later" defer data-src="assets/ofek.js?v=90"></script>
+<script type="later" defer data-src="assets/timetable-import.js?v=90"></script>
+<script type="later" defer data-src="assets/timetable.js?v=90"></script>
+<script type="later" defer data-src="assets/absence.js?v=90"></script>
+<script type="later" defer data-src="assets/banks.js?v=90"></script>
+<script type="later" defer data-src="assets/masav.js?v=90"></script>
+<script type="later" defer data-src="assets/payguard.js?v=90"></script>
+<script type="later" defer data-src="assets/bankdoc.js?v=90"></script>
+<script type="later" defer data-src="assets/intake.js?v=90"></script>
+<script type="later" defer data-src="assets/payments.js?v=90"></script>
+<script type="later" defer data-src="assets/notice.js?v=90"></script>
+<script type="later" defer data-src="assets/people.js?v=90"></script>
+<script type="later" defer data-src="assets/newyear.js?v=90"></script>
+<script type="later" defer data-src="assets/orgbudget.js?v=90"></script>
+<script type="later" defer data-src="assets/feecaps.js?v=90"></script>
+<script type="later" defer data-src="assets/letters.js?v=90"></script>
+<script type="later" defer data-src="assets/parents.js?v=90"></script>
+<script type="later" defer data-src="assets/commitments.js?v=90"></script>
+<script type="later" defer data-src="assets/funds.js?v=90"></script>
+<script type="later" defer data-src="assets/cashflow.js?v=90"></script>
+<script type="later" defer data-src="assets/bankcard.js?v=90"></script>
+<script type="later" defer data-src="assets/monthly.js?v=90"></script>
+<script type="later" defer data-src="assets/institution.js?v=90"></script>
+<script type="later" defer data-src="assets/student-card.js?v=90"></script>
+<script type="later" defer data-src="assets/students.js?v=90"></script>
+<script type="later" defer data-src="assets/mucarim.js?v=90"></script>
+<script type="later" defer data-src="assets/jobcheck.js?v=90"></script>
+<script type="later" defer data-src="assets/split.js?v=90"></script>
+<script type="later" defer data-src="assets/account-data.js?v=90"></script>
+<script type="later" defer data-src="assets/backup.js?v=90"></script>
+<script type="later" defer data-src="assets/mailparse.js?v=90"></script>
+<script type="later" defer data-src="assets/mailin.js?v=90"></script>
+<script type="later" defer data-src="assets/licensing-docs.js?v=90"></script>
+<script type="later" defer data-src="assets/amuta-docs.js?v=90"></script>
+<script type="later" defer data-src="assets/amuta.js?v=90"></script>
+<script type="later" defer data-src="assets/docread.js?v=90"></script>
+<script type="later" defer data-src="assets/docs.js?v=90"></script>
+<script type="later" defer data-src="assets/scenarios.js?v=90"></script>
+<script type="later" defer data-src="assets/audit-docs.js?v=90"></script>
+<script type="later" defer data-src="assets/audit-check.js?v=90"></script>
+<script type="later" defer data-src="assets/audit.js?v=90"></script>
+<script type="later" defer data-src="assets/validity.js?v=90"></script>
+<script type="later" defer data-src="assets/attention.js?v=90"></script>
+<script type="later" defer data-src="assets/firststeps.js?v=90"></script>
+<script type="later" defer data-src="assets/jobs.js?v=90"></script>
+<script type="later" defer data-src="assets/packages.js?v=90"></script>
+<script type="later" defer data-src="assets/export-watch.js?v=90"></script>
+<script type="later" defer data-src="assets/admin.js?v=90"></script>
 </body>
 </html>

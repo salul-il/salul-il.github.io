@@ -23,10 +23,10 @@ const heb=e=>{const m=e&&e.message||'';for(const [r,t] of ERR)if(r.test(m))retur
 const NONE={member:false,need_2fa:false,invites:[],orgs:[]};
 let S=NONE,on=false,run=0,later=false,view='';   // on: orgs.sql is installed. view: the organization open on the screen
 async function load(){const me=++run;let r=null;try{r=await Backend.orgState()}catch(e){}
-  if(me===run){on=!!r;S=Object.assign({},NONE,r||{})}return has()}
+  if(me===run){on=!!r;S=Object.assign({},NONE,r||{});if(S.orgs.length)await MosditOrgLeave.load();else MosditOrgLeave.reset()}return has()}
 const has=()=>on&&(MosditAuth.isAdmin()||S.orgs.length>0||S.need_2fa||S.invites.length>0);
 const inside=()=>on&&(S.orgs.length>0||S.need_2fa);   // may enter the site without a personal license
-const reset=()=>{run++;S=NONE;on=false;view=''};
+const reset=()=>{run++;MosditOrgLeave.reset();S=NONE;on=false;view=''};
 const signedOut=()=>{reset();later=false};
 const org=id=>S.orgs.find(o=>o.id===id),orgName=id=>(org(id)||{}).name||'';
 
@@ -87,13 +87,13 @@ async function one(b,o,admin,again){
     <p><span class="pill ${o.active&&!ended?'on':'st-blocked'}">${!o.active?'סגור':ended?'הרישיון הסתיים '+esc(day(o.until)):'רישיון עד '+esc(day(o.until))}</span> <span class="pill">${o.used} מתוך ${o.max_members} משתמשים${o.parent||kids.length?' בכל הבעלות':''}</span></p>
     <p class="note">${o.code?'סמל מוסד '+esc(o.code)+' · ':''}${o.reg_no?'מספר עמותה או חברה '+esc(o.reg_no)+' · ':''}תחומים פתוחים: ${mods.length?mods.map(x=>esc(name(x))).join(', '):'עוד לא נפתחו'}</p>
     <div class="row">${admin?'<button class="btn g" type="button" data-edit>שינוי פרטים ורישיון</button>':''}${!admin&&o.parent&&o.top?'<button class="btn g" type="button" data-mods>שינוי התחומים של המוסד</button>':''}</div><div data-box></div></section>
-   ${o.kind==='owner'?`<section class="sec"><h2>המוסדות של הבעלות (${kids.length} מתוך ${o.max_institutions})</h2>${kids.length?`<ul class="ulist">${kids.map(k=>`<li class="urow"><div class="uinfo"><div><b>${esc(k.name)}</b>${k.active?'':' <span class="pill st-blocked">סגור</span>'}</div><small>${k.code?'סמל '+esc(k.code)+' · ':''}${live(k).map(x=>esc(name(x))).join(', ')||'בלי תחומים'}</small></div><div class="uact"><button class="btn g" type="button" data-go="${esc(k.id)}" aria-label="ניהול ${esc(k.name)}">ניהול</button></div></li>`).join('')}</ul>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}
-     ${kids.length<o.max_institutions?`<form class="panel sec" data-kid novalidate><h3>הוספת מוסד</h3><div class="fl"><label class="f">שם המוסד<input data-k="name" maxlength="120"></label><label class="f">סמל מוסד (לא חובה)<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr"></label></div>${boxes(mods,mods,'m')}<p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`:'<p class="note">להוספת מוסדות מעבר למספר הזה פונים למנהל המערכת.</p>'}</section>`:''}
+   ${o.kind==='owner'?`<section class="sec"><h2>המוסדות של הבעלות (${kids.length<=o.max_institutions?kids.length+' מתוך '+o.max_institutions:kids.length})</h2>${kids.length?`<ul class="ulist">${kids.map(k=>`<li class="urow"><div class="uinfo"><div><b>${esc(k.name)}</b>${k.active?'':' <span class="pill st-blocked">סגור</span>'}</div><small>${k.code?'סמל '+esc(k.code)+' · ':''}${live(k).map(x=>esc(name(x))).join(', ')||'בלי תחומים'}</small></div><div class="uact"><button class="btn g" type="button" data-go="${esc(k.id)}" aria-label="ניהול ${esc(k.name)}">ניהול</button></div></li>`).join('')}</ul>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}
+     ${kids.length<o.max_institutions?`<form class="panel sec" data-kid novalidate><h3>הוספת מוסד</h3><div class="fl"><label class="f">שם המוסד<input data-k="name" maxlength="120"></label><label class="f">סמל מוסד (לא חובה)<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr"></label></div>${boxes(mods,mods,'m')}<p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`:'<p class="note">להוספת מוסד נוסף פונים למנהל המערכת.</p>'}</section>`:''}
    <section class="sec"><h2>משתמשים</h2><div data-people><p class="note">טוען…</p></div></section>
    <section class="sec" data-open hidden><h2>הזמנות שמחכות לתשובה</h2><div></div></section>
    <form class="panel sec" data-inv novalidate><h2>הזמנת משתמש</h2>${o.active&&!ended?`<label class="f">כתובת המייל<input data-k="email" type="email" dir="ltr" maxlength="254" autocomplete="off"></label>${fields(o)}
-     <p class="note">ההזמנה בתוקף לשבעה ימים, ואפשר לאשר אותה רק בחשבון עם אותה כתובת מייל. ${left>0?(left===1?'נשאר מקום למשתמש אחד.':`נשאר מקום ל-${left} משתמשים.`):'לא נשאר מקום ברישיון.'}</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שליחת הזמנה</button></div>`:'<p class="note">אפשר להזמין רק למוסד פעיל עם רישיון בתוקף.</p>'}</form>`;
-  const q=s=>b.querySelector(s);
+     <p class="note">ההזמנה בתוקף לשבעה ימים, ואפשר לאשר אותה רק בחשבון עם אותה כתובת מייל. ${left>0?(left===1?'נשאר מקום למשתמש אחד.':`נשאר מקום ל-${left} משתמשים.`):'לא נשאר מקום ברישיון.'}</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שליחת הזמנה</button></div>`:'<p class="note">אפשר להזמין רק למוסד פעיל עם רישיון בתוקף.</p>'}</form><div data-leaving></div>`;
+  const q=s=>b.querySelector(s);MosditOrgLeave.section(q('[data-leaving]'),o,again);
   b.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>{view=x.dataset.go;again();scrollTo(0,0)});
   if(q('[data-edit]'))q('[data-edit]').onclick=()=>orgForm(q('[data-box]'),o,again);
   if(q('[data-mods]'))q('[data-mods]').onclick=()=>{const p=org(o.parent),bx=q('[data-box]');
@@ -173,14 +173,16 @@ function invites(b,done){
 const invited=async()=>{if(later)return false;await load();return S.invites.length>0};
 function gate(box,again){box.innerHTML='<h1>קיבלת הזמנה</h1><div data-l></div><button class="link" type="button" data-later>לא עכשיו</button>';
   invites(box.querySelector('[data-l]'),()=>{box.innerHTML='';again()});box.querySelector('[data-later]').onclick=()=>{later=true;box.innerHTML='';again()}}
-/* on the dashboard, for someone who is already in */
-const notice=()=>S.invites.length?`<div class="unote"><a href="#members">${S.invites.length===1?'קיבלת הזמנה להצטרף אל '+esc(S.invites[0].org_name):S.invites.length+' הזמנות להצטרף למוסדות מחכות לך'}</a></div>`:S.need_2fa?'<div class="unote"><a href="#account">כדי לפתוח את הנתונים של המוסד צריך להפעיל אימות דו-שלבי</a></div>':'';
+/* for the list on the first screen: lines {go, title, level, why, due}. The last 30 days of an owner's or an institution's
+   license, for whoever manages it (the mail reminder covers personal licenses only), and what waits for the user */
+const ending=()=>MosditAuth.isAdmin()?[]:S.orgs.filter(o=>o.active&&!org(o.parent)&&o.until>=L().todayIL()&&o.until<=L().addDays(L().todayIL(),30)).map(o=>({go:'members',title:'הרישיון של '+o.name,level:'soon',why:'מסתיים בקרוב',due:o.until}));
+const pending=()=>[...ending(),...MosditOrgLeave.pending(orgName),...(S.invites.length?[{go:'members',title:'הזמנה למוסד',level:'wait',why:S.invites.length===1?'להצטרף אל '+S.invites[0].org_name:S.invites.length+' הזמנות'}]:S.need_2fa?[{go:'account',title:'אימות דו-שלבי',level:'wait',why:'בלעדיו נתוני המוסד לא נפתחים'}]:[])];
 
 /* one row of the audit log (admin.js): roles, permissions and dates. Names are never in the log itself. */
-const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה'};
+const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה',until:'נסגר ב',rows:'שורות'};
 const say=(k,v)=>v===null||v===undefined||v===''?'ריק':k==='role'?ROLE[v]||v:k==='kind'?KIND[v]||v:k==='perms'?Object.keys(v).map(x=>name(x)+' '+(PERM[v[x]]||v[x])).join(', ')||'ריק':k==='modules'?v.map(name).join(', ')||'ריק':v===true?'כן':v===false?'לא':/_at$/.test(k)?new Date(v).toLocaleDateString('he-IL'):/until$/.test(k)?day(v):String(v);
 function logText(action,d){const ch=/_change$/.test(action);
   return [orgName(d.org),d.module?name(d.module):'',...Object.keys(F).filter(k=>k in d&&(ch||d[k]!==null)).map(k=>F[k]+': '+(ch?say(k,d[k][0])+' ← '+say(k,d[k][1]):say(k,d[k])))].filter(Boolean).join(' · ')}
 
-window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,notice,page,logText});
+window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,pending,page,logText});
 })();

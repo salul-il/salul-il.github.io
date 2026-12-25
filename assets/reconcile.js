@@ -12,7 +12,7 @@ function parse857(lines){
   return{year,amount:Number(amount.replace(/,/g,'')),supplier:get(/מספר ספק בחשב הכללי\D*?(\d+)/),type:get(/סוג תשלום\D*?(\d+)/)}}
 async function read857(file){const R=window.MosditReaders,buf=await R.bytes(file);if(R.kind(buf)!=='pdf')throw R.fail('type','אישור 857 צריך להיות קובץ PDF.');
   const lines=await R.pdfLines(buf),d=parse857(lines);if(d)return d;
-  throw R.fail('layout',!lines.length?'הקובץ סרוק. הורידו את אישור 857 המקורי.':'לא מצאתי בקובץ את שנת המס ואת הסכום של אישור 857.')}
+  throw R.fail('layout',!lines.length?'הקובץ סרוק. הורידו את אישור 857 המקורי.':'לא נמצאו בקובץ שנת המס והסכום של אישור 857. בדקו שזה האישור המקורי.')}
 
 /* facts that explain a gap between the certificate (paid in the year) and Mitar (calculated in the year) */
 function why857(total,byMonth,y,ils){
@@ -60,7 +60,7 @@ function mount({el,H,rows,changed}){
         const g=d.accounts.filter(a=>a.k==='grants');if(g.length)notes.push(`במאזן רשומות הכנסות לקבל בסך ${ils(r2(g.reduce((s,a)=>s+a.net,0)))}. הן נכללות בהכנסות השנה, אבל לא שולמו בה, ולכן יכולות להסביר הפרש.`);
         d.confirm.forEach(c=>notes.push('לבדוק במאזן: '+c+'.'))}}
     if(st.book){const C=st.book.rows.filter(r=>r.net>0),on=C.filter(r=>st.pick.has(r.text)),inY=r2(on.filter(r=>+r.date.slice(0,4)===y).reduce((s,r)=>s+r.net,0));
-      line('בנק, הפקדות של משרד החינוך',st.pick.size?inY:null,st.pick.size?`${on.filter(r=>+r.date.slice(0,4)===y).length} הפקדות בשנה`:'סמנו למטה אילו הפקדות הן של המשרד');
+      line('בנק, הפקדות של משרד החינוך',st.pick.size?inY:null,st.pick.size?(n=>n===1?'הפקדה אחת בשנה':n+' הפקדות בשנה')(on.filter(r=>+r.date.slice(0,4)===y).length):'סמנו למטה אילו הפקדות הן של המשרד');
       const due=Object.keys(by).map(k=>{const [a,b]=k.split('|').map(Number);return{y:a,m:b,total:by[k]}}),M=window.BankBook.match(due,on),mm=M.months.filter(d=>d.y===y),rest=M.rest.filter(r=>+r.date.slice(0,4)===y);
       const names=Object.create(null);C.forEach(r=>{names[r.text]=(names[r.text]||0)+r.net});
       bank=`<h3>הפקדות לפי חודש</h3>`+(mm.length&&st.pick.size?table([['חודש חישוב'],['לפי מיתר',1],['בבנק',1],['הפרש',1],['הפקדות']],mm.map(d=>{const s=r2(d.hits.reduce((q,r)=>q+r.net,0));
@@ -72,7 +72,7 @@ function mount({el,H,rows,changed}){
     $('#rout').innerHTML=table([['מקור'],['סכום',1],['הפרש ממיתר',1],['פירוט']],L)+list(notes)+bank;if(op&&$('#rout details'))$('#rout details').open=true};
   /* one loader for each input; a newer choice wins over a slow older one */
   const input=(id,fn)=>{$(id).onchange=async e=>{const fs=[...e.target.files],n=st.load[id]=(st.load[id]||0)+1;e.target.value='';if(!fs.length)return;say('קורא את הקובץ…');
-    try{const r=await fn(fs);if(st.load[id]!==n||!el.isConnected)return;r.set();say(r.msg);fill()}catch(er){if(st.load[id]===n&&el.isConnected)say(er&&er.user||'לא הצלחתי לקרוא את הקובץ.')}}};
+    try{const r=await fn(fs);if(st.load[id]!==n||!el.isConnected)return;r.set();say(r.msg);fill()}catch(er){if(st.load[id]===n&&el.isConnected)say(er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}}};
   input('#r8',async fs=>{const L=[],bad=[];for(const f of fs){try{const d=await read857(f);if(!L.some(x=>x.year===d.year&&x.supplier===d.supplier&&x.type===d.type&&x.amount===d.amount))L.push(d)}catch(e){bad.push(`${f.name}: ${e&&e.user||'לא נקרא'}`)}}
     return{set:()=>{st.f857=L;if(L.length===1)st.year=L[0].year},msg:(L.length?`נקראו אישורים לשנים: ${[...new Set(L.map(d=>d.year))].join(', ')}.`:'')+(bad.length?' '+bad.join(' '):'')}});
   input('#rt',async fs=>{const d=await window.TrialBalance.read(fs[0],{readBook,findCol,progress:(i,n)=>say(`הקובץ סרוק. קורא עמוד ${i} מתוך ${n}…`)});return{set:()=>{st.tb=d},msg:`נקלט מאזן בוחן עם ${d.accounts.length} חשבונות.`}});

@@ -11,6 +11,9 @@ create table if not exists public.activity_log (
   action   text not null check (char_length(action) between 1 and 80),
   detail   text not null default '' check (char_length(detail) <= 500)
 );
+-- The screen the action was done in (a topic of the site, never a name), so that each screen can show its own rows (M-123).
+alter table public.activity_log add column if not exists topic text not null default '' check (char_length(topic) <= 60);
+create index if not exists activity_log_user_topic on public.activity_log (user_id, topic, at desc);
 create index if not exists activity_log_user_at on public.activity_log (user_id, at desc);
 alter table public.activity_log enable row level security;
 alter table public.activity_log force row level security;
@@ -22,9 +25,9 @@ drop policy if exists "log: read own or admin" on public.activity_log;
 drop policy if exists "log: insert own" on public.activity_log;
 drop policy if exists "log: require 2FA when enabled" on public.activity_log;
 create policy "log: read own or admin" on public.activity_log for select to authenticated
-  using (((select auth.uid()) = user_id and (select public.is_approved())) or (select public.is_admin()));
+  using (((select auth.uid()) = user_id and (select public.has_access())) or (select public.is_admin()));
 create policy "log: insert own" on public.activity_log for insert to authenticated
-  with check ((select auth.uid()) = user_id and (select public.is_approved()) and source = 'user' and at > now() - interval '1 minute');
+  with check ((select auth.uid()) = user_id and (select public.has_access()) and source = 'user' and at > now() - interval '1 minute');
 create policy "log: require 2FA when enabled" on public.activity_log as restrictive to authenticated
   using ((select public.mfa_ok()))
   with check ((select public.mfa_ok()));

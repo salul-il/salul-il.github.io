@@ -212,7 +212,7 @@ eq('before joining nothing is open', as_('newbie', KEYS), '')
 eq('joins', as_('newbie', f"select public.org_accept_invite('{i1}')"), A1)
 eq('and reaches the module', as_('newbie', KEYS), 'b1')
 eq('approved, without a personal license', psql(f"select status || ' ' || coalesce(license_until::text, 'none') from public.profiles where id='{U['newbie']}'"), 'approved none')
-no('so the personal file stays closed', as_('newbie', "insert into public.items (key, kind, data, ts) values ('k', 'task', '{}', 1)"), DENY)
+no('so calculations in the personal file stay closed', as_('newbie', "insert into public.items (key, kind, data, ts) values ('k', 'calc', '{}', 1)"), 'module not licensed')
 no('an invitation works once', as_('newbie', f"select public.org_accept_invite('{i1}')"), 'not found')
 no('already a member', invite('headA1', A1, 'newbie', 'staff', P), 'already a member')
 

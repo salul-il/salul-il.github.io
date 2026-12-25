@@ -4,12 +4,13 @@
 (function(){
 "use strict";
 const A=window.MOSDIT_AUDIT,flat=A.flat;
-const num=v=>{let s=String(v??'').replace(/[₪,%\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–]/g,'-');if(!s)return 0;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}const n=Number(s);return isFinite(n)?(neg?-Math.abs(n):n):NaN};
+const num=v=>{const n=MosditExport.thousands(v)?Number(MosditExport.signed(String(v??'').replace(/%/g,''))):NaN;return isFinite(n)?n:NaN};
 const isNum=v=>String(v??'').trim()!==''&&!isNaN(num(v));
 const r2=v=>Math.round((v+Number.EPSILON)*100)/100,sum=(L,f)=>r2(L.reduce((a,x)=>a+(f(x)||0),0));
 const bad=t=>({l:'bad',t}),warn=t=>({l:'warn',t});
 /* a count comes last, so that the sentence is right for one and for many */
 const cnt=(t,n)=>t+': '+n+'.';
+const point=n=>bad(cnt('שורות עם מספר שכתוב עם פסיק במקום נקודה, כמו 1234,50, ולא נקרא. לתקן בקובץ ל-1234.50',n));
 
 /* ---------- one file ---------- */
 const FMT={pdf:'PDF',xlsx:'Excel',word:'Word',img:'תמונה',other:'קובץ אחר'};
@@ -65,7 +66,9 @@ const F126={id:EMP.id,name:EMP.name,last:EMP.last,first:EMP.first,gross:/ברו�
 const FUND={id:/^(ת\.?"?ז\.?|תעודת זהות|מס(פר|'|\.)? זהות)/,name:EMP.name,pA:/B ?\/ ?A/,pC:/D ?\/ ?C/,B:/הועבר.*(גמל|פנסי)/,D:/הועבר.*השתלמות/,C:/שכר.*השתלמות/,A:/לתגמולים|קצבה/,gross:/ברוטו/};
 const word=s=>flat(s).split(' ').filter(Boolean).sort().join(' '); // first and family name in any order
 /* a report may repeat its heading for every institution or year, so each row may start a new table */
-function tables(sheets,alias,need){const out=[],info={heads:0,cols:new Set(),totals:[]};
+function tables(sheets,alias,need){const out=[],info={heads:0,cols:new Set(),totals:[],comma:0};
+  /* a percentage may also have one digit after the comma: 87,5 */
+  const comma=(r,m)=>r.some((c,i)=>MosditExport.point(c)||/^(scope|hours|pA|pC)$/.test(m[i])&&/^\s*\d+,\d+\s*%?\s*$/.test(c)&&!MosditExport.thousands(c));
   const head=r=>{const must=['name','last','id'].find(k=>window.MosditPayments.detect([r],alias,k,170).n>=need);return must&&window.MosditPayments.detect([r],alias,must,170).map};
   for(const s of sheets){let map=null,inst='',group='',year=0;
     s.rows.forEach((r,at)=>{const line=flat(r.join(' '));if(!line)return;
@@ -74,12 +77,12 @@ function tables(sheets,alias,need){const out=[],info={heads:0,cols:new Set(),tot
       if(sm){inst=sm[2];group='';return}if(y)year=+(y[1]||y[2]);if(!map)return;
       const o={at};map.forEach((k,i)=>{if(k)o[k]=String(r[i]??'').trim().replace(/^(\d+)\.0+$/,'$1')});
       if(o.last||o.first)o.name=[o.last,o.first].filter(Boolean).join(' ');
-      if(r.some(c=>/^(סהכ|סך הכל|סך הכול)/.test(flat(c)))){info.totals.push({row:r,map});return}
+      if(r.some(c=>/^(סהכ|סך הכל|סך הכול)/.test(flat(c)))){info.totals.push({row:r,map});if(comma(r,map))info.comma++;return}
       const vals=map.filter((k,i)=>k&&String(r[i]??'').trim()!=='').length;
       if(vals<2){if(cells<=2&&!/\d{5}/.test(line))group=line;return} // a line such as "aides"
       if(!o.name&&!o.id)return;
       if(o.inst)o.inst=o.inst.replace(/\D/g,'');else if(!('inst' in o)||!o.inst)o.inst=inst;
-      o.group=group;o.year=year;o.row=r;o.map=map;out.push(o)})}
+      if(comma(r,map))info.comma++;o.group=group;o.year=year;o.row=r;o.map=map;out.push(o)})}
   return {rows:out,...info}}
 const idKey=v=>String(v||'').replace(/\D/g,'').replace(/^0+/,'');
 const same=(a,b)=>{const x=idKey(a.id),y=idKey(b.id);return x&&y?x===y:!!a.name&&word(a.name)===word(b.name)};
@@ -93,6 +96,7 @@ const person=x=>idKey(x.id)||'n:'+word(x.name||'')||'r:'+x.at;
 function staffList(sheets,{full=true,max=140,hours=false}={}){
   const T=tables(sheets,EMP,full?3:2),L=T.rows,out=[],hot=[],c=T.cols,has=k=>c.has(k);
   if(!L.length)return {rows:[],issues:[bad('לא נמצאה בקובץ טבלת עובדים. צריך שורת כותרת עם שם, ת״ז ואחוז משרה.')],hot,sum:null};
+  if(T.comma)out.push(point(T.comma));
   /* hours: the annex of this type asks for weekly hours, and its instructions for the scope */
   const byH=hours&&has('hours')&&!has('scope');
   if(full)[['id','ת״ז'],['role','תפקיד'],['edu','השכלה'],...(byH?[]:[['scope','אחוז משרה']]),...(hours&&!has('hours')?[['hours','שעות העסקה שבועיות']]:[])].forEach(([k,n])=>{if(!has(k))out.push(bad(`חסרה עמודה: ${n}.`))});
@@ -123,6 +127,7 @@ function costReport(sheets){
   let T=tables(sheets,COST,2);if(!T.cols.has('gross')){const o=tables(sheets,{...COST,gross:/^סה"?כ ה?(תשלומים|שכר|משכורת)$/},2);if(o.cols.has('gross'))T=o}
   const L=T.rows,out=[],hot=[],months=period(sheets);
   if(!L.length||!T.cols.has('gross'))return {rows:[],months,issues:[bad('לא נמצאה בקובץ טבלת שכר. צריך שורת כותרת עם שם עובד, ברוטו וסך העלות.')],hot,sum:null};
+  if(T.comma)out.push(point(T.comma));
   let hasT=T.cols.has('total');const nm=new Map(),skip=/^(מס(פר)? (עובד|תג|זהות)|עובד|קוד|חודש|תאריך|ימי|שעות)/;
   /* a total under another title: a column that equals the sum of all the others. Without this it would be counted twice */
   if(!hasT){const cand=T.map.map((k,i)=>i).filter(i=>!T.map[i]&&L.some(x=>isNum(x.row[i])&&num(x.row[i])));
@@ -149,6 +154,7 @@ function form126(sheets,name){let T=tables(sheets,F126,2);if(!T.cols.has('gross'
   if(!L.length)return {rows:[],year:y,issues:[warn('לא נמצאה בקובץ טבלת עובדים של טופס 126. אם זה חלק א׳, לוודא שגם חלק ב׳ הועלה.')],hot:[],sum:null};
   const out=[],hot=[],no=L.filter(x=>idKey(x.id)&&!window.MosditValidate.check('id',x.id).ok);
   if(no.length){out.push(warn(cnt('שורות עם ת״ז שספרת הביקורת שלה שגויה',no.length)));no.forEach(x=>hot.push([x,'ת״ז שגויה']))}
+  if(T.comma)out.push(point(T.comma));
   if(!y)out.push(warn('לא זוהתה שנת המס של הטופס. כדאי לכתוב אותה בשם הקובץ.'));
   L.forEach(x=>{x.g=isNum(x.gross)?num(x.gross):0});
   return {rows:L,year:y,issues:out,hot,sum:{people:group(L,person).size,gross:sum(L,x=>x.g)}}}
@@ -159,6 +165,7 @@ function fundsReport(sheets,name){
   if(!L.length)return {rows:[],issues:[bad('לא נמצאה בקובץ הטבלה של הנספח: שכר ברוטו, שכר לתגמולים והסכום שהועבר.')],hot,years:[]};
   L.forEach(x=>{if(!x.year)x.year=ys.length===1?ys[0]:0;['A','B','C','D'].forEach(k=>{x['v'+k]=isNum(x[k])?num(x[k]):0});x.g=isNum(x.gross)?num(x.gross):0;
     x.rA=x.vA?r2(x.vB/x.vA*100):null;x.rC=x.vC?r2(x.vD/x.vC*100):null});
+  if(T.comma)out.push(point(T.comma));
   const C=window.MosditContrib,law=C.rates('admin'),low=law.rpen+law.sev,study=C.STUDY.reg.redu;
   const pct=v=>{const n=num(v);return isNum(v)?(Math.abs(n)<=1&&!String(v).includes('%')?n*100:n):null};
   const flag=(f,t,w)=>{const b=L.filter(f);if(b.length){out.push((w?warn:bad)(cnt('שורות '+t,b.length)));b.forEach(x=>hot.push([x,t]))}};
