@@ -16,15 +16,15 @@ const LINES=[
     const full=k.list.filter(a=>a.mv&&a.mv.n&&!a.mv.part),none=k.list.filter(a=>!a.mv||!a.mv.n),half=k.list.length-full.length-none.length;
     if(full.length===k.list.length)return ['ok',n(k.list.length,'יש תנועות לכל החודש בחשבון','החשבונות, עם תנועות לכל החודש')];
     return [none.length===k.list.length?'miss':'part',[none.length?'בלי תנועות: '+none.map(a=>a.name).join(', '):'',half?n(half,'חשבון אחד שהתנועות בו לא מכסות את כל החודש','חשבונות שהתנועות בהם לא מכסות את כל החודש'):''].filter(Boolean).join('. ')]}},
-  {id:'mitar',go:'mitar',name:'תשלומי מיתר נבדקו',see({files}){const k=files.filter(f=>f.type==='mitar'||f.type==='summary').length;return k?['ok',n(k,'נשמר דוח אחד לחודש הזה','דוחות נשמרו לחודש הזה')]:['none','לא נשמר דוח מיתר לחודש הזה בדפדפן']}},
+  {id:'mitar',go:'mitar',name:'תשלומי מיתר נבדקו',see({files}){const k=files.filter(f=>f.type==='mitar'||f.type==='summary').length;return k?MosditScope.split()?['part','נשמר דוח לחודש הזה, ולא רשום של איזה מוסד הוא. בודקים במסך']:['ok',n(k,'נשמר דוח אחד לחודש הזה','דוחות נשמרו לחודש הזה')]:['none','לא נשמר דוח מיתר לחודש הזה בדפדפן']}},
   {id:'req',go:'expenses',name:'בקשות והוצאות טופלו',see({d}){if(!d.req)return ['none','הנתונים לא נקראו'];const c=s=>d.req.rows.filter(r=>r.status===s&&(s==='submitted'||r.kind==='expense')).length,w=c('submitted'),a=c('approved');
     return w||a?['part',[w?n(w,'בקשה אחת מחכה לאישור','בקשות מחכות לאישור'):'',a?n(a,'הוצאה אחת אושרה ועוד לא שולמה','הוצאות אושרו ועוד לא שולמו'):''].filter(Boolean).join('. ')]:['ok','אין בקשה שמחכה']}},
   {id:'inv',name:'חשבוניות הספקים נרשמו בהנהלת החשבונות'},
-  {id:'abs',go:'absence',name:'היעדרויות ומילוי מקום הושלמו',see({abs}){return abs==null?['none','אין מערכת שעות עם עובדים']:abs?['part',n(abs,'שעה אחת בלי החלטה מי מחליף','שעות בלי החלטה מי מחליף')]:['ok','אין שעה שמחכה להחלטה']}},
+  {id:'abs',go:'absence',name:'היעדרויות ומילוי מקום הושלמו',see({abs}){return abs===undefined?['none','הנתונים לא נקראו']:abs==null?['none','אין מערכת שעות עם עובדים']:abs?['part',n(abs,'שעה אחת בלי החלטה מי מחליף','שעות בלי החלטה מי מחליף')]:['ok','אין שעה שמחכה להחלטה']}},
   {id:'pay',go:'absence',name:'הנתונים נמסרו לחשב השכר'},
   {id:'wage',name:'עלות השכר נרשמה בהנהלת החשבונות'},
   {id:'tax',name:'הניכויים וביטוח לאומי דווחו ושולמו'},
-  {id:'funds',go:'funds',name:'ההפקדות לקופות נקלטו',see({funds:f}){if(!f||!f.all)return ['none','אין קופות במעקב לחודש הזה'];const ok=f.all-f.late-f.fix-f.wait;
+  {id:'funds',go:'funds',name:'ההפקדות לקופות נקלטו',see({funds:f}){if(f===undefined)return ['none','הנתונים לא נקראו'];if(!f||!f.all)return ['none','אין קופות במעקב לחודש הזה'];const ok=f.all-f.late-f.fix-f.wait;
     if(ok===f.all)return ['ok',n(f.all,'הקופה טופלה במלואה','קופות, וכולן טופלו במלואן')];
     return [f.late||f.fix?'miss':'part',[f.late?n(f.late,'הפקדה אחת באיחור','הפקדות באיחור'):'',f.fix?n(f.fix,'הפקדה אחת חזרה לתיקון','הפקדות חזרו לתיקון'):'',f.wait?n(f.wait,'קופה אחת עוד לא הושלמה','קופות עוד לא הושלמו'):''].filter(Boolean).join('. ')]}},
   {id:'par',go:'parents',name:'תשלומי ההורים נרשמו',see({par}){if(!par||!par.sets)return ['none','אין רשימת תשלומי הורים'];
@@ -45,7 +45,7 @@ function clean(d){const o=fresh();d=obj(d);
 
 /* ---------- gathering: a part that cannot be read never stops the others ---------- */
 async function fill(o){
-  const d=await o.gather(o.H,o.mo),L=window.LocalFiles,uid=L&&L.available()?await Backend.uid():null,may=id=>MosditApp.canOpen(id),safe=async(ok,f)=>{if(!ok||!uid)return null;try{return await f()}catch(e){return null}};
+  const d=await o.gather(o.H,o.mo),L=window.LocalFiles,uid=L&&L.available()?await Backend.uid():null,may=id=>MosditApp.canOpen(id),safe=async(ok,f)=>{if(!ok||!uid)return null;try{return await f()}catch(e){return undefined}};   // undefined: could not be read
   const [files,funds,abs]=await Promise.all([safe(true,async()=>(await L.list(uid)).filter(f=>f.month===o.mo)),safe(may('funds'),()=>MosditFunds.month(uid,o.mo)),safe(may('absence'),()=>MosditAbsence.undecided(uid,o.mo))]);
   const sets=d.sets||[],inMonth=x=>x.date.slice(0,7)===o.mo;
   return {d,files:files||[],funds,abs,par:{sets:sets.length,pays:sets.reduce((s,x)=>s+x.pays.filter(inMonth).length,0),due:sets.some(s=>s.kids.some(k=>MosditParents.dues(s,k).some(inMonth)))}}}

@@ -68,3 +68,10 @@ test('a file from elsewhere: only known fields come in', async () => {
   await c.close();
 });
 test('no errors, and no request to another site', () => S.clean());
+
+test('a report of Mitar that is kept without an institution does not say that the chosen one is done', async () => {
+  const c = await S.context(), p = await S.signIn(c, await S.server.addUser({ modules: all, max_institutions: 3, institutions: INSTS }));
+  await p.evaluate(async () => { await LocalFiles.add(await Backend.uid(), { month: '2026-11', type: 'mitar', name: 'a.csv' }, new File(['x'], 'a.csv')); await LocalFiles.setNote(await Backend.uid(), 'fundtrack', { funds: 5 }); });
+  await open(p); assert.match(await line(p, 'mitar'), /נקלט נשמר דוח אחד/);
+  await p.selectOption('#ctxBody', 'i:222222'); await p.waitForSelector('.mclose'); assert.match(await line(p, 'mitar'), /חלקי נשמר דוח לחודש הזה, ולא רשום של איזה מוסד/); await c.close();
+});
