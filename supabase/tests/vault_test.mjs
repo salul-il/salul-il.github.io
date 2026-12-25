@@ -70,6 +70,17 @@ refused('the system admin has no access',await list('v_sys'),'not allowed');
 r=await call('v_other',{action:'open',module:'payees',org:B1,ids:[id],why:'view'});check('a card of another institution is not found by its id',r.status===200&&r.rows.length===0,r);
 r=await call('v_other',{action:'save',module:'payees',org:B1,rows:[{id,rev:1,data:{name:'taken'},hidden:H}]});refused('nor changed',r,'changed meanwhile');
 
+/* the same new card again, after an answer that was lost */
+{const key=crypto.randomUUID(),q=(k,name='מוטב שנשלח פעמיים')=>({action:'save',module:'payees',org:A1,rows:[{key:k,data:{...P,name},hidden:{...H,id:'',bank:'',branch:'',account:''}}]}),n=async()=>(await list('v_head')).rows.filter(x=>x.data.name==='מוטב שנשלח פעמיים').length;
+ r=await call('v_head',q(key));check('a new card gets the id that the browser made',r.status===200&&r.rows[0].id===key,r);const made=key;
+ refused('the second arrival is refused',await call('v_head',q(key)),'changed meanwhile');check('and there is one card',await n()===1);
+ refused('also in another institution',await call('v_other',{...q(key),org:B1}),'changed meanwhile');
+ r=await call('v_head',q('not an id'));check('what is not an id is not used',r.status===200&&r.rows[0].id!=='not an id'&&await n()===2,r);
+ for(const x of [made,r.rows[0].id])as('v_head',`select public.vault_delete('${A1}','payees',array['${x}']::uuid[],null)`);
+ const second=r.rows[0].id;refused('the id of a deleted card is not used again',await call('v_office',q(key,'אחר')),'changed meanwhile');refused('nor in another institution',await call('v_other',{...q(key),org:B1}),'changed meanwhile');
+ const b=(await call('v_head',{action:'bin',module:'payees',org:A1})).rows.filter(x=>x.cards.some(c=>c.name==='מוטב שנשלח פעמיים'));let back=0;for(const x of b)back+=(await call('v_head',{action:'restore',module:'payees',org:A1,batch:x.batch})).n;check('so it can be restored',back===2&&await n()===2,back);
+ r=as('v_head',`select public.vault_delete('${A1}','payees',array['${made}','${second}']::uuid[],null)`);check('and deleted again',r.out==='2',r)}
+
 /* ---- around the function ---- */
 const direct=(who,q)=>as(who,q);
 for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_trash','vault_log','vault_people','vault_people_pupils','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));

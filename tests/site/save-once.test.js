@@ -94,3 +94,11 @@ test('a database without save-once.sql, and one from which it was removed while 
   } finally { S.server.absent.delete('save_once'); }
   await q.context().close();
 });
+
+test('new encrypted cards: the same ids until an answer, and other ids for anything else', async () => {
+  const got = []; let mode = 'cut'; await p.route('**/functions/v1/org-vault', async r => { const x = r.request(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }; if (x.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
+    got.push(x.postDataJSON().rows.map(y => y.key)); if (mode === 'cut') return r.abort('connectionreset'); return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"rows":[]}' }); });
+  const save = rows => p.evaluate(([org, rows]) => Backend.vaultCall({ action: 'save', module: 'team', org, rows }).then(() => 'saved', e => e.message), [school, rows]), twins = [{ data: { name: 'x' } }, { data: { name: 'x' } }];
+  assert.equal(await save(twins), 'no answer'); await save([{ data: { name: 'y' } }]); mode = 'ok'; assert.equal(await save(twins), 'saved'); assert.equal(await save(twins), 'saved'); await save([{ id: 'a', rev: 1, data: { name: 'x' } }]);
+  assert.deepEqual(got[2], got[0]); assert.equal(new Set([...got[0], ...got[1], ...got[3]]).size, 5); assert.deepEqual(got[4], [null].map(() => undefined)); await p.unroute('**/functions/v1/org-vault');
+});

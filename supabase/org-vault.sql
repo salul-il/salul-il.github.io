@@ -289,6 +289,8 @@ begin
       values (one, target, mod, x->>'body', x->>'secret', i, coalesce(x->>'nidx', ''), auth.uid(), auth.uid())
       on conflict do nothing;
       if not found then raise exception 'changed meanwhile'; end if;   -- somebody else added the same part
+      -- the browser makes the id, so an id that is in the bin is not used again: the deleted card could not be restored, nor the new one deleted
+      if exists (select 1 from public.vault_trash b where b.id = one) then raise exception 'changed meanwhile'; end if;
       v := 1; added := added || one;
     else
       update public.vault_records r

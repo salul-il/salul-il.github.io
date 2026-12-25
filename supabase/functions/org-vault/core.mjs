@@ -198,7 +198,8 @@ export function service(env,send=fetch){
         const old=x.id!=null;if(old&&(!UUID.test(x.id)||!Number.isInteger(x.rev))||!old&&!x.hidden)throw new Refuse('bad request');
         const data=pick(x.data,spec.list),hidden=x.hidden?{...pick(x.hidden,spec.hidden),...(spec.more?MORE[spec.more](x.hidden):{})}:null;if(!data.name)throw new Refuse('name missing');
         for(const k of spec.days||[])day(data[k]);
-        return {id:old?x.id:crypto.randomUUID(),rev:old?x.rev:null,data,hidden}});
+        /* key: made by the browser, and the same when it tries again. A card that was already saved under it is refused as changed meanwhile */
+        return {id:old?x.id:typeof x.key==='string'&&UUID.test(x.key)?x.key:crypto.randomUUID(),rev:old?x.rev:null,data,hidden}});
       const same=x=>{const v=[].concat(spec.index).map(k=>digits(x.hidden[k]??x.data[k]));return v.every(Boolean)?v.join('|').replace(/^0+/,''):''};
       const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()}),T=await tools(w);
       const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()});   // tools() has just re-encrypted it

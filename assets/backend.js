@@ -54,6 +54,11 @@ async function once(form,what,args,direct){const w=await waiting(),old=w.k[form]
       return data.result}}
   const r=await direct();wait(w,form);return r}
 
+/* New cards of the encrypted data: sending the same ones again, after an answer that was lost, uses the same ids, and the server
+   refuses cards that it already has. Only a fingerprint of what was sent is kept, in the memory of the page. */
+const cards=new Map(),printOf=async q=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(q))))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const keyed=(mark,rows)=>{if(!cards.has(mark))cards.set(mark,rows.map(()=>crypto.randomUUID()));const l=cards.get(mark);return rows.map((r,i)=>r.id==null?{...r,key:l[i]}:r)};
+
 /* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
    A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
 const SHORT=100;
@@ -194,8 +199,9 @@ window.Backend=Object.freeze({
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
   /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
      harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
-  async vaultCall(q){for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
-    const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error)return data;
+  async vaultCall(q){let mark='';if(q.action==='save'){mark=await printOf(q);q={...q,rows:keyed(mark,q.rows)}}
+   for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
+    const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error){cards.delete(mark);return data}
     let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
     if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
     await new Promise(r=>setTimeout(r,400+Math.random()*1200))}},
