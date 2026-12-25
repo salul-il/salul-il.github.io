@@ -18,17 +18,19 @@ const CARDS=[
     if(s.planned&&s.low.bal<-P.line)return ['bad',`לפי האומדן, צפויה יתרת חובה${P.line?' מעבר למסגרת':''} ב-${show(s.low.date)}`];
     if(s.age>OLD)return ['warn',`היתרה בת ${s.age} ימים`];
     return ['ok','היתרה עודכנה ב-'+show(P.date)]}},
-  {id:'docs',name:'רישוי',get({today,body,items}){const rows=items.filter(r=>r.kind==='docs'&&r.inst&&(!body.codes||body.codes.includes(r.inst))),E=rows.map(r=>MosditDocs.evaluate(r,today)).filter(e=>e.level!=='none');
+  {id:'docs',name:'רישוי',get({today,body,items}){const rows=items.filter(r=>r.kind==='docs'&&r.inst&&(!body.codes||body.codes.includes(r.inst))),D=rows.map(r=>[r,MosditDocs.evaluate(r,today)]).filter(x=>x[1].level!=='none'),E=D.map(x=>x[1]),L=D.map(x=>x[0]);
     const more=E.length>1||body.insts.length>1,o={tab:more?'all':'docs',own:MosditDocs},sum=(...k)=>E.reduce((s,e)=>s+k.reduce((a,x)=>a+e[x].length,0),0);
     if(!E.length)return ['none','עוד לא סומן אילו מסמכים יש',o];
     const gone=sum('expired'),soon=sum('soon'),gaps=sum('missing','unset','nodate'),red=E.filter(e=>e.level==='red').length,left=body.insts.filter(i=>!rows.some((r,j)=>r.inst===i.code&&MosditDocs.evaluate(r,today).level!=='none')).length;
     const of=(...k)=>{const m=E.filter(e=>k.some(x=>e[x].length)).length;return m>1?` ב-${m} מוסדות`:''};
-    if(gone)return [red?'bad':'warn',n(gone,'מסמך אחד פג','מסמכים פגו')+of('expired'),o];
-    if(red)return ['bad',more?n(red,'מוכנות נמוכה במוסד אחד','מוסדות במוכנות נמוכה'):`מוכנות נמוכה, ${E[0].score}%`,o];
-    if(soon)return ['warn',n(soon,'מסמך אחד יפוג בחודש הקרוב','מסמכים יפוגו בחודש הקרוב')+of('soon'),o];
-    if(gaps)return ['warn',n(gaps,'מסמך אחד חסר או לא סומן','מסמכים חסרים או לא סומנו')+of('missing','unset','nodate'),o];
-    if(left)return ['warn',n(left,'מוסד אחד עוד לא מולא','מוסדות עוד לא מולאו'),o];
-    return ['ok','כל המסמכים בתוקף',o]}},
+    /* the readiness score comes first (M-130). Of several institutions: the lowest one, and whose it is */
+    const low=E.reduce((a,e,i)=>e.score<E[a].score?i:a,0),same=E.every(e=>e.score===E[low].score),pc=(same?`מוכנות ${E[low].score}%`:`הציון הנמוך ${E[low].score}%, ${L[low].name||L[low].inst}`)+'. ';
+    if(gone)return [red?'bad':'warn',pc+n(gone,'מסמך אחד פג','מסמכים פגו')+of('expired'),o];
+    if(red)return ['bad',more?pc+n(red,'מוכנות נמוכה במוסד אחד','מוסדות במוכנות נמוכה'):`מוכנות נמוכה, ${E[0].score}%`,o];
+    if(soon)return ['warn',pc+n(soon,'מסמך אחד יפוג בחודש הקרוב','מסמכים יפוגו בחודש הקרוב')+of('soon'),o];
+    if(gaps)return ['warn',pc+n(gaps,'מסמך אחד חסר או לא סומן','מסמכים חסרים או לא סומנו')+of('missing','unset','nodate'),o];
+    if(left)return ['warn',pc+n(left,'מוסד אחד עוד לא מולא','מוסדות עוד לא מולאו'),o];
+    return ['ok',pc+'כל המסמכים בתוקף',o]}},
   /* the dates that were published for this user, and the user's tasks with other bodies */
   {id:'',name:'דיווחים',async get({today,tasks}){const d=await MosditInfo.nearest(),T=tasks.filter(t=>!t.done&&t.due&&(t.src==='ext'||/^std-/.test(t.key))),o=d.page?{to:'calendar'}:{to:'',ext:true},late=T.filter(t=>t.due<today).length;
     if(late)return ['bad',n(late,'משימה אחת מול גוף אחר באיחור','משימות מול גופים אחרים באיחור'),{to:'',ext:true}];

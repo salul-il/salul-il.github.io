@@ -36,7 +36,7 @@ test('the state of each subject, by the rules of its own screen, without amounts
     await N(u, 'orgbudget', [{ id: 'b', name: 'מוסד לדוגמה', year: 'תשפ״ז', frame: 1000, parts: [{ name: 'פעילות', amount: 1000 }], acts: [{ id: 'x', name: 'טיול', part: 'פעילות', items: [{ id: 'i', name: 'אוטובוס', cat: '', plan: 950, qty: 1, price: 950, actual: 950 }] }] }]);
   });
   await p.reload(); await p.waitForSelector('.ocards'); await S.settle(p); await dates(p);
-  assert.match(await card(p, 'docs'), /דורש טיפול מסמך אחד פג$/);
+  assert.match(await card(p, 'docs'), /דורש טיפול מוכנות 0%\. מסמך אחד פג$/);
   assert.match(await card(p, 'amuta'), /דורש טיפול מועד אחד באיחור/);
   assert.match(await card(p, 'cash'), /לשים לב היתרה בת 23 ימים/);
   assert.match(await card(p, 'dates'), /לשים לב דיווח <b>לגוף<\/b>, בעוד 12 ימים/);
@@ -50,6 +50,24 @@ test('the state of each subject, by the rules of its own screen, without amounts
   await p.reload(); await p.waitForSelector('.ocards'); await S.settle(p); assert.equal(await p.locator('[data-ov=orgbudget]').count(), 0);
   await p.evaluate(() => { window.MosditCash.summary = () => Promise.reject(new Error('test')); }); await dates(p);
   assert.match(await card(p, 'cash'), /לא נטען/); assert.match(await card(p, 'dates'), /בעוד 12 ימים/);
+  await c.close();
+});
+
+test('the readiness score is on the card in every state, and of several institutions the lowest with its name', async () => {
+  const c = await S.context({ viewport: { width: 320, height: 700 } }), p = await S.signIn(c, await person());
+  /* four documents of their own, so the score is known by hand: have = how many of the four are there */
+  const put = (code, name, have, x) => p.evaluate(([code, name, have, x]) => { const own = { o1: 'א', o2: 'ב', o3: 'ג', o4: 'ד' }, docs = {};
+    Object.keys(own).forEach((k, i) => { docs[k] = i < have ? { s: 'have', x: x || '2027-08-31' } : { s: 'missing', x: '' }; });
+    return window.Backend.put({ kind: 'docs', key: 'docs-' + code, inst: code, name, type: 'other', own, docs, ts: 1 }); }, [code, name, have, x]);
+  const now = async () => { await p.reload(); await p.waitForSelector('.ocards'); await S.settle(p); await dates(p); return card(p, 'docs'); };
+  await put('123456', 'מוסד לדוגמה', 3); assert.match(await now(), /לשים לב מוכנות 75%\. מסמך אחד חסר או לא סומן$/);
+  await put('654321', 'מוסד שני', 4); assert.match(await now(), /לשים לב הציון הנמוך 75%, מוסד לדוגמה\. מסמך אחד חסר או לא סומן$/);
+  await put('123456', 'מוסד לדוגמה', 4); assert.match(await now(), /תקין מוכנות 100%\. כל המסמכים בתוקף$/);
+  await put('654321', 'מוסד שני', 4, '2027-01-05'); assert.match(await now(), /לשים לב מוכנות 100%\. 4 מסמכים יפוגו בחודש הקרוב$/);
+  await put('654321', 'מוסד שני', 1); assert.match(await now(), /דורש טיפול הציון הנמוך 25%, מוסד שני\. מוכנות נמוכה במוסד אחד$/);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await S.body(p, 'i:654321'); await S.settle(p); assert.match(await card(p, 'docs'), /מוכנות נמוכה, 25%$/);
+  await p.locator('.over').screenshot({ path: process.env.OUT98 || '/dev/null' }).catch(() => {});
   await c.close();
 });
 
