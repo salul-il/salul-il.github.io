@@ -150,7 +150,7 @@ window.Backend=Object.freeze({
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
   /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
      harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
-  async vaultCall(q){for(let again=['list','mine','bin'].includes(q.action);;again=false){
+  async vaultCall(q){for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
     const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error)return data;
     let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
     if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
@@ -162,6 +162,10 @@ window.Backend=Object.freeze({
   async vaultEraseCancel(org,mod=''){const {error}=await sb.rpc('vault_erase_cancel',{target:org,mod});chk(error)},
   async vaultErase(org,name,mod=''){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name,mod});chk(error);return data},
   async vaultPeople(org){const {data,error}=await sb.rpc('vault_people_list',{target:org});chk(error);return data||[]},
+  /* teachers who may see the names of their own pupils (org-vault-pupils.sql). Before that file runs: null, and nothing is offered */
+  async vaultPupilsAllowed(org){const {data,error}=await sb.rpc('vault_pupils_allowed',{target:org});return error?null:data},
+  async vaultPupilsAllow(org,member,allowed){const {error}=await sb.rpc('vault_pupils_allow',{target:org,member,allowed});chk(error)},
+  async vaultPupilsOn(org){const {data,error}=await sb.rpc('vault_mine_pupils_on',{target:org});return !error&&data===true},
   async vaultPeopleSet(org,member,person){const {error}=await sb.rpc('vault_people_set',{target:org,member,person_id:person});chk(error)},
   async vaultHistory(org,mod,before=null){const {data,error}=await sb.rpc('vault_history',{target:org,mod,before});chk(error);return data||[]},
 

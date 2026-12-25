@@ -3,7 +3,7 @@
    The frame, the permissions and the manager's part come from org-vault.js. The timetable is the board of timetable.js and the
    pupils' list is the board of students.js: nothing is calculated here. What was opened and what was not saved yet are in the
    page's memory only. Pupils: no documents, no marks of documents, and nothing about health.
-   A teacher gets from the server only their own hours: the rest of the timetable is cut out in supabase/functions/org-vault. */
+   A teacher gets from the server only their own hours, and the names of their own pupils when a manager allowed it: the rest of the timetable is cut out in supabase/functions/org-vault. */
 (function(){
 "use strict";
 const SHOW=60000,BATCH=200,LIMIT=500;
@@ -66,32 +66,41 @@ async function schedule(m,t,H){const TT=window.MosditTimetable;
       if(box.isConnected&&O.manages)people()}).then(()=>{if(box.isConnected)state()})}
 
   /* who is who: a teacher sees nothing until a manager chooses here which person of the timetable they are */
-  async function people(){const el=$('#obl');let L;try{L=await Backend.vaultPeople(O.id)}catch(e){if(el.isConnected)el.innerHTML=`<p class="note">${esc(MosditVault.heb(e))}</p>`;return}
+  async function people(){const el=$('#obl');let L,A;try{[L,A]=await Promise.all([Backend.vaultPeople(O.id),Backend.vaultPupilsAllowed(O.id)])}catch(e){if(el.isConnected)el.innerHTML=`<p class="note">${esc(MosditVault.heb(e))}</p>`;return}
     if(!el.isConnected)return;const names=new Map();w.D.versions.filter(v=>w.base.has(v.id)).forEach(v=>v.staff.forEach(p=>names.set(p.id,p.name)));
     const all=[...names].sort((a,b)=>a[1].localeCompare(b[1],'he'));
     el.innerHTML=!L.length?`<p>עוד אין מורים. ב<a href="#members">אנשי המוסד והרשאות</a> מזמינים מורה כאיש צוות, ונותנים לו הרשאה ל„המערכת שלי” בלבד. אחר כך בוחרים כאן מי הוא במערכת.</p>`
-      :`<p>לכל משתמש בוחרים את השם שלו במערכת. הוא יראה רק את השעות של השם הזה, ורק בגרסאות שפורסמו.</p><div class="scroll"><table class="rt"><thead><tr><th>משתמש</th><th>השם במערכת</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.name||x.email)}<br><small class="note"><bdi>${esc(x.email)}</bdi></small></td><td><select data-u="${esc(x.user)}" aria-label="השם במערכת של ${esc(x.name||x.email)}"><option value="">לא נבחר, לא רואה כלום</option>${x.person&&!names.has(x.person)?`<option value="${esc(x.person)}" selected>מי שהוסר מהמערכת</option>`:''}${all.map(([k,n])=>`<option value="${esc(k)}" ${k===x.person?'selected':''}>${esc(n||'בלי שם')}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
+      :`<p>לכל משתמש בוחרים את השם שלו במערכת. הוא יראה רק את השעות של השם הזה, ורק בגרסאות שפורסמו.${A?' סימון בעמודת התלמידים מראה לו גם את שמות התלמידים בכיתות שהוא מלמד היום לפי המערכת, בלי מספר זהות ובלי פרט אחר. שינוי של השם מבטל את הסימון. מי שיכול לערוך את המערכת יכול לשבץ את עצמו בכל כיתה, ולכן מסמנים אותו רק אם מותר לו לראות את כל התלמידים.':''}</p><div class="scroll"><table class="rt"><thead><tr><th>משתמש</th><th>השם במערכת</th>${A?'<th>תלמידים</th>':''}</tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.name||x.email)}<br><small class="note"><bdi>${esc(x.email)}</bdi></small></td><td><select data-u="${esc(x.user)}" aria-label="השם במערכת של ${esc(x.name||x.email)}"><option value="">לא נבחר, לא רואה כלום</option>${x.person&&!names.has(x.person)?`<option value="${esc(x.person)}" selected>מי שהוסר מהמערכת</option>`:''}${all.map(([k,n])=>`<option value="${esc(k)}" ${k===x.person?'selected':''}>${esc(n||'בלי שם')}</option>`).join('')}</select></td>${A?`<td><label class="check"><input type="checkbox" data-k="${esc(x.user)}" ${A.includes(x.user)?'checked':''} ${x.person?'':'disabled'}> רואה את התלמידים שלו<span class="vh">: ${esc(x.name||x.email)}</span></label></td>`:''}</tr>`).join('')}</tbody></table></div>`;
     who=new Map(L.map(x=>[x.user,x.name||x.email]));
-    el.querySelectorAll('[data-u]').forEach(s=>s.onchange=()=>{s.disabled=true;run($('#obp'),async()=>{try{await Backend.vaultPeopleSet(O.id,s.dataset.u,s.value||null);toast(s.value?'נשמר. המורה רואה את השעות של '+names.get(s.value):'נשמר. המורה לא רואה שעות')}catch(e){await people();throw e}finally{s.disabled=false}})})}
+    el.querySelectorAll('[data-u]').forEach(s=>s.onchange=()=>{s.disabled=true;run($('#obp'),async()=>{try{await Backend.vaultPeopleSet(O.id,s.dataset.u,s.value||null);toast(s.value?'נשמר. המורה רואה את השעות של '+names.get(s.value):'נשמר. המורה לא רואה שעות');if(A)await people()}catch(e){await people();throw e}finally{s.disabled=false}})});
+    el.querySelectorAll('[data-k]').forEach(k=>k.onchange=()=>{const on=k.checked;run($('#obp'),async()=>{try{await Backend.vaultPupilsAllow(O.id,k.dataset.k,on);toast(on?'נשמר. המורה רואה את התלמידים שלו':'נשמר. המורה לא רואה תלמידים')}catch(e){k.checked=!on;throw e}})})}
   let who=new Map();if(O.manages)people();
   MosditVault.boss.wire(box,O,'schedule',{act:run,toast,esc,name:id=>{const v=w.D.versions.find(v=>(w.base.get(v.id)||{}).id===id);return v?'מ-'+show(v.from):who.get(id)||'נמחק'},title:d=>'גרסה מ-'+show(d.name),dirty:()=>w.dirty,done:again,file:async()=>{const R=(await MosditVault.boss.all(call,toast)),L=TT.clean({v:1,versions:R.map(toVersion)});
     return {what:'מערכת השעות של המוסד',name:'מערכת שעות',table:[['גרסה מתאריך','עד','עובד','יום','שעה','סוג','כיתה','מקצוע או פירוט'],...(L?L.versions:[]).flatMap(v=>{const n=new Map(v.staff.map(p=>[p.id,p.name])),c=new Map(v.classes.map(x=>[x.id,x.name]));return TT.slotsOf(v).map(s=>[show(v.from),show(v.to),n.get(s.s),TT.DAYS[s.d],s.h,TT.TN[s.t],c.get(s.c)||'',s.b]).concat((v.gan?v.gan.gans:[]).map(g=>[show(v.from),show(v.to),'גן: '+g.name,TT.DAYS[g.off],'','היום החופשי של הסייעת הקבועה','','']))})]}}})}
 
-/* ---------- a teacher: their own hours ---------- */
+/* ---------- a teacher: their own hours, and the names of their pupils ---------- */
 async function myschedule(m,t,H){const TT=window.MosditTimetable;
-  const F=MosditVault.frame('myschedule',m,t,H,'השעות שלך במערכת של המוסד. רק השעות שלך מגיעות לכאן, והן לא נשמרות במכשיר. לשינוי או לתיקון פונים למוסד.');if(!F)return;
+  const F=MosditVault.frame('myschedule',m,t,H,'השעות שלך במערכת של המוסד. רק מה ששייך לך מגיע לכאן, ולא נשמר במכשיר. לשינוי או לתיקון פונים למוסד.');if(!F)return;
   const {O,box}=F,{esc}=H;let r;try{r=await Backend.vaultCall({action:'mine',org:O.id})}catch(e){failed(box,esc,e);return}
   if(!box.isConnected)return;
   if(!r.linked){box.innerHTML='<div class="empty">המוסד עוד לא קישר את המשתמש שלך לשם במערכת השעות. פונים למנהל המוסד.</div>';return}
   const L=r.rows,now=iso(new Date());if(!L.length){box.innerHTML='<div class="empty">עוד לא פורסמה מערכת שעות.</div>';return}
+  box.innerHTML='<div id="mb"></div><div id="mk"></div>';const at=box.querySelector('#mb');myPupils(box.querySelector('#mk'),O,H);
   let i=L.findIndex(v=>v.from<=now&&(!v.to||now<=v.to));if(i<0)i=Math.max(0,L.findIndex(v=>v.from>now));
   const text=s=>[s.t==='front'?s.cls:TT.TN[s.t],s.b].filter(Boolean).join(', ');
   const draw=()=>{const v=L[i],n=k=>v.slots.filter(s=>s.t===k).length;
-    box.innerHTML=`<div class="fl noprint">${L.length>1?`<label class="f">מערכת<select id="mv">${L.map((x,k)=>`<option value="${k}" ${k===i?'selected':''}>מ-${esc(show(x.from))}${x.to?' עד '+esc(show(x.to)):''}</option>`).join('')}</select></label>`:''}</div><div class="ttprint"><h2>המערכת השבועית שלי</h2><p class="note">בתוקף מ-${esc(show(v.from))}${v.to?' עד '+esc(show(v.to)):''}. ${v.slots.length} שעות בשבוע: ${Object.entries(TT.TN).filter(([k])=>n(k)).map(([k,l])=>n(k)+' '+l).join(', ')||'עוד לא שובצו'}.</p>
+    at.innerHTML=`<div class="fl noprint">${L.length>1?`<label class="f">מערכת<select id="mv">${L.map((x,k)=>`<option value="${k}" ${k===i?'selected':''}>מ-${esc(show(x.from))}${x.to?' עד '+esc(show(x.to)):''}</option>`).join('')}</select></label>`:''}</div><div class="ttprint"><h2>המערכת השבועית שלי</h2><p class="note">בתוקף מ-${esc(show(v.from))}${v.to?' עד '+esc(show(v.to)):''}. ${v.slots.length} שעות בשבוע: ${Object.entries(TT.TN).filter(([k])=>n(k)).map(([k,l])=>n(k)+' '+l).join(', ')||'עוד לא שובצו'}.</p>
       ${TT.gridOf(v.hours,(d,h)=>v.slots.filter(s=>s.d===d&&s.h===h).map(s=>`<div class="k-${s.t}">${esc(text(s))}</div>`).join(''))}${v.acts.length?`<h2>פעילות מחוץ לשעות הלימודים</h2><ul class="vlist">${v.acts.map(a=>`<li>${esc(show(a.date))}: ${esc(a.name)}${a.hours?', '+esc(a.hours)+' שעות':''}</li>`).join('')}</ul>`:''}</div><div class="row noprint"><button class="btn g" type="button" id="mp">הדפסה</button></div>`;
     const s=box.querySelector('#mv');if(s)s.onchange=()=>{i=+s.value;draw();box.querySelector('#mv').focus()};
     box.querySelector('#mp').onclick=()=>MosditExport.print('המערכת שלי',1)};
   draw()}
+/* opened by a click, because each opening is written in the institution's log. Not printed and not kept */
+async function myPupils(el,O,{esc,toast,nf0}){if(!await Backend.vaultPupilsOn(O.id)||!el.isConnected)return;
+  const closed=()=>{el.innerHTML='<div class="sec panel noprint"><h2>התלמידים שלי</h2><p>שמות התלמידים בכיתות שלך, לפי המערכת שבתוקף היום. הפתיחה נרשמת ביומן של המוסד.</p><p role="alert" class="note"></p><div class="row"><button class="btn g" type="button">הצגת התלמידים</button></div></div>';
+    el.querySelector('button').onclick=()=>act(toast)(el,async()=>{const r=await Backend.vaultCall({action:'mine_pupils',org:O.id});if(!el.isConnected)return;
+      el.innerHTML=`<div class="sec panel noprint"><h2 tabindex="-1">התלמידים שלי</h2>${r.broken?`<p class="note">${nf0.format(r.broken)} רישומים במצבת לא נפתחו, ולכן ייתכן שחסר תלמיד.</p>`:''}${r.classes.map(c=>`<h3>${esc(c.name)}${c.pupils.length?', '+nf0.format(c.pupils.length)+' תלמידים':''}</h3>${c.pupils.length?`<ol>${c.pupils.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>`:'<p class="note">לא נמצאו תלמידים. ייתכן ששם הכיתה במצבת שונה מהשם במערכת השעות. פונים למוסד.</p>'}`).join('')||'<p class="note">אין כיתה שמשובצת לך היום, או שעוד אין מצבת לשנה הזו.</p>'}<div class="row"><button class="btn g" type="button">הסתרה</button></div></div>`;
+      el.querySelector('h2').focus();el.querySelector('button').onclick=()=>{closed();el.querySelector('button').focus()}})};
+  closed()}
 
 /* ---------- the pupils' list ---------- */
 const pupilRow=(s,year)=>({data:filled({name:s.name,year,g:s.g||'',p:s.p,raw:s.raw,track:s.track,from:s.from,to:s.to}),hidden:filled({id:s.id,birth:s.birth})});

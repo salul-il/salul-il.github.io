@@ -128,6 +128,11 @@ begin
       from public.vault_people v join public.orgs o on o.id = v.org_id where v.user_id = $1$q$ into runs using t;
     res := res || jsonb_build_object('linked_to_timetable', coalesce(runs, '[]'));
   end if;
+  if to_regclass('public.vault_people_pupils') is not null then   -- org-vault-pupils.sql: where this user may see the names of their pupils
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'at', s.set_at) order by s.set_at)
+      from public.vault_people_pupils s join public.orgs o on o.id = s.org_id where s.user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('may_see_own_pupils', coalesce(runs, '[]'));
+  end if;
   if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
     execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)
       from public.signin_log where user_id = $1$q$ into runs using t;

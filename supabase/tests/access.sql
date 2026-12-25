@@ -99,6 +99,7 @@ insert into public.vault_trash (id, org_id, module, rev, body, secret, idx, nidx
   from t.cards join public.vault_records r on r.id = card;
 insert into public.vault_log (org_id, module, actor, action, n) select t.oid(org), 'payees', t.id('left'), 'list', 1 from t.cards;
 insert into public.vault_people (org_id, user_id, person) values (t.oid('A1'), t.id('staff'), 'p1');
+insert into public.vault_people_pupils (org_id, user_id, person) values (t.oid('A1'), t.id('staff'), 'p1');
 insert into public.vault_erasures (org_id, module, asked_by) values (t.oid('A1'), 'schedule', t.id('owner')), (t.oid('B'), 'schedule', t.id('other'));
 -- the admin's own browser, already approved
 insert into public.admin_devices (id, key_hash, name, approved_at) values ('44444444-0000-0000-0000-000000000001', public.admin_device_hash(repeat('d', 64)), 'made up', now());
@@ -135,7 +136,7 @@ insert into t.tables values
   ('leave_rules', '''the rule''', 'keep_days', '{}'),
   ('vault_config', '''the switch''', 'enabled', '{}'), ('vault_keys', 't.org(org_id)', 'wrapped', '{}'), ('vault_marks', '''a mark''', 'mark', '{}'),
   ('vault_records', 't.org(org_id)', 'body', '{}'), ('vault_trash', 't.org(org_id)', 'body', '{}'), ('vault_log', 't.org(org_id)', 'n', '{}'),
-  ('vault_people', 't.org(org_id)', 'person', '{}'), ('vault_erasures', 't.org(org_id)', 'asked_by', '{}');
+  ('vault_people', 't.org(org_id)', 'person', '{}'), ('vault_people_pupils', 't.org(org_id)', 'person', '{}'), ('vault_erasures', 't.org(org_id)', 'asked_by', '{}');
 
 create table t.calls (n serial, fn text, about text not null default '', q text not null);
 insert into t.calls (fn, about, q) values
@@ -214,6 +215,10 @@ insert into t.calls (fn, about, q) values
   ('vault_bin', 'payees of A1', 'left(public.vault_bin(''made up'',{A1},''payees'')::text, 0)'),
   ('vault_restore_see', 'a payee of A1', 'left(public.vault_restore_see(''made up'',{A1},''payees'',(select batch from t.cards where org = ''A1''))::text, 0)'),
   ('vault_mine', 'own hours in A1', 'left(public.vault_mine(''made up'',{A1})::text, 0)'),
+  ('vault_mine_pupils', 'own pupils in A1', 'left(public.vault_mine_pupils(''made up'',{A1})::text, 0)'),
+  ('vault_mine_pupils_on', 'own pupils in A1', 'nullif(public.vault_mine_pupils_on({A1}), false)::text'),
+  ('vault_pupils_allowed', 'A1', 'left(public.vault_pupils_allowed({A1})::text, 0)'),
+  ('vault_pupils_allow', 'staff in A1', 'left(public.vault_pupils_allow({A1},{staff},false)::text, 0)'),
   ('vault_delete', 'a payee of A1', 'left(public.vault_delete({A1},''payees'',array[(select card from t.cards where org = ''A1'')],null)::text, 0)'),
   ('vault_history', 'payees of A1', 'left(public.vault_history({A1},''payees'')::text, 0)'),
   ('vault_people_list', 'A1', 'left(public.vault_people_list({A1})::text, 0)'),
@@ -231,6 +236,10 @@ insert into t.calls (fn, about, q) values
   ('vault_bin', 'payees of B', 'left(public.vault_bin(''made up'',{B},''payees'')::text, 0)'),
   ('vault_restore_see', 'a payee of B', 'left(public.vault_restore_see(''made up'',{B},''payees'',(select batch from t.cards where org = ''B''))::text, 0)'),
   ('vault_mine', 'own hours in B', 'left(public.vault_mine(''made up'',{B})::text, 0)'),
+  ('vault_mine_pupils', 'own pupils in B', 'left(public.vault_mine_pupils(''made up'',{B})::text, 0)'),
+  ('vault_mine_pupils_on', 'own pupils in B', 'nullif(public.vault_mine_pupils_on({B}), false)::text'),
+  ('vault_pupils_allowed', 'B', 'left(public.vault_pupils_allowed({B})::text, 0)'),
+  ('vault_pupils_allow', 'staff in B', 'left(public.vault_pupils_allow({B},{staff},false)::text, 0)'),
   ('vault_delete', 'a payee of B', 'left(public.vault_delete({B},''payees'',array[(select card from t.cards where org = ''B'')],null)::text, 0)'),
   ('vault_history', 'payees of B', 'left(public.vault_history({B},''payees'')::text, 0)'),
   ('vault_people_list', 'B', 'left(public.vault_people_list({B})::text, 0)'),

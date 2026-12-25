@@ -121,6 +121,22 @@ const ownHours=(data,v,person)=>{if(!v.staff.some(p=>p.id===person))return null;
       .map(([[,d,h],s])=>({d:+d,h:+h,t:s.t,...(s.t==='front'?{cls:cl.get(s.c)}:{}),b:s.b||''})).sort((a,b)=>a.d-b.d||a.h-b.h),
     acts:v.acts.filter(a=>!a.who||a.who===person).map(a=>({name:a.name||'',date:a.date,hours:a.hours||''}))}};
 
+/* The pupils of one person: names and classes only, of the classes this person teaches in the published version that is in force today,
+   and only pupils of this school year who are there today. klass is the rule of assets/students.js; a class that is not „grade and
+   parallel” is matched by its name. Not sure = not matched, so that a teacher is never shown another class */
+const GRADE=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג','יד'];
+const klass=v=>{const s=String(v??'').replace(/[״׳"'`”“’]/g,'').replace(/^(כיתה|שכבה)\s*/,'').replace(/\s+/g,' ').trim();let m,g=0,p='';
+  if(m=s.match(/^(יא|יב|יג|יד|[א-י])[ \-\/.]*(\d{1,2})?$/)){g=GRADE.indexOf(m[1]);p=m[2]||''}
+  else if(m=s.match(/^(\d{1,2})[ \-\/.]+(\d{1,2})$/)){g=+m[1];p=m[2]}
+  else if(/^\d{3,4}$/.test(s)){g=Math.floor(s/100);p=String(s%100)}
+  else if(/^\d{1,2}$/.test(s))g=+s;
+  return g>=1&&g<=14?g+'|'+(+p||''):nameKey(s)&&'='+nameKey(s)};
+const inForce=(L,today)=>L.filter(x=>x.name<=today&&(!x.to||today<=x.to)).reduce((a,x)=>!a||x.name>=a.name?x:a,null);
+const ownPupils=(v,pupils,today)=>{if(!v)return {from:'',classes:[]};
+  const names=[...new Set(v.slots.filter(s=>s.t==='front').map(s=>s.cls).filter(Boolean))],year=String(+today.slice(0,4)+(+today.slice(5,7)>=9?1:0)),by=new Map();
+  for(const d of pupils)if(d.year===year&&(!d.from||d.from<=today)&&(!d.to||today<=d.to)){const k=+d.g?d.g+'|'+(+d.p||''):klass(d.raw);if(k)by.set(k,[...by.get(k)||[],d.name])}
+  return {from:v.from,classes:names.map(name=>({name,pupils:(by.get(klass(name))||[]).slice().sort((a,b)=>a.localeCompare(b,'he'))})).sort((a,b)=>a.name.localeCompare(b.name,'he',{numeric:true}))}};
+
 /* env: {url, apikey, master, gate, origins[]}. rpc is replaced in the tests. */
 export function service(env,send=fetch){
   let ring=null;
@@ -134,8 +150,8 @@ export function service(env,send=fetch){
   const known=m=>KNOWN.includes(m)?m:'database refused';
 
   async function run(token,q){
-    const org=String(q.org||''),mod=String(q.module||''),spec=Object.hasOwn(FIELDS,mod)?FIELDS[mod]:null,g=env.gate,own=q.action==='mine';
-    if(!UUID.test(org)||!spec&&!own)throw new Refuse('bad request');
+    const org=String(q.org||''),mod=String(q.module||''),spec=Object.hasOwn(FIELDS,mod)?FIELDS[mod]:null,g=env.gate,own=q.action==='mine',kids=q.action==='mine_pupils';
+    if(!UUID.test(org)||!spec&&!own&&!kids)throw new Refuse('bad request');
     ring=ring||keyring(env.master);const R=await ring;
     /* a teacher's own hours, from the versions that were published. The rest of the timetable is opened here and never returned */
     if(own){const r=await rpc(token,'vault_mine',{gate_secret:g,target:org});if(!r.person)return {linked:false,rows:[]};if(!r.rows.length)return {linked:true,rows:[]};
@@ -143,6 +159,14 @@ export function service(env,send=fetch){
       for(const x of r.rows)try{const at={org,mod:'schedule',id:x.id},data=await T.open(x.body,at,'body');if(data.pub!=='1')continue;
         const v=ownHours(data,await T.open(x.secret,at,'secret'),r.person);if(v)out.push(v)}catch(e){}   // one damaged version does not hide the others
       return {linked:true,rows:out.sort((a,b)=>a.from<b.from?-1:1)}}
+    /* and the pupils of a teacher whom a manager allowed it. The other names are opened here and never returned */
+    if(kids){const r=await rpc(token,'vault_mine_pupils',{gate_secret:g,target:org});if(!r.rows.length||!r.pupils.length)return {from:'',classes:[]};
+      const T=await toolsOf(await R.unwrapKey(r.wrapped,org)),pub=[];
+      for(const x of r.rows)try{const data=await T.open(x.body,{org,mod:'schedule',id:x.id},'body');if(data.pub==='1')pub.push({...data,x})}catch(e){}
+      /* first the version of today, and only then the person: who is not in it sees nobody, also when an older version was left open */
+      const now=inForce(pub,day0()),v=now&&ownHours(now,await T.open(now.x.secret,{org,mod:'schedule',id:now.x.id},'secret'),r.person);
+      const L=(await Promise.all(r.pupils.map(x=>T.open(x.body,{org,mod:'pupils',id:x.id},'body').catch(()=>null)))),good=L.filter(Boolean);
+      return {...ownPupils(v,good,day0()),...(good.length<L.length?{broken:L.length-good.length}:{})}}
     const base={gate_secret:g,target:org,mod};
     const tools=async w=>{const raw=await R.unwrapKey(w,org);
       if(!R.isCurrent(w))await rpc(token,'vault_rewrap',{...base,was:w,fresh:await R.wrapKey(raw,org),mark:R.mark()});return toolsOf(raw)};
