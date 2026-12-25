@@ -13,10 +13,10 @@ const patient=(url,o={})=>{if(!String(url).includes('/rest/v1/')||o.signal)retur
 const whose=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return ''}};   // never with the session of another account
 /* The computer woke up before its network did: the library could not get a new session, stops trying for a minute, and until then sends
    everything as a visitor, so each save is refused. An answer from the server means that the network is back, and it may try again. */
-const visitor='Bearer '+C.supabaseAnonKey;let mine='';   // whose requests this page sent last
-const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Authorization');let by=was;
+const visitor='Bearer '+C.supabaseAnonKey;let mine='';   // whose requests this page sent last. A visitor's request belongs to whoever that was when it was sent
+const again=async(url,o,r,from)=>{const h=new Headers(o&&o.headers),was=h.get('Authorization');let by=was;
   if(!/\/rest\/v1\//.test(String(url)))return r;const why=await r.clone().text().catch(()=>'');
-  if(was===visitor&&mine&&/permission denied/.test(why)){sb.auth.lastRefreshFailure=null;by=mine}
+  if(was===visitor&&from&&/permission denied/.test(why)){sb.auth.lastRefreshFailure=null;by=from}
   else if(!/JWT expired/.test(why))return r;
   const now=async()=>(await sb.auth.getSession()).data.session,same=x=>x&&'Bearer '+x.access_token===was;let s=await now();
   /* read again after the refresh: another tab may have put a newer session there meanwhile, or signed in to another account, and that one stays */
@@ -25,8 +25,8 @@ const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Author
   if(!s||whose(s.access_token)!==whose(by))return r;h.set('Authorization','Bearer '+s.access_token);return patient(url,{...o,headers:h})};
 /* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
    clock is an hour ahead every session looked expired, and new ones were asked for without end. */
-const bySeconds=async(url,o)=>{const a=new Headers(o&&o.headers).get('Authorization');if(a&&whose(a))mine=a;
-  const r=await patient(url,o);if(r.status===401||r.status===403&&a===visitor)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
+const bySeconds=async(url,o)=>{const a=new Headers(o&&o.headers).get('Authorization');if(a&&whose(a))mine=a;const from=mine;
+  const r=await patient(url,o);if(r.status===401||r.status===403&&a===visitor)return again(url,o,r,from);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
   const b=await r.clone().json().catch(()=>null);if(!b||!b.access_token||!b.expires_in||!b.expires_at)return r;
   delete b.expires_at;return new Response(JSON.stringify(b),{status:r.status,headers:r.headers})};
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{
