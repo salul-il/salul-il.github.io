@@ -183,7 +183,7 @@ const mix = lists => lists.reduce((a, l) => a.flatMap(x => l.map(v => [...x, v])
 
 before(async () => {
   const host = process.env.PGHOST || 'localhost'; if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
-  c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: 'mosdit_test' });
+  c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
   await c.connect(); await q('begin'); await world();
 });
 after(async () => { if (c) { await q('rollback'); await c.end(); } });
