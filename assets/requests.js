@@ -370,6 +370,13 @@ async function screen(mod,m,t,H){
     return `<div class="scroll"><table><thead><tr><th>מי רשם</th><th class="n">הוצאות</th><th class="n">סה״כ</th><th class="n">עוד לא שולם</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.name)}</td><td class="n">${x.n}</td><td class="n">${esc(ils(x.all))}</td><td class="n">${esc(ils(x.wait))}</td></tr>`).join('')}</tbody></table></div>`
       +(l.length>1?`<label class="f sec">הצגת הוצאות של<select id="ru"><option value="">כולם</option>${l.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`:'')+'<div class="sec"></div>'}
 
+  /* The open list of payments belongs to one body, so what other institutions have to pay stays out of it. An empty list
+     takes the body that is chosen at the top. Institutions are known here by name, as in the monthly report */
+  const listBody=()=>{const o=MosditPayments.owner();return o.empty?MosditScope.mark():o.x};
+  function ofList(l){const b=listBody();if(!MosditScope.bodyOf(b))return l;const key=s=>String(s||'').replace(/["'׳״„”“’‘`\s]/g,''),own=i=>b.inst?i.code===b.inst:i.amuta===b.amuta;
+    const names=f=>MosditScope.insts().filter(f).map(i=>key(i.name)).filter(Boolean),mine=names(own),rest=names(i=>!own(i)),known=D.orgs.some(o=>mine.includes(key(o.name)));
+    return l.filter(r=>{const n=key(org(r.org).name);return known?mine.includes(n)||!b.inst&&!rest.includes(n):!rest.includes(n)})}
+
   /* ---------- transfers: what to pay now, and the history, by institution ---------- */
   function transfers(b,rs){const pay=rs.filter(r=>r.kind==='expense'&&r.status==='approved'),paid=rs.filter(r=>r.kind==='expense'&&r.status==='paid').sort((a,c)=>a.paid_on<c.paid_on?1:-1),sum=l=>l.reduce((s,r)=>s+r.amount,0);
     const by=D.orgs.map(o=>({o,a:sum(pay.filter(r=>r.org===o.id)),p:sum(paid.filter(r=>r.org===o.id))})).filter(x=>x.a||x.p),canAdd=window.MosditPayments&&MosditPayments.add&&D.orgs.some(o=>o.pays);
@@ -382,8 +389,8 @@ async function screen(mod,m,t,H){
       /* the approval may have been taken back since the list was opened, so only what is still approved is copied */
       try{await fetchAll()}catch(e){a.disabled=false;return tell(heb(e)+' שום תשלום לא הועתק.')}if(!box.isConnected)return;
       const go=D.rows.filter(r=>seen.includes(r.id)&&r.status==='approved'&&org(r.org).pays),gone=seen.length-go.length;draw(true);
-      const n=MosditPayments.add(go.map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
-      tell((n?n===1?'הועתק תשלום אחד':`הועתקו ${n} תשלומים`:go.length?'כל התשלומים כבר הועתקו':'לא הועתקו תשלומים')+(gone?`. ${gone===1?'תשלום אחד לא הועתק, כי הוא כבר לא מחכה':gone+' לא הועתקו, כי הם כבר לא מחכים'} לתשלום`:''))}}
+      const some=ofList(go),other=go.length-some.length,n=MosditPayments.add(some.map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
+      tell((n?n===1?'הועתק תשלום אחד':`הועתקו ${n} תשלומים`:some.length?'כל התשלומים כבר הועתקו':'לא הועתקו תשלומים')+(other?`. ${other===1?'תשלום אחד שייך':other+' שייכים'} למוסד אחר ולא ${other===1?'הועתק':'הועתקו'}, כי רשימת התשלומים היא של ${MosditScope.label(listBody())}`:'')+(gone?`. ${gone===1?'תשלום אחד לא הועתק, כי הוא כבר לא מחכה':gone+' לא הועתקו, כי הם כבר לא מחכים'} לתשלום`:''))}}
 
   /* ---------- how upkeep is doing, for the manager ---------- */
   function overview(b,rs){const live=r=>!CLOSED.includes(r.status),end=r=>{const s=r.steps.filter(x=>x.action==='done').pop();return s?new Date(s.at):null},days=r=>(end(r)-new Date(r.created_at))/864e5;

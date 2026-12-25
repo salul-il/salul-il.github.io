@@ -245,6 +245,8 @@ function payments(m,t,H){
 /* approved requests (requests.js) become payments of the chosen month. A payee without a card gets one without bank
    details, so it is marked for completion. Each request is added once. Returns how many were added. */
 function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
+  /* the first payments of an empty list: it is of the body that is chosen now, as when its own screen is open */
+  if(!P.suppliers.length&&!P.pays.length){delete P.inst;delete P.amuta;Object.assign(P,MosditScope.mark())}
   for(const x of list){if(!x.name||P.pays.some(p=>p.req===x.id))continue;
     let s=P.suppliers.find(s=>s.name===x.name);if(!s){s={key:uid(),kind:x.kind,name:x.name,id:'',address:'',bank:'',branch:'',account:'',iban:''};P.suppliers.push(s)}
     P.pays.push({key:uid(),sid:s.key,month:P.month,amount:String(x.amount),ref:/^\d{1,20}$/.test(x.ref||'')?x.ref:'',on:true,filed:'',req:x.id});n++}
