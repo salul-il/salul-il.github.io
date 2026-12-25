@@ -612,7 +612,7 @@ function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
   if(!e.dataset.wide){e.dataset.wide='1';e.tabIndex=0;e.setAttribute('role','group');e.setAttribute('aria-label','טבלה, אפשר לגלול לצדדים')}})}
 let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
 new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
-document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);
+document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=!e.target.closest('[data-assign]')&&e.target.closest('[data-open]');if(o)openCalc(o.dataset.open); // the button that changes the body sits inside the words that open
   if(e.target.closest('[data-scope-all]'))Scope.all();const wb=e.target.closest('[data-body]');if(wb)Scope.choose(wb.dataset.body);const g=e.target.closest('[data-assign]'),x=g&&calcs().find(c=>c.key===g.dataset.assign);if(x)Scope.assign(g.closest('li'),x,async v=>{if(await put(v))toast('השיוך נשמר')});
   const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
 const taskOf=k=>tasks().find(x=>x.key===k);
