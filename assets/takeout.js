@@ -10,7 +10,7 @@ const OFF=['strength','audit'];
 /* a screen that prepares its own page, Excel file or Word file for the same thing: that one is used while its button is on the screen */
 const SAME={fees:'parents',banks:'cash',absences:'absence',forecasts:'scenarios',team:'people',schedule:'timetable'};
 const OWN={absence:{print:'#pr',xlsx:'#x1'},funds:{print:'#fp',xlsx:'#fx,#yx'},monthly:{print:'#mpr',xlsx:'#mcs'},people:{print:'#nr',docx:'#nw'},expenses:{print:'#kp'},upkeep:{print:'#kp'},
-  scenarios:{print:'#sp'},timetable:{print:'#wp,#gp'},myschedule:{print:'#mp'},parents:{xlsx:'#sx'}};
+  scenarios:{print:'#sp'},timetable:{print:'#wp,#gp'},myschedule:{print:'#mp'},parents:{xlsx:'#sx'},banktrial:{print:'#bt-p',xlsx:'#bt-x'}};
 const KINDS=[['docx','Word'],['xlsx','אקסל'],['pdf','PDF'],['print','הדפסה'],['html','דף HTML']];
 const E=()=>window.MosditExport,squash=s=>String(s??'').replace(/\s+/g,' ').trim();
 
