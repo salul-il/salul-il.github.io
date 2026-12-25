@@ -13,8 +13,8 @@ const NOWHERE = { server: 'http://127.0.0.1:9' };
 /* exact colors of pictures in a PDF: not among the site's files. pdf.js goes on without it, and only the text is read */
 const MISSING_OK = /pdfjs[^/]*\/wasm\/qcms_bg\.wasm$/;
 /* not faults: the server's refusals (whether the screen handles them is checked there), a note of the text recognition, and
-   Firefox telling that it did not look for an icon of the site */
-const NOISE = /the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico/;
+   Firefox telling that it did not look for an icon of the site, and Safari's words for a request that was cut off because the page was left */
+const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico/;
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
@@ -50,7 +50,7 @@ async function open() {
     c.setDefaultTimeout(15000);
     c.on('page', p => {
       const where = () => new URL(p.url()).hash || 'sign-in';
-      p.on('pageerror', e => problems.push(`${where()}: ${e.message}`));
+      p.on('pageerror', e => { if (!NOISE.test(e.message)) problems.push(`${where()}: ${e.message}`); });
       p.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
     });
     return c;

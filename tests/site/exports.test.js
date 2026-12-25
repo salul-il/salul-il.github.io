@@ -51,7 +51,7 @@ test('an Excel file keeps numbers, dates, leading zeros and text as they are', a
   assert.deepEqual(f.rows[2][5], ['s', '-5'], 'text stays text');
   assert.deepEqual([f.rows[3][2], f.rows[3][3], f.rows[3][5]], [['n', 0], ['s', '31/02/2026'], ['s', '<b>&"']], 'a date that does not exist stays as it was typed');
   /* the same file comes back in through the site's own reader, without the mark and without the last line */
-  const back = await p.evaluate(async () => { const k = { at: new Date(), code: 'ABCD1234' }, rows = [['שם', 'מספר זהות'], ['דוגמה', '012345678']], b = MosditExport.book(rows, k); return MosditExport.strip((await MosditReaders.xlsx(await new Response(b).arrayBuffer()))[0].rows); });
+  const back = await p.evaluate(async () => { const k = { at: new Date(), code: 'ABCD1234' }, rows = [['שם', 'מספר זהות'], ['דוגמה', '012345678']], b = MosditExport.book(rows, k); return MosditExport.strip((await MosditReaders.xlsx(await b.arrayBuffer()))[0].rows); });
   assert.deepEqual(back, [['שם', 'מספר זהות'], ['דוגמה', '012345678']]);
   await p.close();
 });

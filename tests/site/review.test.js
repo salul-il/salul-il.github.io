@@ -58,7 +58,10 @@ test('saving where the browser refuses a Blob, as Safari in a private window: th
   const r = await p.evaluate(async T => {
     const put = IDBObjectStore.prototype.put, u = await Backend.uid(); let no = 0;
     IDBObjectStore.prototype.put = function (o) { if (o && o.blob instanceof Blob) { no++; throw new DOMException('refused', 'DataCloneError'); } return put.call(this, o); };
+    const mine = window.LocalFiles;
     try {
+      /* the site asks once whether the browser keeps a Blob, so its file is started again */
+      await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'assets/localfiles.js'; s.onload = ok; s.onerror = bad; document.head.append(s); });
       await LocalFiles.setNote(u, 'timetable', T); const all = async () => Object.fromEntries((await LocalFiles.all(u)).filter(x => /^timetable/.test(x.name)).map(x => [x.name, x.ts]));
       const one = await all(), more = await LocalFiles.getNote(u, 'timetable-more');
       await LocalFiles.putAll(u, [{ name: 'timetable', note: T, ts: 5 }]); const two = await all();
@@ -68,7 +71,7 @@ test('saving where the browser refuses a Blob, as Safari in a private window: th
       await new Promise((ok, bad) => { const q = indexedDB.open('mosdit-files'); q.onerror = bad; q.onsuccess = () => { const t = q.result.transaction([...q.result.objectStoreNames], 'readwrite'); put.call(t.objectStore(q.result.objectStoreNames[0]), raw); t.oncomplete = () => { q.result.close(); ok(); }; }; });
       await LocalFiles.heal(u);
       return { no, one, two, more: Object.keys(more), back: (await LocalFiles.getNote(u, 'timetable')).versions.map(v => v.inst) };
-    } finally { IDBObjectStore.prototype.put = put; }
+    } finally { IDBObjectStore.prototype.put = put; window.LocalFiles = mine; }
   }, NOTES.timetable);
   assert.ok(r.no > 0); assert.equal(r.one.timetable, r.one['timetable-more']); assert.deepEqual(r.two, { timetable: 5, 'timetable-more': 5 });
   assert.deepEqual(r.back, NOTES.timetable.versions.map(v => v.inst)); assert.equal(r.more.length, 2);

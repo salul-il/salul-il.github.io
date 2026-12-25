@@ -19,7 +19,8 @@ const OLD = {
 const note = (name, data) => p.evaluate(async ([n, d]) => { const u = await Backend.uid(); if (d) await LocalFiles.setNote(u, n, d); return LocalFiles.getNote(u, n); }, [name, data]);
 const kept = name => p.waitForTimeout(450).then(() => note(name));
 const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
-const main = async () => (await p.locator('#main').innerText()).replace(/\s+/g, ' ');
+/* with the options of the lists: Firefox leaves them out of innerText */
+const main = async () => (await p.locator('#main').evaluate(e => e.innerText + ' ' + [...e.querySelectorAll('option')].map(o => o.textContent).join(' '))).replace(/\s+/g, ' ');
 const free = async () => (await p.locator('[data-loose]').count()) ? p.locator('[data-loose] summary').first().innerText() : '';
 const assign = async () => { await p.locator('[data-loose] summary').first().click(); await p.locator('[data-take]').first().click(); await S.settle(p); };
 

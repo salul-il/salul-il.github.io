@@ -56,7 +56,8 @@ const ROSTER = csv('list.csv', [['מספר זהות', 'שם משפחה', 'שם �
 
 /* ---------- helpers ---------- */
 const plain = s => s.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
-const text = async (s = '#main') => plain(await p.locator(s).first().innerText());
+/* with the options of the lists: Firefox leaves them out of innerText */
+const text = async (s = '#main') => plain(await p.locator(s).first().evaluate(e => e.innerText + ' ' + [...e.querySelectorAll('option')].map(o => o.textContent).join(' ')));
 const has = async (s, ...want) => { let v = ''; for (let i = 0; i < 30; i++) { v = await text(s); if (want.every(w => v.includes(w))) return v; await p.waitForTimeout(100); } assert.fail(`${s}: missing ${want.filter(w => !v.includes(w)).join(' | ')} in: ${v.slice(0, 1500)}`); };
 const row = async (s, first) => { const l = await p.$$eval(s + ' tr', r => r.map(x => [...x.children].map(c => c.innerText))); const r = l.find(x => plain(x[0] || '') === first); assert.ok(r, `${s}: no row ${first}`); return r.map(plain); };
 const body = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };

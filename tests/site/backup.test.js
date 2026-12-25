@@ -115,7 +115,7 @@ test('a restore that is cut off leaves all or nothing', async () => {
   const c = await S.context(); let p = await S.signIn(c, user), all = 0, none = 0;
   for (const wait of [0, 0, 1, 3, 8, 20, 60]) {
     await openFile(p, sealed); await p.evaluate(ms => { document.querySelector('#rs-go').click(); return new Promise(r => setTimeout(r, ms)); }, wait).catch(() => {});
-    await p.close(); p = await c.newPage(); await p.goto(S.HOME); await p.waitForSelector('#main h1');
+    await p.close(); p = await c.newPage(); await p.goto(S.HOME); await p.waitForSelector('#main h1'); await S.loaded(p);
     const n = Object.keys(await dump(p)).length; assert.ok(n === 0 || n === Object.keys(full).length, `after ${wait} ms: ${n}`); n ? all++ : none++;
     await p.evaluate(async () => window.LocalFiles.delAll(await window.Backend.uid()));
   }
@@ -143,7 +143,8 @@ test('a note from a newer version is kept, and a note of the wrong shape is left
 
 /* ---------- back to 1.42 and forward ---------- */
 test('what 1.43 added to the timetable, the absences and the staff comes back after 1.42 saved them without it', async () => {
-  const c = await S.context(); let p = await S.signIn(c, user); await fill(p);
+  /* a private window of Safari cannot keep what 1.42 writes, so there the test has a profile */
+  const c = await S.context(H.BROWSER === 'webkit' ? { profile: fs.mkdtempSync(temp('profile-')) } : {}); let p = await S.signIn(c, user); await fill(p);
   const now = await p.evaluate(async () => {
     const L = window.LocalFiles, u = await window.Backend.uid(), seal = d => window.MosditPayments.seal(d, 'password-of-staff', 'mosdit-people');
     const t = await L.getNote(u, 'timetable'), a = await L.getNote(u, 'absence'), v = t.versions[0], more = { inst: '900001', amuta: '589999993' };
@@ -157,7 +158,7 @@ test('what 1.43 added to the timetable, the absences and the staff comes back af
     for (const [name, d] of [['timetable', t], ['absence', a], ['people', old]]) tx.objectStore('files').put({ id: `note:${u}:${name}`, uid: u, month: '', type: 'note', name, mime: 'application/json', size: 0, ts: Date.now() + 5000, blob: new Blob([JSON.stringify(d)]) });
     await new Promise(r => { tx.oncomplete = r; }); db.close(); return text;
   });
-  await p.reload(); await p.waitForSelector('#main h1'); const got = await dump(p), [t, a] = JSON.parse(now), T = JSON.parse(got['note/timetable']);
+  await p.reload(); await p.waitForSelector('#main h1'); await S.loaded(p); const got = await dump(p), [t, a] = JSON.parse(now), T = JSON.parse(got['note/timetable']);
   assert.equal(T.versions[0].staff[0].name, 'שונה ב-1.42', 'what was changed there stays'); T.versions[0].staff[0].name = t.versions[0].staff[0].name;
   assert.deepEqual(T, t); assert.deepEqual(JSON.parse(got['note/absence']), a);
   await S.show(p, 'people'); await p.fill('#g1', 'password-of-staff'); await p.click('#pg button[type=submit]'); await p.waitForSelector('#pt0:not([hidden])'); await p.evaluate(() => window.MosditPeople.flush());

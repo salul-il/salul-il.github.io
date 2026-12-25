@@ -9,20 +9,28 @@ const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open(DB,1);
   r.onsuccess=()=>{r.result.onclose=()=>{dbp=null};res(r.result)};r.onerror=()=>{dbp=null;rej(r.error)}}));
 const begin=async mode=>{try{return (await open()).transaction(ST,mode)}catch(e){if(!e||e.name!=='InvalidStateError')throw e;dbp=null;return (await open()).transaction(ST,mode)}};
 const tx=async(mode,fn)=>{const t=await begin(mode);return new Promise((res,rej)=>{const s=t.objectStore(ST);let out;
-  Promise.resolve(fn(s,v=>{out=v})).catch(rej);t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error||new Error('not saved'))})};
+  Promise.resolve(fn(s,v=>{out=v})).catch(rej);t.oncomplete=()=>res(out);t.onerror=t.onabort=e=>rej(t.error||e.target.error||new Error('not saved'))})};
 /* Two tabs of the site: a screen keeps its data in memory, so saving in one tab would write over what the other saved.
    Every write is announced to the other tabs, and a tab that has read the same note is told (event mosdit-changed). */
 const read=new Set(),bus=window.BroadcastChannel?new BroadcastChannel('mosdit-notes'):null;
 const QUIET=['scope','menu','backup','steps']; // settings of the display, not data
 const told=(uid,name)=>{if(bus&&!QUIET.includes(name))bus.postMessage({uid,name})};
 if(bus)bus.onmessage=e=>{const d=e.data||{};if(d.name==='*'?[...read].some(k=>k.startsWith(d.uid+':')):read.has(d.uid+':'+d.name))dispatchEvent(new CustomEvent('mosdit-changed'))};
-/* Safari cannot keep a Blob in a private window. When it is refused, the bytes themselves are kept, and reading gives a Blob again */
+/* Safari cannot keep a Blob in a private window. There the bytes themselves are kept, and reading gives a Blob again.
+   It is tried once, in a database of its own that is then deleted. Not here: a refused Blob in a step that also deletes leaves the
+   database stuck in Safari, and a Blob that is written and deleted at once can take the place of the next one */
+let kept=null;
+const blobs=()=>kept||(kept=new Promise(res=>{const T=DB+'-try',r=indexedDB.open(T,1);
+  r.onupgradeneeded=()=>r.result.createObjectStore(ST);r.onerror=()=>res(true);
+  r.onsuccess=()=>{const db=r.result,end=v=>{db.close();indexedDB.deleteDatabase(T);res(v)};
+    try{const t=db.transaction(ST,'readwrite');let e=null;t.objectStore(ST).put({blob:new Blob(['x'])},1).onerror=x=>{e=x.target.error};
+      t.oncomplete=()=>end(true);t.onabort=()=>end(!/^(UnknownError|DataCloneError)$/.test((t.error||e||{}).name))}catch(e){end(e.name!=='DataCloneError')}}}));
 const plain=async({blob,...x})=>({...x,buf:await blob.arrayBuffer()});
 const whole=o=>{if(!o||!o.buf)return o;const {buf,...x}=o;return {...x,blob:new Blob([buf],{type:x.mime})}};
 /* all or nothing: removes the ids in gone and writes the rows. strict: a row that belongs to another user stops everything */
-const write=async(rows,gone=[],strict)=>{const go=rows=>tx('readwrite',s=>{for(const id of gone)s.delete(id);
-  for(const o of rows){if(!strict){s.put(o);continue}const r=s.get(o.id);r.onsuccess=()=>{try{if(r.result&&r.result.uid!==o.uid)throw 0;s.put(o)}catch(e){s.transaction.abort()}}}});
-  try{await go(rows)}catch(e){await go(await Promise.all(rows.map(plain)))}};
+const write=async(rows,gone=[],strict)=>{if(rows.length&&!await blobs())rows=await Promise.all(rows.map(plain));
+  await tx('readwrite',s=>{for(const id of gone)s.delete(id);
+  for(const o of rows){if(!strict){s.put(o);continue}const r=s.get(o.id);r.onsuccess=()=>{try{if(r.result&&r.result.uid!==o.uid)throw 0;s.put(o)}catch(e){s.transaction.abort()}}}})};
 /* Going back to 1.42 and forward again. When 1.42 saves the timetable, the absences or the staff, it writes only the fields it
    knows, and what 1.43 added would be gone. So a second note, <name>-more, holds these additions by the id of what they
    belong to. It is always written together with the note, with the same time. After the sign-in heal() finds a note that
@@ -44,7 +52,7 @@ window.LocalFiles={
     const o={id,uid,month:meta.month,type:meta.type,name:meta.name,mime:blob.type||'',size:blob.size,ts:Date.now(),blob};
     await write([o]);return id},
   /* small settings kept the same way (month ''), so they go when the user's files are deleted */
-  async getNote(uid,name){read.add(uid+':'+name);const o=await this.get(uid,'note:'+uid+':'+name);return o?JSON.parse(await o.blob.text()):null},
+  async getNote(uid,name){blobs(); /* asked before there is something to save */ read.add(uid+':'+name);const o=await this.get(uid,'note:'+uid+':'+name);return o?JSON.parse(await o.blob.text()):null},
   async setNote(uid,name,data,more){read.add(uid+':'+name);const x=both(uid,name,data,Date.now(),more);await write(x.rows,x.gone);
     if(window.MosditTrail)MosditTrail.kept(name);told(uid,name)},
   async delNote(uid,name){await write([],['note:'+uid+':'+name,...both(uid,name,null).gone]);told(uid,name)},

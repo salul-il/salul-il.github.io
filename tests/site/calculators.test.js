@@ -259,7 +259,7 @@ const EXAMPLES = {
   },
   async institution(p) {
     /* one institution in the license: its page opens at once, and every subject has a tab */
-    assert.deepEqual((await p.locator('[data-it]').allInnerTexts()).map(x => x.trim()), ['רישוי', 'תקציב', 'שעות', 'הורים', 'ספקים']);
+    assert.deepEqual((await p.locator('[data-it]').evaluateAll(l => l.map(x => x.firstChild.textContent.trim()))), ['רישוי', 'תקציב', 'שעות', 'הורים', 'ספקים']);
   },
   async monthly(p) {
     const r = await p.evaluate(() => {

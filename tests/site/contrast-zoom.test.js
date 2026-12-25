@@ -12,7 +12,7 @@ before(async () => {
 });
 after(async () => { if (S) await S.stop(); });
 
-for (const colorScheme of ['dark', 'light']) test('high contrast, ' + colorScheme, async () => {
+for (const colorScheme of ['dark', 'light']) test('high contrast, ' + colorScheme, { skip: H.BROWSER === 'webkit' && 'Safari has no contrast themes' }, async () => {
   const c = await S.context({ viewport: { width: 1366, height: 900 }, forcedColors: 'active', colorScheme }), p = await S.signIn(c, user), bad = {};
   for (const id of [...SYSTEM, ...await H.topics(p)]) {
     await S.show(p, id);

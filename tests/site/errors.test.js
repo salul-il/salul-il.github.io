@@ -6,7 +6,9 @@ before(async () => { S = await open(); mods = await modules(S.server); }); after
 const rows = async () => (await S.server.root.query('select screen, place, message, hits from public.client_errors order by screen, message')).rows;
 const until = async (n, what) => { for (let i = 0; i < 50 && (await rows()).length < n; i++) await new Promise(r => setTimeout(r, 100)); assert.equal((await rows()).length, n, what); };
 /* the faults of these tests are made on purpose. Anything else in the browser still fails the test */
-const MADE = /Cannot read properties of null \(reading 'x'\)/;
+/* the same fault in the words of each browser, as the site records it: names are replaced by ~ */
+const NULL = { chromium: /^TypeError: Cannot read properties of null \(reading ~\)$/, firefox: /^TypeError: can't access property ~, rec\[~\] is null$/, webkit: /^TypeError: null is not an object/ }[process.env.BROWSER || 'chromium'];
+const MADE = /Cannot read properties of null \(reading 'x'\)|^#cohort: (JSHandle@object$|TypeError: null is not an object)/;
 const wide = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 /* as the browser reports them. A real throw from a test's own code reaches the page as "Script error", without its details */
@@ -24,7 +26,7 @@ test('a screen that throws: a message, a report that is ready to send, and nothi
     assert.match(t, /המסך לא נפתח/); assert.match(t, /שנתונים/); assert.ok(await wide(p) <= 0, 'fits the screen');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/broken-${size.isMobile ? 'phone' : 'computer'}.png` });
     await until(1); const [r] = await rows();
-    assert.equal(r.screen, 'cohort'); assert.match(r.message, /^TypeError: Cannot read properties of null \(reading ~\)$/); assert.doesNotMatch(JSON.stringify(r), /Dana|5000/);
+    assert.equal(r.screen, 'cohort'); assert.match(r.message, NULL); assert.doesNotMatch(JSON.stringify(r), /Dana|5000/);
     await p.click('[data-write]'); await p.waitForSelector('#sfb');
     assert.equal(await p.inputValue('#sft'), 'bug'); assert.match(await p.inputValue('#sfb'), /^תקלה במסך „שנתונים.*”, גרסה [\d.]+/);
     await p.fill('#sfb', await p.inputValue('#sfb') + 'לפתוח את המסך'); await p.click('#sf button'); await p.waitForSelector('.urow');
@@ -43,7 +45,7 @@ test('a fault in the middle of work: a line on top, and what was typed stays', a
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/fault-computer.png` });
   await thrown(p, () => new Error('Dana Cohen owes 5000')); await rejected(p, 'boom דנה');
   await until(3); assert.equal(await p.locator('[data-fault]').count(), 1, 'one line');
-  assert.deepEqual((await rows()).map(r => r.message), ['Error', 'Error', 'TypeError: Cannot read properties of undefined (reading ~)'], 'the text of our own errors is not sent');
+  assert.deepEqual((await rows()).map(r => r.message.replace(/^TypeError: (Cannot read properties of undefined \(reading ~\)|can't access property ~, window\.undefinedThing is undefined|undefined is not an object.*)$/, 'TypeError: of the browser')), ['Error', 'Error', 'TypeError: of the browser'], 'the text of our own errors is not sent');
   await p.click('[data-close]'); assert.equal(await p.locator('[data-fault]').count(), 0);
   /* no network, an extension: not a fault of the site */
   await rejected(p, 'Failed to fetch', 'TypeError'); await p.waitForTimeout(200); assert.equal(await p.locator('[data-fault]').count(), 0); assert.equal((await rows()).length, 3);

@@ -85,6 +85,15 @@ for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
   });
 }
 
+/* Safari left a transaction open after it refused a file in the same step as a deletion, and from then on nothing was read or saved */
+test('without a profile: saving again and again does not get stuck', async () => {
+  const c = await S.context(), p = await S.signIn(c, user);
+  const r = await p.evaluate(async () => { const L = window.LocalFiles, u = await window.Backend.uid(), late = q => Promise.race([q, new Promise(r => setTimeout(r, 4000, 'stuck'))]);
+    for (let i = 0; i < 30; i++) for (const k of ['absence', 'timetable', 'cash']) if (await late(L.setNote(u, k, { v: 1, rows: [], versions: [], accounts: [], n: i })) === 'stuck') return `stuck: ${k}, ${i}`;
+    return late(Promise.all(['absence', 'timetable', 'cash'].map(async k => (await L.getNote(u, k)).n))); });
+  assert.deepEqual(r, [29, 29, 29]); await c.close();
+});
+
 test('without a profile, as in a private window: files and settings are kept until the window closes', async () => {
   const c = await S.context(), p = await S.signIn(c, user);
   await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('#lfl .empty');
