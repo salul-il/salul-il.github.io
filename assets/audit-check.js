@@ -4,7 +4,7 @@
 (function(){
 "use strict";
 const A=window.MOSDIT_AUDIT,flat=A.flat;
-const num=v=>{let s=String(v??'').replace(/[₪,%\s\u200e\u200f]/g,'');if(!s)return 0;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}const n=Number(s);return isFinite(n)?(neg?-n:n):NaN};
+const num=v=>{let s=String(v??'').replace(/[₪,%\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–]/g,'-');if(!s)return 0;let neg=false;if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}const n=Number(s);return isFinite(n)?(neg?-Math.abs(n):n):NaN};
 const isNum=v=>String(v??'').trim()!==''&&!isNaN(num(v));
 const r2=v=>Math.round((v+Number.EPSILON)*100)/100,sum=(L,f)=>r2(L.reduce((a,x)=>a+(f(x)||0),0));
 const bad=t=>({l:'bad',t}),warn=t=>({l:'warn',t});
@@ -44,7 +44,7 @@ function checkFile(id,f,name,no){
   if(f.fmt==='other')out.push(bad('סוג הקובץ לא מתאים. צריך PDF'+(d.both||d.aux?' או Excel.':'.')));
   if(f.fmt==='word')out.push(bad('קובץ Word אינו מסמך חתום. מדפיסים, חותמים וסורקים ל-PDF.'));
   if(f.fmt==='img')out.push(warn('תמונה ולא PDF. התוכן לא נבדק.'));
-  if(f.fmt==='pdf'&&d.aux)out.push(bad('לחישוב צריך את הדוח באקסל או CSV. מ-PDF לא קוראים את הטבלה.'));
+  if(f.fmt==='pdf'&&d.aux&&!d.pdf)out.push(bad('לחישוב צריך את הדוח באקסל או CSV. מ-PDF לא קוראים את הטבלה.'));
   if(f.fmt==='pdf'&&f.blank)out.push(warn(f.text?`${f.blank===1?'עמוד אחד סרוק':f.blank+' עמודים סרוקים'} והתוכן שלהם לא נבדק.`:'הקובץ סרוק ולכן התוכן שלו לא נבדק. צריך לעבור עליו בעין.'));
   if(f.text){const digits=f.text.replace(/[^\d]+/g,' '),n=String(no||'').replace(/\D/g,'');
     if(n&&!d.aux&&f.fmt==='pdf'&&!digits.includes(n)&&!f.blank)out.push(warn('מספר הבעלות לא נמצא במסמך. לוודא שהוא שייך לגוף הזה.'));

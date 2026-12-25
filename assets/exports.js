@@ -150,5 +150,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'לא ניתן לקרוא את הקובץ.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,load,clear,adminForm,finder,bare,strip,csv,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,strip,csv,decode});
 })();

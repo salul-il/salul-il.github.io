@@ -1,0 +1,255 @@
+/* Every calculator, as a person uses it, with an example whose result is known. All the data is invented.
+   The expected numbers were worked out by hand from the rule written next to them, not copied from the screen.
+   A new calculator must be added to EXAMPLES: the last test fails for a topic that has no example.
+   The repository is public, so the scoring of the strength model (strength) is not tested here, only the reading of a file. */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
+let S, C, first, server;
+before(async () => {
+  S = await H.open(); server = S.server; C = await S.context({ acceptDownloads: true });
+  const user = await server.addUser({ modules: await H.modules(server), max_institutions: 3,
+    institutions: [{ code: '123456', name: 'מוסד לדוגמה', amuta: '580000008', amuta_name: 'עמותה לדוגמה' }] });
+  await H.organisation(server, user, ['expenses', 'upkeep']);
+  first = await S.signIn(C, user);
+});
+after(async () => { if (S) await S.stop(); });
+
+const file = (name, rows) => ({ name, mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + rows.map(r => r.map(c => `"${c}"`).join(',')).join('\r\n')) });
+/* a row of a wide file, given only by the places of its filled columns */
+const wide = (n, cells) => Object.assign(Array(n).fill(''), cells);
+/* what the person sees. Direction marks are dropped, and spaces are made regular */
+const text = async (p, s) => (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+/* the result may appear a moment after typing */
+const shows = async (p, s, want, note) => {
+  const ok = v => want instanceof RegExp ? want.test(v) : v === want; let v;
+  for (let i = 0; i < 50; i++) { v = await text(p, s); if (ok(v)) return; await p.waitForTimeout(100); }
+  assert.fail(`${note || s}: expected ${want}, the screen shows "${v}"`);
+};
+
+const EXAMPLES = {
+  async vat(p) {
+    await p.fill('#va', '118'); await p.click('[data-m=ext]');
+    await shows(p, '#vb', '₪100.00', 'VAT of 18% taken out of 118');
+    await p.fill('#po', '50'); await p.fill('#pn', '75'); await shows(p, '#vd', /\+50%/, 'from 50 to 75');
+  },
+  async loan(p) {
+    await p.fill('#lp', '100000'); await p.fill('#lr', '6'); await p.fill('#ln', '12');
+    await shows(p, '#lb', '₪8,606.64', '100000 * 0.005 / (1 - 1.005^-12)');
+    await p.fill('#lr', '0'); await shows(p, '#lb', '₪8,333.33', '100000 / 12');
+  },
+  async dates(p) {                                        // 20.12.2026 is a Sunday, 24.12.2026 a Thursday
+    await p.fill('#da', '2026-12-20'); await p.fill('#db', '2026-12-27'); await p.fill('#dc', '2026-12-24');
+    await p.selectOption('#dk', 'w'); await p.fill('#dn', '1');
+    await shows(p, '#dbg', '7 ימים'); await shows(p, '#dd', /\(א׳–ה׳\) 5 /, 'Sunday to Thursday');
+    await shows(p, '#dd', /27/, 'the workday after a Thursday is Sunday the 27th');
+  },
+  async ids(p) {
+    /* 123456782: 1+4+3+8+5+(12→3)+7+(16→7)+2 = 40, a multiple of 10. With 9 at the end it is 47 */
+    await p.fill('#vn', '123456782'); await shows(p, '#vr', 'תקין'); await p.fill('#vn', '123456789'); await shows(p, '#vr', 'לא תקין');
+  },
+  async cohort(p) {                                       // school year 2026/27: first grade is born in 2020
+    assert.equal(await p.inputValue('#sy'), '2027');
+    const rows = await p.$$eval('#ct tr', x => x.map(r => [...r.cells].map(c => c.textContent)));
+    for (const [grade, year] of [['גן חובה', '2021'], ['א', '2020'], ['יב', '2009']]) assert.equal(rows.find(r => r[0] === grade)[1], year, grade);
+  },
+  async salary(p) {
+    /* employee 10+4+5+6+2.5 = 27.5%, employer 7.5+6.5+8.33+7.5 = 29.83% */
+    for (const [k, v] of Object.entries({ gr: 10000, 'e-tax': 10, 'e-ni': 4, 'e-health': 5, 'e-pen': 6, 'e-edu': 2.5, 'r-ni': 7.5, 'r-pen': 6.5, 'r-sev': 8.33, 'r-edu': 7.5 })) await p.fill('#' + k, String(v));
+    await shows(p, '#nb', '₪7,250.00', 'net'); await shows(p, '#ndl', /12,983/, 'cost to the employer');
+  },
+  async staff(p) {
+    await p.fill('[data-i="0"][data-c=h]', '12'); await p.fill('[data-i="0"][data-c=s]', '0.5'); await p.selectOption('[data-i="0"][data-c=r]', 'עוז');
+    await p.fill('[data-i="1"][data-c=h]', '18'); await p.fill('[data-i="1"][data-c=s]', '0.75');
+    await shows(p, '#sbig', '12 ש״ש');
+    await p.selectOption('[data-i="1"][data-c=r]', 'אופק יסודי'); await shows(p, '#sdl', /חריגה כרגע כן, 0\.08/, 'the lower ceiling of Ofek Hadash');
+  },
+  async budget(p) {
+    const row = o => wide(21, o);
+    await p.setInputFiles('#bs', file('SACAL_9_2026.csv', [row({ 0: 'h' }), row({ 10: '01/09/2026', 11: 'א', 12: '1', 15: 30, 16: 1.5, 17: 100, 20: 4500 }),
+      row({ 10: '01/09/2026', 11: 'ב', 12: '1', 15: 20, 16: 2, 17: 100, 20: 4000 }), row({ 10: '01/08/2026', 11: 'ב', 12: '1', 15: 20, 16: 2, 17: 100, 20: 777 })]));
+    await shows(p, '#btot', /8,500/, 'only the chosen month: 4500 + 4000');
+    await p.setInputFiles('#bm', file('MUCARIM_9_2026.csv', [row({ 0: 'h' }), row({ 1: '01/09/2026', 6: 35, 8: 'רכיב א', 11: 1, 13: 1000, 14: 1000 }), row({ 1: '01/09/2026', 6: 99, 8: 'רכיב ב', 11: 1, 13: 500, 14: 500 })]));
+    await shows(p, '#btot', '₪10,000', 'both files: 8500 + 1500');
+    await p.fill('[data-h="א|1"]', '3');
+    await shows(p, '#btot', '₪14,929', 'first class doubles to 9000; component א follows the hours, 1000 * (3+2)/(1.5+2)');
+    await shows(p, '#bctl', /הפרש 0/, 'the control line');
+  },
+  async mitar(p) {
+    const row = (m, topic, paid) => [m, '02/2026', '1', topic, '0', paid, paid];
+    await p.setInputFiles('#mf', file('mitar.csv', [['חודש תחולה', 'חודש חישוב', 'סמל מוטב', 'תאור נושא', 'סך הכל מגיע', 'שולם', 'יתרת ביצוע החודש'],
+      row('01/2026', 'שרתים', 40), row('02/2026', 'סייעות כיתתיות', 100), row('02/2026', 'נושא חדש', 5), row('12/2025', 'שרתים', 9)]));
+    await shows(p, '#mbig', '₪145', '40 + 100 + 5, without the previous year');
+    await shows(p, '#mdl', /מוכרים ₪100 שירותים ₪40 לא מסווג ₪5/);
+    await p.selectOption('[data-k="נושא חדש"]', 'מוכרים'); await shows(p, '#mdl', /מוכרים ₪105/, 'after the person classified the new topic');
+  },
+  async tln(p) {
+    /* 5% on top of the tuition for a school funded at 75%: 8000 * 5 / 40 */
+    await p.fill('#tr', '8000'); await p.fill('#tpc', '75'); await shows(p, '#trent', /₪1,000/);
+    /* first grade, five days of 08:00-15:00 = 35 hours, 30 budgeted. 2 hours at 326 (up to 24 pupils) = 652, for 20 pupils */
+    for (let d = 0; d < 5; d++) await p.fill(`[data-i="0"][data-e="${d}"]`, '15:00');
+    for (const [k, v] of [['reg', 2], ['p', 20], ['c', 1]]) await p.fill(`[data-i="0"][data-k="${k}"]`, String(v));
+    await shows(p, '#tb', '₪13,040');
+  },
+  async vacation(p) {
+    /* 22-30.4.2027: 9 days with one Saturday (24) and the first and last day of Passover (22, 28).
+       2 classes with 40 hours + 5 of preparation, at 100 an hour */
+    await p.fill('#vrate', '100'); await p.fill('[data-tc="0"]', '2'); await p.fill('[data-k=from]', '2027-04-22'); await p.fill('[data-k=to]', '2027-04-30');
+    await p.fill('[data-v="0"][data-t="0"][data-u=basic]', '40'); await p.fill('[data-v="0"][data-t="0"][data-u=prep]', '5');
+    await shows(p, '#vtot', '₪9,000'); await shows(p, '#vdl', /ימי פעילות 6 /);
+  },
+  async ofek(p) {
+    await p.click('[data-ot=promo]'); await p.selectOption('#pg', '2'); await p.fill('#pd', '2025-09-01'); await p.fill('#ph', '100');
+    await shows(p, '#pb', 'דרגה 3'); await shows(p, '#px', /נדרשים בדרגה 30 .*נדרשות 120 .*שחסרות 20 /, '30 months and 120 hours');
+  },
+  async strength(p) {
+    /* reading of a trial balance only: which field each account goes to */
+    await p.setInputFiles('#tf', file('trial.csv', [['קוד מיון', 'שם מיון', 'חשבון', 'שם חשבון', 'חובה', 'זכות'], ['1', 'מזומנים', '1001', 'בנק דוגמה', '100000', ''],
+      ['3', 'ספקים', '3001', 'ספק דוגמה', '', '20000'], ['5', 'הכנסות', '5001', 'משרד החינוך שכל', '', '300000'], ['5', 'הכנסות', '5002', 'תרומות', '', '40000'],
+      ['6', 'עלות הפעילות', '6001', 'משכורות', '250000', ''], ['6', 'עלות הפעילות', '6002', 'בלבול', '10000', '']]));
+    await shows(p, '#ts', /נקלטו 6 חשבונות/);
+    const f = await p.$$eval('[data-y=cur][data-a]', x => Object.fromEntries(x.filter(e => e.value).map(e => [e.dataset.k, +e.value])));
+    assert.deepEqual(f, { cash: 100000, suppliers: 20000, inc_moe: 300000, inc_don: 40000, ex_teach: 250000 });
+    await p.click('#fgo'); await shows(p, '#fb', '—', 'no score while an account has no place');
+  },
+  async custom(p) {
+    /* the form opens with an example: 160 hours * 85 * 1.10 */
+    await shows(p, '#pv', /14,960/); await p.fill('#nfo', 'hours*'); await shows(p, '#pv', '—', 'a broken formula');
+    await p.fill('#nfo', 'hours>100 ? 5 : 6'); await shows(p, '#pv', /5/, 'a condition');
+  },
+  async orgbudget(p) {
+    await p.fill('#oi', 'מוסד לדוגמה'); await p.fill('#oy', 'תשפ״ז'); await p.click('#on [type=submit], #on button');
+    await p.fill('[data-o=frame]', '100000'); await p.fill('[data-o="parts.0.amount"]', '20000'); await p.fill('[data-o="parts.1.amount"]', '30000');
+    await shows(p, '#ol', /50,000/, 'nothing spent yet'); await shows(p, '#od', /עוד לא חולק ₪50,000/, '100000 - 50000');
+    await p.selectOption('#oap', { index: 0 }); await p.click('#oa button');
+    const plan = p.locator('[data-o$=".plan"]'), actual = p.locator('[data-o$=".actual"]');
+    await plan.nth(0).fill('3000'); await actual.nth(0).fill('3500'); await plan.nth(1).fill('1000');
+    await shows(p, '#ol', /45,500/, '50000 less 3500 that was spent and 1000 that is only planned');
+  },
+  async payments(p) {
+    await p.waitForSelector('#sf');
+    const r = await p.evaluate(() => {
+      const B = window.MosditBanks, row = (bank, agorot) => ({ bank, branch: '600', account: '000123456', id: '123456782', name: 'ספק לדוגמה', agorot, ref: '1' });
+      const f = window.Masav.build({ inst: '12345678', sender: '12345', name: 'מוסד לדוגמה', payDate: '2027-01-10', created: '2026-12-24', from: '2027-01', to: '2027-01', rows: [row('12', 125050), row('10', 1)] });
+      const cut = f.data.slice(); cut[130 + 73] ^= 1;       // one digit of one amount
+      return { codes: ['12', 'בנק הפועלים', 'לאומי', 'אין כזה'].map(B.code), bad: B.check({ bank: 99, branch: 1, account: 12345 }).errors.length > 0,
+        agorot: ['1,234.50', '0', '-5', '1.005'].map(window.MosditPayments.agorot), length: f.data.length, total: f.total, count: f.count,
+        amount: f.lines[2].slice(61, 74), order: f.lines[1].slice(17, 19), changed: window.Masav.read(cut).errors.length > 0 };
+    });
+    assert.deepEqual(r, { codes: [12, 12, 10, NaN], bad: true, agorot: [123450, NaN, NaN, NaN], length: 5 * 130, total: 125051, count: 2, amount: '0000000125050', order: '10', changed: true });
+  },
+  async cash(p) {
+    const r = await p.evaluate(() => {
+      const C = window.MosditCash, line = { dir: 'out', kind: 'exp', amount: 10, freq: 'm', day: 31, from: '', to: '' };
+      const x = C.run(100, '2026-12-24', [{ date: '2026-12-30', net: 50, kind: 'inc' }, { date: '2026-12-30', net: -170, kind: 'exp' }, { date: '2027-01-02', net: 60, kind: 'inc' }, { date: '2027-03-01', net: 9, kind: 'inc' }], '2027-01-31');
+      return { dates: C.dates(line, '2027-01-30', '2027-04-29'), school: C.endOf('school', '2026-12-24'), close: x.close, low: x.low };
+    });
+    /* on the same day the payment is counted first: 100 - 170 = -70 at the lowest, + 50 + 60 = 40. March is after the forecast */
+    assert.deepEqual(r, { dates: ['2027-01-31', '2027-02-28', '2027-03-31'], school: '2027-08-31', close: 40, low: { bal: -70, date: '2026-12-30' } });
+  },
+  async parents(p) {
+    const r = await p.evaluate(() => {
+      const set = { kids: [{ id: 'k', name: 'דוגמה', cls: 'ז1' }], charges: [{ id: 'c', ag: 1000, due: '2026-10-31', n: 3, cls: '' }], over: {},
+        pays: [{ kid: 'k', date: '2026-11-01', ag: 400, c: '' }, { kid: 'k', date: '2027-01-05', ag: 300, c: '' }] };
+      const a = window.MosditParents.account(set, set.kids[0], '2026-12-24');
+      return [a.total, a.paid, a.open, a.wait, a.list.map(d => [d.date, d.ag])];
+    });
+    /* 1000 in three payments, 400 paid, 300 in a cheque for next month */
+    assert.deepEqual(r, [1000, 400, 600, 300, [['2026-10-31', 334], ['2026-11-30', 333], ['2026-12-31', 333]]]);
+  },
+  async students(p) {
+    const r = await p.evaluate(() => [['י1', 'י״א 2', '1001', '10/2', 'אא'].map(x => { const k = window.MosditStudents.klass(x); return k ? k.g + '/' + k.p : null; }),
+      ['123456782', '123456789', 'AB12345', ''].map(x => window.MosditStudents.ident(x).kind)]);
+    assert.deepEqual(r, [['10/1', '11/2', '10/1', '10/2', null], ['id', 'bad', 'pass', 'none']]);
+    /* three pupils in class 11/1, where the ministry funds two at 1000 each: one more may be funded */
+    await p.setInputFiles('#sx', file('list.csv', [['מספר זהות', 'שם משפחה', 'שם פרטי', 'כיתה', 'תאריך כניסה'],
+      ...['123456782', '000000018', '000000026'].map((id, i) => [id, 'דוגמה', 'תלמיד ' + i, 'יא1', '1.9.2026'])]));
+    await p.click('#iy'); await p.waitForSelector('#sl table'); await p.click('[data-st=fund]');
+    await p.fill('[data-mn="11|1"]', '2'); await p.press('[data-mn="11|1"]', 'Tab'); await p.fill('[data-mr="11|1"]', '1000'); await p.press('[data-mr="11|1"]', 'Tab');
+    await shows(p, '#main .res', /₪1,000/);
+  },
+  async people(p) {
+    const r = await p.evaluate(() => { const C = window.MosditContrib, x = C.calc({ gross: 10000, rates: C.rates('teach'), status: 'reg' }); return [x.pen, x.edu, x.ni, x.health, x.er, x.cost]; });
+    /* 2026: 7703 at the reduced rate and 2297 at the full one. ni 80.11+160.79, health 248.81+118.75, employer 347.41+174.57.
+       Severance of teachers is 6.224%: pension 750, severance 622.40, study fund 840, so the employer pays 2734.38 */
+    assert.deepEqual(r, [700, 420, 240.9, 367.56, 2734.38, 12734.38]);
+  },
+  async timetable(p) {
+    const r = await p.evaluate(() => {
+      const T = window.MosditTimetable, d = T.newData(), v = d.versions[0], who = id => ({ id, name: 'עובד ' + id, table: '-1', base: '', others: '', roles: [], bagrut: [] });
+      v.staff = [who('a'), who('b')]; v.classes = [{ id: 'c', name: 'ז1' }];
+      v.slots = { 'a|0|1': { t: 'front', c: 'c', b: 'חשבון' }, 'b|0|1': { t: 'front', c: 'c', b: '' }, 'a|0|2': { t: 'stay', c: '', b: '' }, 'a|5|1': { t: 'stay', c: '', b: '' } };
+      const x = T.planOf(v, v.staff[0], Number);
+      return [T.slotsOf(v).length, T.clashes(v).length, x.front, x.stay];
+    });
+    assert.deepEqual(r, [3, 1, 1, 1], 'Friday has no hours, and two teachers share one hour of the class');
+  },
+  async audit(p) {
+    const r = await p.evaluate(() => Object.values(window.MOSDIT_AUDIT.TYPES).map(t => [...t.docs, ...t.opt].every(d => window.MOSDIT_AUDIT.DOCS[d]) && new Set(t.docs).size === t.docs.length));
+    assert.ok(r.length && r.every(Boolean), 'every list names documents that exist, each once');
+    await p.fill('#aun', 'עמותה לדוגמה'); await p.fill('#auno', '580000009'); await p.click('#aunew [type=submit]'); assert.equal(await p.locator('#aunew').count(), 1, 'a wrong number is refused');
+    await p.fill('#auno', '580000008'); await p.click('#aunew [type=submit]'); await p.waitForSelector('#aufs');
+  },
+  async docs(p) {
+    /* saved to the database, for the user's own institution, and there after a reload */
+    const pick = async () => { for (const b of await p.locator('#main .seg button').all()) { if (await p.locator('[data-s=license]').count()) return; await b.click(); } };
+    await pick(); await p.selectOption('[data-s=license]', 'have');
+    await assert.doesNotReject(async () => { for (let i = 0; ; i++) { if ((await server.root.query("select 1 from public.items where kind='docs' and key='docs-123456'")).rowCount) return; if (i > 50) throw new Error('not saved'); await p.waitForTimeout(100); } });
+    await p.reload(); await p.waitForSelector('#main .seg button'); await pick(); assert.equal(await p.inputValue('[data-s=license]'), 'have');
+  },
+  async scenarios(p) {
+    const r = await p.evaluate(() => {
+      const S = window.MosditScenarios, s = S.scenario('דוגמה'); s.stu[0] = '-20'; s.sal[0] = '10';
+      return S.run({ students: '100', per: '1,000', other: '', salary: '80000', each: '100', fixed: '5000' }, s).map(y => [y.students, y.income, y.salary, y.other, y.left, y.need, y.sum]);
+    });
+    /* today: 100000 - 80000 - (10000 + 5000) = 5000. Then 20 leave and salaries rise 10%: 80000 - 88000 - 13000 = -21000 a year,
+       and 21000 / (1000 - 100) = 23.3, so 24 more pupils would balance it */
+    const year = [80, 80000, 88000, 13000, -21000, 24];
+    assert.deepEqual(r.map(y => y.slice(0, 6)), [[100, 100000, 80000, 15000, 5000, 0], year, year, year]);
+    assert.deepEqual(r.slice(1).map(y => y[6]), [-21000, -42000, -63000], 'added up over the years');
+  },
+  async absence(p) {
+    const r = await p.evaluate(() => {
+      const T = window.MosditTimetable.newData(), v = T.versions[0], A = window.MosditAbsence.fresh(), who = id => ({ id, name: 'עובד ' + id, table: '-1', base: '', others: '', roles: [], bagrut: [] });
+      v.from = '2026-09-01'; v.to = '2027-08-31'; v.staff = ['a', 'b', 'c'].map(who); v.classes = [{ id: 'z', name: 'ז1' }];
+      const front = { t: 'front', c: 'z', b: '' }, stay = { t: 'stay', c: '', b: '' };
+      v.slots = { 'a|0|1': front, 'a|0|2': front, 'a|0|3': stay, 'b|0|1': stay, 'b|0|3': front, 'c|1|1': front };
+      A.rows.push({ id: 'r', who: 'a', from: '2026-12-27', to: '2026-12-27', type: 'sick' });
+      const K = window.MosditAbsence.book(T, A), need = K.lessons('2026-12-27').filter(l => l.need).map(l => l.h);
+      A.covers['r|2026-12-27|1'] = { by: 'b', st: 'stay' };
+      const m = window.MosditAbsence.book(T, A).month('2026-12'), x = m.staff.a, y = m.staff.b;
+      return [need, x.full, x.front, x.stay, y.onstay, m.open];
+    });
+    /* Sunday 27.12.2026: two lessons need a stand-in and the preparation hour does not. One is taken by b, in a preparation hour of b */
+    assert.deepEqual(r, [[1, 2], 1, 2, 1, 1, 1]);
+  },
+  async monthly(p) {
+    const r = await p.evaluate(() => {
+      const M = window.MosditMonthly, part = (name, budget, left) => ({ name, budget, left });
+      return [M.share(part('', 1000, 250)), M.share(part('', 0, 0)), M.decisions({ body: { one: true }, bud: [{ name: 'דוגמה', parts: [part('אחזקה', 1000, -100), part('ציוד', 1000, 400)], over: 0 }], tasks: [], late: 0 }, v => '₪' + v, d => d).map(d => [d.now, d.t])];
+    });
+    /* 750 of 1000 is 75%. Only the part that passed its budget needs a decision */
+    assert.deepEqual(r, [75, null, [[1, 'אחזקה: חריגה של ₪100 מהתקציב. לאשר תוספת או לצמצם.']]]);
+  },
+  async expenses(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },
+  async upkeep(p) { await p.waitForSelector('#main button'); assert.doesNotMatch(await text(p, '#main'), /לא כלול/); },
+};
+
+for (const [id, run] of Object.entries(EXAMPLES)) test('example: ' + id, async () => {
+  const p = await C.newPage();
+  try { await p.goto(S.HOME + '#' + (id === 'custom' ? 'new-topic' : id)); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
+});
+
+test('a saved calculation is kept, opens again, and can be deleted', async () => {
+  const p = await C.newPage(); await p.goto(S.HOME + '#loan'); await p.waitForSelector('#lp');
+  await p.fill('#lp', '100000'); await p.fill('#lr', '6'); await p.fill('#ln', '12'); await p.locator('#main .res button').first().click();
+  await p.waitForSelector('.hist [data-open]'); await p.reload(); await p.waitForSelector('.hist [data-open]');
+  await p.fill('#lp', '1'); await p.click('.hist [data-open]'); await shows(p, '#lb', '₪8,606.64');
+  await p.click('.hist [data-del]'); await p.getByRole('button', { name: /^(מחיקה|כן)/ }).last().click();
+  await p.waitForSelector('.hist [data-open]', { state: 'detached' }); await p.close();
+});
+
+test('every calculator in the menu has an example', async () => {
+  const missing = (await H.topics(first)).filter(id => !EXAMPLES[id] && !id.startsWith('t-'));
+  assert.deepEqual(missing, [], 'add an example with a known result to EXAMPLES in tests/site/calculators.test.js');
+});
+test('no errors, and no request to another site', () => S.clean());

@@ -15,6 +15,7 @@ build(){
   for f in activity-log audit-log privacy account-data support client-errors add-modules join-details orgs export-control setup-request site-content docs-vault requests signins mail-in license-packages weekly-mail; do run -f "supabase/$f.sql" >/dev/null; done
 }
 build
+[ "${1:-}" != --keep ] || { echo "Built $DB"; exit 0; }   # only build it, for the browser tests in tests/site
 build   # every file must be safe to run again
 for t in isolation secrets errors together exports setup-request content docs signins keepalive mail packages weekly; do run -f "supabase/tests/$t.sql"; done
 psql -qX -d postgres -c "drop database $DB"
