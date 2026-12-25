@@ -46,6 +46,49 @@ function build(E,p){
   B.push({sign:['תאריך: '+(show(p.given)||LINE),'חתימת המעסיק: '+LINE]});
   return {blocks:B,missing:[...new Set(missing)]}}
 
+/* ---------- a change in the terms (section 3 of the law) ---------- */
+/* items: the terms of the notice one by one, {k, l: label, v: text, f: the fields it is made of}. Details that the worker gives (name, number,
+   address) are not terms. A pay component is known by its name; two with the same name are told apart by their order. */
+const LAW={t:'סעיף 3 לחוק הודעה לעובד',u:'https://www.efraty.com/?p=963',d:'נבדק 25.12.2026'};
+const FIELDS={text:['rank','grade','sen','pfund','efund','scope','gross','duties','boss','basisx','dayh','weekh','rest'],date:['start','end','pfrom','efrom'],emp:['name','num','addr','union','unionaddr']};
+const payKeys=L=>{const n={};return L.map(x=>{const k=x.name.trim()||'רכיב בלי שם';n[k]=(n[k]||0)+1;return 'pay:'+k+(n[k]>1?` (${n[k]})`:'')})};
+function items(E,p){
+  const I=[],a=(k,l,v,f)=>I.push({k,l,v:String(v||'').trim(),f:f||[k]}),per=v=>String(v??'').trim()===''?'':+v+'%',hours=v=>v?v+' שעות':'';
+  a('e.name','שם המעסיק',E.name);a('e.num','מספר התאגיד של המעסיק',E.num);a('e.addr','מען המעסיק',E.addr);
+  a('start','תאריך תחילת העבודה',show(p.start));a('term','תקופת החוזה',p.fixed?`תקופה קצובה${p.end?', עד '+show(p.end):''}`:'תקופה שאינה קצובה',['fixed','end']);
+  a('duties','תפקידים עיקריים',p.duties);a('boss','הממונה הישיר',p.boss);
+  a('basis','הבסיס שלפיו משולם השכר',p.basis==='other'?p.basisx:(BASIS.find(x=>x[0]===p.basis)||BASIS[0])[1],['basis','basisx']);
+  a('rank','דירוג, דרגה וותק',[p.rank,p.grade&&'דרגה '+p.grade,p.sen&&'ותק '+p.sen].filter(Boolean).join(', '),['rank','grade','sen']);
+  a('gross','השכר הקבוע, ברוטו לחודש',money(p.gross)||p.gross);a('scope','היקף המשרה',per(p.scope));
+  const K=payKeys(p.pays);p.pays.forEach((x,i)=>a(K[i],'רכיב שכר: '+K[i].slice(4),[money(x.amount)||x.amount,x.var?'לא קבוע':'קבוע',x.when&&'מועד התשלום: '+x.when].filter(Boolean).join(', ')));
+  a('dayh','אורך יום העבודה הרגיל',hours(p.dayh));a('weekh','אורך שבוע העבודה הרגיל',hours(p.weekh));a('rest','יום המנוחה השבועי',p.rest);
+  const soc=(n,fund,from,w,R)=>{a(fund,n+': הגוף המקבל',p[fund]);a(fund+'%',n+': אחוזי ההפרשה',[w,...R].some(x=>+p.r[x[0]])?[w,...R].map(x=>`${x[1]} ${per(p.r[x[0]])||'0%'}`).join(', '):'',[w,...R].map(x=>'r.'+x[0]));a(from,n+': תחילת ההפרשה',show(p[from]))};
+  soc('פנסיה','pfund','pfrom',['pen','עובד'],[['rpen','מעסיק'],['sev','פיצויים']]);soc('קרן השתלמות','efund','efrom',['edu','עובד'],[['redu','מעסיק']]);
+  a('union','ארגון העובדים, אם חל הסכם קיבוצי',[E.union,E.union&&E.unionaddr].filter(Boolean).join(', '),['e.union','e.unionaddr']);
+  return I}
+/* the terms as they were handed over: a copy of the fields, never the text, so that a new wording is not a change in the terms */
+function snap(E,p,on){const q={fixed:!!p.fixed,basis:p.basis,r:{...p.r},pays:p.pays.map(x=>({...x}))},e={};for(const k of [...FIELDS.text,...FIELDS.date])q[k]=p[k]||'';for(const k of FIELDS.emp)e[k]=E[k]||'';return {on,p:q,e}}
+/* what differs between what was handed over (s) and today: [{k, l, was, now}] */
+function diff(s,E,p){const old=items(s.e,s.p),now=items(E,p),O=new Map(old.map(x=>[x.k,x])),N=new Set(now.map(x=>x.k)),L=[];
+  for(const x of now){const o=O.get(x.k);if(!o)L.push({k:x.k,l:x.l,was:'לא שולם',now:x.v||LINE});else if(o.v!==x.v)L.push({k:x.k,l:x.l,was:o.v||'לא נרשם',now:x.v||(x.k.startsWith('pay:')?LINE:'לא רשום')})}
+  for(const o of old)if(!N.has(o.k))L.push({k:o.k,l:o.l,was:o.v||LINE,now:'לא משולם עוד'});return L}
+/* after a notice of a change: today's terms, except for the changes that were left out of it. Those are still to be told */
+function told(s,E,p,on,skip){const n=snap(E,p,on),F=new Map([...items(s.e,s.p),...items(E,p)].map(x=>[x.k,x.f])),pays=[];
+  for(const k of skip){if(k.startsWith('pay:')){pays.push(k);continue}for(const f of F.get(k)||[]){const [a,b]=f.split('.');if(!b)n.p[a]=s.p[a];else if(a==='e')n.e[b]=s.e[b];else n.p.r[b]=s.p.r[b]}}
+  if(pays.length){const A=payKeys(s.p.pays),B=payKeys(n.p.pays);n.p.pays=n.p.pays.filter((x,i)=>!pays.includes(B[i])).concat(s.p.pays.filter((x,i)=>pays.includes(A[i])))}
+  return n}
+/* the document. rows: [{l, was, now}]. o.on: the day of the earlier notice, o.from: when the change begins, o.given: the date on this one */
+function change(E,p,rows,o){
+  const missing=[],B=[],need=(v,n)=>{if(!String(v??'').trim())missing.push(n);return or(v)};
+  B.push({title:'הודעה לעובד על שינוי בתנאי העבודה'},{c:'לפי סעיף 3 לחוק הודעה לעובד ולמועמד לעבודה (תנאי עבודה והליכי מיון וקבלה לעבודה), התשס״ב-2002'},{h:'1. המעסיק והעובד'},
+    {head:['','שם','מספר מזהה'],rows:[['המעסיק',need(E.name,'שם המעסיק'),need(E.num,'מספר התאגיד של המעסיק')],['העובד',need(p.name,'שם העובד'),need(p.idn,'מספר הזהות של העובד')]]},
+    {h:'2. מה השתנה'},{p:'השינוי חל מיום: '+need(show(o.from),'תאריך תחילת השינוי')},
+    {head:['הפרט','לפני השינוי','אחרי השינוי'],rows:rows.length?rows.map(x=>[x.l,or(x.was),or(x.now)]):[[LINE,LINE,LINE]]});
+  if(!rows.length)missing.push('מה השתנה');if(rows.some(x=>!String(x.was).trim()))missing.push('מה היה לפני השינוי');
+  B.push({p:`הודעה זו מתייחסת רק לפרטים שבטבלה, ומצטרפת להודעה על תנאי העבודה${o.on?' מיום '+show(o.on):' שנמסרה לעובד'}.`},
+    {p:'הודעה זו אינה הסכם עבודה, אלא הודעת המעסיק על השינוי. אין באמור בה כדי לגרוע מכל זכות המוקנית לעובד מכוח כל דין, צו הרחבה, הסכם קיבוצי או חוזה עבודה.'},{sign:['תאריך: '+(show(o.given)||LINE),'חתימת המעסיק: '+LINE]});
+  return {blocks:B,missing}}
+
 /* ---------- on the screen ---------- */
 const html=(B,esc)=>B.map(b=>b.title?`<h2 class="nt">${esc(b.title)}</h2>`:b.c?`<p class="nc">${esc(b.c)}</p>`:b.h?`<h3>${esc(b.h)}</h3>`:b.p?`<p>${esc(b.p)}</p>`:b.sign?`<p class="ns">${b.sign.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:
   `<div class="scroll"><table><thead><tr>${b.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('');
@@ -63,5 +106,5 @@ const docx=(B,wide)=>window.MosditSheet.zip([
   ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
   ['word/document.xml',docXml(B,wide)]],'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-window.MosditNotice={FORM,BASIS,build,html,docx,due,money,show};
+window.MosditNotice={FORM,LAW,FIELDS,BASIS,build,items,snap,diff,told,change,html,docx,due,money,show};
 })();
