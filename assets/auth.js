@@ -102,7 +102,7 @@ function lock(view){
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
   show(view);
 }
-let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false,setupOf='';
+let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false,setupOf='',openFor='';
 async function unlock(){
   MosditSetup.reset();
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
@@ -125,7 +125,9 @@ async function doEvaluate(){
   if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login');return}
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(entered()&&idle(IDLE_MIN))return expire();
-  /* another account signed in from another tab: what was typed in the wizard belongs to the one before */
+  /* another account signed in from another tab: every screen closes with what it holds, and opens again for the new account */
+  if(started&&openFor!==s.user.id){joinSent=setupLater=false;MosditMembers.signedOut();lock('login')}
+  /* the same for the wizard: what was typed in it belongs to the one before */
   if(setupOf!==s.user.id){setupOf=s.user.id;if(!$('#v-setup').hidden)lock('login')}
   span=Backend.sessionSpan(s);
   if(capLeft()<=0)return expireCap();
@@ -190,7 +192,7 @@ async function doEvaluate(){
   }
   isAdmin=pr.role==='admin';profile=pr;
   $('#adminLink').hidden=!isAdmin;
-  await unlock();
+  openFor=s.user.id;await unlock();
   if(isAdmin){MosditLater.run(()=>{if(!isAdmin)return;MosditSignins.checkin();MosditAdmin.refreshBadge();MosditAccountData.adminBadge()})}
 }
 

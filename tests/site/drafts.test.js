@@ -131,4 +131,14 @@ test('signing out removes everything, and another user in the same tab gets noth
   assert.equal(await q.inputValue('#gr'), ''); assert.equal(await stored(q), null);
 });
 
+test('another account signed in from another tab, without a sign-out: nothing of the first one stays on the screen', async () => {
+  const mods = await H.modules(S.server), one = await S.server.addUser({ modules: mods }), two = await S.server.addUser({ modules: mods });
+  await S.server.root.query("insert into public.items(user_id,key,kind,data,ts) values ($1,'c1','calc','{\"topic\":\"vat\",\"label\":\"חישוב של הראשון\",\"value\":\"5\"}',1)", [one.id]);
+  const c = await S.context({ realClock: true }), p = await S.signIn(c, one), other = await S.signIn(await S.context({ realClock: true }), two);
+  await S.show(p, 'dashboard'); assert.ok(await p.getByText('חישוב של הראשון').count());
+  const pass = await other.evaluate(() => Object.entries(localStorage).filter(x => /^sb-/.test(x[0])));
+  const tab = await c.newPage(); await tab.goto(S.HOME); await S.loaded(tab); await tab.evaluate(l => l.forEach(([k, v]) => localStorage.setItem(k, v)), pass);
+  await p.waitForFunction(m => document.querySelector('#whoName').textContent === m && !document.querySelector('#app').hidden && document.querySelector('#main h1'), two.email);
+  assert.equal(await p.getByText('חישוב של הראשון').count(), 0);
+});
 test('no errors, and no request to another site', () => S.clean());
