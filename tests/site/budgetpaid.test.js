@@ -84,7 +84,7 @@ test('a closed year is not changed', async () => {
 
 test('another name: the institution is chosen once', async () => {
   await set(budget({ name: 'שם אחר לדוגמה' })); await open(); const s = p.locator('[data-pg]'); assert.ok(await s.isVisible()); assert.equal(await p.locator('[data-pr]').count(), 0);
-  await s.selectOption({ label: A }); assert.equal(await p.locator('[data-pr]').count(), 3); await kept(); await open(); assert.equal(await p.locator('[data-pr]').count(), 3);
+  await s.selectOption({ label: A }); await p.waitForSelector('[data-pr]'); assert.equal(await p.locator('[data-pr]').count(), 3); await kept(); await open(); assert.equal(await p.locator('[data-pr]').count(), 3);
 });
 
 test('on a phone, and with everything a screen reader needs', async () => {
