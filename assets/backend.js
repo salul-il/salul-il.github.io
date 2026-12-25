@@ -4,8 +4,13 @@
 "use strict";
 const C=window.MOSDIT_CONFIG||{};
 const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supabaseUrl));
+/* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
+   clock is an hour ahead every session looked expired, and new ones were asked for without end. */
+const bySeconds=async(url,o)=>{const r=await fetch(url,o);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
+  const b=await r.clone().json().catch(()=>null);if(!b||!b.access_token||!b.expires_in||!b.expires_at)return r;
+  delete b.expires_at;return new Response(JSON.stringify(b),{status:r.status,headers:r.headers})};
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{
-  auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+  auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:bySeconds}
 }):null;
 const redirect=location.origin+location.pathname;
 const chk=e=>{if(e){if(window.MosditErrors)window.MosditErrors.server(e);throw e}};

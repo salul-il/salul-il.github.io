@@ -34,8 +34,8 @@ function notes(r,rows,today){
   /* The next application is for the school year after the coming 31 August (a deadline that has passed moves to the year after). */
   if(src){const a=today.slice(5)<=t.apply?+today.slice(0,4):+today.slice(0,4)+1;
     if(a+1>src.ends)out.push(`הרשימה לפי הנוהל לשנת הלימודים ${src.ends-1}/${src.ends}, האחרון שנמצא. לפני הגשת בקשה לשנה שאחריה יש לבדוק אם פורסם נוהל חדש.`)}
-  if(t.yearly&&lic.s==='have'&&lic.x){const by1=y+'-'+t.apply,by2=y+'-'+t.yearly;
-    if(lic.x<=up)out.push(today<=by1?`הרישיון מסתיים ב-${show(lic.x)}. לפי הנוהל מגישים בקשה לחידוש עד ${show(by1)}.`:`הרישיון מסתיים ב-${show(lic.x)}, והמועד להגשת הבקשה לפי הנוהל (${show(by1)}) עבר.`);
+  if(t.yearly&&lic.s==='have'&&lic.x){const by1=y+'-'+t.apply,by2=y+'-'+t.yearly,end=lic.x<today?'הסתיים':'מסתיים';
+    if(lic.x<=up)out.push(today<=by1?`הרישיון ${end} ב-${show(lic.x)}. לפי הנוהל מגישים בקשה לחידוש עד ${show(by1)}.`:`הרישיון ${end} ב-${show(lic.x)}, והמועד להגשת הבקשה לפי הנוהל (${show(by1)}) עבר.`);
     else if(today<=by2)out.push(`גם כשהרישיון בתוקף, מגישים עד ${show(by2)} אישור בטיחות שנתי, טופס התחייבות ואישור שימוש כדין.`)}
   if(!t.yearly&&t.apply){const a=(today.slice(5)<=t.apply?+today.slice(0,4):+today.slice(0,4)+1)+'-'+t.apply;out.push(`לפי הנוהל, הבקשה וכל הצרופות נסרקות עד ${show(a)}. בקשה שחסר בה מסמך נדחית.`)}
   if(src&&use.s==='have'&&use.x&&use.x>=today&&use.x<up)out.push(`הוכחת השימוש במבנה מסתיימת ב-${show(use.x)}, לפני סוף שנת הלימודים. הנוהל דורש חוזה עד 31.8.`);
