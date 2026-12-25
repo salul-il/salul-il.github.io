@@ -88,7 +88,10 @@ before(async () => {
 after(async () => { if (S) await S.stop(); });
 
 /* the public registry of schools and associations is text from outside too */
-const registry = c => c.route('https://data.gov.il/**', r => { const [k, n] = Object.entries(JSON.parse(new URL(r.request().url()).searchParams.get('filters')))[0];
+const BRANCHES = [10, 12].flatMap(b => Array.from({ length: 999 }, (_, i) => ({ Bank_Code: b, Branch_Code: i + 1, Branch_Name: NAME, City: NAME, Close_Date: '01/02/2020' })));
+const registry = c => c.route('https://data.gov.il/**', r => { const f = new URL(r.request().url()).searchParams.get('filters');
+  if (!f) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { total: BRANCHES.length, records: BRANCHES } }) });   // the list of bank branches
+  const [k, n] = Object.entries(JSON.parse(f))[0];
   return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { records: n.map(x => ({ [k]: x, SHEM_MOSAD: NAME, SHEM_RASHUT: NAME, ISV_SHEM_ISHUV: NAME, TEUR_MAMAD: NAME, 'שם עמותה בעברית': NAME, 'סטטוס עמותה': NAME, 'שם חברה': NAME })) } }) }); });
 const start = async (u, options) => { const c = await S.context(options); await registry(c); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
 /* like S.settle, but does not wait for tables to be measured: the watcher goes on looking anyway */
