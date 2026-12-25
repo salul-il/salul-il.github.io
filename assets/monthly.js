@@ -15,7 +15,7 @@ function clean(d){const o=x=>x&&typeof x==='object'?x:{},p=fresh(),tx=v=>String(
   for(const [k,x] of Object.entries(o(d.text)))if(o(x).add||o(x).note)p.text[k]={add:tx(x.add),note:tx(x.note)};
   if(d.close)p.close=MosditClose.clean(d.close);   // the closing of the month (monthclose.js)
   return p}
-let D=null,gen=0,mo='',tab='report';
+let D=null,unsure=false,gen=0,mo='',tab='report';
 const r2=v=>Math.round(v*100)/100;
 const same=(a,b)=>String(a||'').trim()===String(b||'').trim();
 const shift=(m,n)=>{const [y,x]=m.split('-').map(Number),d=new Date(Date.UTC(y,x-1+n,1));return d.toISOString().slice(0,7)};
@@ -123,7 +123,7 @@ async function monthly(m,t,H){
   const {esc,toast,topicHead}=H,L=window.LocalFiles,g=gen,now=MosditLicense.todayIL().slice(0,7);let id=null,timer=0,data=null;
   mo=mo||shift(now,-1);   // the month that has ended
   m.innerHTML=topicHead(t)+'<div id="mb"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;D=clean(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'monthly');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
   const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
@@ -135,7 +135,7 @@ async function monthly(m,t,H){
   box.innerHTML=seg()+`<div class="panel noprint"><div class="fl"><label class="f">חודש<select id="mm">${Array.from({length:13},(_,i)=>shift(now,-i)).map(x=>`<option value="${x}" ${x===mo?'selected':''}>${esc(monthName(x))}</option>`).join('')}</select></label><label class="f">אל<input id="mt" maxlength="80" value="${esc(P.to)}"></label></div>
     <div class="fl sec" role="group" aria-label="מה לכלול בדוח">${Object.entries(has).map(([k,n])=>`<label class="check"><input type="checkbox" data-mp="${k}" ${P.hide[k]?'':'checked'}><span>${n}</span></label>`).join('')}</div>
     <label class="f sec">נושאים נוספים להחלטה, אחד בכל שורה (לא חובה)<textarea id="ma" rows="2" maxlength="600"></textarea></label><label class="f sec">הערות (לא חובה)<textarea id="mn" rows="2" maxlength="600"></textarea></label>
-    <p class="note">הדוח על ${esc(b.title)}. אפשר לבחור מוסד או עמותה בראש המסך. ${id?'מה שמקלידים כאן נשמר רק בדפדפן הזה.':'הדפדפן לא מאפשר שמירה, ומה שמקלידים כאן יימחק בסגירת הדף.'} הדוח לא נשלח לאף אחד: מדפיסים או שומרים, ומעבירים בעצמכם.</p>
+    <p class="note">הדוח על ${esc(b.title)}. אפשר לבחור מוסד או עמותה בראש המסך. ${id?'מה שמקלידים כאן נשמר רק בדפדפן הזה.':L.off()} הדוח לא נשלח לאף אחד: מדפיסים או שומרים, ומעבירים בעצמכם.</p>
     <div class="row"><button class="btn" type="button" id="mpr" disabled>הדפסה או שמירה כ-PDF</button><button class="btn g" type="button" id="mcs" disabled>הורדה לאקסל</button></div></div>
    <article class="panel sec ttprint mrep" id="mr" aria-label="הדוח"><p class="note">טוען…</p></article>`;
   const draw=()=>{if(data)$('#mr').innerHTML=sheet(data,P,txt(),H)};

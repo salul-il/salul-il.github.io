@@ -8,7 +8,7 @@
 const KINDS={moe:['in','תקציב משרד החינוך'],parents:['in','תשלומי הורים'],inc:['in','הכנסות שונות'],salary:['out','שכר'],supp:['out','ספקים'],loan:['out','החזר הלוואות'],exp:['out','הוצאות שונות']};
 const ENDS={school:'סוף שנת הלימודים (31 באוגוסט)',cal:'סוף השנה האזרחית (31 בדצמבר)',y12:'שנה קדימה'};
 const fresh=()=>({accounts:[],plan:[],commits:[],end:'school',parents:false,rate:'100',supp:false,suppDay:'10'});
-let D=null,sug=null,tab='fc';
+let D=null,unsure=false,sug=null,tab='fc';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8),r2=n=>Math.round(n*100)/100;
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const at=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -99,7 +99,7 @@ const payOf=(all,left)=>{const P=window.MosditPayments;return P&&(all||MosditSco
    What is read here is not kept in memory, so it cannot later write over a newer copy. Null after sign-out */
 async function summary(mo,scoped){
   const g=gen,L=window.LocalFiles,id=await Backend.uid();
-  const kept=D||Object.assign(fresh(),(L&&L.available()?await L.getNote(id,'cash'):null)||{});if(g!==gen)return null;
+  const kept=!unsure&&D||Object.assign(fresh(),(L&&L.available()?await L.getNote(id,'cash'):null)||{});if(g!==gen)return null;
   const all=!scoped||!MosditScope.split()||!kept.accounts.some(MosditScope.bodyOf),data=all?kept:view(kept);
   const list=data.accounts.map(a=>{const b=balance(a);return{name:a.name,bal:b&&b.bal,date:b&&b.date,typed:!!(b&&b.typed),mv:mo?moved([a],mo):null}});
   const P=position(data.accounts),now=iso(new Date());if(!P)return{accounts:data.accounts.length,P:null,all,list};
@@ -115,11 +115,11 @@ async function cash(m,t,H){
   const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="c0"><p class="note">טוען…</p></div>';
   let parents=null;const g=gen; // signed out meanwhile: what was read is dropped
-  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{});D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}parents=(await MosditParents.data(id)).filter(MosditScope.mine)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(g!==gen)return;if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;if(!D||unsure&&d)D=Object.assign(fresh(),d||{});unsure=false;D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}else if(L)await L.again(id,'cash');parents=(await MosditParents.data(id)).filter(MosditScope.mine);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const keep=D;
   board(m.querySelector('#c0'),{keep,parents,pay:left=>payOf(!MosditScope.split(),left),alive:()=>D===keep,store:()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===keep)L.setNote(id,'cash',keep).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)},
-    where:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+    where:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 /* The screen itself, in m. Also for what an institution shares (org-work.js). X: keep everything there is, parents and pay(left) what the
    two other screens expect (or nothing), store() after a change, alive(): keep was not replaced while a file was read, where: the
    line about where it is kept, org: the name of the institution */
@@ -242,11 +242,11 @@ function board(m,X,H){
   m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;MosditCommit.leave();go(x.dataset.ct)});go(data.accounts.length||tab==='com'?tab:'bank')}
 /* for the dashboard: commitments whose reminder date has come. docs: the rows of the documents screen. scoped: as in summary */
 async function renewals(docs,scoped){
-  const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
+  const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=!unsure&&D||(L&&L.available()?await L.getNote(id,'cash'):null);
   const c=d?MosditCommit.load(d.commits):[],all=!scoped||!MosditScope.split()||!c.some(MosditScope.bodyOf);
   return g!==gen||!d?null:MosditCommit.due(all?c:c.filter(MosditScope.mine),iso(new Date()),MosditCommit.fromDocs(docs))}
 /* the accounts that have movements, for the screens that read them (bank-trial.js). Not to be changed there. Empty after sign-out */
-async function books(){const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
+async function books(){const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=!unsure&&D||(L&&L.available()?await L.getNote(id,'cash'):null);
   return g!==gen||!d?[]:(d.accounts||[]).filter(a=>a&&(a.rows||[]).length)}
 window.MosditCash={books,board,fresh,reset(){gen++;D=null;sug=null;tab='fc';MosditCommit.reset()},openAt(k){tab=k},renewals,balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
 Object.assign(window.MosditCalcs,{cash});

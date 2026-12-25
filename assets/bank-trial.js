@@ -92,7 +92,7 @@ function table(accounts){
 /* ---------- screen ---------- */
 /* V: the files that were read here and what is chosen on the screen, until sign-out. D: the note */
 const empty=()=>({files:[],off:new Set(),year:0,msg:''});
-let V=empty(),D=null,gen=0;
+let V=empty(),D=null,unsure=false,gen=0;
 const fresh=()=>({by:{}});
 /* a damaged or an older note must not stop the screen */
 const clean=d=>{const o=fresh();if(obj(d)&&obj(d.by))for(const [b,x] of Object.entries(d.by))if(obj(x))o.by[b]={own:Object.fromEntries(Object.entries(obj(x.own)?x.own:{}).filter(e=>typeof e[1]==='boolean')),sec:Object.fromEntries(Object.entries(obj(x.sec)?x.sec:{}).filter(e=>typeof e[1]==='string'))};return o};
@@ -101,7 +101,7 @@ const uid=()=>'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 async function banktrial(m,t,H){
   const {esc,ils,toast,topicHead}=H,S=MosditScope,L=window.LocalFiles,g=gen;let id=null,cash=[];
   m.innerHTML=topicHead(t)+'<div id="bt"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,NOTE):null;if(g!==gen)return;D=clean(d)}cash=await MosditCash.books()}catch(e){D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,NOTE):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,NOTE);cash=await MosditCash.books();if(!L||!L.available())id=null}catch(e){unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const keep=D,el=m.querySelector('#bt'),$=q=>el.querySelector(q),K=labels(),mark=S.mark(),bk=S.bodyOf(mark),rec=()=>keep.by[bk]=keep.by[bk]||{own:{},sec:{}};
   const save=()=>{if(id&&L)L.setNote(id,NOTE,keep).catch(()=>toast('השמירה בדפדפן נכשלה, והבחירה האחרונה לא נשמרה. ייתכן שאין מספיק מקום במכשיר'))};
@@ -131,7 +131,7 @@ async function banktrial(m,t,H){
     el.innerHTML=`<div class="panel"><h2>חשבונות הבנק</h2>${S.loose(cash.map(x=>({x,name:x.name})),['חשבון אחד','חשבונות'])?`<p class="note">יש ב<a href="#cash">מסך הבנקים</a> חשבונות בלי שיוך, ולכן הם לא מוצגים כאן. משייכים אותם שם.</p>`:''}
       ${A.length?`<ul class="bk">${A.map((a,i)=>`<li><label class="check"><input type="checkbox" id="bt-a${i}" data-a="${i}"${V.off.has(a.id)?'':' checked'}><span>${esc(a.name)} <small class="note">${a.src==='cash'?'ממסך הבנקים':'מקובץ שנבחר כאן'}, ${a.rows.length} תנועות</small></span></label>${a.src==='cash'?'':` <button class="btn g" type="button" data-del="${esc(a.id)}" data-ask="החשבון ${esc(a.name)}" aria-label="הסרת ${esc(a.name)}">הסרה</button>${BankBook.follow(a.rows,a.open).open==null?`<div class="fl"><label class="f">יתרה ידועה (₪)<input data-b="${esc(a.id)}" inputmode="decimal" dir="ltr" maxlength="16" value="${a.manual?esc(a.manual.bal):''}"></label><label class="f">נכון לסוף היום<input type="date" data-d="${esc(a.id)}" value="${esc(a.manual?a.manual.date:a.rows[a.rows.length-1].date)}"></label></div>`:''}`}</li>`).join('')}</ul>`:'<p class="note">חשבונות עם דפי בנק ב<a href="#cash">מצב הבנקים ותחזית</a> יופיעו כאן לבד. אפשר גם להוסיף קבצים כאן.</p>'}
       <form id="bt-f" novalidate><div class="fl"><label class="f">שם החשבון להוספה<input id="bt-n" maxlength="60" placeholder="למשל עו״ש ראשי"></label><label class="f">דפי הבנק שלו (אקסל או CSV, אפשר כמה)<input id="bt-u" type="file" accept=".xlsx,.xls,.csv" multiple></label></div></form>
-      <p id="bt-m" role="status">${esc(V.msg)}</p><p class="note">קובץ שנבחר כאן נשאר בזיכרון הדף ונעלם בסגירתו. רק אישורי ההעברות והסעיפים שבחרתם נשמרים, בדפדפן הזה בלבד. דבר לא נשלח לשרת.</p></div>
+      <p id="bt-m" role="status">${esc(V.msg)}</p><p class="note">קובץ שנבחר כאן נשאר בזיכרון הדף ונעלם בסגירתו. ${id?'רק אישורי ההעברות והסעיפים שבחרתם נשמרים, בדפדפן הזה בלבד.':L.off()} דבר לא נשלח לשרת.</p></div>
      ${many?'<div class="empty sec">החשבונות האלה שייכים ליותר מעמותה אחת. בחרו גוף אחד בראש המסך, או הורידו את הסימון מהחשבונות של הגוף האחר.</div>':''}
      ${!R?'':`<div class="calc sec"><div class="panel"><div class="fl"><label class="f">שנה<select id="bt-y">${years.map(x=>`<option value="${x}"${x===y?' selected':''}>${x}</option>`).join('')}</select></label></div>
         <h2 class="sec">בדיקת החשבונות</h2><div class="scroll"><table><thead><tr><th>חשבון</th><th>תקופה</th><th class="n">פתיחה</th><th class="n">נכנס</th><th class="n">יצא</th><th class="n">סגירה</th></tr></thead><tbody>${P.map(p=>`<tr><td>${esc(p.a.name)}</td><td>${dmy(p.from)} עד ${dmy(p.to)}</td><td class="n">${p.open==null?'':ils(p.open)}</td><td class="n">${ils(p.in)}</td><td class="n">${ils(p.out)}</td><td class="n">${p.close==null?'':ils(p.close)}</td></tr>`).join('')}</tbody></table></div>

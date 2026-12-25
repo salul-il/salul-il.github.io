@@ -5,7 +5,7 @@
 "use strict";
 const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'];
 const BUY=['rent','price','keep','life']; // b.buy: [{name: the item, and these as typed}]
-let D=null,cur='';
+let D=null,unsure=false,cur='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const val=(o,k)=>Math.max(0,parseFloat(MosditExport.typed(o[k]))||0);
 const sum=(l,k)=>l.reduce((s,x)=>s+val(x,k),0);
@@ -102,18 +102,18 @@ function dropDraft(all,y){for(let i=all.length-1;i>=0;i--)if(all[i].draft&&yearN
 /* what is kept in the browser, or came from a backup file, is input like any other: a payroll line of another shape is left out */
 const isMon=v=>/^20\d\d-(0[1-9]|1[0-2])$/.test(v),clean=d=>{const L=Array.isArray(d)?d:[];for(const b of L)if(b&&b.pay!==undefined)b.pay=(Array.isArray(b.pay)?b.pay:[]).filter(x=>x&&typeof x.part==='string'&&isMon(x.from)&&isMon(x.to)&&x.from<=x.to&&Number.isInteger(x.n)&&Number.isFinite(x.cost)&&Number.isFinite(x.gross));
   for(const b of L)if(b&&b.buy!==undefined)b.buy=(Array.isArray(b.buy)?b.buy:[]).filter(x=>x&&typeof x.name==='string').map(x=>Object.fromEntries(['name',...BUY].map(k=>[k,typeof x[k]==='string'?x[k]:''])));return L};
-const read=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D)D=clean(d)}return D};
-const save=async id=>{if(D)await LocalFiles.setNote(id,'orgbudget',D)};
+const read=async id=>{const L=window.LocalFiles;if(!D||unsure){const g=gen,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'orgbudget');return D};
+const save=async id=>{if(unsure)throw new Error('not read');if(D)await LocalFiles.setNote(id,'orgbudget',D)};
 
 async function orgbudget(m,t,H){
   const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="ob"><p class="note">טוען…</p></div>';
   const box=m.querySelector('#ob');
   const g=gen; // signed out meanwhile: what was read is dropped
-  try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||[];id=null}
+  try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||[];id=null}
   if(!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
-  board(box,data,{store,live:()=>g===gen&&D===data,note:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+  board(box,data,{store,live:()=>g===gen&&D===data,note:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 
 /* data: the budgets, changed in place. store(b): b was changed. remove(b): instead of store when a budget is deleted.
    live(): data was not replaced while something was read. name: the only institution there is. write false: to read only */

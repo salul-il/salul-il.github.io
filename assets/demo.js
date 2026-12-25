@@ -54,7 +54,7 @@ if(on){
   const files=new Map(),bare=({blob,...x})=>x;let n=0;
   const put=(o,blob)=>files.set(o.id,{...o,size:blob.size,ts:Date.now(),blob});
   const get=async(uid,id)=>{await ready;return files.get(id)||null};
-  window.LocalFiles={available:()=>true,get,
+  window.LocalFiles={available:()=>true,get,unread:()=>false,again:async()=>{},off:()=>'',
     async add(uid,m,blob){const id='f'+ ++n;put({id,uid,month:m.month,type:m.type,name:m.name,mime:blob.type||''},blob);return id},
     async getNote(uid,name){await ready;return copy(data.notes[name])??null},
     async setNote(uid,name,d){await ready;data.notes[name]=copy(d)},

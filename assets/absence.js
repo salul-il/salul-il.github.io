@@ -124,7 +124,7 @@ function payTable(X,nos,ext,mo){const m=mo.slice(5)+'/'+mo.slice(0,4),z=(r,k)=>r
 function absence(m,t,H){
   const L=window.LocalFiles,at=()=>m.querySelector('#ab1');
   m.innerHTML=H.topicHead(t)+'<div id="ab1"></div>';
-  (async()=>{let user=null,T=null,D=null,q=Promise.resolve();try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,TT),a=await L.getNote(user,NOTE);T=d&&MosditTimetable.clean(d);D=a&&clean(a)}catch(e){user=null}
+  (async()=>{let user=null,T=null,D=null,q=Promise.resolve();try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,TT),a=await L.getNote(user,NOTE);T=d&&MosditTimetable.clean(d);D=a&&clean(a)}catch(e){if(at()&&user&&(L.unread(user,TT)||L.unread(user,NOTE))){at().innerHTML=`<div class="empty" role="alert">${L.off()}</div>`;return}user=null}
     if(!m.isConnected||!at())return;
     if(!T||!T.versions.some(v=>!v.draft&&v.staff.length)){at().innerHTML='<div class="empty">המסך הזה עובד לפי מערכת השעות, ובדפדפן הזה עוד אין מערכת עם עובדים. <a href="#timetable">למערכת השעות</a></div>';return}
     /* one body at a time: each has a timetable of its own */

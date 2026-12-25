@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const TYPES=['תשלומי חובה','תשלומי רשות','תל״ן','רכישת שירותים מרצון','שכר לימוד','תרומה','אחר'],CREDIT='יתרת זכות משנה קודמת',OPEN='יתרת פתיחה',HOW=['העברה בנקאית','אשראי','הוראת קבע','מזומן','שיק','אחר',CREDIT];
-let D=null,cur='',tab='st',open='';
+let D=null,unsure=false,cur='',tab='st',open='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8),str=(v,n)=>String(v??'').trim().slice(0,n||80);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>iso(new Date());
 const dmy=d=>d?d.split('-').reverse().join('/'):'';
@@ -111,14 +111,14 @@ function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Err
 const TABS=[['st','מצב הגבייה'],['fol','מעקב גבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
 /* gen: a sign-out while the browser is still reading drops what was read, so it never reaches the next user */
 let gen=0;
-const data=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D)D=Array.isArray(d)?d:[]}return D};
+const data=async id=>{const L=window.LocalFiles;if(!D||unsure){const g=gen,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D||unsure&&d)D=Array.isArray(d)?d:[];unsure=false}else if(L)await L.again(id,'parents');return D};
 async function parents(m,t,H){
   const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
-  const g=gen;try{id=await Backend.uid();if(g===gen)await data(id)}catch(e){if(g===gen){D=D||[];id=null}}
+  const g=gen;try{id=await Backend.uid();if(g===gen)await data(id);if(!L||!L.available())id=null}catch(e){if(g===gen){unsure=unsure||!D;D=D||[];id=null}}
   if(g!==gen||!m.isConnected)return;
   board(m,{id,all:D,alive:x=>D===x,swap:x=>{D=x},store:x=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)},
-    where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+    where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':L.off()},H)}
 /* The lists themselves, inside #pp of m. Also for the lists that an institution shares (org-work.js). X: all the lists, store(all)
    after a change, where: the line about where it is kept, org: the name of the institution. Without org: id of the user, for the
    accounts of the bank screen, and swap, for a file. alive(all): still the lists that are in use */

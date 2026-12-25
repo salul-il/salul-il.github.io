@@ -323,11 +323,11 @@ function board(m,t,H,X){
 
 /* ---------- screen: the timetable that is kept in this browser ---------- */
 function timetable(m,t,H){const L=window.LocalFiles;m.innerHTML=H.topicHead(t)+'<div id="ttb"></div>';
-  (async()=>{let user=null,D=null;try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
+  (async()=>{let user=null,uid='',D=null;try{if(!L||!L.available())throw 0;user=uid=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
     if(!m.isConnected||!m.querySelector('#ttb'))return;
     /* saves are queued, so an older one never lands after a newer one */
     let q=Promise.resolve();
-    const b=board(m.querySelector('#ttb'),t,H,{D:D||{v:1,cur:'',versions:[]},foot:H.topicHist(t),note:user?'שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.':'הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.',
+    const b=board(m.querySelector('#ttb'),t,H,{D:D||{v:1,cur:'',versions:[]},foot:H.topicHist(t),note:user?'שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.':L&&L.unread(uid,NOTE)?L.off():'הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.',
       store(x){if(!user)return;const o=JSON.parse(JSON.stringify(x));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>H.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))},
       clear(){q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>H.toast('המחיקה נכשלה. נסו שוב'))}});
     /* only the version's id is saved: the timetable itself, with the names, is in this browser */

@@ -94,7 +94,8 @@ const seal=(d,w)=>MosditPayments.seal(d,w,APP),unseal=(t,w)=>MosditPayments.unse
 /* what 1.42 would not save (localfiles.js, heal): sealed too, and put back when the list was saved without it */
 const more=d=>({v:1,emps:d.emps,no:d.no,of:Object.fromEntries(d.staff.map(s=>[s.id,{...MosditScope.kept(s),...Object.fromEntries(['sent','cfrom','cknown'].filter(k=>s[k]).map(k=>[k,s[k]]))}]).filter(x=>Object.keys(x[1]).length))});
 async function whole(o,w){if(!o||o.emps!==undefined)return o;
-  try{const s=await LocalFiles.getNote(user,'people-more'),x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&Object.hasOwn(x.of||{},p.id))for(const [k,v] of Object.entries(x.of[p.id]))if(p[k]===undefined)p[k]=v;dirty=true}}catch(e){}return o}
+  const s=await LocalFiles.getNote(user,'people-more'); // not read: the list is not opened without it
+  try{const x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&Object.hasOwn(x.of||{},p.id))for(const [k,v] of Object.entries(x.of[p.id]))if(p[k]===undefined)p[k]=v;dirty=true}}catch(e){}return o}
 function flush(){clearTimeout(timer);timer=0;if(!D||!dirty||!user)return q;const d=JSON.parse(JSON.stringify(D)),w=pass,u=user,g=gen;dirty=false;
   q=q.then(async()=>{const s=await seal(d,w);await LocalFiles.setNote(u,NOTE,s,await seal(more(d),w))}).catch(()=>{if(g===gen)dirty=true;MosditAuth.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.')});return q}
 const touch=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,900)};
@@ -267,7 +268,7 @@ function people(m,t,H){
       <div class="fl"><label class="f">סיסמה${saved?'':` (לפחות ${MIN} תווים)`}<input id="g1" type="password" autocomplete="${saved?'current':'new'}-password" dir="ltr"></label>${saved?'':'<label class="f">הסיסמה שוב<input id="g2" type="password" autocomplete="new-password" dir="ltr"></label>'}</div><div class="row"><button class="btn" type="submit">${saved?'פתיחה':'התחלה'}</button>${saved?'<button class="btn g" type="button" id="gx" data-ask="כל פרטי העובדים מהדפדפן">שכחתי, מחיקת הכול</button>':''}</div><p class="note" id="gm" role="alert"></p></form>`;
     $('#pg').onsubmit=async e=>{e.preventDefault();const w=$('#g1').value,x=$('#gm'),g0=gen;
       if(!saved){if(w.length<MIN){x.textContent=`הסיסמה צריכה לפחות ${MIN} תווים.`;return}if(w!==$('#g2').value){x.textContent='הסיסמאות לא זהות.';return}D=fresh();pass=w;open();return}
-      x.textContent='פותח…';let d=null;try{d=clean(await whole(await unseal(saved,w),w))}catch(er){}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent='הסיסמה שגויה.';return}D=d;pass=w;if(dirty)touch();open()};
+      x.textContent='פותח…';let d=null;try{d=clean(await whole(await unseal(saved,w),w))}catch(er){}if(g0!==gen||!m.isConnected)return;if(!d){x.textContent=LocalFiles.unread(user,'people-more')?LocalFiles.off():'הסיסמה שגויה.';return}D=d;pass=w;if(dirty)touch();open()};
     if(saved)$('#gx').onclick=async()=>{try{await LocalFiles.delNote(user,NOTE);gate(null)}catch(er){toast('המחיקה נכשלה. נסו שוב')}}};
   m.innerHTML=topicHead(t)+`<p class="note noprint" id="pl" role="status"></p><div class="seg btabs noprint" id="pt0" role="group" aria-label="חלקי המסך" hidden>${TABS.map(([k,n])=>`<button type="button" data-pt="${k}">${n}</button>`).join('')}</div><div id="pb0"></div>`;
   m.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{tab=b.dataset.pt;draw()});

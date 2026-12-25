@@ -22,7 +22,7 @@ const shift=(m,n)=>{const [y,x]=m.split('-').map(Number);return iso(Date.UTC(y,x
 const monthName=(m,o)=>new Date(m+'-01T00:00:00Z').toLocaleDateString('he-IL',{month:'long',year:'numeric',timeZone:'UTC',...o});
 const norm=s=>String(s??'').replace(/["'״׳`]/g,'').replace(/[\s\-–]+/g,' ').trim();
 const fresh=()=>({funds:[],rows:{},pay:{}});
-let D=null,gen=0,mo='',tab='mon',open='';
+let D=null,unsure=false,gen=0,mo='',tab='mon',open='';
 
 /* ---------- dates ---------- */
 /* Sunday to Thursday, without rest holidays. The regulation takes "business day" from another law, so the user can change the date */
@@ -88,7 +88,7 @@ async function funds(m,t,H){
   const dt=d=>`<bdi>${show(d)}</bdi>`,num=v=>v==null?'':String(v/100),cell=v=>v==null?'—':money(v);
   mo=mo||shift(today.slice(0,7),-1);   // the salary of the month that has ended
   m.innerHTML=topicHead(t)+'<div id="fb"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;D=load(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;if(!D||unsure&&d)D=load(d);unsure=false}else if(L)await L.again(id,'fundtrack');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const d=D,box=m.querySelector('#fb'),$=s=>box.querySelector(s),all=s=>box.querySelectorAll(s);
   const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===d)L.setNote(id,'fundtrack',d).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
@@ -101,7 +101,7 @@ async function funds(m,t,H){
       <details class="sec noprint"><summary>לפי אילו כללים</summary><p class="note">המועד האחרון להפקדה הוא המוקדם מבין שניים: ${PAY} ימי עסקים מיום תשלום המשכורת, או ${END} ימים מסוף החודש שעבורו משלמים (${link('circ')}). הדיווח לקופה נמסר יחד עם ההפקדה.</p>
       <p class="note">הקופה צריכה להחזיר תשובה מסכמת לכל היותר ${FEED} ימי עסקים אחרי הדיווח לפי ${link('regs')}, ובחוזר נקבע זמן קצר יותר. על איחור בהפקדה חלה ריבית, והיא לא מחושבת כאן.</p>
       <p class="note">הכללים נבדקו ב-${CHECKED}. ימי עסקים נספרים כאן מראשון עד חמישי, בלי ימי חג. ההגדרה בחוק לא נבדקה, ולכן אפשר לשנות את המועד בכל שורה. לא נמצא נוסח רשמי שאומר במפורש שאותו מועד חל גם על קרן השתלמות, והמסך משתמש בו גם לה.</p></details>
-      <p class="note noprint">מעקב בלבד: המסך לא מדווח לקופות ולא מעביר כסף. ${id?'הסיכומים נשמרים רק בדפדפן הזה במכשיר הזה.':'הדפדפן לא מאפשר שמירה, והנתונים יימחקו בסגירת הדף.'} לא מזינים כאן שמות, מספרי זהות או פרטים של עובדים.</p>`;
+      <p class="note noprint">מעקב בלבד: המסך לא מדווח לקופות ולא מעביר כסף. ${id?'הסיכומים נשמרים רק בדפדפן הזה במכשיר הזה.':L.off()} לא מזינים כאן שמות, מספרי זהות או פרטים של עובדים.</p>`;
     all('[data-ft]').forEach(b=>b.onclick=()=>{tab=b.dataset.ft;open='';edit=null;file=null;draw();$(`[data-ft=${tab}]`).focus({preventScroll:true})});
     ({mon,year,list})[tab]($('#fv'))}
   const none=()=>`<div class="empty sec">${d.funds.length?'אין קופות של המוסד או העמותה שנבחרו בראש המסך.':'עוד אין קופות. מוסיפים אותן בלשונית „הקופות”.'}</div>`;
@@ -197,10 +197,10 @@ async function funds(m,t,H){
     all('[data-x]').forEach(b=>b.onclick=()=>{const q=b.dataset.x;d.funds=d.funds.filter(f=>f.id!==q);Object.keys(d.rows).forEach(k=>{if(k.startsWith(q+'|'))delete d.rows[k]});edit=null;store();draw()})}
   draw()}
 /* for a line outside this screen: how many deposits, in any month until now, are late or came back and were not corrected */
-async function attention(uid){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
+async function attention(uid){const g=gen,d=!unsure&&D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
   return g!==gen?0:older(d,d.funds,shift(today.slice(0,7),1),today,String).length}
 /* how the funds of the chosen body stand in one month: {all, late, fix, wait}. For the closing of the month (monthclose.js) */
-async function month(uid,m){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
+async function month(uid,m){const g=gen,d=!unsure&&D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
   shown(d).filter(f=>active(f,m)).forEach(f=>{const s=check(row(d,f,m),m,payOf(d,f,m),today,String).state;o.all++;if(s in o&&s!=='all')o[s]++});return o}
 window.MosditFunds={attention,month,reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.funds=funds;

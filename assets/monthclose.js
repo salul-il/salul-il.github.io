@@ -64,7 +64,7 @@ function mount(box,o){
   box.innerHTML=`<div class="panel"><div class="fl noprint"><label class="f">חודש<select id="mcm">${o.months.map(option).join('')}</select></label></div>
     <h2 class="sec">סגירת ${esc(o.monthName(o.mo))}: ${esc(o.b.title)}</h2><p id="mcs" role="status"></p><div id="mcl"><p class="note">טוען…</p></div>
     <form class="noprint sec" id="mcf"><label class="f">שורה נוספת משלך<input id="mcn" maxlength="80" autocomplete="off" placeholder="לדוגמה: דיווח לרשות המקומית"></label><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>
-    <p class="note">השורות שיש בהן מצב מתמלאות לבד ממה שכבר נמצא במסכים. סימון של שורה הוא שלך, ולא משנה דבר במסך אחר. ${o.kept?'הסימונים נשמרים בדפדפן הזה בלבד.':'הדפדפן לא מאפשר שמירה, והסימונים יימחקו בסגירת הדף.'}</p>
+    <p class="note">השורות שיש בהן מצב מתמלאות לבד ממה שכבר נמצא במסכים. סימון של שורה הוא שלך, ולא משנה דבר במסך אחר. ${o.kept?'הסימונים נשמרים בדפדפן הזה בלבד.':LocalFiles.off()}</p>
     <div class="row noprint"><button class="btn" type="button" id="mcp" disabled>הדפסה או שמירה כ-PDF</button></div></div>`;
   const line=l=>{const [s,t]=view(l,x),M=marks(o.mo),at=M[l.id];
     return `<li class="${at?'mdone':''}"><label class="check"><input type="checkbox" data-mk="${esc(l.id)}" ${at?'checked':''}><span>${esc(l.name)}</span></label>
