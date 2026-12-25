@@ -48,9 +48,9 @@ const empty=(year,inst,esc)=>`<h2>פרטי תלמיד לשנת הלימודים 
 const KINDS=[['cert','אישור לימודים'],['list','רשימת כיתה'],['form','טופס ריק להורים']];
 function form(b,c){const {S,H,redraw:back}=c,{esc}=H,HEB=MosditCohort.HEB,ys=[S.year,S.year+1].filter(y=>HEB[y]);if(!ys.includes(+V.fy))V.fy=String(S.year);
   b.innerHTML=`<div class="panel"><h2>מה מדפיסים</h2><div class="fl"><label class="f">סוג<select data-o="kind">${opts(KINDS,V.kind,esc)}</select></label><label class="f">שנת לימודים<select data-o="fy">${opts(ys.map(y=>[String(y),HEB[y]]),V.fy,esc)}</select></label></div>
-     <p class="note">דף אחד עם הפרטים שהמצבת צריכה, ורק הם. מדפיסים עותק לכל תלמיד, וההורים ממלאים ביד. אחר כך מקלידים בלשונית הראשונה, בסימון „הקלדה מטפסים שההורים מילאו”. הנוסח לא נבדק בידי עורך דין.</p>
+     <p class="note">דף אחד עם הפרטים שהמצבת צריכה, ורק הם. מדפיסים עותק לכל תלמיד, וההורים ממלאים ביד. אחר כך מקלידים בלשונית הראשונה, בסימון „הקלדה מטפסים שההורים מילאו”.${+V.fy>S.year?` לטופס של ${HEB[V.fy]} רושמים שם תאריך כניסה מ-1.9.${S.year}.`:''} הנוסח לא נבדק בידי עורך דין.</p>
      <div class="row"><button class="btn" type="button" id="ogo">הכנה להדפסה</button></div></div>`;
-  redraw(b,['kind'],back);
+  redraw(b,['kind','fy'],back);
   b.querySelector('#ogo').onclick=()=>MosditLetters.open(b,{title:'טופס ריק להורים',what:'טופס ריק לפרטי תלמיד',inst:schoolOf(S),count:1,plain:true,blank:true,words:['טופס אחד','טפסים','כולו'],note:'הטופס ריק ואין בו פרטים של אף תלמיד. טפסים מלאים שומרים במקום נעול.',back,page:inst=>[empty(HEB[V.fy],inst,esc)]},H)}
 
 /* ---------- pupils ---------- */
