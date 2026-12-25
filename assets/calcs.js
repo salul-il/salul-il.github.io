@@ -277,6 +277,6 @@ function strengthForm(m,t,H,typed){
 }
 
 window.MitarData={CLASS:MITAR_CLASS,month:monthOf,rows:mitarRows,load:mitarLoad};
-window.MosditStrength={reset:forget};
+window.MosditStrength={reset:forget,FIELDS:STRENGTH_FIELDS};
 window.MosditCalcs=Object.assign(window.MosditCalcs||{},{mitar,staff,salary,cohort,ids,strength});
 })();

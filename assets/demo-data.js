@@ -68,11 +68,13 @@ const moves=(bal,L,once=[])=>{const out=once.slice();for(let m=-3;m<=0;m++)L.for
   return out.filter(([date,,net])=>net&&date<=day(-1)&&date>=month(-3,1)).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([date,text,net])=>({date,net,text,bal:bal=cents(bal+net)}))};
 /* two expenses of the requests screen that were paid from this account */
 const SNACKS=2450.5,PAPER=1240,snacksOn=day(-11),paperOn=day(-44);
-const bank=moves(84400,[[1,'משכורות עובדים',m=>-72000-(m+3)*150],[2,'שכירות, מבנה לדוגמה',-11000],[3,'העברה להסעות לדוגמה',m=>m?0:-4200],[5,'ספק ניקיון לדוגמה',-5200],[10,'גביית תשלומי הורים',m=>12160-(m+3)*80],[12,'העברה מאת '+kids[16].parent,m=>m?0:160],[15,'החזר הלוואה',-3618.1],[18,'חשמל ומים',m=>-2600-(m+3)*70],[28,'משרד החינוך, תקציב חודשי',moe]],
+const bank=moves(90400,[[1,'העברה לחשבון פעילות',-1500],[1,'משכורות עובדים',m=>-72000-(m+3)*150],[2,'שכירות, מבנה לדוגמה',-11000],[3,'העברה להסעות לדוגמה',m=>m?0:-4200],[5,'ספק ניקיון לדוגמה',-5200],[10,'גביית תשלומי הורים',m=>12160-(m+3)*80],[12,'העברה מאת '+kids[16].parent,m=>m?0:160],[15,'החזר הלוואה',-3618.1],[18,'חשמל ומים',m=>-2600-(m+3)*70],[28,'משרד החינוך, תקציב חודשי',moe]],
   [[paperOn,'ציוד לדוגמה',-PAPER],[snacksOn,'קייטרינג לדוגמה',-SNACKS]]);
 const side=moves(21600,[[1,'העברה מחשבון שוטף',1500],[12,'קייטרינג לדוגמה',m=>-900-(m+3)*120],[28,'עמלת בנק',-18]]);
 const high=moves(38200,[[1,'משכורות עובדים',-61500],[5,'ספק ניקיון לדוגמה',-4300],[18,'חשמל ומים',-3900],[28,'משרד החינוך, תקציב חודשי',75000]]);
 const line=(id,kind,name,amount,d,own)=>({id,...(own||OA),dir:/^(moe|parents|inc)$/.test(kind)?'in':'out',kind,name,amount,freq:'m',day:d,from:'',to:'',src:''});
+/* the monthly transfer to the second account: two were approved, and the last ones wait on the screen of the trial balance */
+const BN=['חשבון שוטף לדוגמה','חשבון פעילות לדוגמה'],BT={own:Object.fromEntries([-3,-2].map(m=>[[...BN,month(m,1),month(m,1),1500,1].join('|'),true])),sec:{'+קייטרינג לדוגמה':'ex_food'}},banktrial={by:{'':BT,['i:'+CA]:BT}};
 const cash={accounts:[['ac1','חשבון שוטף לדוגמה',bank,30000,OA],['ac2','חשבון פעילות לדוגמה',side,0,OA],['ac3','חשבון התיכון לדוגמה',high,20000,OB]].map(([id,name,rows,line,own])=>({id,name,rows,manual:null,line,...own})),
   plan:[line('l1','moe','תקציב חודשי',88300,28),line('l2','salary','משכורות',72600,1),line('l3','supp','ניקיון',5200,5),line('l4','loan','החזר הלוואה',3618.1,15),line('l5','exp','חשמל ומים',2800,18),line('l10','exp','שכירות',11000,2),
     line('l6','moe','תקציב חודשי',75000,28,OB),line('l7','salary','משכורות',61500,1,OB),line('l8','supp','ניקיון',4300,5,OB),line('l9','exp','חשמל ומים',3900,18,OB)],end:'school',parents:true,rate:'90',supp:false,suppDay:'10',
@@ -167,7 +169,7 @@ const trial=[['מיון','שם מיון','חשבון','שם חשבון','חוב�
 const ofek=[['שם משפחה','שם פרטי','ותק לחישוב פרופיל','דרגה ברפורמה','דרגת השכלה','היקף משרה במוסד','היקף משרה ארצי','היקף משרה מקסימלי'],...[[3,2,'BA',1],[8,3,'BA',.9],[12,4,'MA',1],[19,5,'MA',.75],[26,6,'BA',1],[5,2,'BA',.6]].map(([s,g,e,h],i)=>['דוגמה '+(i+1),FIRST[i+1],String(s),String(g),e,String(h),String(h),'1.17'])];
 
 return {until:Y+1+'-08-31',profile:{full_name:'משתמש לדוגמה',org_name:'עמותה לדוגמה',max_institutions:3,institutions:[{code:CA,name:A,amuta:AM,amuta_name:'עמותה לדוגמה'},{code:CB,name:B,amuta:AM,amuta_name:'עמותה לדוגמה'}]},
-  items,notes:{parents,timetable,absence,orgbudget,cash,scenarios,monthly,fundtrack},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
+  items,notes:{parents,timetable,absence,orgbudget,cash,banktrial,scenarios,monthly,fundtrack},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
   files:{budget:[{at:'#bs',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}SACAL.csv`,rows:sacal},{at:'#bm',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}MUCARIM.csv`,rows:mucarim},{at:'#mf',name:'mitar.csv',rows:mitar}],
     mitar:[{at:'#mf',name:'mitar.csv',rows:mitar},{at:'#bs',name:'SACAL.csv',rows:sacal},{at:'#bm',name:'MUCARIM.csv',rows:mucarim}],
     students:[{at:'#sx',name:'roster.csv',rows:roster,where:'השדה נמצא בלשונית שבה קולטים קובץ.'},{at:'#gf',name:'SACAL.csv',rows:sacal}],people:[{at:'#px-f',name:'people.csv',rows:people,where:'קודם בוחרים כאן סיסמה כלשהי, ואז לוחצים שוב.'}],payments:[{at:'#sx',name:'suppliers.csv',rows:suppliers,where:'השדה נמצא בלשונית שבה קולטים קובץ.'}],

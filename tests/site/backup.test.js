@@ -44,7 +44,7 @@ const openFile = async (p, body, pass = PASS) => {
 const restored = async p => { await p.waitForFunction(() => location.hash === '#dashboard' && document.querySelector('#main h1')); await S.settle(p); };
 const temp = name => path.join(require('os').tmpdir(), `mosdit-${process.pid}-${name}`);
 /* the screens that read the notes: each one opens on them without an error */
-const SCREENS = ['timetable', 'absence', 'people', 'cash', 'parents', 'orgbudget', 'scenarios', 'monthly', 'funds', 'vacation', 'audit', 'menu', 'budget', 'docs'];
+const SCREENS = ['timetable', 'absence', 'people', 'cash', 'banktrial', 'parents', 'orgbudget', 'scenarios', 'monthly', 'funds', 'vacation', 'audit', 'menu', 'budget', 'docs'];
 let sealed = '', full = null;                             // a backup of everything, and what was in the browser then
 
 /* ---------- the code ---------- */

@@ -245,6 +245,9 @@ async function renewals(docs,scoped){
   const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
   const c=d?MosditCommit.load(d.commits):[],all=!scoped||!MosditScope.split()||!c.some(MosditScope.bodyOf);
   return g!==gen||!d?null:MosditCommit.due(all?c:c.filter(MosditScope.mine),iso(new Date()),MosditCommit.fromDocs(docs))}
-window.MosditCash={board,fresh,reset(){gen++;D=null;sug=null;tab='fc';MosditCommit.reset()},openAt(k){tab=k},renewals,balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
+/* the accounts that have movements, for the screens that read them (bank-trial.js). Not to be changed there. Empty after sign-out */
+async function books(){const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
+  return g!==gen||!d?[]:(d.accounts||[]).filter(a=>a&&(a.rows||[]).length)}
+window.MosditCash={books,board,fresh,reset(){gen++;D=null;sug=null;tab='fc';MosditCommit.reset()},openAt(k){tab=k},renewals,balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
 Object.assign(window.MosditCalcs,{cash});
 })();
