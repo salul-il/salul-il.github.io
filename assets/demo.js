@@ -13,7 +13,7 @@ const on=new URLSearchParams(location.search).get('demo')==='1',URL_='?demo=1#da
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* who may open it: the same people whose own license or role opens the system */
 const may=()=>{const p=window.MosditAuth&&MosditAuth.profile();return !!p&&(p.role==='admin'||MosditLicense.valid(p))};
-const link=cls=>on||!may()?'':`<a class="${cls}" href="${URL_}" target="_blank" rel="noopener">מוסד לדוגמה</a>`;
+const link=(cls,icon='')=>on||!may()?'':`<a class="${cls}" href="${URL_}" target="_blank" rel="noopener">${icon}מוסד לדוגמה</a>`;
 
 let data=null,ready=null;
 if(on){

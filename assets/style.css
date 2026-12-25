@@ -96,8 +96,6 @@ nav a.field svg{flex:none;color:var(--acc)}
 nav a.open{font-weight:700;color:var(--ink)}
 nav .sub{padding-inline-start:43px}
 nav a[aria-current]{background:var(--acc-soft);color:var(--acc);font-weight:700;border-inline-start-color:var(--acc)}
-nav button.sub{display:block;width:100%;text-align:start;background:none;border:0;border-inline-start:4px solid transparent;border-radius:var(--r2);padding-block:8px;padding-inline-end:12px;min-height:36px;font-size:15px;color:var(--ink2);cursor:pointer}
-nav button.sub:hover{background:var(--sunk);color:var(--ink)}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 /* hidden screens that need attention, and the screen that arranges the menu */
 .navhot{background:var(--warn-soft);border-radius:var(--r2);padding:8px 0 4px;margin-bottom:8px}
@@ -112,6 +110,13 @@ nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 .mv .btn{min-width:44px;min-height:40px;padding:4px 10px}
 .mv .btn[aria-disabled]{opacity:.4;cursor:default}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
+/* the last rows of the menu have a drawing too, and their names stay under the names of the fields.
+   On a phone the sign-out is a button apart from the rows, so it is not pressed by mistake */
+nav .sub.pic{padding-inline-start:12px}
+nav .pic svg,#navOut svg{flex:none}
+nav .pic svg{color:var(--acc)}
+#navOut{display:flex;gap:10px;width:calc(100% - 16px);min-height:44px;margin:16px 8px 4px}
+@media screen and (forced-colors:active){nav .pic:not([aria-current]) svg{color:LinkText}nav .pic[aria-current] svg{color:HighlightText}}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
 .lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px;overflow-wrap:anywhere}
 
@@ -692,7 +697,7 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 #pbk h3{margin:18px 0 8px}#pbk details{margin-top:14px}.pbk select,.pbk input{min-width:210px}.pbk td small{display:block;margin-top:4px}
 @media screen and (max-width:640px){.pbk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pbk,.pbk tbody,.pbk tr,.pbk td{display:block;width:100%}.pbk tr{padding:10px 0}.pbk td{border:0;padding:3px 14px;text-align:start}.pbk select,.pbk input{width:100%}}
 @media screen and (forced-colors:active){
-  :is(nav a,nav button.sub):not([aria-current]){border-inline-start-color:Canvas}
+  nav a:not([aria-current]){border-inline-start-color:Canvas}
   nav a[aria-current],.seg button[aria-pressed=true],.mi-dates .btn[aria-pressed=true],:is(.pk-i,.pk-h)[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
   nav a[aria-current] svg{color:HighlightText}
   :is(nav a.field,.logo) svg{color:LinkText}

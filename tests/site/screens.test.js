@@ -105,6 +105,18 @@ test('the automatic checks: an admin sees one that failed and one that did not r
   const c = await S.context(SIZES.computer), p = await S.signIn(c, user); await S.show(p, 'activity'); assert.equal(await p.locator('#jobs').innerText(), ''); await c.close();
 });
 
+test('the menu: every row has a drawing, and on a phone the sign-out is a button apart from the rows', async () => {
+  const admin = Object.assign(await S.server.addUser({ role: 'admin' }, { full_name: 'מנהל לדוגמה' }), { admin: true });
+  for (const who of [user, admin]) {
+    const c = await S.context(SIZES.narrow), p = await S.signIn(c, who); await S.show(p, 'dashboard'); await p.click('#menuBtn');
+    const rows = await p.locator('#nav a:visible:not(.ver), #nav button:visible').evaluateAll(l => l.map(e => [e.innerText.trim(), !!e.querySelector('svg path[d]:not([d=undefined])')]));
+    assert.ok(rows.length > 12); assert.deepEqual(rows.filter(r => !r[1]), []);
+    const gap = await p.evaluate(() => { const l = [...document.querySelectorAll('#nav .onphone > a')].pop().getBoundingClientRect(), b = document.querySelector('#navOut').getBoundingClientRect(); return b.top - l.bottom; });
+    assert.ok(gap >= 24, `only ${gap}px between the last row and the sign-out`);
+    await p.click('#navOut'); await p.waitForSelector('#auth:not([hidden])'); await c.close();
+  }
+});
+
 test('a topic outside the license is closed', async () => {
   const c = await S.context(SIZES.computer), p = await S.signIn(c, await S.server.addUser({ modules: ['loan'] }));
   await S.show(p, 'budget'); assert.match(await p.locator('#main').innerText(), /לא כלול/);
