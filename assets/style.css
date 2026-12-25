@@ -273,7 +273,7 @@ td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--a
 .hist .ask,.tlist .ask{flex:1 1 100%}
 .tlist [data-cal]{flex:1 1 100%;text-align:start}
 .hist .t small{display:block;color:var(--mut);font-size:14px}
-.hist .v{font-weight:600;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hist .v{font-weight:600;unicode-bidi:plaintext;white-space:nowrap;font-variant-numeric:tabular-nums}
 .x{border:0;background:transparent;color:var(--mut);width:36px;height:36px;border-radius:var(--r2);cursor:pointer;font-size:18px}
 .x:hover{background:var(--sunk);color:var(--danger)}
 
@@ -584,7 +584,7 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
   button.link{color:inherit;text-decoration:none}
   .wrap{display:block;min-height:0}
   main{padding:0;max-width:none;font-size:10.5pt}
-  .pwide main{page:wide}
+  .pwide body{page:wide}
   h1{font-size:18pt;margin-top:0}
   :is(h1,h2,h3){break-after:avoid}
   :is(tr,.res,.hist li){break-inside:avoid}
