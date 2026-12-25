@@ -39,8 +39,8 @@ test('sign-out, and another account, while the new token is on its way', async (
   const w = put(p, 'late'); await p.waitForTimeout(200); await p.click('#logout'); assert.match(await w, /^failed/); await p.waitForTimeout(1500);
   assert.equal(await p.locator('#app').isHidden(), true, 'signed out stays signed out'); assert.equal((await sess(p)).length, 0);
   await swap(c, pb); await isOpen(p, b); assert.deepEqual(await rows(b), []); await c.close();
-  const c2 = await S.context({ realClock: true }), p2 = await S.signIn(c2, a); await ended(c2, p2); await c2.route(/grant_type=refresh_token/, async r => { if (r.request().method() !== 'OPTIONS') await new Promise(k => setTimeout(k, 1200)); return r.fallback(); });
-  const w2 = put(p2, 'late2'); await p2.waitForTimeout(200); await swap(c2, await pass(b)); assert.match(await w2, /^failed/); await p2.waitForTimeout(2500);
+  const pb2 = await pass(b), c2 = await S.context({ realClock: true }), p2 = await S.signIn(c2, a); await ended(c2, p2); await c2.route(/grant_type=refresh_token/, async r => { if (r.request().method() !== 'OPTIONS') await new Promise(k => setTimeout(k, 1200)); return r.fallback(); });
+  const w2 = put(p2, 'late2'); await p2.waitForTimeout(200); await swap(c2, pb2); assert.match(await w2, /^failed/); await p2.waitForTimeout(2500);
   const who = JSON.parse((await sess(p2))[0][1]).user.id, seen = await p2.locator('#whoName').textContent();
   assert.equal(who, b.id); assert.equal(seen, b.email, 'the screen and the session are of the same account'); assert.ok(!(await rows(b)).includes('late2'), 'a write of the first is not in the second'); await c2.close();
 });
