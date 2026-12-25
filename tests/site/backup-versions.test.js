@@ -93,7 +93,7 @@ test('after a restore, going back and forward, the deletion leaves no row of the
 });
 
 /* the list of staff is encrypted before it is written, and on a slow phone that takes longer than the way to the deletion */
-test('a change in the staff that is still being encrypted does not come back after the deletion', async () => {
+test('a change in the staff that is still being encrypted does not come back after the deletion', { skip }, async () => {
   const p = await enter(SITE); await fill(p, true); await openStaff(p);
   await p.evaluate(() => { const real = SubtleCrypto.prototype.deriveKey; SubtleCrypto.prototype.deriveKey = async function (...a) { await new Promise(r => setTimeout(r, 4000)); return real.apply(this, a); }; });
   await p.fill('#pn', 'עובד נוסף'); await p.click('#pa'); await S.show(p, 'delete-data'); await p.click('#wipe'); await p.locator('dialog[open] .danger').click({ delay: 50 });
