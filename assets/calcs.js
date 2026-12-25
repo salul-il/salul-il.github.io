@@ -190,13 +190,34 @@ const STRENGTH_FIELDS=[
  ['תנועה, לא חובה (לבדיקת התאמה למאזן)',[['mv_fixed_open','רכוש קבוע, יתרת פתיחה'],['mv_op_open','נכסים נטו לפעילות, יתרת פתיחה',true],['mv_purchase','רכישות רכוש קבוע']]]
 ];
 const STRENGTH_TOTALS=[['income','סך ההכנסות'],['expenses','סך ההוצאות'],['surplus','עודף או גירעון'],['current_assets','רכוש שוטף'],['assets','סך הנכסים'],['current_liabilities','התחייבויות שוטפות'],['liabilities','סך ההתחייבויות'],['op','נכסים נטו לפעילות'],['net_assets','סך הנכסים נטו']];
-function strength(m,t,H){
-  const {formState,reopen,esc,num,nf,ils,ils0,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
+/* What was typed or imported stays while the user looks at other screens: the form itself is kept, in this page's memory
+   only (never in storage or on the server), until sign-out or until the page is closed. The form inside the audit screen
+   (t.sub) is kept by audit.js. forget() also stops a file that is still being read from filling a form nobody sees. */
+let kept=null;
+const forget=()=>{if(kept)delete kept.box.dataset.keep;kept=null};
+addEventListener('beforeunload',e=>{if(kept&&kept.dirty)e.preventDefault()});
+function strength(page,t,H){
+  if(t.sub)return strengthForm(page,t,H,t.typed||(()=>{}));
+  const {esc,opens}=H,S=window.MosditScope,where=()=>S.label(S.tag());let old=kept;
+  const put=(k,text,btn,ask,act)=>{const p=document.createElement('p');p.className='unote';p.setAttribute('role','status');p.innerHTML=`${text} <button class="link" type="button"${ask?` data-ask="${ask}"`:''}>${btn}</button>`;p.querySelector('button').onclick=act;page.querySelector('.lead').after(p)};
+  const draw=box=>{page.innerHTML=H.topicHead(t)+H.topicHist(t);page.querySelector('.sec').before(box)};
+  if(old&&old.used&&!opens(t.id)){draw(old.box);old.box.querySelectorAll('dialog[open]').forEach(d=>d.close());
+    const w=old.where!==where()&&old.where;
+    return put(old,!old.dirty?'<b>הטופס נשאר כמו שהיה.</b>':`<b>הנתונים שהוקלדו כאן קודם נשארו.</b>${w?` הם הוקלדו כשנבחר: ${esc(w)}.`:''} הם שמורים זמנית בדף הזה בלבד, ונמחקים ביציאה מהמערכת או בסגירת הדף. לשמירה קבועה לוחצים „חישוב” ואז „שמור בתיק”.`,'התחלה מחדש','כל מה שהוקלד בטופס ולא נשמר בתיק',()=>{forget();window.MosditApp.route()})}
+  if(old&&!old.dirty){forget();old=null}
+  const box=document.createElement('div'),k=kept={box,used:false,dirty:false,where:''};box.dataset.keep='1';draw(box);
+  box.addEventListener('change',()=>{k.used=true}); // also a file that was read and not used yet
+  strengthForm(box,t,H,on=>{k.used=true;k.dirty=on;k.where=where()});
+  /* a saved calculation was opened over a form that was not saved */
+  if(old)put(k,'<b>לפני הפתיחה היו כאן נתונים שלא נשמרו.</b>','חזרה אליהם','',()=>{kept=old;delete k.box.dataset.keep;window.MosditApp.route()});
+}
+function strengthForm(m,t,H,typed){
+  const {formState,reopen,esc,num,nf,ils,ils0,saveCalc,topicHist,toast}=H;const $=s=>m.querySelector(s);
   const Y=[['cur','שנה אחרונה'],['prev','שנה קודמת']];
   const one=v=>Number(v).toLocaleString('he-IL',{minimumFractionDigits:1,maximumFractionDigits:1}),pc=v=>one(v*100)+'%';
   const head=(k,o)=>Y.map(([y,n])=>`<td class="n">${o(y,n)}</td>`).join('');
-  m.innerHTML=topicHead(t)+window.StrengthImport.html(Y)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">שם הגוף (לשמירה בתיק)<input id="fn" maxlength="80"></label><label class="f">סוג המוסד<select id="fk">${STRENGTH_KINDS.map(k=>`<option value="${k[0]}">${esc(k[1])}</option>`).join('')}</select></label></div>
-   <p class="note">סכומים בש״ח. שדה ריק נחשב 0. השנה הקודמת לא חובה, והיא משמשת להשוואה. הנתונים נשלחים לשרת לחישוב, ונשמרים בו רק אם לוחצים „שמור בתיק”.</p>
+  m.innerHTML=window.StrengthImport.html(Y)+`<div class="calc"><div class="panel"><div class="fl"><label class="f">שם הגוף (לשמירה בתיק)<input id="fn" maxlength="80"></label><label class="f">סוג המוסד<select id="fk">${STRENGTH_KINDS.map(k=>`<option value="${k[0]}">${esc(k[1])}</option>`).join('')}</select></label></div>
+   <p class="note">סכומים בש״ח. שדה ריק נחשב 0. השנה הקודמת לא חובה, והיא משמשת להשוואה. הנתונים נשלחים לשרת לחישוב, ונשמרים בו רק אם לוחצים „שמור בתיק”. מעבר למסך אחר לא מוחק את מה שהוקלד. יציאה מהמערכת או סגירת הדף מוחקות אותו.</p>
    <div class="scroll"><table class="rt"><thead><tr><th><span class="vh">סעיף</span></th>${Y.map(y=>`<th class="n">${y[1]}</th>`).join('')}</tr></thead><tbody>
    <tr><td>שנת הדוח</td>${head('year',(y,n)=>`<input type="number" min="2000" max="2100" data-y="${y}" data-k="year" aria-label="שנת הדוח, ${n}">`)}</tr>
    <tr><td>חודשי פעילות</td>${head('months',(y,n)=>`<select data-y="${y}" data-k="months" aria-label="חודשי פעילות, ${n}">${Array.from({length:12},(_,i)=>`<option>${12-i}</option>`).join('')}</select>`)}</tr>
@@ -204,7 +225,7 @@ function strength(m,t,H){
    ${STRENGTH_FIELDS.map(([g,fs])=>`<tr class="hd"><th colspan="3">${esc(g)}</th></tr>`+fs.map(([k,l,neg])=>`<tr><td>${esc(l)}</td>${head(k,(y,n)=>`<input type="number" step="any" ${neg?'':'min="0"'} inputmode="${neg?'text':'decimal'}" data-y="${y}" data-k="${k}" data-a aria-label="${esc(l)}, ${n}">`)}</tr>`).join('')).join('')}
    </tbody></table></div><div class="row"><button class="btn" id="fgo" type="button">חישוב</button><span class="note" id="fst" role="status"></span></div></div>
    <div class="res"><div class="lab" id="fl1">ציון איתנות</div><div class="big" id="fb">—</div><dl id="fd"></dl><p class="note">אומדן פנימי. הקביעה הסופית היא של חשבות משרד החינוך.</p><div class="row"><button class="btn l" id="fsv" type="button">שמור בתיק</button></div></div></div>
-   <div id="fr"></div>`+topicHist(t);
+   <div id="fr"></div>`+(t.sub?topicHist(t):'');
   let out=null,run=0,used=[];
   const table=(title,hd,rows,note)=>`<div class="sec"><h2>${title}</h2>${note?`<p class="note">${note}</p>`:''}<div class="scroll"><table><thead><tr>${hd.map((h,i)=>`<th${i?' class="n"':''}>${h||'<span class="vh">סעיף</span>'}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
   const tr=(cells,hot)=>`<tr class="${hot?'ch':''}">${cells.map((c,i)=>`<td${i?' class="n"':''}>${c}</td>`).join('')}</tr>`;
@@ -230,31 +251,32 @@ function strength(m,t,H){
     else if(adminNote)h+='<p class="note sec">פירוט הציון והתובנות מוצגים למנהל רק אחרי כניסה עם אימות דו-שלבי.</p>';
     $('#fr').innerHTML=h;$('#fst').textContent=p||!r.prevSent?'':'השנה הקודמת לא חושבה: חסרים בה נתונים.'};
   /* files (trial balance, audited report, Mitar) are read in the browser; only field totals go to the server */
-  const files=window.StrengthImport.mount({m,H,fields:STRENGTH_FIELDS,Y,changed:msg=>{run++;clear(msg)}});
+  const files=window.StrengthImport.mount({m,H,fields:STRENGTH_FIELDS,Y,changed:msg=>{run++;typed(true);clear(msg)}});
   const go=async()=>{const stop=files.blocked();if(stop){clear(stop);return}
-    const cur=collect('cur'),prev=collect('prev'),b=$('#fgo'),id=++run;
+    const cur=collect('cur'),prev=collect('prev'),b=$('#fgo'),id=++run,here=()=>m.isConnected||!!m.dataset.keep;
     const bad=[...m.querySelectorAll('[data-a]')].find(e=>!e.checkValidity());
     if(bad){clear('יש שדה עם ערך לא תקין: '+bad.getAttribute('aria-label'));bad.focus();return}
     const hasPrev=filled(prev);b.disabled=true;clear('מחשב…');
     try{const r=await window.Backend.strengthCalc({kind:$('#fk').value,cur,prev:hasPrev?prev:null});
-      if(id!==run||!m.isConnected)return;
+      if(id!==run||!here())return;
       if(r.status==='missing')clear('חסרים נתונים: כדי לחשב ציון צריך לפחות נכסים והכנסות בשנה האחרונה.');
       else if(r.status==='limit')clear('הגעתם למספר החישובים המרבי ליממה. נסו שוב מחר.');
       else{r.prevSent=hasPrev;let admin=false;if(!r.detail)try{admin=(await window.Backend.myProfile()).role==='admin'}catch(e){}
-        if(id!==run||!m.isConnected)return;show(r,admin);out=r}
-    }catch(e){if(id===run&&m.isConnected)clear(e&&e.code==='PGRST202'?'החישוב עוד לא הופעל בשרת.':e&&e.code==='42501'?'אין הרשאה לחישוב. התחברו מחדש, כולל אימות דו-שלבי אם הוא פעיל.':'החישוב נכשל. נסו שוב.')}
+        if(id!==run||!here())return;show(r,admin);out=r}
+    }catch(e){if(id===run&&here())clear(e&&e.code==='PGRST202'?'החישוב עוד לא הופעל בשרת.':e&&e.code==='42501'?'אין הרשאה לחישוב. התחברו מחדש, כולל אימות דו-שלבי אם הוא פעיל.':'החישוב נכשל. נסו שוב.')}
     finally{b.disabled=false}};
   /* any change makes the shown result stale, so it is removed */
-  const stale=e=>{if(e.target.closest('[data-y],#fk')){run++;if(out||$('#fgo').disabled)clear('הנתונים השתנו. לחצו שוב על חישוב.')}};
+  const stale=e=>{if(e.target.closest('[data-y],#fk,#fn'))typed(true);if(e.target.closest('[data-y],#fk')){run++;if(out||$('#fgo').disabled)clear('הנתונים השתנו. לחצו שוב על חישוב.')}};
   m.addEventListener('input',stale);m.addEventListener('change',stale);
   $('#fgo').onclick=go;
-  $('#fsv').onclick=()=>{if(!out){toast('אין עדיין תוצאה לשמירה');return}const c=out.cur,n=$('#fn').value.trim();
-    saveCalc(t.id,['איתנות',c.year,n].filter(Boolean).join(' · '),one(c.score)+' · רמה '+c.level,(c.months<12?`אומדן לפי ${c.months} חודשים`:'אומדן')+' · עודף או גירעון '+ils0(c.summary.surplus)+(used.length?` · כולל ${used.length} סעיפים שהושלמו או פוצלו`:''),{...formState(form),_marks:files.marks()})};
+  $('#fsv').onclick=async()=>{if(!out){toast('אין עדיין תוצאה לשמירה');return}const c=out.cur,n=$('#fn').value.trim();
+    const at=run,done=await saveCalc(t.id,['איתנות',c.year,n].filter(Boolean).join(' · '),one(c.score)+' · רמה '+c.level,(c.months<12?`אומדן לפי ${c.months} חודשים`:'אומדן')+' · עודף או גירעון '+ils0(c.summary.surplus)+(used.length?` · כולל ${used.length} סעיפים שהושלמו או פוצלו`:''),{...formState(form),_marks:files.marks()});if(done&&at===run)typed(false)};
   /* the import boxes above the form are not part of a saved calculation */
   const form=$('.calc');
-  reopen(form,t,(o,c)=>{files.restore(o._marks);clear(`בחישוב השמור: ${c.value}. הנתונים מולאו, ולחיצה על חישוב מציגה את כל הפירוט.`);return 'הנתונים מולאו בטופס. לחצו על חישוב כדי לראות שוב את הפירוט.'});
+  reopen(form,t,(o,c)=>{files.restore(o._marks);typed(false);clear(`בחישוב השמור: ${c.value}. הנתונים מולאו, ולחיצה על חישוב מציגה את כל הפירוט.`);return 'הנתונים מולאו בטופס. לחצו על חישוב כדי לראות שוב את הפירוט.'});
 }
 
 window.MitarData={CLASS:MITAR_CLASS,month:monthOf,rows:mitarRows,load:mitarLoad};
+window.MosditStrength={reset:forget};
 window.MosditCalcs=Object.assign(window.MosditCalcs||{},{mitar,staff,salary,cohort,ids,strength});
 })();
