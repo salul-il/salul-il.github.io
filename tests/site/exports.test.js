@@ -93,6 +93,14 @@ for (const theme of ['light', 'dark']) test(`every screen fits on paper and is r
   assert.deepEqual(bad, {}); await p.close();
 });
 
+test('a name that opens something is printed, and an action is not', async () => {
+  const p = await open('vat'); await p.emulateMedia({ media: 'print' });
+  const seen = await p.evaluate(() => { const d = document.createElement('div'); document.querySelector('#main').append(d);
+    d.innerHTML = ['class="link" data-fo="1"', 'class="link" data-sv="1"', 'class="link" data-go="1"', 'class="link" data-ko="1"', 'class="link" id="act"', 'class="x"'].map(a => `<button ${a}>a</button>`).join('');
+    const out = [...d.children].map(e => e.getClientRects().length); d.remove(); return out; });
+  await p.close();
+  assert.deepEqual(seen, [1, 1, 1, 1, 0, 0]);
+});
 test('a timetable of many employees is printed in full, ten columns on a page', async () => {
   const p = await open('timetable'); await p.evaluate(async () => {
     const d = MosditTimetable.newData(), v = d.versions[0]; v.classes = Array.from({ length: 12 }, (_, i) => ({ id: 'c' + i, name: 'ז' + (i + 1) }));

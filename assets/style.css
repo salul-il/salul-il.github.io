@@ -505,7 +505,9 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 @media print{
   :root,:root[data-theme]{color-scheme:light!important}
   :root,body{background:none!important}
-  :is(.top,nav,.toast,.noprint,.info-head,.tbar,.btn,button.link),.seg button[aria-pressed=false],.sec:has(>#hist),label:has(>input[type=file]),input[type=file]{display:none!important}
+  :is(.top,nav,.toast,.noprint,.info-head,.tbar,.btn,button.x,button.link:not([data-fo],[data-sv],[data-go],[data-ko],[data-attn],[data-net],[data-rd])),.seg button[aria-pressed=false],.sec:has(>#hist),label:has(>input[type=file]),input[type=file]{display:none!important}
+  /* a name that also opens something (a file, a supplier, an employee) is printed as plain text; only actions are left out */
+  button.link{color:inherit;text-decoration:none}
   .wrap{display:block;min-height:0}
   main{padding:0;max-width:none;font-size:10.5pt}
   .pwide main{page:wide}
