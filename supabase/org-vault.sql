@@ -269,7 +269,8 @@ begin
 end $$;
 
 -- Adds and changes cards, all or none. A row without rev is new; with rev it must still be the version the user saw.
--- secret null = the hidden fields did not change.
+-- secret null = the hidden fields did not change. known: the cards that a payee's account was compared with. If another card of that
+-- payee was saved in between, nothing is saved and the user tries again.
 create or replace function public.vault_save(gate_secret text, target uuid, mod text, wrapped_seen text, rows_in jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare x jsonb; out_ jsonb := '[]'; added uuid[] := '{}'; changed uuid[] := '{}'; one uuid; v integer; i text;
@@ -302,6 +303,13 @@ begin
     out_ := out_ || jsonb_build_object('id', one, 'rev', v, 'same',
       (select count(*) from public.vault_records r where i <> '' and r.org_id = target and r.module = mod and r.idx = i and r.id <> one));
   end loop;
+  if exists (with j as (select y->>'idx' as idx, y->>'nidx' as nidx, y->'known' as known from jsonb_array_elements(rows_in) y where jsonb_typeof(y->'known') = 'array'),
+                  o as (select r.id, r.idx, r.nidx from public.vault_records r where r.org_id = target and r.module = mod and r.id <> all (added || changed))
+             select 1 from j join o on o.idx = j.idx and o.idx <> '' where not j.known ? o.id::text
+             union all
+             select 1 from j join o on o.nidx = j.nidx and o.nidx <> '' where not j.known ? o.id::text) then
+    raise exception 'changed meanwhile';
+  end if;
   if (select count(*) from public.vault_records r where r.org_id = target and r.module = mod) > 5000 then
     raise exception 'row limit reached';
   end if;
@@ -371,19 +379,19 @@ language sql immutable set search_path = '' as $$ select 30 $$;
 
 -- Moves the chosen cards to the bin. In one day one person may move 20 cards of a kind, or a quarter of them when that is more
 -- (parents' payments are kept in many parts, so 60). More than that takes two people: vault_erase_ask with the kind.
--- A card that the same person has added in the last day is not counted.
+-- A card that the same person has added in the last day is not counted, and does not make the quarter larger. All of it together,
+-- of all kinds, is up to 15 MB in a day, so that one person cannot fill the bin and stop the others from saving.
 -- revs: the versions the user saw, in the order of ids. When given, it is all or none: what somebody else changed meanwhile stays
 drop function if exists public.vault_delete(uuid, text, uuid[]);
 create or replace function public.vault_delete(target uuid, mod text, ids uuid[], revs integer[] default null) returns integer
 language plpgsql security definer set search_path = '' as $$
-declare gone uuid[]; one uuid := gen_random_uuid(); before_ integer; moved integer;
+declare gone uuid[]; one uuid := gen_random_uuid(); left_ integer; moved integer;
 begin
   -- a payee's card is deleted by a manager only: a new card has no account to compare with, so staff could avoid the verification
   if not coalesce((select a.can_write and (a.manages or mod <> 'payees') from public.vault_access(target, mod) a), false) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('vault_delete ' || target || mod || auth.uid(), 0));   -- so that requests at the same moment are counted
-  select count(*) into before_ from public.vault_records r where r.org_id = target and r.module = mod;
+  perform pg_advisory_xact_lock(hashtextextended('vault_delete ' || target || auth.uid(), 0));   -- so that requests at the same moment are counted
   with d as (delete from public.vault_records r where r.org_id = target and r.module = mod and r.id = any (ids)
                and (revs is null or exists (select 1 from unnest(ids, revs) as s(id, rev) where s.id = r.id and s.rev = r.rev)) returning r.*),
        t as (insert into public.vault_trash (id, org_id, module, rev, body, secret, idx, nidx, created_by, created_at, updated_by, updated_at, deleted_by, batch)
@@ -391,10 +399,14 @@ begin
   select coalesce(array_agg(t.id), '{}') into gone from t;
   if revs is not null and cardinality(gone) <> cardinality(ids) then raise exception 'changed meanwhile'; end if;
   if gone = '{}' then return 0; end if;
+  select count(*) into left_ from public.vault_records r where r.org_id = target and r.module = mod
+     and not (r.created_by is not distinct from auth.uid() and r.created_at > now() - interval '1 day');
   select count(*) into moved from public.vault_trash b
    where b.org_id = target and b.module = mod and b.deleted_by = auth.uid() and b.deleted_at > now() - interval '1 day' and not b.whole
      and not (b.created_by is not distinct from b.deleted_by and b.created_at > b.deleted_at - interval '1 day');
-  if moved > greatest(case when mod = 'fees' then 60 else 20 end, (before_ + moved - cardinality(gone)) / 4) then
+  if moved > greatest(case when mod = 'fees' then 60 else 20 end, (left_ + moved) / 4)
+     or (select coalesce(sum(pg_column_size(b.body)::bigint + pg_column_size(b.secret)), 0) from public.vault_trash b
+          where b.org_id = target and b.deleted_by = auth.uid() and b.deleted_at > now() - interval '1 day' and not b.whole) > 15000000 then
     raise exception 'two people needed' using errcode = '42501';   -- and nothing moved
   end if;
   perform public.vault_note(target, mod, 'delete', gone);
@@ -421,10 +433,16 @@ begin
                left join public.profiles p on p.id = g.who));
 end $$;
 
--- Whether two payees are the same: by the identity number, or by the name when one of them has no number
-create or replace function public.vault_same(idx1 text, nidx1 text, idx2 text, nidx2 text) returns boolean
-language sql immutable set search_path = '' as $$
-  select case when idx1 <> '' and idx2 <> '' then idx1 = idx2 else nidx1 <> '' and nidx1 = nidx2 end;
+-- The cards of a deletion, each with the cards here now of the same payee: the same identity number or the same name. Two with one
+-- name and other numbers count too: a number is only typed, and a phone call costs less than a payment to a stranger. Two plain
+-- joins, because comparing every card with every card is too slow in a long list.
+create or replace function public.vault_pairs(target uuid, batch_ uuid) returns table (gone uuid, here uuid)
+language sql stable security definer set search_path = '' as $$
+  select b.id, r.id from public.vault_trash b join public.vault_records r on r.org_id = b.org_id and r.module = b.module and r.idx = b.idx
+   where b.org_id = target and b.module = 'payees' and b.batch = batch_ and b.idx <> ''
+  union
+  select b.id, r.id from public.vault_trash b join public.vault_records r on r.org_id = b.org_id and r.module = b.module and r.nidx = b.nidx
+   where b.org_id = target and b.module = 'payees' and b.batch = batch_ and b.nidx <> '';
 $$;
 
 -- For a payee's card that gets its first account: the other cards of the same payee, the deleted ones too, so that deleting
@@ -452,17 +470,15 @@ begin
   return jsonb_build_object('wrapped', (select k.wrapped from public.vault_keys k where k.org_id = target),
     'seen', public.vault_seen(target, mod, batch_),
     'rows', case when mod <> 'payees' then '[]'::jsonb else (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'body', b.body, 'secret', b.secret, 'twins', w.l)), '[]')
-       from public.vault_trash b cross join lateral (
-         select jsonb_agg(jsonb_build_object('id', r.id, 'body', r.body, 'secret', r.secret) order by r.updated_at desc) as l from public.vault_records r
-          where r.org_id = target and r.module = mod and public.vault_same(b.idx, b.nidx, r.idx, r.nidx)) w
-      where b.org_id = target and b.module = mod and b.batch = batch_ and w.l is not null) end);
+       from (select p.gone, jsonb_agg(jsonb_build_object('id', r.id, 'body', r.body, 'secret', r.secret) order by r.updated_at desc) as l
+               from public.vault_pairs(target, batch_) p join public.vault_records r on r.id = p.here group by p.gone) w
+       join public.vault_trash b on b.id = w.gone) end);
 end $$;
 
 create or replace function public.vault_seen(target uuid, mod text, batch_ uuid) returns text
 language sql stable security definer set search_path = '' as $$
-  select md5(coalesce(string_agg(b.id || ':' || r.id || ':' || r.rev, ',' order by b.id, r.id), ''))
-    from public.vault_trash b join public.vault_records r on r.org_id = b.org_id and r.module = b.module and public.vault_same(b.idx, b.nidx, r.idx, r.nidx)
-   where mod = 'payees' and b.org_id = target and b.module = mod and b.batch = batch_;
+  select md5(coalesce(string_agg(b.gone || ':' || r.id || ':' || r.rev, ',' order by b.gone, r.id), ''))
+    from public.vault_pairs(target, batch_) b join public.vault_records r on r.id = b.here where mod = 'payees';
 $$;
 
 -- Returns what was deleted together. rows_in: cards that the function wrote again, with an account that waits for a phone call.
@@ -679,7 +695,7 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p
             where p.pronamespace = 'public'::regnamespace and p.proname like 'vault\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f.sig);
-    if f.proname not in ('vault_access','vault_check','vault_note','vault_marked','vault_erase_check','vault_erase_open','vault_bin_purge','vault_bin_days','vault_same','vault_seen','vault_modules','vault_fields','vault_people_left') then
+    if f.proname not in ('vault_access','vault_check','vault_note','vault_marked','vault_erase_check','vault_erase_open','vault_bin_purge','vault_bin_days','vault_pairs','vault_seen','vault_modules','vault_fields','vault_people_left') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
   end loop;

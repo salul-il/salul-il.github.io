@@ -32,7 +32,7 @@ export const FIELDS={
   fees:{list:{name:50,title:80,year:20,month:7},hidden:{},mask:{},index:'name',more:'fees'}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
 const day0=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});   // today, in Israel
-const digits=v=>String(v??'').replace(/[\s\-–\/]/g,'');
+const digits=v=>String(v??'').replace(/[\s\-–\/\p{Cf}]/gu,'');
 export class Refuse extends Error{constructor(message,status=400){super(message);this.status=status}}
 /* a value longer than its field is refused, never cut: a cut account number is a wrong account number */
 const pick=(o,spec)=>{const r={};for(const k in spec){const v=String(o[k]??'').trim();if(v.length>spec[k])throw new Refuse('too long');if(v)r[k]=v}return r};
@@ -62,7 +62,8 @@ const guard=(next,phone,old,oldPhone,by,today)=>{const base=old.chg?old.chg.from
 /* A card that gets its first account, or comes back from the recycle bin: is this a payee that has another account here? twins: the
    other cards of the same payee, {data, hidden}, the latest first. Then the card waits for a phone call, as after a change of account.
    mine: a verification that is written in the card itself is enough. Not for a card from the bin: it was written before the other one */
-const nameKey=v=>String(v||'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
+/* names that look the same are the same: hidden direction marks, vowel points, punctuation and spaces do not make another payee */
+const nameKey=v=>String(v||'').normalize('NFKC').replace(/["'״׳”“’‘`\p{Cf}\p{M}]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase();
 const waits=(card,twins,today,mine)=>{if(card.chg||!accounts(card).length)return card;const L=twins.map(x=>({base:x.hidden.chg?x.hidden.chg.from:x.hidden,phone:x.hidden.chg?x.hidden.chg.phone:x.data.phone})).filter(x=>accounts(x.base).length);
   if(!L.length||L.some(x=>sameAccount(card,x.base))||mine&&(card.log||[]).some(x=>x.t==='ok'&&x.who&&x.phone&&sameAccount(card,x.to)))return card;
   return {...card,chg:{at:today,from:pick(L[0].base,BANK),...pick(L[0],{phone:30}),other:true}}};
@@ -169,15 +170,15 @@ export function service(env,send=fetch){
       if(need.length){const b=await rpc(token,'vault_before',{...base,ids:need}),by=new Map(b.rows.map(x=>[x.id,x])),today=day0();
         for(const x of rows)if(need.includes(x.id)){const o=by.get(x.id);if(!o||o.rev!==x.rev)throw new Refuse('changed meanwhile');
           const was=await T.open(o.body,place(x.id),'body');if(spec.more!=='guard'){x.last=was.last||{};continue}
-          const h=await T.open(o.secret,place(x.id),'secret');x.had=accounts(h.chg?h.chg.from:h).length>0;x.hidden=guard(x.hidden||h,x.data.phone||'',h,was.phone||'',pick({by:String(b.me||'').slice(0,60)},{by:60}).by||'',today)}}
+          const h=await T.open(o.secret,place(x.id),'secret');x.had=accounts(h.chg?h.chg.from:h).length>0&&nameKey(was.name)===nameKey(x.data.name)&&(!x.hidden||digits(h.id)===digits(x.hidden.id));x.hidden=guard(x.hidden||h,x.data.phone||'',h,was.phone||'',pick({by:String(b.me||'').slice(0,60)},{by:60}).by||'',today)}}
       for(const x of rows){x.idx=x.hidden?await T.index(same(x),mod):null;x.nidx=spec.more==='guard'?await T.index(nameKey(x.data.name),mod+'/name'):''}
-      const first=spec.more==='guard'?rows.filter(x=>!x.had&&!x.hidden.chg&&accounts(x.hidden).length):[];   // an account that was not compared with anything yet
+      const first=spec.more==='guard'?rows.filter(x=>!x.had&&!x.hidden.chg&&accounts(x.hidden).length):[];   // an account that was not compared with anything yet, or a card that became another payee
       if(first.length){const some=k=>[...new Set(first.map(x=>x[k]).filter(Boolean))],L=await rpc(token,'vault_twins',{...base,idxs:some('idx'),nidxs:some('nidx')}),seen=[];
         for(const t of L)try{seen.push({...t,data:await T.open(t.body,place(t.id),'body'),hidden:await T.open(t.secret,place(t.id),'secret')})}catch(e){}   // a damaged card cannot be compared
-        for(const x of first)x.hidden=waits(x.hidden,seen.filter(t=>t.id!==x.id&&(t.idx&&x.idx?t.idx===x.idx:t.nidx&&t.nidx===x.nidx)),day0(),true)}
+        for(const x of first){x.hidden=waits(x.hidden,seen.filter(t=>t.id!==x.id&&(t.idx&&t.idx===x.idx||t.nidx&&t.nidx===x.nidx)),day0(),true);x.known=L.map(t=>t.id);seen.push(x)}}   // also with the others of this request
       for(const x of rows)x.data={...x.data,last:x.hidden?{...masks(x.hidden,spec.mask),...(x.hidden.chg?{chg:'1'}:{})}:x.last};   // chg: the list marks a card that waits for verification
       const out=await rpc(token,'vault_save',{...base,wrapped_seen:now,rows_in:await Promise.all(rows.map(async x=>({id:x.id,rev:x.rev,body:await T.seal(x.data,place(x.id),'body'),
-        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.idx,nidx:x.nidx})))});
+        secret:x.hidden?await T.seal(x.hidden,place(x.id),'secret'):null,idx:x.idx,nidx:x.nidx,...(x.known?{known:x.known}:{})})))});
       return {rows:out.map((o,i)=>rows[i].data.last&&rows[i].data.last.chg?{...o,waits:true}:o)}}
 
     /* the recycle bin: what was deleted, by deletion, with the list fields of the first cards of each */

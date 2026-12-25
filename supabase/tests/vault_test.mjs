@@ -75,7 +75,7 @@ const direct=(who,q)=>as(who,q);
 for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_trash','vault_log','vault_people','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
 check('the records cannot be read around the function',/vault closed/.test(direct('v_head',`select public.vault_open('guess','${A1}','payees','{${id}}','view')`).err||''));
 check('nor with no gate at all',/vault closed/.test(direct('v_head',`select public.vault_list(null,'${A1}','payees')`).err||''));
-for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()',"vault_marked('a','b')","vault_erase_check('"+A1+"','x','')","vault_erase_open('"+A1+"','')",'vault_bin_purge()','vault_bin_days()',"vault_same('a','b','a','b')","vault_seen('"+A1+"','payees','"+A1+"')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
+for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()',"vault_marked('a','b')","vault_erase_check('"+A1+"','x','')","vault_erase_open('"+A1+"','')",'vault_bin_purge()','vault_bin_days()',"vault_pairs('"+A1+"','"+A1+"')","vault_seen('"+A1+"','payees','"+A1+"')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
 check('visitors have nothing',db("select count(*) from pg_proc p where p.proname like 'vault\\_%' and has_function_privilege('anon',p.oid,'execute')")==='0');
 
 /* ---- what is stored ---- */
@@ -148,7 +148,7 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  refused('a sum that is not whole is refused',await put('fees','l1/2026-11',{pays:[{...pays.pays[0],ag:1.5}]}),'bad request');
  const wide={pays:Array.from({length:2000},(_,i)=>({id:'m8x1y2z3'+i,kid:'m8x1y2z3abc'+i%700,date:'2026-11-05',ag:12345,how:'העברה בנקאית',c:'m8x1y2z3c1'}))};
  r=await put('fees','l1/2026-10',wide);check('two thousand payments in a month fit',!r.error,r);
- check('nothing of it is readable in the database',!/לדוגמה|sick|2026-12-05/.test(db(`select string_agg(body||secret||idx,'') from public.vault_records where org_id='${A1}' and module in ('absences','forecasts','banks','fees')`)));
+ check('nothing of it is readable in the database',!/לדוגמה|"sick"|2026-12-05/.test(db(`select string_agg(body||secret||idx,'') from public.vault_records where org_id='${A1}' and module in ('absences','forecasts','banks','fees')`)));
  for(const m of ['absences','forecasts','banks','fees']){refused(m+': no permission, no list',await list('v_office',m),'not allowed');refused(m+': another institution',await list('v_head',m,B1),'not allowed')}
  refused('no more than a list of the right kind',await call('v_head',{action:'save',module:'fees',org:A1,rows:[{data:{name:'l9'},hidden:{kids:'x'}}]}),'bad request');
  db(`delete from public.vault_records where org_id='${A1}' and module in ('absences','forecasts','banks','fees')`)}
@@ -276,6 +276,24 @@ fn=service({...env,master:K2},rest);check('then the old one is not needed',(awai
 check('without the right master key nothing opens',(await call('v_head',{action:'list',module:'payees',org:A1},{fn:service({...env,master:K1},rest)})).error==='failed');
 fn=service({...env,master:K1+','+K2},rest);r=await change('v_head',2,{...P,name:'אחרי החלפה'},null);check('saving right after a change of master key',r.rows&&r.rows[0].rev===3,r);
 fn=service({...env,master:K1+','+K2},rest);
+/* ---- one payee under another card, and one person who deletes a lot ---- */
+{const S=org('institution',null,'Vault School Twin');member(S,'t_one','manager');member(S,'t_staff','staff','{"payees":"write","transfers":"write","fees":"write"}');
+ const put=(m,rows)=>call('t_staff',{action:'save',module:m,org:S,rows}),del=(m,ids)=>as('t_staff',`select public.vault_delete('${S}','${m}','{${ids.join(',')}}')`);
+ const X={bank:'12',branch:'345',account:'67890123'},Y={bank:'11',branch:'222',account:'55667788'},card=(name,id,b)=>({data:{name},hidden:{id,...b}}),waitsOf=async rows=>{const x=await put('payees',rows);return x.rows?x.rows.map(z=>!!z.waits):x.error};
+ await call('t_one',{action:'save',module:'payees',org:S,rows:[card('ספק אמת','123456782',X)]});
+ for(const [n,name,id] of [['a hidden direction mark','ספק\u200f אמת',''],['a zero-width character','ספק\u200b אמת',''],['other quotes and a hyphen','״ספק-אמת״',''],['vowel points','סֵפק אמת',''],['another number','ספק אמת','000000018']])check('the same name waits: '+n,(await waitsOf([card(name,id,Y)]))[0]===true);
+ let p=(await put('payees',[card('זמני','',Y)])).rows[0];check('a new name does not wait',!p.waits);check('but it does when it becomes a known payee',(await waitsOf([{id:p.id,rev:1,...card('ספק אמת','123456782',Y)}]))[0]===true);
+ p=(await put('payees',[card('ספק ד','',X)])).rows[0];check('correcting a name alone does not wait',(await waitsOf([{id:p.id,rev:1,...card('ספק דד','',X)}]))[0]===false);
+ r=await waitsOf([card('ספק ה','',X),card('ספק ה','',Y),card('ספק ה','',X)]);check('two in one request are compared too',r[0]===false&&r[1]===true&&r[2]===false,r);
+ {let late=true;const slow=service(env,async(u,o)=>{if(late&&u.endsWith('/vault_save')){late=false;await put('payees',[card('ספק ו','',X)])}return rest(u,o)});
+  refused('and two at the same moment',await call('t_staff',{action:'save',module:'payees',org:S,rows:[card('ספק ו','',Y)]},{fn:slow}),'changed meanwhile');check('then it waits',(await waitsOf([card('ספק ו','',Y)]))[0]===true)}
+ const T=(a,n)=>Array.from({length:n},(_,i)=>({data:{name:'העברה',month:'2026-10',amount:'5',src:'t'+(a+i)},hidden:{account:'67890123'}}));
+ const real=(await call('t_one',{action:'save',module:'transfers',org:S,rows:T(0,40)})).rows.map(x=>x.id);await put('transfers',T(100,200));await put('transfers',T(300,200));
+ check('adding many does not raise the number that may be deleted',/two people needed/.test(del('transfers',real.slice(0,21)).err||'')&&del('transfers',real.slice(0,20)).out==='20');
+ const pays=Array.from({length:3500},(_,i)=>({id:'y'+i,kid:'k1',date:'2026-12-02',ag:5,how:'שיק',c:''}));let n=0,e='';
+ while(!e&&n<80){const x=await put('fees',[{data:{name:'s1/2026-12',month:'2026-12'},hidden:{pays}}]);e=x.rows?(del('fees',[x.rows[0].id]).err||''):x.error;if(!e)n++}
+ check('one person does not fill the bin',/two people needed/.test(e)&&n>20&&n<60,[n,e]);check('and the others go on saving',(await call('t_one',{action:'save',module:'transfers',org:S,rows:T(900,1)})).status===200)}
+
 /* ---- the recycle bin ---- */
 {const S=org('institution',A,'Vault School Bin'),NM='Vault School Bin';member(S,'b_one','manager');member(S,'b_two','manager');member(S,'b_staff','staff','{"payees":"write","transfers":"write"}');member(S,'b_look','staff','{"transfers":"read"}');
  const save=async(who,m,rows)=>{const x=await call(who,{action:'save',module:m,org:S,rows});if(!x.rows)throw new Error(m+' '+x.error);return x.rows},del=(who,m,ids)=>as(who,`select public.vault_delete('${S}','${m}','{${ids.join(',')}}')`);
@@ -314,6 +332,8 @@ fn=service({...env,master:K1+','+K2},rest);
   r=await call('b_one',{action:'save',module:'payees',org:S,rows:[{id:p.id,rev:2,data:row.data,hidden:{...BANK1}}]});check('and saving it again does not remove the mark',(await peek('payees',p.id)).chg.from.account==='55667788');}
  db(`delete from public.vault_records where org_id='${S}' and module='payees'`);
  p=(await save('b_one','payees',[card('ספק ג','',BANK1)]))[0];q=(await save('b_one','payees',[{data:{name:'ספק ג'},hidden:{}}]))[0];check('a card without an account does not wait',!q.waits);r=await call('b_one',{action:'save',module:'payees',org:S,rows:[{id:q.id,rev:1,data:{name:'ספק ג'},hidden:BANK2}]});check('its first account is compared too',r.rows[0].waits===true,r);
+ db(`delete from public.vault_records where org_id='${S}' and module='payees'`);p=(await save('b_one','payees',[card('אותו שם','123456782',BANK1)]))[0];del('b_one','payees',[p.id]);g=(await bin('b_one','payees')).rows[0];check('another number under the same name waits too',(await save('b_one','payees',[card('אותו שם','000000018',BANK2)]))[0].waits===true);r=await back('b_one','payees',g.batch);check('and the card from the bin, which has the known account, does not',r.n===1&&r.waits===0,r);
+ db(`delete from public.vault_records where org_id='${S}' and module='payees'`);p=(await save('b_one','payees',[card('ספק ג','',BANK1)]))[0];
  const okLog=[{t:'ok',at:'2026-01-01',from:BANK1,to:BANK2,src:'site',phone:'0501234567',who:'מישהי'}];q=(await save('b_one','payees',[{data:{name:'ספק ג'},hidden:{...BANK2,log:okLog}}]))[0];check('a card that arrives with its verification does not wait',!q.waits);del('b_one','payees',[q.id]);g=(await bin('b_one','payees')).rows[0];db(`delete from public.vault_records where org_id='${S}' and module='payees' and id<>'${p.id}'`);
  r=await back('b_one','payees',g.batch);check('but from the bin an old verification is not enough',r.waits===1,r);
  {const seen=JSON.parse(as('b_one',`select public.vault_restore_see('${GATE}','${S}','payees','${g.batch}')`).out||'{}');check('what the function compares is refused after a change',/changed meanwhile/.test(as('b_one',`select public.vault_restore('${GATE}','${S}','payees','${g.batch}','${seen.wrapped}','other','[]')`).err||''))}
