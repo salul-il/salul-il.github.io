@@ -61,6 +61,24 @@ function readRows(rows,at,map){return rows.slice(at+1).map(r=>{const o={};map.fo
     const m=!o.bank&&!o.branch&&String(o.account||'').match(/^(\d{1,2})\s*[-\/]\s*(\d{1,3})\s*[-\/]\s*(\d{3,9})$/);if(m){o.bank=m[1];o.branch=m[2];o.account=m[3]}
     return o}).filter(o=>o.name&&!/^(סה"?כ|סה״כ|סך הכל)/.test(o.name))}
 
+/* ---------- verifying a change of account: also used by the shared cards (org-vault.js) ---------- */
+function verifyBox(s,esc){const c=s.chg,ph=(s.log||[]).filter(x=>x.t==='phone').pop();
+    return `<form class="panel" id="vf" novalidate><h2 id="vh" tabindex="-1">אימות שינוי חשבון: ${esc(s.name)}</h2>
+     <dl><dt>החשבון הקודם${c.other?' (בכרטיס אחר של אותו מוטב)':''}</dt><dd>${esc(G.show(c.from))}</dd><dt>החשבון החדש</dt><dd>${esc(G.show(s))}</dd></dl>
+     <p>הודעה על שינוי חשבון היא דרך מוכרת להונאה, גם כשהיא נראית אמיתית. מתקשרים למוטב במספר שהכרתם לפני ההודעה, ומבקשים ממנו להקריא את החשבון החדש. לא מתקשרים למספר שכתוב בהודעה עצמה.</p>
+     ${ph?`<p class="note"><b>שימו לב:</b> הטלפון בכרטיס ${ph.from?'הוחלף':'נוסף'} ב-${esc(ph.at.split('-').reverse().join('/'))}. ${ph.from?`המספר הקודם: <bdi>${esc(ph.from)}</bdi>`:'אם הוא נלקח מההודעה על השינוי, לא מתקשרים אליו.'}</p>`:''}
+     <div class="fl"><label class="f">מאיפה המספר<select id="vs"><option value="">בחירה</option>${Object.entries(G.SRC).filter(([k])=>k!=='card'||c.phone).map(([k,n])=>`<option value="${k}">${esc(n)}${k==='card'?': '+esc(c.phone):''}</option>`).join('')}</select></label>
+      <label class="f" id="vpl">מספר הטלפון<input id="vp" dir="ltr" inputmode="tel" maxlength="20" autocomplete="off"></label><label class="f">עם מי דיברתם<input id="vw" maxlength="60" autocomplete="off"></label><label class="f">עובד נוסף שאישר (מומלץ בסכום גבוה)<input id="v2" maxlength="60" autocomplete="off"></label></div>
+     <label class="check"><input type="checkbox" id="vk"><span>המספר לא נלקח מההודעה על השינוי, והמוטב אישר את החשבון החדש</span></label><p id="vm" role="alert"></p>
+     <div class="row"><button class="btn" type="submit">רישום שהשינוי אומת</button>${c.other?'':'<button class="btn g" type="button" id="vu" data-ask="החשבון החדש, ולהחזיר את הקודם">השינוי לא נכון</button>'}<button class="btn g" type="button" id="vc">אחר כך</button></div>${c.other?'<p class="note">אם החשבון החדש לא נכון, מוחקים את הכרטיס הזה ברשימה. הכרטיס הקודם נשאר.</p>':''}</form>`}
+/* close(): later. done(text): s was changed, verified or put back, and is kept by the caller */
+function bindVer(b,s,close,done){const $=x=>b.querySelector(x),now=iso(new Date());
+  $('#vs').onchange=()=>{$('#vpl').hidden=$('#vs').value==='card'};
+  $('#vc').onclick=close;
+  if($('#vu'))$('#vu').onclick=()=>{G.undo(s,me(),now);done('החשבון הקודם הוחזר')};
+  $('#vf').onsubmit=e=>{e.preventDefault();const x=G.verify(s,{src:$('#vs').value,phone:$('#vp').value.trim(),who:$('#vw').value.trim(),second:$('#v2').value.trim(),known:$('#vk').checked},me(),now);
+    if(x){$('#vm').textContent=x;return}done('האימות נרשם')}}
+
 /* ---------- screen ---------- */
 const TABS=[['list','ספקים ומוטבים'],['pay','תשלומים לפי חודש'],['file','קובץ מס״ב'],['check','בדיקת חשבון']];
 function payments(m,t,H){
@@ -75,7 +93,7 @@ function payments(m,t,H){
 
   function list(b){const $=s=>b.querySelector(s),e=edit||{kind:'supplier'},bad=clashes(P.suppliers),held=P.suppliers.filter(s=>s.chg),V=ver&&held.find(s=>s.key===ver);
     const f=(k,n,x)=>`<label class="f">${n}<input data-s="${k}" value="${esc(e[k]||'')}" autocomplete="off" ${x||''}></label>`,ltr='dir="ltr" inputmode="numeric"';
-    b.innerHTML=(V?verifyBox(V):held.length?`<div class="unote" role="status"><b>${held.length===1?'חשבון הבנק של מוטב אחד השתנה':'חשבון הבנק של '+held.length+' מוטבים השתנה'} ועוד לא אומת.</b> התשלומים שלהם לא ייכנסו לקובץ עד האימות: ${held.map(s=>`<button class="link" type="button" data-sv="${esc(s.key)}">${esc(s.name)}</button>`).join(', ')}</div>`:'')+`<form class="panel${held.length||V?' sec':''}" id="sf" novalidate><h2>${edit?'עריכת כרטיס':'כרטיס חדש'}</h2><div class="fl"><label class="f">סוג<select data-s="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}" ${k===e.kind?'selected':''}>${n}</option>`).join('')}</select></label>
+    b.innerHTML=(V?verifyBox(V,esc):held.length?`<div class="unote" role="status"><b>${held.length===1?'חשבון הבנק של מוטב אחד השתנה':'חשבון הבנק של '+held.length+' מוטבים השתנה'} ועוד לא אומת.</b> התשלומים שלהם לא ייכנסו לקובץ עד האימות: ${held.map(s=>`<button class="link" type="button" data-sv="${esc(s.key)}">${esc(s.name)}</button>`).join(', ')}</div>`:'')+`<form class="panel${held.length||V?' sec':''}" id="sf" novalidate><h2>${edit?'עריכת כרטיס':'כרטיס חדש'}</h2><div class="fl"><label class="f">סוג<select data-s="kind">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}" ${k===e.kind?'selected':''}>${n}</option>`).join('')}</select></label>
       ${f('name','שם המוטב','maxlength="100"')}${f('id','מספר זהות, ח״פ או ע״ר',ltr+' maxlength="12" data-check="any"')}${f('phone','טלפון מוכר של המוטב','dir="ltr" inputmode="tel" maxlength="20"')}${f('address','כתובת (לא חובה)','maxlength="150"')}${f('bank','קוד בנק',ltr+' maxlength="3"')}${f('branch','סניף',ltr+' maxlength="4"')}${f('account','מספר חשבון',ltr+' maxlength="14"')}${f('iban','IBAN (לא חובה)','dir="ltr" maxlength="30"')}</div>
       <p class="note">אם יש IBAN באישור ניהול החשבון, כדאי להזין אותו: הוא מגלה טעות הקלדה. אפשר גם להזין אותו לבד, והבנק, הסניף והחשבון יתמלאו ממנו.</p><p class="note">הטלפון משמש לאימות אם החשבון ישתנה בעתיד. כשהחשבון משתנה, עורכים את הכרטיס ולא מוחקים אותו: בכרטיס חדש אין למה להשוות.</p><div id="sfm" role="status"></div>
       <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה לרשימה'}</button>${edit?'<button class="btn g" type="button" id="sfc">ביטול</button>':''}</div></form>
@@ -90,7 +108,7 @@ function payments(m,t,H){
       const wait=G.track(s,edit,P.suppliers,iso(new Date()));
       if(edit)P.suppliers[P.suppliers.findIndex(x=>x.key===edit.key)]=s;else P.suppliers.push(s);
       edit=null;ver=wait?s.key:'';touch();toast(wait?'הכרטיס נשמר. החשבון שונה מהקודם, וצריך לאמת אותו':'הכרטיס נשמר בדף');go('list');if(wait)focusVer()};
-    if(V)bindVer(b,V);b.querySelectorAll('[data-sv]').forEach(x=>x.onclick=()=>{ver=x.dataset.sv;edit=null;go('list');focusVer()});
+    if(V)bindVer(b,V,()=>{ver='';go('list')},t=>{ver='';touch();toast(t);go('list')});b.querySelectorAll('[data-sv]').forEach(x=>x.onclick=()=>{ver=x.dataset.sv;edit=null;go('list');focusVer()});
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     b.querySelectorAll('[data-se]').forEach(x=>x.onclick=()=>{edit=sup(x.dataset.se);go('list');body().querySelector('[data-s=name]').focus()});
     b.querySelectorAll('[data-sd]').forEach(x=>x.onclick=()=>{const k=x.dataset.sd;P.suppliers=P.suppliers.filter(s=>s.key!==k);P.pays=P.pays.filter(p=>p.sid!==k);if(edit&&edit.key===k)edit=null;touch();go('list')});
@@ -105,22 +123,6 @@ function payments(m,t,H){
 
   /* verifying a change: who was called, on which number, and where the number came from */
   const focusVer=()=>{const h=body().querySelector('#vh');if(h){h.focus({preventScroll:true});h.scrollIntoView({block:'center'})}};
-  function verifyBox(s){const c=s.chg,ph=(s.log||[]).filter(x=>x.t==='phone').pop();
-    return `<form class="panel" id="vf" novalidate><h2 id="vh" tabindex="-1">אימות שינוי חשבון: ${esc(s.name)}</h2>
-     <dl><dt>החשבון הקודם${c.other?' (בכרטיס אחר של אותו מוטב)':''}</dt><dd>${esc(G.show(c.from))}</dd><dt>החשבון החדש</dt><dd>${esc(G.show(s))}</dd></dl>
-     <p>הודעה על שינוי חשבון היא דרך מוכרת להונאה, גם כשהיא נראית אמיתית. מתקשרים למוטב במספר שהכרתם לפני ההודעה, ומבקשים ממנו להקריא את החשבון החדש. לא מתקשרים למספר שכתוב בהודעה עצמה.</p>
-     ${ph?`<p class="note"><b>שימו לב:</b> הטלפון בכרטיס ${ph.from?'הוחלף':'נוסף'} ב-${esc(ph.at.split('-').reverse().join('/'))}. ${ph.from?`המספר הקודם: <bdi>${esc(ph.from)}</bdi>`:'אם הוא נלקח מההודעה על השינוי, לא מתקשרים אליו.'}</p>`:''}
-     <div class="fl"><label class="f">מאיפה המספר<select id="vs"><option value="">בחירה</option>${Object.entries(G.SRC).filter(([k])=>k!=='card'||c.phone).map(([k,n])=>`<option value="${k}">${esc(n)}${k==='card'?': '+esc(c.phone):''}</option>`).join('')}</select></label>
-      <label class="f" id="vpl">מספר הטלפון<input id="vp" dir="ltr" inputmode="tel" maxlength="20" autocomplete="off"></label><label class="f">עם מי דיברתם<input id="vw" maxlength="60" autocomplete="off"></label><label class="f">עובד נוסף שאישר (מומלץ בסכום גבוה)<input id="v2" maxlength="60" autocomplete="off"></label></div>
-     <label class="check"><input type="checkbox" id="vk"><span>המספר לא נלקח מההודעה על השינוי, והמוטב אישר את החשבון החדש</span></label><p id="vm" role="alert"></p>
-     <div class="row"><button class="btn" type="submit">רישום שהשינוי אומת</button>${c.other?'':'<button class="btn g" type="button" id="vu" data-ask="החשבון החדש, ולהחזיר את הקודם">השינוי לא נכון</button>'}<button class="btn g" type="button" id="vc">אחר כך</button></div>${c.other?'<p class="note">אם החשבון החדש לא נכון, מוחקים את הכרטיס הזה ברשימה. הכרטיס הקודם נשאר.</p>':''}</form>`}
-  function bindVer(b,s){const $=x=>b.querySelector(x),now=iso(new Date());
-    $('#vs').onchange=()=>{$('#vpl').hidden=$('#vs').value==='card'};
-    $('#vc').onclick=()=>{ver='';go('list')};
-    if($('#vu'))$('#vu').onclick=()=>{G.undo(s,me(),now);ver='';touch();toast('החשבון הקודם הוחזר');go('list')};
-    $('#vf').onsubmit=e=>{e.preventDefault();const x=G.verify(s,{src:$('#vs').value,phone:$('#vp').value.trim(),who:$('#vw').value.trim(),second:$('#v2').value.trim(),known:$('#vk').checked},me(),now);
-      if(x){$('#vm').textContent=x;return}ver='';touch();toast('האימות נרשם');go('list')}}
-
   function preview(el){const I=P.imp,rows=readRows(I.rows,I.at,I.map),has=k=>I.map.includes(k),width=Math.max(...I.rows.slice(0,20).map(r=>r.length),0);while(I.map.length<width)I.map.push('');
     const res=rows.map(r=>({r,c:checkSupplier(r),a:has('amount')?agorot(r.amount):0})),bad=res.filter(x=>x.c.errors.length||Number.isNaN(x.a)).length;
     el.innerHTML=`<h3>${I.at<0?'הכותרות לא זוהו. בחרו מה יש בכל עמודה':'העמודות שזוהו'}</h3><div class="scroll"><table><thead><tr>${I.map.map((k,i)=>`<th><select data-ic="${i}" aria-label="תוכן עמודה ${i+1}">${COLS.map(([v,n])=>`<option value="${v}" ${v===k?'selected':''}>${n}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${I.rows.slice(Math.max(0,I.at),Math.max(0,I.at)+4).map((r,x)=>[r,Math.max(0,I.at)+x]).map(([r,ri])=>`<tr>${I.map.map((k,i)=>`<td>${esc(r[i]??'')}${k==='id'&&ri>I.at?MosditValidate.badge('any',String(r[i]??'').replace(/\.0+$/,'')):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -196,6 +198,20 @@ function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
 /* what is marked for payment, by month, in agorot: {'2027-01': 125000} */
 const byMonth=()=>P.pays.reduce((o,p)=>{const a=agorot(p.amount);if(p.on&&a)o[p.month]=(o[p.month]||0)+a;return o},{});
-window.MosditPayments={reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
+/* the shared cards of an institution (org-vault.js): cards() for copying there, take() for copying back. A card that is
+   already here with the same number and account is left as it is, but if its account waits for verification there, it waits
+   here too, unless it was verified here. */
+const cards=()=>P.suppliers.map(({key,...s})=>({...s}));
+const place=s=>{const b=MosditBanks.check(s);return (idOk(s.id)||s.id||s.name)+'|'+b.bank+b.branch+b.account};
+function take(list){const have=new Map(P.suppliers.map(s=>[place(s),s])),now=iso(new Date());let n=0;
+  for(const x of list){const s={key:uid(),kind:KINDS[x.kind]?x.kind:'other'};for(const k of ['name','id','address','bank','branch','account','iban'])s[k]=str(x[k]);Object.assign(s,G.load(x));
+    const at=place(s),old=have.get(at);
+    if(old){if(s.chg&&!old.chg&&!(old.log||[]).some(l=>l.t==='ok'&&G.acc(l.to)===G.acc(old))){old.chg=s.chg;P.dirty=true}continue}
+    G.arrive(s,P.suppliers,now);have.set(at,s);P.suppliers.push(s);n++}
+  if(n)P.dirty=true;return n}
+/* the payments of the chosen month that are marked and have a good amount, each with its card: for the shared list of transfers */
+const month=()=>P.month||iso(new Date()).slice(0,7);
+const pays=()=>P.pays.filter(p=>p.on&&p.month===month()&&agorot(p.amount)).map(p=>{const s=P.suppliers.find(x=>x.key===p.sid);return {...s,src:p.key,month:p.month,amount:String(agorot(p.amount)/100),ref:p.ref,filed:p.filed}});
+window.MosditPayments={cards,take,pays,month,verifyBox,bindVer,reset(){P=fresh()},names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

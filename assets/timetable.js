@@ -1,6 +1,7 @@
 /* timetable.js: the institution's timetable: settings, staff with their roles, placing hours, four views, job planning,
    and messages about changes. Job composition uses the tables of reforms.js, and rules come from staffrules.js.
-   Staff names are personal data: everything is kept in this browser only (LocalFiles note), never sent to the server. */
+   Staff names are personal data: this screen keeps everything in this browser only (LocalFiles note), never on the server.
+   board() is the timetable itself over any store. The shared, encrypted timetable of an institution uses it too (org-school.js). */
 (function(){
 "use strict";
 const S=window.MosditStaff,NOTE='timetable';
@@ -49,9 +50,9 @@ function clean(d){
   const vs=d.versions.map(v=>{if(!id(v.id)||!Array.isArray(v.hours)||!Array.isArray(v.classes)||!Array.isArray(v.staff))return null;
     const o={id:v.id,from:day(v.from),to:day(v.to),hours:DAYS.map((_,i)=>Math.min(14,Math.max(0,Math.round(+v.hours[i]||0)))),
       classes:v.classes.filter(c=>id(c.id)).map(c=>({id:c.id,name:tx(c.name)})),
-      staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
+      staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,...(/^[0-9a-f-]{36}$/.test(p.card)?{card:p.card}:{}),name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
         roles:(p.roles||[]).map(r=>({id:tx(r.id,12),name:tx(r.name),pct:tx(r.pct,8),hours:tx(r.hours,8)})),bagrut:(p.bagrut||[]).map(b=>({subj:tx(b.subj),total:tx(b.total,8),taught:tx(b.taught,8),pupils:tx(b.pupils,8),share:tx(b.share,8),hours:tx(b.hours,8)}))})),
-      ...(v.draft===true?{draft:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
+      ...(v.draft===true?{draft:true}:{}),...(v.pub===true?{pub:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
     for(const [k,s] of Object.entries(v.slots||{}))if(/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)&&s&&TN[s.t])o.slots[k]={t:s.t,c:id(s.c)||'',b:tx(s.b)};
     return o});
   if(vs.some(x=>!x))return null;return {v:1,cur:vs.some(x=>x.id===d.cur)?d.cur:vs[0].id,versions:vs}}
@@ -64,25 +65,29 @@ const isClosed=v=>!!v.lock&&iso(new Date())>=v.lock;
 function yearOf(D,y){const of=k=>D.versions.filter(v=>yearNum(v)===k&&!empty(v)),now=of(y),d=now.find(v=>v.draft),src=of(y-1).filter(v=>!v.draft).pop();
   return d?{state:'draft',v:d}:now.length?{state:'on',v:now[now.length-1]}:src?{state:'can',v:src}:{state:'none'}}
 /* a draft version from 1 September, copied from the last version of the previous year, which stays as it is */
-function nextYear(D,y){const x=yearOf(D,y);if(x.state!=='can')return;const c=JSON.parse(JSON.stringify(x.v));delete c.lock;
+function nextYear(D,y){const x=yearOf(D,y);if(x.state!=='can')return;const c=JSON.parse(JSON.stringify(x.v));delete c.lock;delete c.pub;
   Object.assign(c,{id:uid(),from:(y-1)+'-09-01',to:y+'-06-30',acts:[],draft:true});D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1)}
 function activate(D,y,date){const d=D.versions.filter(v=>v.draft&&yearNum(v)===y);if(!d.length)return;d.forEach(v=>{delete v.draft});D.versions.filter(v=>yearNum(v)===y-1).forEach(v=>{v.lock=date})}
 function dropDraft(D,y){const l=D.versions.filter(v=>!(v.draft&&yearNum(v)===y));if(l.length){D.versions=l;if(!l.some(v=>v.id===D.cur))D.cur=l[l.length-1].id}}
 
-/* ---------- screen ---------- */
-function timetable(m,t,H){
-  const {esc,num,nf,toast,saveCalc,topicHead,topicHist}=H,L=window.LocalFiles,$=s=>m.querySelector(s);
-  let D=null,who=null,tab='setup',brush={t:'front',c:'',b:''},view={k:'all',id:''},prev='',user=null;
+/* rows are hours and columns are days; cell(day, hour) gives the inside. hours: how many in each day */
+function gridOf(hours,cell){const mx=Math.max(1,...hours),ds=DAYS.map((n,i)=>[n,i]).filter(x=>hours[x[1]]>0);
+  return `<div class="scroll"><table class="ttg"><thead><tr><th>שעה</th>${ds.map(x=>`<th>${x[0]}</th>`).join('')}</tr></thead><tbody>${Array.from({length:mx},(_,i)=>i+1).map(h=>`<tr><th>${h}</th>${ds.map(([,d])=>h<=hours[d]?`<td>${cell(d,h)}</td>`:'<td class="off"></td>').join('')}</tr>`).join('')}</tbody></table></div>`}
+
+/* ---------- the timetable itself, in the element m ---------- */
+/* X: {D: the data, store(D): after every change, note: where it is kept, foot: under it, clear(): deletes it from the browser.
+   org: kept for an institution, so there is no backup file, no summary in the personal file, and a version is published to the
+   teachers. read: may not change. cards(): the staff cards of the institution, or null} */
+function board(m,t,H,X){
+  const {esc,num,nf,toast,saveCalc}=H,$=s=>m.querySelector(s);
+  let D=X.D,who=null,tab='setup',brush={t:'front',c:'',b:''},view={k:'all',id:''},prev='';
   const V=()=>D.versions.find(x=>x.id===D.cur)||D.versions[0];
   const n2=x=>nf.format(Math.round(x*100)/100),pc=x=>x==null?'—':n2(x*100)+'%';
-  /* saves are queued, so an older one never lands after a newer one */
-  let q=Promise.resolve();
-  const save=()=>{if(!user)return;const o=JSON.parse(JSON.stringify(D));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))};
+  const save=()=>X.store(D);
   const person=()=>{const v=V();return v.staff.find(x=>x.id===who)||v.staff[0]||null};
   const pick=(id,L0,v,l)=>`<label class="f">${l}<select id="${id}">${opt(L0.map(x=>[x.id,esc(x.name||'בלי שם')]),v)}</select></label>`;
   const B=()=>$('#tb0'),need=(ok,txt)=>ok?false:(B().innerHTML=`<div class="empty">${txt}</div>`,true);
-  const grid=(v,cell)=>{const mx=Math.max(1,...v.hours),ds=DAYS.map((n,i)=>[n,i]).filter(x=>v.hours[x[1]]>0);
-    return `<div class="scroll"><table class="ttg"><thead><tr><th>שעה</th>${ds.map(x=>`<th>${x[0]}</th>`).join('')}</tr></thead><tbody>${Array.from({length:mx},(_,i)=>i+1).map(h=>`<tr><th>${h}</th>${ds.map(([,d])=>h<=v.hours[d]?`<td>${cell(d,h)}</td>`:'<td class="off"></td>').join('')}</tr>`).join('')}</tbody></table></div>`};
+  const grid=(v,cell)=>gridOf(v.hours,cell);
 
   const P={
   setup(){const v=V();B().innerHTML=`<div class="panel"><h2>גרסת המערכת</h2><p class="note">המערכת משתנה במהלך השנה. לכל גרסה יש תאריך התחלה וסיום, והגרסאות הקודמות נשמרות.</p>
@@ -97,7 +102,7 @@ function timetable(m,t,H){
     const over=()=>{const L1=D.versions.filter(x=>x!==v&&x.from<=v.to&&v.from<=x.to);$('#vw').textContent=v.to<v.from?'תאריך הסיום מוקדם מתאריך ההתחלה.':L1.length?'התאריכים חופפים לגרסה אחרת.':''};over();
     $('#vf').onchange=e=>{if(e.target.value){v.from=e.target.value;save();head();over()}};$('#vt').onchange=e=>{if(e.target.value){v.to=e.target.value;save();head();over()}};
     $('#va').onclick=()=>{const d=$('#vn').value;if(!d||d<=v.from){toast('בחרו תאריך אחרי תחילת הגרסה הזו');return}
-      const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;delete c.lock;if(c.to<d)c.to=d;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
+      const c=JSON.parse(JSON.stringify(v));c.id=uid();c.from=d;delete c.lock;delete c.pub;if(c.to<d)c.to=d;const [y,mo,da]=d.split('-').map(Number);v.to=iso(new Date(y,mo-1,da-1));D.versions.push(c);D.versions.sort((a,b)=>a.from<b.from?-1:1);prev=v.id;D.cur=c.id;save();draw();toast('נוצרה גרסה חדשה')};
     if($('#vd'))$('#vd').onclick=()=>{D.versions=D.versions.filter(x=>x!==v);D.cur=D.versions[D.versions.length-1].id;save();draw()};
     B().querySelectorAll('[data-hr]').forEach(i=>i.onchange=()=>{v.hours[+i.dataset.hr]=Math.min(14,Math.max(0,Math.round(num(i.value))));i.value=v.hours[+i.dataset.hr];save()});
     $('#ca').onclick=()=>{const a=$('#cn').value.split(/[,\n]/).map(x=>x.trim().slice(0,80)).filter(x=>x&&!v.classes.some(c=>c.name===x));[...new Set(a)].forEach(x=>v.classes.push({id:uid(),name:x}));if(a.length){save();draw()}};
@@ -106,7 +111,7 @@ function timetable(m,t,H){
     B().querySelectorAll('[data-ax]').forEach(b=>b.onclick=()=>{v.acts.splice(+b.dataset.ax,1);save();draw()})},
 
   staff(){const v=V(),p=person(),T=S.tables();
-    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
+    B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button>${X.cards?'<button class="btn g" id="sk" type="button">הוספה מכרטיסי העובדים</button>':''}</div><div id="skm" role="status"></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
     <div class="sec panel"><h2>פרטי המשרה</h2><div class="fl"><label class="f">שם<input data-p="name" maxlength="80" value="${esc(p.name)}"></label><label class="f">רפורמה וגיל<select data-p="table">${opt([['-1','ללא רפורמה'],...T.map((x,i)=>[i,x.name])],p.table)}</select></label>${+p.table<0?`<label class="f">שעות למשרה מלאה<input data-p="base" inputmode="decimal" value="${esc(p.base)}"></label>`:''}<label class="f">היקף משרה במוסדות אחרים, באחוזים<input data-p="others" inputmode="decimal" value="${esc(p.others)}"></label></div>
      <div class="row"><button class="btn g" id="sd" type="button" data-ask="${esc(p.name)} וכל השיבוצים שלו">מחיקה</button></div></div>
     <div class="sec panel"><h2>תפקידים וגמולי תפקיד</h2><div class="scroll"><table class="rt stt"><thead><tr><th>תפקיד</th><th>אחוז גמול</th><th>שעות תפקיד</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.roles.map((r,i)=>`<tr><td>${esc(r.name)}${note(p,r)}</td><td><input data-r="${i}" data-k="pct" inputmode="decimal" value="${esc(r.pct)}" aria-label="אחוז גמול, ${esc(r.name)}"></td><td><input data-r="${i}" data-k="hours" inputmode="decimal" value="${esc(r.hours)}" aria-label="שעות תפקיד, ${esc(r.name)}"></td><td><button class="btn g" type="button" data-rx="${i}" data-ask="${esc(r.name)}">הסרה</button></td></tr>`).join('')||'<tr><td colspan="4" class="note">אין תפקידים.</td></tr>'}</tbody></table></div>
@@ -116,6 +121,15 @@ function timetable(m,t,H){
      <div class="row"><button class="btn g" id="ba" type="button">הוספת מקצוע</button></div>
      <p class="note">לפי ${S.cite('bagrut')}: 1, 1.5, 2, 3 או 3.5 שעות ל-1 עד 5 יח״ל, ועוד 2%. קבוצה של 6 עד 9 תלמידים מקבלת חצי, ועד 5 תלמידים רבע. במתמטיקה ובאנגלית הגמול הוא לפי שאלון, ולכן ממלאים „שעות לשאלון”. <b>לא אומת שהטבלה בתוקף גם השנה.</b></p></div>`:'');
     $('#sa').onclick=()=>{const n=$('#sn').value.trim();if(!n)return;const x={id:uid(),name:n,table:'-1',base:'',others:'',roles:[],bagrut:[]};v.staff.push(x);who=x.id;save();draw()};
+    /* one entry for each staff card of the institution. The same name may be another person, so a link waits for the user */
+    if($('#sk'))$('#sk').onclick=async()=>{const b=$('#sk');b.disabled=true;let L0;try{L0=await X.cards()}catch(e){b.disabled=false;toast(X.heb(e));return}if(!b.isConnected)return;
+      const add=c=>v.staff.push({id:uid(),card:c.id,name:c.name.slice(0,80),table:'-1',base:'',others:'',roles:[],bagrut:[]}),same=c=>v.staff.filter(x=>!x.card&&x.name===c.name.slice(0,80));
+      const free=L0.filter(c=>!v.staff.some(x=>x.card===c.id)),ask=free.filter(c=>same(c).length),nw=free.filter(c=>!ask.includes(c));nw.forEach(add);if(nw.length)save();draw();
+      toast(nw.length?`נוספו ${nw.length} עובדים`:ask.length?'יש עובדים עם אותו שם. צריך לבחור':'כל העובדים כבר כאן');if(!ask.length)return;
+      $('#skm').innerHTML=`<h3>אותו שם כבר נמצא במערכת</h3><ul class="vlist">${ask.map((c,i)=>`<li>${esc(c.name)} <button class="btn g" type="button" data-kl="${i}" aria-label="זה אותו עובד: ${esc(c.name)}">זה אותו עובד</button> <button class="btn g" type="button" data-kn="${i}" aria-label="עובד אחר, להוסיף: ${esc(c.name)}">עובד אחר, להוסיף</button></li>`).join('')}</ul>`;
+      const end=z=>{save();const li=z.closest('li');li.remove();if(!$('#skm li')){draw();toast('כל ההתאמות נבחרו')}};
+      B().querySelectorAll('[data-kl]').forEach(z=>z.onclick=()=>{const c=ask[+z.dataset.kl],x=same(c)[0];if(x)x.card=c.id;end(z)});
+      B().querySelectorAll('[data-kn]').forEach(z=>z.onclick=()=>{add(ask[+z.dataset.kn]);end(z)})};
     if(!p)return;who=p.id;$('#sw').onchange=e=>{who=e.target.value;draw()};
     B().querySelectorAll('[data-p]').forEach(i=>i.onchange=()=>{const k=i.dataset.p;if(k==='name'&&!i.value.trim()){i.value=p.name;return}p[k]=i.value.trim();save();if(k!=='others'&&k!=='base')draw()});
     $('#sd').onclick=()=>{v.staff=v.staff.filter(x=>x!==p);for(const k in v.slots)if(k.startsWith(p.id+'|'))delete v.slots[k];v.acts=v.acts.filter(a=>a.who!==p.id);who=null;save();draw()};
@@ -164,8 +178,8 @@ function timetable(m,t,H){
      <p class="note">היקף מרבי בלי אישור, לפי ${S.cite('scope')}: ללא רפורמה 140%, עוז לתמורה 131.5%, אופק חדש 42 שעות. מי שיש לו משרה בכמה רפורמות: לבדוק בנוהל. הרכב המשרה: הטבלאות של „היקף משרה וחריגות”.</p>
      <div class="sec"><h2>שעות פרונטליות לפי מקצוע</h2><div class="scroll"><table><thead><tr><th>מקצוע</th><th class="n">שעות</th></tr></thead><tbody>${Object.entries(subs).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<tr><td>${esc(k)}</td><td class="n">${n}</td></tr>`).join('')||'<tr><td colspan="2" class="note">עוד אין שיבוצים.</td></tr>'}</tbody></table></div></div>
      <div class="sec"><h2>בעלי תפקידים</h2><div class="scroll"><table><thead><tr><th>תפקיד</th><th>עובד</th><th class="n">אחוז</th><th class="n">שעות</th></tr></thead><tbody>${v.staff.flatMap(p=>p.roles.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(p.name)}</td><td class="n">${n2(num(r.pct))}%</td><td class="n">${n2(num(r.hours))}</td></tr>`)).join('')||'<tr><td colspan="4" class="note">אין תפקידים.</td></tr>'}</tbody></table></div></div>
-     <div class="row"><button class="btn" id="ls" type="button">שמירת הסיכום בתיק</button><span class="note">נשמרים סיכומים בלבד, בלי שמות.</span></div>`;
-    $('#ls').onclick=()=>saveCalc(t.id,'תכנון משרה · '+show(v.from),n2(sum('total'))+' ש״ש',`${v.staff.length} עובדים · ${v.classes.length} כיתות · ${n2(sum('front'))} פרונטליות · ${R.filter(x=>x[1].over).length} חריגות`,{_ver:v.id})},
+     ${X.org?'':'<div class="row"><button class="btn" id="ls" type="button">שמירת הסיכום בתיק</button><span class="note">נשמרים סיכומים בלבד, בלי שמות.</span></div>'}`;
+    if(!X.org)$('#ls').onclick=()=>saveCalc(t.id,'תכנון משרה · '+show(v.from),n2(sum('total'))+' ש״ש',`${v.staff.length} עובדים · ${v.classes.length} כיתות · ${n2(sum('front'))} פרונטליות · ${R.filter(x=>x[1].over).length} חריגות`,{_ver:v.id})},
 
   msg(){const v=V(),O=D.versions.filter(x=>x!==v&&!x.draft&&x.from<v.from);if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
     if(prev!=='-'&&!O.some(x=>x.id===prev))prev=O.length?O[O.length-1].id:'-';const a=O.find(x=>x.id===prev),M=v.staff.map(p=>[p,message(a,v,p)]).filter(x=>x[1]);
@@ -178,28 +192,38 @@ function timetable(m,t,H){
      <label class="f">טעינת גיבוי<input id="fu" type="file" accept=".json,application/json"></label><p class="note" id="fm" role="status">טעינה מחליפה את כל מה שיש כאן עכשיו.</p></div><div class="sec panel"><h2>מחיקת המערכת מהדפדפן</h2><div class="row"><button class="btn g" id="fx" type="button" data-ask="כל מערכת השעות מהדפדפן">מחיקה</button></div></div>`;
     $('#fd').onclick=async()=>{await window.MosditExport.file({what:'גיבוי מערכת שעות',count:V().staff.length,name:'מערכת שעות '+iso(new Date())+'.json',type:'application/json',body:JSON.stringify(D)})};
     $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d=null;try{d=clean(JSON.parse(await f.text()))}catch(er){}if(!d){$('#fm').textContent='זה לא קובץ גיבוי של מערכת שעות. דבר לא השתנה.';return}D=d;who=null;save();draw();toast('הגיבוי נטען')};
-    $('#fx').onclick=()=>{D=newData();who=null;q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>toast('המחיקה נכשלה'));tab='setup';draw()}}
+    $('#fx').onclick=()=>{D=newData();who=null;X.clear(D);tab='setup';draw()}}
   };
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');
   const stage=p=>+p.table<0?'none':(S.tables()[+p.table]||{}).stage||'none';
   const note=(p,r)=>{const x=S.ROLES.find(y=>y.id===r.id),s=stage(p);if(!x||s==='none')return '';return [x.note,x.old.includes(s)?'האחוז ממקור ישן או לא רשמי, לא אומת':''].filter(Boolean).map(y=>`<br><small class="note">${y}</small>`).join('')};
   const head=()=>{const s=$('#tv');s.innerHTML=opt(D.versions.map(x=>[x.id,`מ-${show(x.from)} עד ${show(x.to)}${x.draft?' · טיוטה':''}`]),V().id);
-    const v=V(),y=MosditCohort.HEB[yearNum(v)]||'';$('#tdl').innerHTML=v.draft?`<p><span class="pill st-pending">טיוטה ל${y}</span> כאן מעדכנים מה שהשתנה מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>`:isClosed(v)?'<p>השנה הזו נסגרה לעריכה. <button class="link" type="button" id="tdo">פתיחה לעריכה</button></p>':'';
+    const v=V(),y=MosditCohort.HEB[yearNum(v)]||'';$('#tdl').innerHTML=v.draft?`<p><span class="pill st-pending">טיוטה ל${y}</span> כאן מעדכנים מה שהשתנה מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>`:isClosed(v)?`<p>השנה הזו נסגרה לעריכה.${X.read?'':' <button class="link" type="button" id="tdo">פתיחה לעריכה</button>'}</p>`:'';
+    if(X.org)$('#tdl').innerHTML+=`<p>${v.pub?'<span class="pill st-approved">פורסמה</span> כל מורה שקושר למערכת רואה את השעות שלו בגרסה הזו, אחרי השמירה בשרת.':'<span class="pill st-pending">לא פורסמה</span> המורים עוד לא רואים את הגרסה הזו.'}${X.read?'':` <button class="link" type="button" id="tpb">${v.pub?'ביטול הפרסום':'פרסום למורים'}</button>`}</p>`;
+    if($('#tpb'))$('#tpb').onclick=()=>{if(v.pub)delete v.pub;else v.pub=true;save();head();$('#tpb').focus()};
     if($('#tdo'))$('#tdo').onclick=()=>{delete v.lock;save();draw()}};
   /* a closed year is for viewing: choosing whom to see still works */
-  const freeze=()=>{if(isClosed(V())&&['setup','staff','place'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
+  const freeze=()=>{if((X.read||isClosed(V()))&&['setup','staff','place'].includes(tab))B().querySelectorAll('input,select,button').forEach(x=>{if(!['sw','pw'].includes(x.id))x.disabled=true})};
   const draw=()=>{m.querySelectorAll('[data-tt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tt===tab));head();const o=B(),b=o.cloneNode(false);o.replaceWith(b);P[tab]();freeze()};
-  m.innerHTML=topicHead(t)+`<p class="note noprint" id="tl" role="status">שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.</p><div class="fl noprint"><label class="f">גרסה<select id="tv"></select></label></div><div class="noprint" id="tdl"></div>
-   <div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-tt="${k}">${n}</button>`).join('')}</div><div id="tb0"></div><div class="noprint">${topicHist(t)}</div>`;
-  (async()=>{try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
-    if(!m.isConnected||!$('#tb0'))return;
-    if(!user)$('#tl').textContent='הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.';
-    D=D||newData();const now=iso(new Date()),wy=MosditScope.schoolYear(),L1=wy?D.versions.filter(v=>yearNum(v)===wy):[],c=(L1.length?L1:D.versions).find(v=>v.from<=now&&now<=v.to&&!v.draft)||L1[L1.length-1];if(c)D.cur=c.id;
-    $('#tv').onchange=e=>{D.cur=e.target.value;save();draw()};m.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{tab=b.dataset.tt;draw()});draw();
+  m.innerHTML=`${X.note?`<p class="note noprint" id="tl" role="status">${X.note}</p>`:''}<div class="fl noprint"><label class="f">גרסה<select id="tv"></select></label></div><div class="noprint" id="tdl"></div>
+   <div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${TABS.filter(x=>!X.org||x[0]!=='file').map(([k,n])=>`<button type="button" data-tt="${k}">${n}</button>`).join('')}</div><div id="tb0"></div><div class="noprint">${X.foot||''}</div>`;
+  const now=iso(new Date()),wy=MosditScope.schoolYear(),L1=wy?D.versions.filter(v=>yearNum(v)===wy):[],c=(L1.length?L1:D.versions).find(v=>v.from<=now&&now<=v.to&&!v.draft)||L1[L1.length-1];if(c)D.cur=c.id;
+  $('#tv').onchange=e=>{D.cur=e.target.value;save();draw()};m.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>{tab=b.dataset.tt;draw()});draw();
+  return {go(id,to){D.cur=id;tab=to;draw()},find:id=>D.versions.find(x=>x.id===id)}}
+
+/* ---------- screen: the timetable that is kept in this browser ---------- */
+function timetable(m,t,H){const L=window.LocalFiles;m.innerHTML=H.topicHead(t)+'<div id="ttb"></div>';
+  (async()=>{let user=null,D=null;try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
+    if(!m.isConnected||!m.querySelector('#ttb'))return;
+    /* saves are queued, so an older one never lands after a newer one */
+    let q=Promise.resolve();
+    const b=board(m.querySelector('#ttb'),t,H,{D:D||newData(),foot:H.topicHist(t),note:user?'שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.':'הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.',
+      store(x){if(!user)return;const o=JSON.parse(JSON.stringify(x));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>H.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))},
+      clear(){q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>H.toast('המחיקה נכשלה'))}});
     /* only the version's id is saved: the timetable itself, with the names, is in this browser */
-    H.reopen(m,t,o=>{const v=D.versions.find(x=>x.id===o._ver);if(!v)return 'מערכת השעות עצמה לא נמצאת בדפדפן הזה. אם יש גיבוי, אפשר לטעון אותו בלשונית „גיבוי”.';
-      D.cur=v.id;tab='plan';draw();return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
+    H.reopen(m,t,o=>{const v=b.find(o._ver);if(!v)return 'מערכת השעות עצמה לא נמצאת בדפדפן הזה. אם יש גיבוי, אפשר לטעון אותו בלשונית „גיבוי”.';
+      b.go(v.id,'plan');return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={DAYS,slotText,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
+window.MosditTimetable={board,gridOf,DAYS,TN,slotText,slotsOf,clashes,planOf,changes,message,clean,newData,yearOf,nextYear,activate,dropDraft};
 })();
