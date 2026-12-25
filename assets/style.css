@@ -1,8 +1,4 @@
-/* VOICE   work: a serious financial workspace, calm and exact
-   IDEA    one deep navy: the bar, the main button and the result. Everything else is white paper on aluminium grey
-   COLOUR  navy #0F2540, paper #F4F6F9, slate text. No second accent; colour otherwise only means a state
-   TYPE    Assistant 300-800, tabular figures, money always with two decimals
-   LAYOUT  navy top bar, floating menu of the fields of work, rounded sheets up to 1240px
+/* One deep navy: the bar, the main button and the result. Any other colour only means a state.
    Every colour is a variable here. No text under 4.5:1 on its background. */
 
 :root{
@@ -110,8 +106,7 @@ nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 .mv .btn{min-width:44px;min-height:40px;padding:4px 10px}
 .mv .btn[aria-disabled]{opacity:.4;cursor:default}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
-/* the last rows of the menu have a drawing too, and their names stay under the names of the fields.
-   On a phone the sign-out is a button apart from the rows, so it is not pressed by mistake */
+/* the last rows of the menu. On a phone the sign-out is apart, so it is not pressed by mistake */
 nav .sub.pic{padding-inline-start:12px}
 nav .pic svg,#navOut svg{flex:none}
 nav .pic svg{color:var(--acc)}
@@ -221,7 +216,7 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 
 /* ---------- main screen ---------- */
 .dtop{display:grid;margin-top:18px}
-/* the state of things at the top (overview.js): a card for each subject, its state in words and in the colour of its edge */
+/* the state of things at the top (overview.js) */
 #over{margin-top:18px}
 .over h2{margin-bottom:10px}.over h2 small{font-weight:400;margin-inline-start:6px}
 .ocards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.4em,100%),1fr));gap:12px}
@@ -257,6 +252,13 @@ tbody tr:hover td{background:var(--sunk)}
 td.n,th.n{text-align:left;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
 tr.ch td{background:var(--warn-soft)}
 tfoot td{font-weight:600;background:var(--sunk);border-top:2px solid var(--line2);border-bottom:0}
+/* the last column, of actions, stays in view when a wide table scrolls. :where keeps the colours of a row */
+@media screen{
+  :where(.scroll table:has(thead th:last-child>.vh)) :where(th,td):last-child:where(:not([colspan])){position:sticky;inset-inline-end:0;z-index:1}
+  :where(.scroll table:has(thead th:last-child>.vh) td:last-child){background:var(--surface)}
+}
+@media screen and (max-width:900px){.scroll table:has(thead th:last-child>.vh) :is(th,td):last-child:not([colspan]){box-shadow:inset -1px 0 var(--line2);padding-inline:8px}
+  td>.btn+.btn{margin-top:6px}}
 td input{min-height:34px;padding:4px 8px;width:6.5em}
 td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--acc)}
 .hist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
@@ -311,6 +313,7 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .acc .panel p{margin:0;color:var(--ink2);font-size:14.5px}
 .acc form,#devices:not(:empty){display:grid;gap:12px}
 .pill{display:inline-block;padding:1px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--sunk);color:var(--ink2);border:1px solid var(--line)}
+.scroll td .pill{white-space:nowrap}
 .pill.on,.pill.st-approved{background:var(--acc-soft);color:var(--acc);border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
 .pill.st-pending{background:var(--warn-soft);color:var(--warn);border-color:light-dark(#f3d98a,#5b4a16)}
 .pill.st-blocked{background:light-dark(#fdecea,#3a1414);color:var(--danger);border-color:light-dark(#f5c2bd,#5e2020)}
@@ -386,7 +389,7 @@ table.rt td input{width:8.5em}
 .wins{margin-bottom:26px}
 .wswipe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .ttabs{display:none}
-/* where three lists do not fit side by side: one sheet, tabs above it, and a finger moves between the lists (tasks.js) */
+/* three lists in one sheet, with tabs (tasks.js) */
 @media not all and (min-width:1160px){
   .wins{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:clip}
   .ttabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
@@ -418,13 +421,20 @@ table.rt td input{width:8.5em}
 .tadd{display:flex;gap:8px}
 .tadd input{flex:1}
 .btabs{margin:4px 0 14px}
+.btabs.sec{margin-top:16px}
 .panel h2{font-size:17.5px;margin:0 0 6px}
 .panel h2.sec{margin:24px 0 10px}
+.panel h3{margin:18px 0 6px}
+:is(h2,h3)+.scroll{margin-top:12px}
+.row+.vlist{margin-top:14px}
+p:has(>.pill+.pill)>.pill{margin-bottom:6px}
+.stf :is(th,td){padding-inline:8px}
+.stf td input{width:5.1em;padding-inline:5px}
 input.bad{border-color:var(--danger)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 18%,transparent)}
 .vmsg{font-size:13.5px;line-height:1.35;color:var(--mut)}
 .vmsg:empty{display:none}
 td .vmsg:not(:empty){display:block;margin-top:4px;max-width:200px}
-.fl:has(.vmsg:not(:empty)) label.f{align-content:start}
+.fl:has(.vmsg:not(:empty),.f>.note) label.f{align-content:start}
 .vtag{font-size:13px;color:var(--mut);white-space:nowrap}
 .vmsg.yes,.vtag.yes{color:var(--ok)}
 .vmsg.no,.vtag.no{color:var(--danger);font-weight:600}
@@ -622,7 +632,7 @@ summary{cursor:pointer;font-weight:600}
 #audz select{max-width:100%}
 .autb .check{margin:4px 0}.autb .check input{width:18px;min-width:18px;padding:0}
 .autb .check span{flex:1;min-width:0}
-/* on a phone a document of the audit is a small sheet: name and files, then its state, then what the user confirms */
+/* a phone: a document of the audit is a small sheet */
 @media screen and (max-width:640px){
   .autb,.autb tbody,.autb tr.hd,.autb tr.hd th{display:block}
   .autb thead,.autb td:empty{display:none}
@@ -675,7 +685,7 @@ summary{cursor:pointer;font-weight:600}
 }
 table.dct td label{position:relative}
 table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
-/* on a phone a document of the institution is a small sheet: its name across, then status and date, then state and file (docs.js) */
+/* a phone: a document is a small sheet (docs.js) */
 @media (max-width:640px){
   .dct,.dct tbody{display:block}
   .dct thead{display:none}
@@ -688,7 +698,7 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
-/* items of a request (requests.js): on a phone every field is under its own label, so the cost is not hidden at the side */
+/* a phone: items of a request (requests.js) */
 @media (max-width:640px){
   .rqi,.rqi tbody{display:block}
   .rqi thead{display:none}
@@ -701,7 +711,7 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* the top bar while scrolling down on a phone: only its first row (app.js) */
 @media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
 @media(prefers-reduced-motion:reduce){.top{transition:none}}
-/* the file of an association (amuta.js). On a phone every line is a small sheet: its name across, then status and date, then state and actions */
+/* the file of an association (amuta.js) */
 .amw{margin-top:16px}
 .amt .pill{white-space:nowrap}
 .amt td label{position:relative}
@@ -765,7 +775,7 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 
 /* ---------- high contrast (Windows contrast themes): the browser replaces every colour, so whatever was shown only by a
    background or a transparent border needs a line or a system colour. System colours only, never a colour of ours ---------- */
-/* deposits of the bank in the payments of parents: on a phone each deposit is a card, so the pupil is always seen */
+/* a phone: each deposit is a card (parents-bank.js) */
 #pbk h3{margin:18px 0 8px}#pbk details{margin-top:14px}.pbk select,.pbk input{min-width:210px}.pbk td small{display:block;margin-top:4px}
 @media screen and (max-width:640px){.pbk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pbk,.pbk tbody,.pbk tr,.pbk td{display:block;width:100%}.pbk tr{padding:10px 0}.pbk td{border:0;padding:3px 14px;text-align:start}.pbk select,.pbk input{width:100%}}
 @media screen and (forced-colors:active){

@@ -2,7 +2,7 @@
 .stt td input,.stt td select{min-height:34px;padding:4px 8px;width:auto;max-width:15em}
 .stt td.chk{min-width:15em}
 .warnline{color:var(--ink2);font-weight:600}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line2);border-radius:8px;padding:4px 10px;background:var(--sunk)}
 .chip button{border:0;background:transparent;cursor:pointer;min-width:24px;min-height:24px;color:var(--ink2)}
 .ttg{table-layout:auto}
