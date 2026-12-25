@@ -422,7 +422,8 @@ window.MosditAccount=async function(m){
    Called only from the confirmation window of the deletion screen (account-data.js). */
 async function wipe(){
   const uid=await Backend.uid();await Backend.deleteAllData();
-  let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+  /* a list that is being encrypted right now would be written after the deletion: it is finished first */
+  let files=true;try{await MosditPeople.flush();if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
   if(files)await MosditBackup.forget();
   if(!started)return; // locked meanwhile: the data is gone, and the system stays closed
   toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');

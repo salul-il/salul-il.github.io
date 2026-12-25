@@ -96,7 +96,7 @@ async function deletionPage(m){
     b.onclick=asked?async()=>{b.disabled=true;try{await send()}catch(e){b.disabled=false;toast(heb(e))}}
       :()=>confirmDelete({title:'לבקש למחוק את החשבון?',yes:'שליחת הבקשה',run:send,
         gone:['החשבון, ואיתו האפשרות להיכנס למערכת','כל הנתונים ששמרת במערכת'],
-        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'+org},b)};
+        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'+(own?' מה ששמור בדפדפן הזה לא נמחק עם הבקשה, ולכן כדאי למחוק אותו קודם, ב„מחיקת כל הנתונים שלי”.':'')+org},b)};
   draw()}
 
 /* ---------- admin page ---------- */

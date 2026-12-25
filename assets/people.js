@@ -92,9 +92,9 @@ function readStaff(staff,rows,xlDate){const R={add:[],same:0,diff:[],bad:[]},key
 let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
 const seal=(d,w)=>MosditPayments.seal(d,w,APP),unseal=(t,w)=>MosditPayments.unseal(t,w,APP);
 /* what 1.42 would not save (localfiles.js, heal): sealed too, and put back when the list was saved without it */
-const more=d=>({v:1,emps:d.emps,no:d.no,of:Object.fromEntries(d.staff.map(s=>[s.id,MosditScope.kept(s)]).filter(x=>Object.keys(x[1]).length))});
+const more=d=>({v:1,emps:d.emps,no:d.no,of:Object.fromEntries(d.staff.map(s=>[s.id,{...MosditScope.kept(s),...Object.fromEntries(['sent','cfrom','cknown'].filter(k=>s[k]).map(k=>[k,s[k]]))}]).filter(x=>Object.keys(x[1]).length))});
 async function whole(o,w){if(!o||o.emps!==undefined)return o;
-  try{const s=await LocalFiles.getNote(user,'people-more'),x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&!MosditScope.bodyOf(p)&&Object.hasOwn(x.of||{},p.id))Object.assign(p,x.of[p.id]);dirty=true}}catch(e){}return o}
+  try{const s=await LocalFiles.getNote(user,'people-more'),x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&Object.hasOwn(x.of||{},p.id))for(const [k,v] of Object.entries(x.of[p.id]))if(p[k]===undefined)p[k]=v;dirty=true}}catch(e){}return o}
 function flush(){clearTimeout(timer);timer=0;if(!D||!dirty||!user)return q;const d=JSON.parse(JSON.stringify(D)),w=pass,u=user,g=gen;dirty=false;
   q=q.then(async()=>{const s=await seal(d,w);await LocalFiles.setNote(u,NOTE,s,await seal(more(d),w))}).catch(()=>{if(g===gen)dirty=true;MosditAuth.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.')});return q}
 const touch=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,900)};

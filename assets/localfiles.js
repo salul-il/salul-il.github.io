@@ -31,17 +31,18 @@ const whole=o=>{if(!o||!o.buf)return o;const {buf,...x}=o;return {...x,blob:new 
 const write=async(rows,gone=[],strict)=>{if(rows.length&&!await blobs())rows=await Promise.all(rows.map(plain));
   await tx('readwrite',s=>{for(const id of gone)s.delete(id);
   for(const o of rows){if(!strict){s.put(o);continue}const r=s.get(o.id);r.onsuccess=()=>{try{if(r.result&&r.result.uid!==o.uid)throw 0;s.put(o)}catch(e){s.transaction.abort()}}}})};
-/* Going back to 1.42 and forward again. When 1.42 saves the timetable, the absences or the staff, it writes only the fields it
-   knows, and what 1.43 added would be gone. So a second note, <name>-more, holds these additions by the id of what they
+/* Going back to 1.42 and forward again. When 1.42 saves the timetable, the absences, the monthly report or the staff, it writes only the fields it
+   knows, and what later versions added would be gone. So a second note, <name>-more, holds these additions by the id of what they
    belong to. It is always written together with the note, with the same time. After the sign-in heal() finds a note that
    was saved without it, and puts back what is missing. The staff are sealed, so people.js does the same with the password.
    Once nobody can go back to 1.42 this may be removed: heal, MORE, both, and people-more. */
 const pick=(x,...keys)=>Object.fromEntries(keys.filter(k=>x[k]!==undefined).map(k=>[k,x[k]])),fill=(x,from)=>{for(const k in from||{})if(x[k]===undefined)x[k]=from[k]},any=o=>Object.keys(o).length?o:null;
 const list=x=>Array.isArray(x)?x.filter(y=>y&&typeof y==='object'):[];
 const MORE={
-  timetable:{take:d=>{const o={};for(const v of list(d.versions)){const x=pick(v,'inst','amuta','gan'),c={};for(const p of list(v.staff))if(p.card)c[p.id]=p.card;if(any(c))x.cards=c;if(any(x))o[v.id]=x}return any(o)},
-    give:(d,o)=>{for(const v of list(d.versions))if(Object.hasOwn(o,v.id)){const {cards,...x}=o[v.id];fill(v,x);for(const p of list(v.staff))if(cards&&Object.hasOwn(cards,p.id))fill(p,{card:cards[p.id]})}}},
-  absence:{take:d=>any(pick(d,'nos').nos||{})&&pick(d,'nos'),give:(d,o)=>fill(d,o)}};
+  timetable:{take:d=>{const o={};for(const v of list(d.versions)){const x=pick(v,'inst','amuta','gan','pub'),c={},h={};for(const p of list(v.staff)){if(p.card)c[p.id]=p.card;if(p.clock)h[p.id]=p.clock}if(any(c))x.cards=c;if(any(h))x.clocks=h;if(any(x))o[v.id]=x}return any(o)},
+    give:(d,o)=>{for(const v of list(d.versions))if(Object.hasOwn(o,v.id)){const {cards,clocks,...x}=o[v.id];fill(v,x);for(const p of list(v.staff))for(const [k,m] of [['card',cards],['clock',clocks]])if(m&&Object.hasOwn(m,p.id))fill(p,{[k]:m[p.id]})}}},
+  absence:{take:d=>any(pick(d,'nos').nos||{})&&pick(d,'nos'),give:(d,o)=>fill(d,o)},
+  monthly:{take:d=>any(pick(d,'close').close||{})&&pick(d,'close'),give:(d,o)=>fill(d,o)}};   // the closing of the month
 const row=(uid,name,data,ts)=>({id:'note:'+uid+':'+name,uid,month:'',type:'note',name,mime:'application/json',size:0,ts,blob:new Blob([JSON.stringify(data)])});
 /* a note as {rows, gone} for write(): itself, and its second note, which is written or removed */
 const both=(uid,name,data,ts,more)=>{const o=Object.hasOwn(MORE,name)?data&&MORE[name].take(data):name==='people'?more:undefined,rows=data===null?[]:[row(uid,name,data,ts)];

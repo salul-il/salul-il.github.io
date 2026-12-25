@@ -18,7 +18,7 @@ const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudg
   payers:['שמות המשלמים בתשלומי ההורים של המוסד',x=>obj(x)&&Object.values(x).every(list)]};
 const known=n=>Object.hasOwn(NOTES,n),label=n=>known(n)?NOTES[n][0]:'נתונים נוספים ('+n+')';
 const fail=t=>Object.assign(new Error(t),{user:t});
-const SKIP=['scope','backup','steps','timetable-more','absence-more']; // the choice at the top of the screen, when the last backup was made, whether the first steps are hidden, and what the notes themselves already hold (localfiles.js, heal)
+const SKIP=['scope','backup','steps','timetable-more','absence-more','monthly-more']; // the choice at the top of the screen, when the last backup was made, whether the first steps are hidden, and what the notes themselves already hold (localfiles.js, heal)
 const AUDIT='audit:'; // files of an audit go with its note, which refers to them
 const L=()=>window.LocalFiles,esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=t=>t?new Date(t).toLocaleDateString('he-IL'):'',files=n=>n===1?'קובץ אחד':n+' קבצים',mb=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
