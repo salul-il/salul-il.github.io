@@ -48,6 +48,8 @@ async function open() {
       if (!file.startsWith(files.root + path.sep) || !fs.existsSync(file)) { if (!MISSING_OK.test(file)) problems.push('missing file: ' + file.slice(files.root.length)); return r.fulfill({ status: 404, body: '' }); }
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
     });
+    /* the list of bank branches does not answer here. A test that needs it routes data.gov.il by itself (bank-branches.test.js) */
+    await c.route(u => u.hostname === 'data.gov.il' && u.search.includes('2202bada'), r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"success":false}' }));
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
     await c.route(SUPABASE + '/**', async r => {
       const q = r.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };

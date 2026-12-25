@@ -1,5 +1,6 @@
 /* registry.js: looks up associations, companies and schools in the government's open data (data.gov.il).
-   Only public numbers are sent, never who is asking. A lookup never blocks the user: with no answer, names are typed by hand.
+   Only public numbers are sent, never who is asking. For bank branches nothing is sent: the whole list is downloaded.
+   A lookup never blocks the user: with no answer, names are typed by hand.
    Everything about the source (addresses, column names) is in SRC, so a change there is a change in one place. */
 (function(){
 "use strict";
@@ -42,5 +43,26 @@ async function owners(nos){
   const co=nos.filter(n=>/^5[1-7]/.test(n)),as=nos.filter(n=>!co.includes(n));
   const [a,b]=await Promise.all([as.length?find('association',as):new Map(),co.length?find('company',co):new Map()]);
   return new Map([...a,...b])}
-window.MosditRegistry=Object.freeze({owners,schools:nos=>find('school',nos)});
+/* Branches of the banks, by the Bank of Israel. Checked 25.12.2026: updated daily, 1,167 rows, physical and digital branches, and only
+   some of those that closed. One number can have two rows (a branch and its extension). A list that is cut or that has no usable row is an
+   error, because then a branch that exists would look missing. */
+const BRANCHES='2202bada-4baf-45f5-aa61-8c5bad9646d3',COLS=['Bank_Code','Branch_Code','Branch_Name','City','Close_Date','Merge_Bank','Merge_Branch'];
+const day=v=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})/.exec(v||'');return m?`${m[3]}-${m[2]}-${m[1]}`:''};
+let list=null;
+/* -> {banks:Set(code), at:Map('bank-branch' -> [{name,city,closed:'yyyy-mm-dd',to}])}. Downloaded once; after a failure the next call tries again */
+function branches(){return list||(list=(async()=>{
+  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),WAIT);
+  try{
+    const r=await fetch(API+'?'+new URLSearchParams({resource_id:BRANCHES,limit:'32000',fields:COLS.join()}),{signal:stop.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!r.ok)throw new Error('registry '+r.status);
+    const j=await r.json(),rows=j.success&&j.result&&j.result.records;if(!Array.isArray(rows)||!(rows.length>=j.result.total))throw new Error('registry answer');
+    const banks=new Set(),at=new Map();
+    for(const x of rows){const b=+x.Bank_Code,n=+x.Branch_Code,k=b+'-'+n;if(!b||!n)continue;
+      /* Merge_Bank is filled in a few rows only, as the code of the bank and 001 after it. The number of a branch of another bank is not shown */
+      const same=!x.Merge_Bank||Math.floor(x.Merge_Bank/1000)===b;
+      banks.add(b);at.set(k,(at.get(k)||[]).concat({name:pick(x,['Branch_Name']),city:pick(x,['City']),closed:day(x.Close_Date),to:same&&+x.Merge_Branch||0}))}
+    if(!at.size)throw new Error('registry answer');
+    return {banks,at}}
+  finally{clearTimeout(t)}})().catch(e=>{list=null;throw e}))}
+window.MosditRegistry=Object.freeze({owners,schools:nos=>find('school',nos),branches});
 })();
