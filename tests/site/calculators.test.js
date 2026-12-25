@@ -138,10 +138,10 @@ const EXAMPLES = {
       const f = window.Masav.build({ inst: '12345678', sender: '12345', name: 'מוסד לדוגמה', payDate: '2027-01-10', created: '2026-12-24', from: '2027-01', to: '2027-01', rows: [row('12', 125050), row('10', 1)] });
       const cut = f.data.slice(); cut[130 + 73] ^= 1;       // one digit of one amount
       return { codes: ['12', 'בנק הפועלים', 'לאומי', 'אין כזה'].map(B.code), bad: B.check({ bank: 99, branch: 1, account: 12345 }).errors.length > 0,
-        agorot: ['1,234.50', '0', '-5', '1.005'].map(window.MosditPayments.agorot), length: f.data.length, total: f.total, count: f.count,
+        agorot: ['1,234.50', '0', '-5', '1.005', '1,234,567.8', '1234,50', '1,5'].map(window.MosditPayments.agorot), length: f.data.length, total: f.total, count: f.count,
         amount: f.lines[2].slice(61, 74), order: f.lines[1].slice(17, 19), changed: window.Masav.read(cut).errors.length > 0 };
     });
-    assert.deepEqual(r, { codes: [12, 12, 10, NaN], bad: true, agorot: [123450, NaN, NaN, NaN], length: 5 * 130, total: 125051, count: 2, amount: '0000000125050', order: '10', changed: true });
+    assert.deepEqual(r, { codes: [12, 12, 10, NaN], bad: true, agorot: [123450, NaN, NaN, NaN, 123456780, NaN, NaN], length: 5 * 130, total: 125051, count: 2, amount: '0000000125050', order: '10', changed: true });
   },
   async cash(p) {
     const r = await p.evaluate(() => {

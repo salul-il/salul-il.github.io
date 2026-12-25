@@ -27,7 +27,7 @@ const norm=s=>String(s??'').replace(/["'״׳`”“’‘]/g,'').replace(/[\s\-�
 /* the row of the example that stayed in the file, and a line of totals, are not data */
 const example=s=>/^דוגמה( |:|$)/.test(norm(s)),total=s=>/^(סהכ|סך הכל|סך הכול)( |:|$)/.test(norm(s));
 /* "1,234.50" -> 123450 agorot, "(50)" and "50-" are negative. null: empty, NaN: not an amount */
-function agorot(v){let s=MosditExport.signed(v),sign=1;if(!s)return null;
+function agorot(v){let s=MosditExport.signed(v),sign=1;if(!s)return null;if(!MosditExport.thousands(v))return NaN;
   const m=/^\((.+)\)$/.exec(s)||/^-(.+)$/.exec(s)||/^(.+)-$/.exec(s);if(m){s=m[1];sign=-1}
   if(!/^(\d{1,11}(\.\d+)?|\.\d+)$/.test(s))return NaN;const n=Math.round(+s*100);return Math.abs(+s*100-n)<1e-3?sign*n||0:NaN}
 

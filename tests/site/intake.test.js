@@ -76,8 +76,8 @@ test('a yearly budget: the division and the activities', async () => {
   const p = await open('orgbudget'); await p.fill('#oi', 'מוסד לדוגמה'); await p.fill('#oy', 'תשפ״ז'); await p.click('#on button');
   const B = () => p.evaluate(async () => (await OrgBudget.data())[0]);
   await example(p, 'op', ['name', 'amount']); await example(p, 'oa0', ['act', 'cat', 'part', 'name', 'supplier', 'plan', 'actual']);
-  const parts = [['סעיף', 'תקציב'], ['אחזקה', '20,000'], ['הסעות', '5000'], ['כיבוד', '-3'], ['סה"כ', '25000']];
-  await pick(p, 'op', parts); assert.match(await preview(p, 'op'), /ייכנסו: 2[\s\S]*סעיף חדש[\s\S]*כיבוד: סכום לא תקין/); await p.click('#op-y');
+  const parts = [['סעיף', 'תקציב'], ['אחזקה', '20,000'], ['הסעות', '5000'], ['כיבוד', '-3'], ['ציוד', '1234,50'], ['סה"כ', '25000']];
+  await pick(p, 'op', parts); assert.match(await preview(p, 'op'), /ייכנסו: 2[\s\S]*סעיף חדש[\s\S]*כיבוד: סכום לא תקין[\s\S]*ציוד: סכום לא תקין/, 'a comma for agorot is not read as thousands'); await p.click('#op-y');
   assert.deepEqual((await B()).parts.filter(x => x.amount).map(x => [x.name, x.amount]), [['אחזקה', '20000'], ['הסעות', '5000']]); assert.match(await text(p, '#ol'), /25,000/);
   await pick(p, 'op', parts); assert.match(await preview(p, 'op'), /ייכנסו: 0/);
   await pick(p, 'op', [['סעיף', 'תקציב'], ['אחזקה', '30000']]); assert.match(await preview(p, 'op'), /יחליף את הרשום: 20000 ₪/); await p.check('#op-all'); await p.click('#op-y'); assert.match(await text(p, '#ol'), /35,000/);
