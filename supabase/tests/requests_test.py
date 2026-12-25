@@ -102,6 +102,10 @@ eq('and is told why', as_('head', MODS % 'need_2fa', 'aal1'), 'true')
 eq('with two-factor nothing to tell', as_('head', MODS % 'need_2fa'), 'false')
 eq('staff do not need it', as_('sec', MODS % 'need_2fa'), 'false')
 eq('external without two-factor has none', as_('cpa', MODS % 'modules', 'aal1'), '[]'); eq('and is told why', as_('cpa', MODS % 'need_2fa', 'aal1'), 'true')
+db(f"insert into auth.mfa_factors (user_id, status) values ('{U['head']}', 'verified')")   # has it, and has not typed the code yet
+eq('a password alone does not show what the license opens', as_('head', MODS % 'need_for', 'aal1'), '[]')
+eq('and nothing is offered', as_('head', MODS % 'need_2fa', 'aal1'), 'false')
+db(f"delete from auth.mfa_factors where user_id = '{U['head']}'")
 
 # --- activity: approval before it happens --------------------------------------------------------------------
 a1, err = save('sec', A1, 'activity', ACT); check('secretary asks for an activity', not err, err)
