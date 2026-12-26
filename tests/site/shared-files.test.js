@@ -12,7 +12,7 @@ const drop = () => execFileSync('psql', ['-qX', '-d', 'postgres', '-c', `drop da
 
 before(async () => {
   execFileSync('bash', [path.join(ROOT, 'scripts/test-db.sh'), '--keep'], { stdio: ['ignore', 'ignore', 'inherit'] });
-  S = await H.open(); const MODS = ['schedule', 'pupils', 'absences'];
+  S = await H.open(); const MODS = ['schedule', 'pupils', 'absences', 'team', 'transfers', 'budgets', 'forecasts'];
   const org = async (kind, parent, name) => (await q('insert into public.orgs(kind,parent,name,modules,license_until) values($1,$2,$3,$4,$5) returning id', [kind, parent, name, MODS, parent ? null : '2099-01-01']))[0].id;
   const top = await org('owner', null, 'בעלות לדוגמה'); school = await org('institution', top, 'מוסד לדוגמה');
   const user = await S.server.addUser({ modules: [] }, { full_name: 'מנהל לדוגמה' }), now = new Date().toISOString();
@@ -87,6 +87,35 @@ test('the absences: names come from the shared timetable, with the stand-ins and
   const by = kind('מילוי מקום').map(r => r[7]); assert.deepEqual(['מחליפה לדוגמה (מבחוץ)', 'בלי מחליף', 'עובד 4'].map(n => by.filter(x => x === n).length), [14, 13, 1]);
   const show = d => d.split('-').reverse().join('/'), want = S1.rows.map(r => ['עובד ' + (+r.who.slice(1) + 1), show(r.from), String(r.h1 || '')].join('|')).sort();
   assert.deepEqual(kind('היעדרות').map(r => [r[1], r[3], String(r[5])].join('|')).sort(), want);
+});
+
+/* A save takes a moment: it is encrypted and written on the server. Until the answer arrives, the page has to warn whoever closes it */
+const warns = () => p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; });
+let held = null;   // set: a save or a deletion waits before it reaches the server
+const hold = async r => { const x = r.request(); if (held && x.method() === 'POST' && (/vault_delete/.test(x.url()) || x.postDataJSON().action === 'save')) { held.asked(); await held.wait; } return r.fallback(); };
+async function during(click) {
+  let go; const wait = new Promise(r => { go = r; }), came = new Promise(asked => { held = { asked, wait }; });
+  try {
+    await click(); await came; const w = await warns(), back = p.waitForResponse(r => r.request().method() === 'POST' && /org-vault|vault_delete/.test(r.url())); go(); await back;
+    const end = Date.now() + 20000; let left; while ((left = await warns()) && Date.now() < end) await p.waitForTimeout(50); return { warned: w, after: left };
+  } finally { go(); held = null; }
+}
+const count = async m => (await q('select count(*)::int n from public.vault_records where module=$1 and deleted_at is null', [m]).catch(() => q('select count(*)::int n from public.vault_records where module=$1', [m])))[0].n;
+const SAFE = { warned: true, after: false };
+
+test('closing the page in the middle of a save warns, in every kind of shared screen', async () => {
+  const seen = {}; for (const x of ['**/functions/v1/org-vault', '**/rest/v1/rpc/vault_delete']) await p.route(x, hold);
+  await S.show(p, 'team'); await p.waitForSelector('#vf'); await p.fill('#vf [data-v=name]', 'עובדת לדוגמה'); seen['a new card'] = await during(() => p.click('#vf [type=submit]')); assert.equal(await count('team'), 1);
+  await p.waitForSelector('#vl [data-a=edit]'); await p.click('#vl [data-a=edit]'); await p.waitForSelector('#vc'); await p.fill('#vf [data-v=name]', 'עובדת אחרת'); seen['a changed card'] = await during(() => p.click('#vf [type=submit]'));
+  await p.waitForSelector('#vl [data-a=del]'); await p.click('#vl [data-a=del]'); seen['a deleted card'] = await during(() => p.click('#vl .ask .danger')); await p.waitForSelector('#vf ~ .sec .empty'); assert.equal(await p.locator('#vl li').count(), 0);
+
+  await save('transfers', [{ data: { name: 'ספק לדוגמה', month: '2026-12', amount: '100' }, hidden: {} }]);
+  await S.show(p, 'transfers'); await p.click('#tl [data-a=edit]'); await p.fill('#tf [data-v=note]', 'הערה'); seen['a transfer'] = await during(() => p.click('#tf [type=submit]'));
+
+  await S.show(p, 'budgets'); await p.fill('#oy', 'תשפ״ז'); await p.click('#on [type=submit]'); seen['a budget'] = await during(() => p.click('#bsv')); assert.equal(await count('budgets'), 1);
+  await S.show(p, 'forecasts'); await p.click('#sa'); seen['a forecast'] = await during(() => p.click('#ob [data-b=save]')); assert.ok(await count('forecasts'));
+  await S.show(p, 'schedule'); await p.click('[data-tt=staff]'); await p.fill('#sn', 'עובד נוסף'); await p.click('#sa'); seen['a timetable'] = await during(() => p.click('#ob [data-b=save]'));
+    assert.deepEqual(seen, Object.fromEntries(Object.keys(seen).map(k => [k, SAFE])));
 });
 
 test('nothing went wrong in the browser', () => S.clean());
