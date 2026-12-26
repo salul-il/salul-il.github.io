@@ -260,7 +260,7 @@ function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
   for(const x of list){if(!x.name||P.pays.some(p=>p.req===x.id))continue;
     let s=P.suppliers.find(s=>s.name===x.name);if(!s){s={key:uid(),kind:x.kind,name:x.name,id:'',address:'',bank:'',branch:'',account:'',iban:''};P.suppliers.push(s)}
     P.pays.push({key:uid(),sid:s.key,month:P.month,amount:String(x.amount),ref:/^\d{1,20}$/.test(x.ref||'')?x.ref:'',on:true,filed:'',req:x.id});n++}
-  if(n)P.dirty=true;return n}
+  if(n)P.dirty=++turn;return n}
 
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
 /* what is marked for payment, by month, in agorot: {'2027-01': 125000} */
@@ -275,9 +275,9 @@ const place=s=>{const b=MosditBanks.check(s);return (idOk(s.id)||s.id||s.name)+'
 function take(list){const have=new Map(P.suppliers.map(s=>[place(s),s])),now=iso(new Date());let n=0;
   for(const x of list){const s={key:uid(),kind:KINDS[x.kind]?x.kind:'other'};for(const k of ['name','id','address','bank','branch','account','iban'])s[k]=str(x[k]);Object.assign(s,G.load(x));
     const at=place(s),old=have.get(at);
-    if(old){if(s.chg&&!old.chg&&!(old.log||[]).some(l=>l.t==='ok'&&G.acc(l.to)===G.acc(old))){old.chg=s.chg;P.dirty=true}continue}
+    if(old){if(s.chg&&!old.chg&&!(old.log||[]).some(l=>l.t==='ok'&&G.acc(l.to)===G.acc(old))){old.chg=s.chg;P.dirty=++turn}continue}
     G.arrive(s,P.suppliers,now);have.set(at,s);P.suppliers.push(s);n++}
-  if(n)P.dirty=true;return n}
+  if(n)P.dirty=++turn;return n}
 /* the payments of the chosen month that are marked and have a good amount, each with its card: for the shared list of transfers */
 const month=()=>P.month||iso(new Date()).slice(0,7);
 const pays=()=>P.pays.filter(p=>p.on&&p.month===month()&&agorot(p.amount)).map(p=>{const s=P.suppliers.find(x=>x.key===p.sid);return {...s,src:p.key,month:p.month,amount:String(agorot(p.amount)/100),ref:p.ref,filed:p.filed,...MosditSuppliersBank.kept(p)}});

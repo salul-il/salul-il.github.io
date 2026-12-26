@@ -24,4 +24,10 @@ for (const screen of ['payments', 'students']) test(screen + ': a change in the 
   assert.equal(await warns(), true, 'the second one is in no file'); assert.match(await p.textContent('#toast'), /שינויים בזמן ההצפנה.*לשמור שוב/);
   await start(); [d] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => window.go())]); await d.path(); await p.waitForFunction(() => /הקובץ ירד/.test(document.querySelector('#em').textContent)); assert.equal(await warns(), false);
 });
+test('payments that come from another screen in the middle of the encryption are not marked as saved either', async () => {
+  const more = n => p.evaluate(n => MosditPayments.add([{ id: 'r' + n, name: 'ראשון לדוגמה', kind: 'supplier', amount: 100, ref: '' }]), n);
+  await S.show(p, 'payments'); await p.waitForSelector('#sf'); assert.equal(await more(1), 1); assert.equal(await warns(), true);
+  await start(); assert.equal(await more(2), 1); const [d] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => window.go())]); await d.path(); await p.waitForFunction(() => /הקובץ ירד/.test(document.querySelector('#em').textContent));
+  assert.equal(await warns(), true, 'the second payment is in no file');
+});
 test('nothing went wrong in the browser', () => S.clean());
