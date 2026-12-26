@@ -534,6 +534,9 @@ function mfa_ok
     x: visitor
     true: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
     false: half
+function my_requests_next
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function my_sessions
     x: visitor half
     sees 2: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
@@ -889,6 +892,7 @@ closed org_check_modules(text[])
 closed org_check_quota(uuid,integer)
 closed org_drop_invites_of(uuid,uuid)
 closed org_items_guard()
+closed org_items_limits()
 closed org_my_email()
 closed org_send_invite(uuid)
 closed org_skip_request_notice()

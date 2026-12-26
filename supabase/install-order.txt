@@ -18,6 +18,8 @@ install site-content       # the structure only; the texts are private
 install docs-vault
 install identify-org       # needs orgs
 install requests           # needs orgs
+install requests-next      # needs requests; what waits for the user after a decision
+install org-items-limits   # needs orgs
 install save-once          # needs requests and support
 install org-vault          # needs orgs and account-data; the module stays closed until a license opens it
 install org-vault-pupils   # needs org-vault; nobody is allowed until a manager says so

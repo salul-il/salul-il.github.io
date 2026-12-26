@@ -146,6 +146,8 @@ const fail=m=>{throw new Error(m)},UP=['order','repair'],find=(id,rev)=>{const r
 const NEXT={approve:'approved',return:'returned',reject:'rejected',pay:'paid',unpay:'approved',ordered:'ordered',start:'in_progress',done:'done',cancel:'cancelled'};
 const req={
   modules:()=>({modules:['expenses','upkeep'],need_2fa:false,waiting:Object.fromEntries(['expenses','upkeep'].map(m=>[m,rows.filter(r=>r.status==='submitted'&&UP.includes(r.kind)===(m==='upkeep')).length]))}),
+  next(){const k=(s,m,f)=>rows.filter(r=>r.status===s&&UP.includes(r.kind)===(m==='upkeep')&&f(r)).length,two=(s,f)=>Object.fromEntries(['expenses','upkeep'].map(m=>[m,k(s,m,f)]));
+    return {returned:two('returned',r=>r.by==='me'),approved:two('approved',r=>r.kind==='expense'||r.kind==='order'&&r.by==='me')}},
   list:mod=>({me:'me',more:false,orgs,people:mod==='upkeep'?[{org:'o1',id:'h1',name:WHO.h1,title:'אב הבית'}]:[],rows:rows.filter(r=>UP.includes(r.kind)===(mod==='upkeep')).map(r=>({...r,mine:true,own:false,activity_title:r.activity?(rows.find(x=>x.id===r.activity)||{data:{}}).data.title:null,
     used:r.kind==='activity'?rows.filter(x=>x.activity===r.id&&!['cancelled','rejected'].includes(x.status)).reduce((s,x)=>s+x.amount,0):null}))}),
   save(id,rev,org,kind,d,send){const {activity,...data}=d,status=kind==='repair'?'open':kind==='expense'&&!send?'recorded':'submitted';

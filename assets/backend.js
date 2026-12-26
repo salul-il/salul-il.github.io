@@ -172,6 +172,7 @@ window.Backend=Object.freeze({
 
   /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
   async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
+  async reqNext(){const {data,error}=await sb.rpc('my_requests_next');chk(error);return data||{}},   // requests-next.sql
   async reqList(mod,since){const {data,error}=await sb.rpc('req_list',{mod,since:since||null});chk(error);return data},
   async reqSave(id,rev,org,kind,d,send){const save=async()=>{const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data};
     return id?save():once('request '+kind,'request',{org,req_kind:kind,d,send:!!send},save)},

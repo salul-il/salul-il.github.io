@@ -100,7 +100,8 @@ async function world() {
     for (const x of ['', '1', '2']) {
       const t = b + x, org = O[t], by = U[b + (x ? (x === '1' ? 'secretary' : 'head2') : 'finance')].id, mgr = U[b + 'owner'].id, r = ID[t] = { tag: t, org };
       const add = async (k, sql, v) => { r[k] = uuid(); tagOf.set(r[k], t); await q(sql, [r[k], org, ...v]); };
-      for (const m of MODS) await q('insert into public.org_items(org_id,key,module,data,created_by) values($1,$2,$3,$4,$5)', [org, 'k-' + m, m, { x: mark(t) }, by]);
+      /* a pay row can only be one from before org-items-limits.sql, so it goes in without the triggers */
+      for (const m of MODS) { if (m === 'salary') await q('set local session_replication_role=replica'); await q('insert into public.org_items(org_id,key,module,data,created_by) values($1,$2,$3,$4,$5)', [org, 'k-' + m, m, { x: mark(t) }, by]); await q('set local session_replication_role=default'); }
       await add('activity', "insert into public.org_requests(id,org_id,kind,status,amount,data,created_by,changed_by) values($1,$2,'activity','approved',100,$3,$4,$4)", [{ title: mark(t), date: '2026-01-05', items: [] }, by]);
       await add('expense', "insert into public.org_requests(id,org_id,kind,status,amount,data,created_by,changed_by,activity_id) values($1,$2,'expense','submitted',10,$3,$4,$4,$5)", [{ title: mark(t), supplier: mark(t), doc_no: '1', doc_kind: 'demand', date: '2026-01-05' }, by, r.activity]);
       await add('approved', "insert into public.org_requests(id,org_id,kind,status,amount,data,created_by,changed_by) values($1,$2,'expense','approved',10,$3,$4,$4)", [{ title: mark(t), supplier: mark(t), doc_no: '2', doc_kind: 'demand', date: '2026-01-05' }, by]);
@@ -305,7 +306,7 @@ test('the license of the body: every state opens what it includes to whoever wor
       for (const x of ['', '1', '2']) {
         for (const m of MODS) {
           const w = await attempt(u, `insert into public.org_items(org_id,key,module,data) values(${lit(at(x))},'new','${m}','{}')`), o = await attempt(u, `select key from public.org_open(${lit(at(x))}, '${m}')`); n += 2;
-          assert.equal(!w.code, may[x + ':' + m] === true, `${who} writes ${m} in ${x || 'the owner'}: ${w.error}`); assert.equal(!o.code, x + ':' + m in may, `${who} opens ${m} in ${x || 'the owner'}`);
+          assert.equal(!w.code, may[x + ':' + m] === true && m !== 'salary', `${who} writes ${m} in ${x || 'the owner'}: ${w.error}`); assert.equal(!o.code, x + ':' + m in may, `${who} opens ${m} in ${x || 'the owner'}`);
         }
         for (const m of VAULT) {
           const l = await attempt(u, `select public.vault_list('${GATE}', ${lit(at(x))}, '${m}') r`), v = await attempt(u, `select public.vault_save('${GATE}', ${lit(at(x))}, '${m}', ${lit(wrapped('V' + u.body + x))}, ${json([{ id: uuid(), body: cipher('X'), secret: cipher('X') }])}::jsonb) r`); n += 2;
