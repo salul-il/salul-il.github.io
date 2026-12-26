@@ -52,6 +52,12 @@ const both=(uid,name,data,ts,more)=>{const o=Object.hasOwn(MORE,name)?data&&MORE
    again then, even if another screen has read the note meanwhile. A screen that did read it reads once more
    when another part of the site could not (again), or its next saves would be refused */
 const unread=new Set();
+/* What is typed is saved a moment later, once for many keys. Whoever closes the page before it is written is warned, and a page that goes to the
+   background, as on a phone, saves at once. go: {the note: what to do now}. busy: how many are being written */
+const go=new Map();let busy=0;
+const flush=()=>{for(const f of [...go.values()])f()},stop=k=>{const f=go.get(k);if(f){clearTimeout(f.timer);go.delete(k)}};
+addEventListener('beforeunload',e=>{flush();if(busy)e.preventDefault()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 window.LocalFiles={
   available:()=>!!window.indexedDB,
   async add(uid,meta,blob){const id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -69,7 +75,13 @@ window.LocalFiles={
   off:()=>unread.size?'מה ששמור בדפדפן לא נקרא הפעם. הוא לא נמחק, ומה שיוקלד עכשיו לא יישמר. כדאי לרענן את הדף. אם זה חוזר, אפשר לשחזר מהגיבוי.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.',
   async setNote(uid,name,data,more){read.add(uid+':'+name);if(unread.has(uid+':'+name)||more&&unread.has(uid+':'+name+'-more'))throw new Error('not read');const x=both(uid,name,data,Date.now(),more);await write(x.rows,x.gone);
     if(window.MosditTrail)MosditTrail.kept(name);told(uid,name)},
-  async delNote(uid,name){await write([],['note:'+uid+':'+name,...both(uid,name,null).gone]);unread.delete(uid+':'+name);told(uid,name)},
+  /* A deletion of the note stops it. live(): false when the screen's data was replaced or the user signed out, and then nothing is written */
+  later(uid,name,data,live,toast){const k=uid+':'+name;stop(k);
+    const f=()=>{stop(k);if(!live())return;busy++;
+      LocalFiles.setNote(uid,name,data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')).finally(()=>{busy--})};
+    f.timer=setTimeout(f,300);go.set(k,f)},
+  flush,
+  async delNote(uid,name){stop(uid+':'+name);await write([],['note:'+uid+':'+name,...both(uid,name,null).gone]);unread.delete(uid+':'+name);told(uid,name)},
   async list(uid){return tx('readonly',(s,set)=>{const r=s.index('uid').getAll(uid);r.onsuccess=()=>set((r.result||[]).map(({blob,buf,...x})=>x))})},
   async get(uid,id){return tx('readonly',(s,set)=>{const r=s.get(id);r.onsuccess=()=>set(r.result&&r.result.uid===uid?whole(r.result):null)})},
   async download(uid,id){const f=await this.get(uid,id);if(!f)return;const u=URL.createObjectURL(f.blob),a=document.createElement('a');
@@ -85,6 +97,6 @@ window.LocalFiles={
     for(const name of [...Object.keys(MORE),'people']){const a=rows.get(name),b=rows.get(name+'-more');if(!b||a&&a.ts===b.ts||a&&name==='people')continue;
       if(!a){await this.del(uid,b.id);continue}
       const d=await text(a);if(!d||typeof d!=='object')continue;MORE[name].give(d,await text(b));const x=both(uid,name,d,a.ts);await write(x.rows,x.gone)}},
-  async delAll(uid){const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)});unread.clear();told(uid,'*')}
+  async delAll(uid){for(const k of [...go.keys()])if(k.startsWith(uid+':'))stop(k);const fs=await this.list(uid);if(fs.length)await tx('readwrite',s=>{for(const f of fs)s.delete(f.id)});unread.clear();told(uid,'*')}
 };
 })();

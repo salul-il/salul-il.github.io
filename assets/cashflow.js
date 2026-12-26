@@ -112,13 +112,13 @@ async function summary(mo,scoped){
 const TABS=[['fc','תחזית'],['bank','חשבונות ודפי בנק'],['plan','צפוי להיכנס ולצאת'],['com','התחייבויות']];
 let gen=0;
 async function cash(m,t,H){
-  const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
+  const {toast,topicHead}=H,L=window.LocalFiles;let id=null;
   m.innerHTML=topicHead(t)+'<div id="c0"><p class="note">טוען…</p></div>';
   let parents=null;const g=gen; // signed out meanwhile: what was read is dropped
   try{id=await Backend.uid();if(g!==gen)return;if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;if(!D||unsure&&d)D=Object.assign(fresh(),d||{});unsure=false;D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}else if(L)await L.again(id,'cash');parents=(await MosditParents.data(id)).filter(MosditScope.mine);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const keep=D;
-  board(m.querySelector('#c0'),{keep,parents,pay:left=>payOf(!MosditScope.split(),left),alive:()=>D===keep,store:()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===keep)L.setNote(id,'cash',keep).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)},
+  board(m.querySelector('#c0'),{keep,parents,pay:left=>payOf(!MosditScope.split(),left),alive:()=>D===keep,store:()=>{if(id)L.later(id,'cash',keep,()=>D===keep,toast)},
     where:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 /* The screen itself, in m. Also for what an institution shares (org-work.js). X: keep everything there is, parents and pay(left) what the
    two other screens expect (or nothing), store() after a change, alive(): keep was not replaced while a file was read, where: the

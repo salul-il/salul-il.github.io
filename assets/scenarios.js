@@ -60,11 +60,11 @@ function fromSacal(rows){const R=rows.filter(r=>/^\d\d\/\d{4}$/.test(r.m)&&r.cls
 /* ---------- screen ---------- */
 let D=null,unsure=false,gen=0;
 async function scenarios(m,t,H){
-  const {esc,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,budgets=[];const g=gen;
+  const {esc,toast,topicHead}=H,L=window.LocalFiles;let id=null,budgets=[];const g=gen;
   m.innerHTML=topicHead(t)+'<div id="sn"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(g!==gen)return;if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'scenarios');if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||{};id=null}
   if(g!==gen||!m.isConnected)return;
-  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'scenarios',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  const data=D,store=()=>{if(id)L.later(id,'scenarios',data,()=>D===data,toast)};
   const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
   board(m.querySelector('#sn'),{P:data[key]=data[key]||plan(MosditScope.schoolYear()||now),budgets,store,alive:()=>D===data,
     head:`${who?`התכנון של ${esc(who)}. `:''}${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()}`},H)}

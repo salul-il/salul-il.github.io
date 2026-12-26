@@ -107,13 +107,13 @@ const read=async id=>{const L=window.LocalFiles;if(!D||unsure){const g=gen,d=L&&
 const save=async id=>{if(unsure)throw new Error('not read');if(D)await LocalFiles.setNote(id,'orgbudget',D)};
 
 async function orgbudget(m,t,H){
-  const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
+  const {toast,topicHead}=H,L=window.LocalFiles;let id=null;
   m.innerHTML=topicHead(t)+'<div id="ob"><p class="note">טוען…</p></div>';
   const box=m.querySelector('#ob');
   const g=gen; // signed out meanwhile: what was read is dropped
   try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||[];id=null}
   if(!m.isConnected)return;
-  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  const data=D,store=()=>{if(id)L.later(id,'orgbudget',data,()=>D===data,toast)};
   board(box,data,{store,live:()=>g===gen&&D===data,note:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 
 /* data: the budgets, changed in place. store(b): b was changed. remove(b): instead of store when a budget is deleted.

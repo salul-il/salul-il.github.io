@@ -313,7 +313,7 @@ $('#en-start').addEventListener('click',async()=>{
 /* The library forgets the session at once, and the sign-in form is there before the server answered. Who signed in again
    by then stays in. False: that happened */
 let came=0;
-async function out(timedOut){const n=came;try{await Backend.signOut()}catch(e){}
+async function out(timedOut){const n=came;LocalFiles.flush();try{await Backend.signOut()}catch(e){}
   if(n!==came&&await Backend.session())return false;lock('login',timedOut===true);return true}
 $('#en-out').addEventListener('click',out);
 $('#se-out').addEventListener('click',out);
