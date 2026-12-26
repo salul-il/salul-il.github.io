@@ -6,6 +6,7 @@ It only changes files in this folder: it never commits, pushes, merges or touche
   python3 scripts/release.py check --base origin/main  and also: the version and ?v= are higher than what is on main
   python3 scripts/release.py up 1.43 notes.txt         new version: ?v= everywhere (and BUILD in errors.js), and an entry in changelog.js (one line of notes.txt per item)
   python3 scripts/release.py back 1.42                 the site as it was in 1.42, published as a new version
+  python3 scripts/release.py back 1.47 --line <merge>^2    a version from the middle of a pull request that brought several versions: <merge> is its merge on main
 
 Going back never reuses an old ?v=, and keeps the changelog: people see that a version was taken back.
 It leaves supabase/ and workers/ alone, because what already ran on the live database stays there."""
@@ -112,17 +113,17 @@ def up(version, notes):
     if key(version) <= key(top): sys.exit(f'version {version} is not higher than {top}')
     publish(version, items, main_number() + 1)
 
-def back(version):
+def back(version, line='HEAD'):
     clean()
     log = read(LOG); V = versions(log); top = V[0]['v']
     if version == top: sys.exit(f'{version} is the current version')
     # the last commit of that version on the main line, without the commits inside its pull requests
     found = None
-    for c in git('log', '--first-parent', '--format=%H', 'HEAD', '--', *SITE).split():
+    for c in git('log', '--first-parent', '--format=%H', line, '--', *SITE).split():
         v = versions(at(c, LOG))[0]['v'] if at(c, LOG) else '0'
         if v == version: found = c; break
         if key(v) < key(version): break
-    if not found: sys.exit(f'version {version} was not found in the history of this branch')
+    if not found: sys.exit(f'version {version} was not found in the history of this branch. If it went up together with others: --line <the merge of that pull request>^2')
     n, has_tests = main_number() + 1, git('ls-tree', found, TESTS + '/package.json').strip()
     folders = SITE + ([TESTS] if has_tests else [])
     git('rm', '-r', '-q', '--', *[x for x in folders if git('ls-files', '--', x).strip()])
@@ -144,8 +145,8 @@ if __name__ == '__main__':
     s = p.add_subparsers(dest='do', required=True)
     s.add_parser('check').add_argument('--base')
     u = s.add_parser('up'); u.add_argument('version'); u.add_argument('notes')
-    s.add_parser('back').add_argument('version')
+    b = s.add_parser('back'); b.add_argument('version'); b.add_argument('--line', default='HEAD')
     o = p.parse_args()
     if o.do == 'up': up(o.version, o.notes)
-    if o.do == 'back': back(o.version)
+    if o.do == 'back': back(o.version, o.line)
     sys.exit(0 if check(getattr(o, 'base', None)) else 1)
