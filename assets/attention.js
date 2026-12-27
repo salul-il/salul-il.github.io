@@ -31,7 +31,7 @@ const CHECKS={
     const R=await MosditCash.renewals(items.filter(x=>x.kind==='docs'));   // the commitments register
     return R&&R.n?[...out,{level:'wait',why:n(R.n,'התחייבות אחת לטיפול','התחייבויות לטיפול'),due:R.next||'',tab:'com'}]:out},
   async funds(u){const k=u?await MosditFunds.attention(u):0;return k?[{level:'late',why:n(k,'הפקדה אחת באיחור או לתיקון','הפקדות באיחור או לתיקון')}]:[]},
-  async monthly(u){return u?MosditClose.attention(u,today()):[]},
+  async monthly(u){return u?[...await MosditClose.attention(u,today()),...MosditApp.canOpen('mitar')?await MosditUse.attention(u,today()):[]]:[]},
   async parents(u){return u&&MosditParents.expected(await MosditParents.data(u),today()).late>0?[{level:'late',why:'יש תשלומים שהמועד שלהם עבר'}]:[]}
 };
 /* the lines of one screen. An error in one screen never hides the others */

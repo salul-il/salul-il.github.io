@@ -13,7 +13,7 @@ const list=Array.isArray,obj=x=>!!x&&typeof x==='object'&&!list(x),sealed=x=>typ
 const rows=(x,...keys)=>list(x)&&x.every(r=>obj(r)&&keys.every(k=>list(r[k])&&r[k].every(obj)));
 const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudget:['תקציב שנתי ופעילויות',x=>rows(x,'parts','acts')&&x.every(b=>rows(b.acts,'items')&&b.acts.every(a=>a.items.every(i=>typeof i.name==='string')))],cash:['מצב הבנקים ותחזית',x=>obj(x)&&rows(x.accounts||[])&&rows(x.plan||[])&&(x.accounts||[]).every(a=>rows(a.rows||[])&&(a.rows||[]).every(r=>typeof r.date==='string'))],parents:['תשלומי הורים',x=>rows(x,'kids','charges','pays')&&x.every(s=>obj(s.over))],
   people:['פרטי עובדים',sealed],'people-more':['פרטי עובדים, מעסיקים ושיוך',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
-  absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj],menu:['התאמת התפריט',obj],fundtrack:['מעקב הפקדות לקופות',obj],
+  absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj],menu:['התאמת התפריט',obj],fundtrack:['מעקב הפקדות לקופות',obj],ministryuse:['שימוש בתקציב משרד החינוך',obj],
   procedure:['סימון צעדים בתהליכים מודרכים',x=>obj(x)&&obj(x.by)],
   banktrial:['מאזן מתנועות בנק, העברות וסעיפים שנבחרו',x=>obj(x)&&obj(x.by)],
   payers:['שמות המשלמים בתשלומי ההורים של המוסד',x=>obj(x)&&Object.values(x).every(list)]};

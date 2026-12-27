@@ -32,7 +32,7 @@ const fill = async (p, later) => { await p.evaluate(fs.readFileSync(path.join(SI
     t.versions.forEach(v => { Object.assign(v, BODY, { pub: true }); v.staff.forEach((s, i) => { s.card = 'card' + i; }); });
     n.absence.nos = { [t.versions[0].staff[0].id]: '1001' }; n.monthly = { to: 'לדוגמה', hide: {}, text: {}, close: { marks: { i900001: { '2026-11': { inv: '2026-12-02' } } }, off: {}, own: [{ id: 'o1', name: 'שורה שלי' }] } };
     n.parents.forEach(s => Object.assign(s, BODY)); n.cash.accounts.forEach(a => Object.assign(a, BODY)); Object.assign(card, BODY); people.emps = { 'i:900001': { name: 'מעסיק לדוגמה' } }; people.no = [];
-  } else for (const k of ['fundtrack', 'menu', 'payers']) delete n[k];
+  } else for (const k of ['fundtrack', 'menu', 'payers', 'ministryuse']) delete n[k];
   for (const k in n) await L.setNote(u, k, n[k]);
   const seal = d => window.MosditPayments.seal(d, STAFF, 'mosdit-people');
   await L.setNote(u, 'people', await seal(people), later ? await seal({ v: 1, emps: people.emps, no: [], of: { card1: BODY } }) : undefined);
@@ -87,7 +87,7 @@ test('what was added since 1.42 comes back after 1.42 saved the same notes witho
   p = await move(p, SITE); const got = await dump(p), n = (x, k) => JSON.parse(x['note/' + k]);
   assert.deepEqual(n(got, 'monthly').close, n(was, 'monthly').close); assert.match(got['note/monthly'], /שונה ב-1\.42/); assert.deepEqual(n(got, 'absence').nos, n(was, 'absence').nos);
   const v = n(got, 'timetable').versions[0]; assert.deepEqual([v.pub, v.inst, v.staff[0].card], [true, '900001', 'card0']); assert.ok(n(got, 'timetable').versions.some(x => x.staff.some(s => s.name === 'נוסף ב-1.42')));
-  for (const k of ['cash', 'parents', 'orgbudget', 'scenarios', 'fundtrack']) assert.equal(got['note/' + k], was['note/' + k], k); await p.context().close(); S.clean();
+  for (const k of ['cash', 'parents', 'orgbudget', 'scenarios', 'fundtrack', 'ministryuse']) assert.equal(got['note/' + k], was['note/' + k], k); await p.context().close(); S.clean();
 });
 
 /* ---------- deletion ---------- */
