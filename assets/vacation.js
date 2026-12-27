@@ -44,18 +44,22 @@ function calendar(y,off,o){
   return {months,food:sum('food'),ride:sum('ride'),foodCost:sum('foodCost'),rideCost:sum('rideCost')};
 }
 
+/* an hour from a file, as text or as the part of a day that Excel keeps -> HH:MM, or '' */
+function clock(v){const s=String(v??'').trim(),t=/^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(s),n=/^0?\.\d+$/.test(s)?Math.round(+s*1440):t?+t[1]*60+ +t[2]:-1;
+  return n>=0&&n<1440&&(!t||+t[2]<60)?String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'):''}
+
 /* ---------- screen ---------- */
 const TABS=[['plan','תכנון חופשות'],['report','דוח ביצוע'],['cal','ימי הזנה והסעה']];
 const ROLES=[['general','כללי, ריכוז והכנה'],['para','פרא-רפואי']];
 const NOTE='vacation-plan';
 const newVac=n=>({name:'',from:'',to:'',off:'',ent:'',hours:Array.from({length:n},()=>({})),inst:{}});
-const newWorker=()=>({name:'',id:'',role:'general',hours:''});
+const newWorker=()=>({name:'',id:'',role:'general',hours:'',end:''}); // end: the hour the long day ended, only for frameworks that report it
 
 function vacation(m,t,H){
   const {esc,num,nf,ils,ils0,toast,saveCalc,topicHead,topicHist}=H;const $=s=>m.querySelector(s);
   /* the state lives as long as the screen: names and identity numbers go away when it is closed */
   const S={rate:'',types:[{name:'נפשי',n:''},{name:'רגשי',n:''},{name:'תקשורת',n:''}],vacs:[newVac(3)],
-    workers:Array.from({length:5},newWorker),rv:0,tab:'plan',people:false, // people: workers were typed or loaded, and not downloaded yet
+    workers:Array.from({length:5},newWorker),late:false,rv:0,tab:'plan',people:false, // people: workers were typed or loaded, and not downloaded yet
     cal:{y:0,pupils:'',meal:'',route:'',off:[{name:'',from:'',to:''}]}};
   const d=new Date();S.cal.y=d.getMonth()>=8?d.getFullYear()+1:d.getFullYear();
   m.innerHTML=topicHead(t)+`<div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-tab="${k}" aria-pressed="false">${n}</button>`).join('')}</div><div id="vbody"></div>`+topicHist(t);
@@ -132,14 +136,15 @@ function vacation(m,t,H){
     const q=s=>b.querySelector(s);let o={};
     b.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">חופשה מתוך התכנון<select id="rv">${S.vacs.map((v,i)=>`<option value="${i}" ${i===S.rv?'selected':''}>${esc(vname(v,i))}</option>`).join('')}</select></label>${rateField}
       <label class="f">טעינת עובדים מקובץ (אקסל או CSV)<input id="rf" type="file" accept=".csv,.xlsx,.xls"></label></div>
-      <p class="note">בקובץ צריך עמודות: שם המורה, מספר זהות, התפקיד, מספר שעות עבודה. השמות ומספרי הזהות נשארים במסך הזה בלבד, ונמחקים כשיוצאים ממנו.</p>
+      <label class="check"><input type="checkbox" id="rlate" ${S.late?'checked':''}><span>המוסד מפעיל יום לימודים ארוך לתלמידים עם אוטיזם: להוסיף לדוח שעת סיום</span></label>
+      <p class="note">בקובץ צריך עמודות: שם המורה, מספר זהות, התפקיד, מספר שעות עבודה<span id="rlc"></span>. השמות ומספרי הזהות נשארים במסך הזה בלבד, ונמחקים כשיוצאים ממנו.</p>
       <p class="note">לא משבצים סייעות, רופא, אחות או פסיכולוג שמקבלים שכר ל-12 חודשים ושתנאי העסקתם אינם של עובדי הוראה (לפי ההערה בטופס של המשרד).</p></div>
       <div class="res"><div class="lab">סה״כ ברוטו לתשלום, כולל הוצאות המעסיק</div><div class="big" id="rtot"></div><dl id="rdl"></dl><div class="row"><button class="btn l" type="button" id="rcsv">הורדת הטבלה לדוח</button><button class="btn l" type="button" id="rsave">שמור בתיק</button></div><div class="note" id="rwarn" role="status"></div></div></div>
-      <div class="sec"><h2>פירוט העובדים</h2><div class="scroll"><table class="rt"><thead><tr><th>מס׳</th><th>שם</th><th>מספר זהות</th><th>התפקיד</th><th class="n">שעות עבודה</th><th class="n">לתשלום</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="rt"></tbody><tfoot id="rft"></tfoot></table></div>
+      <div class="sec"><h2>פירוט העובדים</h2><div class="scroll"><table class="rt"><thead><tr><th>מס׳</th><th>שם</th><th>מספר זהות</th><th>התפקיד</th><th class="n">שעות עבודה</th><th class="n">לתשלום</th><th id="rlh">שעת סיום</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="rt"></tbody><tfoot id="rft"></tfoot></table></div>
       <div class="row"><button class="btn" type="button" id="radd">הוספת עובד</button></div></div>`;
     q('#vrate').value=S.rate;
     const V=window.MosditValidate,filled=()=>S.workers.filter(w=>w.name.trim()||w.id.trim()||num(w.hours));
-    const draw=()=>{q('#rt').innerHTML=S.workers.map((w,i)=>`<tr><td>${i+1}</td><td><input data-w="${i}" data-k="name" value="${esc(w.name)}" autocomplete="off" aria-label="שם, שורה ${i+1}"></td><td><input data-w="${i}" data-k="id" data-check="id" dir="ltr" inputmode="numeric" autocomplete="off" value="${esc(w.id)}" aria-label="מספר זהות, שורה ${i+1}"></td><td><select data-w="${i}" data-k="role" aria-label="התפקיד, שורה ${i+1}">${ROLES.map(([k,n])=>`<option value="${k}" ${w.role===k?'selected':''}>${n}</option>`).join('')}</select></td><td class="n"><input type="number" min="0" step="any" data-w="${i}" data-k="hours" value="${esc(w.hours)}" aria-label="שעות, שורה ${i+1}"></td><td class="n" data-pay="${i}"></td><td><button class="x" type="button" data-wrm="${i}" data-ask="שורה ${i+1}" aria-label="מחיקת שורה ${i+1}">×</button></td></tr>`).join('');
+    const draw=()=>{q('#rlh').hidden=!S.late;q('#rlc').textContent=S.late?', ואם יש גם שעת סיום':'';q('#rt').innerHTML=S.workers.map((w,i)=>`<tr><td>${i+1}</td><td><input data-w="${i}" data-k="name" value="${esc(w.name)}" autocomplete="off" aria-label="שם, שורה ${i+1}"></td><td><input data-w="${i}" data-k="id" data-check="id" dir="ltr" inputmode="numeric" autocomplete="off" value="${esc(w.id)}" aria-label="מספר זהות, שורה ${i+1}"></td><td><select data-w="${i}" data-k="role" aria-label="התפקיד, שורה ${i+1}">${ROLES.map(([k,n])=>`<option value="${k}" ${w.role===k?'selected':''}>${n}</option>`).join('')}</select></td><td class="n"><input type="number" min="0" step="any" data-w="${i}" data-k="hours" value="${esc(w.hours)}" aria-label="שעות, שורה ${i+1}"></td><td class="n" data-pay="${i}"></td>${S.late?`<td><input type="time" data-w="${i}" data-k="end" value="${esc(w.end||'')}" aria-label="שעת סיום, שורה ${i+1}"></td>`:''}<td><button class="x" type="button" data-wrm="${i}" data-ask="שורה ${i+1}" aria-label="מחיקת שורה ${i+1}">×</button></td></tr>`).join('');
       b.querySelectorAll('[data-check]').forEach(V.mark);calc()};
     const calc=()=>{const rate=num(S.rate),W=filled(),p=planOne(S.vacs[S.rv],S.types,rate,num);
       const by=k=>W.filter(w=>w.role===k).reduce((s,w)=>s+num(w.hours),0),g=by('general'),pa=by('para');
@@ -152,28 +157,30 @@ function vacation(m,t,H){
       if(ids.some(r=>r.empty))warn.push('חסר מספר זהות');
       if(dup)warn.push('אותו מספר זהות מופיע יותר מפעם אחת');
       if(W.some(w=>!num(w.hours)))warn.push('יש עובד בלי שעות');
+      if(S.late&&W.some(w=>!w.end))warn.push('חסרה שעת סיום');
       if(W.length&&!rate)warn.push('חסר תעריף לשעה');
       o={W,rate,total:g+pa,pay:(g+pa)*rate};
       q('#rtot').textContent=o.pay?ils0(o.pay):'—';
       q('#rdl').innerHTML=`<dt>עובדים</dt><dd>${W.length}</dd><dt>כללי, ריכוז והכנה (שעות)</dt><dd style="direction:rtl">${line(g,p.general)}</dd><dt>פרא-רפואי (שעות)</dt><dd style="direction:rtl">${line(pa,p.sum.para)}</dd><dt>סה״כ שעות</dt><dd>${nf.format(o.total)}</dd><dt>כיתות שפעלו</dt><dd>${p.active?nf.format(p.active):'—'}</dd>`;
-      q('#rft').innerHTML=`<tr><td colspan="4">סה״כ</td><td class="n">${nf.format(o.total)}</td><td class="n">${ils(o.pay)}</td><td></td></tr>`;
+      q('#rft').innerHTML=`<tr><td colspan="4">סה״כ</td><td class="n">${nf.format(o.total)}</td><td class="n">${ils(o.pay)}</td>${S.late?'<td></td>':''}<td></td></tr>`;
       q('#rwarn').textContent=warn.length?'לבדיקה: '+warn.join(' · ')+'.':''};
     b.addEventListener('input',e=>{const x=e.target,D=x.dataset;if(x.id==='vrate')S.rate=x.value;else if(x.id==='rv')S.rv=+x.value;else if(D.w!=null){S.workers[D.w][D.k]=x.value;S.people=filled().length>0}else return;calc()});
     b.addEventListener('click',e=>{const i=e.target.dataset.wrm;if(i!=null){S.workers.splice(+i,1);if(!S.workers.length)S.workers.push(newWorker());S.people=filled().length>0;draw()}});
     q('#radd').onclick=()=>{S.workers.push(newWorker());draw();const n=b.querySelectorAll('[data-k="name"]');n[n.length-1].focus()};
+    q('#rlate').onchange=e=>{S.late=e.target.checked;draw()};
     q('#rf').onchange=async e=>{const f=e.target.files[0];if(!f)return;let rows;try{rows=await H.readFile(f,1000)}catch(er){return toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
-      const N={name:['שם המורה','שם','שם עובד','שם העובד'],id:['מספר זהות','ת.ז','ת"ז','תעודת זהות','מספר תעודת זהות'],role:['התפקיד','תפקיד'],hours:['מספר שעות עבודה','שעות עבודה','שעות','מספר שעות']};
+      const N={name:['שם המורה','שם','שם עובד','שם העובד'],id:['מספר זהות','ת.ז','ת"ז','תעודת זהות','מספר תעודת זהות'],role:['התפקיד','תפקיד'],hours:['מספר שעות עבודה','שעות עבודה','שעות','מספר שעות'],end:['שעת סיום','שעת סיום יוח"א','סיום שעת הפעלה יוח"א אוטיסטים','סיום שעת הפעלה']};
       const hi=rows.findIndex(r=>H.findCol(r,N.hours)>=0&&H.findCol(r,N.name)>=0);if(hi<0)return toast('לא נמצאו בקובץ העמודות „שם המורה” ו„מספר שעות עבודה”. תקנו את הכותרות ונסו שוב');
       const c={};for(const k in N)c[k]=H.findCol(rows[hi],N[k]);const g=(r,k)=>c[k]<0?'':String(r[c[k]]??'').trim();
-      const L=rows.slice(hi+1).filter(r=>g(r,'name')&&!/^סה["״]?כ/.test(g(r,'name'))).map(r=>({name:g(r,'name'),id:g(r,'id'),role:/פרא|רפואי|טיפול/.test(g(r,'role'))?'para':'general',hours:String(num(g(r,'hours'))||'')}));
+      const L=rows.slice(hi+1).filter(r=>g(r,'name')&&!/^סה["״]?כ/.test(g(r,'name'))).map(r=>({name:g(r,'name'),id:g(r,'id'),role:/פרא|רפואי|טיפול/.test(g(r,'role'))?'para':'general',hours:String(num(g(r,'hours'))||''),end:clock(g(r,'end'))}));
       if(!L.length)return toast('לא נמצאו עובדים בקובץ');
       const cur=filled(),own=cur.length&&JSON.stringify(S.workers)!==S.file;   // typed here, or changed after the last file
       if(own&&JSON.stringify(S.workers)!==JSON.stringify(L)&&!await MosditBookCheck.replace('להחליף את רשימת העובדים?',`בטבלה ${cur.length===1?'עובד אחד, שהוקלד או שונה כאן':cur.length+' עובדים, שהוקלדו או שונו כאן'}. מספר העובדים בקובץ: ${L.length}. הרשימה שבטבלה תוחלף.`)){e.target.value='';return}
-      if(!b.isConnected)return;S.workers=L;S.file=JSON.stringify(L);S.people=true;draw();toast('נטענו '+L.length+' עובדים')};
+      if(!b.isConnected)return;if(L.some(w=>w.end)){S.late=true;q('#rlate').checked=true}S.workers=L;S.file=JSON.stringify(L);S.people=true;draw();toast('נטענו '+L.length+' עובדים')};
     /* the file holds names and identity numbers, so the export is recorded first (kind and row count only) and the file is marked */
     q('#rcsv').onclick=async()=>{if(!o.W.length)return toast('אין עדיין עובדים בטבלה');
       const rn=Object.fromEntries(ROLES),r2=x=>Math.round(x*100)/100;
-      const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)']].concat(o.W.map((w,i)=>[i+1,w.name.trim(),V.check('id',w.id).value||w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate)]),[['סה"כ','','','',o.total,r2(o.pay)]]);
+      const L=[["מס'",'שם המורה','מספר זהות','התפקיד','מספר שעות עבודה','סה"כ ברוטו לתשלום (כולל הוצאות מעביד)',...(S.late?['סיום שעת הפעלה יוח"א אוטיסטים']:[])]].concat(o.W.map((w,i)=>[i+1,w.name.trim(),V.check('id',w.id).value||w.id.trim(),rn[w.role],num(w.hours),r2(num(w.hours)*o.rate),...(S.late?[w.end||'']:[])]),[['סה"כ','','','',o.total,r2(o.pay),...(S.late?['']:[])]]);
       if(await MosditExport.file({what:'דוח ביצוע חופשה',count:o.W.length,name:'דוח ביצוע - '+vname(S.vacs[S.rv],S.rv).replace(/[\\/:*?"<>|]/g,' ')+'.xlsx',table:L}))S.people=false};
     q('#rsave').onclick=()=>{if(!o.total)return toast('אין עדיין נתונים לשמירה');saveCalc(t.id,'דוח ביצוע · '+vname(S.vacs[S.rv],S.rv),o.pay?ils0(o.pay):nf.format(o.total)+' שעות',nf.format(o.total)+' שעות · '+o.W.length+' עובדים',{_tab:'report',...typed(),_rv:S.rv})};
     draw();
@@ -215,6 +222,6 @@ function vacation(m,t,H){
     if(o._tab==='report')return 'התכנון הוחזר. שמות העובדים, מספרי הזהות והשעות שלהם לא נשמרים, וצריך להזין או לטעון אותם שוב.'},
     ()=>({_tab:S.tab,...typed(),_rv:S.rv,_cal:S.cal}),()=>S.people);
 }
-window.MosditVacation={range,holiday,planOne,calendar};
+window.MosditVacation={range,holiday,planOne,calendar,clock};
 window.MosditCalcs.vacation=vacation;
 })();

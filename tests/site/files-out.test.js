@@ -37,6 +37,21 @@ test('an expense that is divided: the shares are numbers and add up to the whole
   assert.deepEqual(column(t, 'סכום'), [333, 667, 1000]); await p.close();
 });
 
+test('the report of a vacation: the hour the long day ended is a column only where it is asked for', async () => {
+  const p = await open('vacation'), end = 'סיום שעת הפעלה יוח"א אוטיסטים'; await p.click('[data-tab=report]'); await p.fill('#vrate', '100');
+  const cell = (i, k) => p.locator(`[data-w="${i}"][data-k="${k}"]`); assert.equal(await cell(0, 'end').count(), 0); assert.ok(await p.locator('#rlh').isHidden());
+  for (const [k, v] of [['name', 'עובד א'], ['id', '000000018'], ['hours', '12.5']]) await cell(0, k).fill(v);
+  let t = await next(p, () => p.click('#rcsv')); assert.equal(t[0].length, 6); assert.deepEqual(t.at(-1), ['סה"כ', '', '', '', 12.5, 1250]);
+  await p.check('#rlate'); assert.match(await p.locator('#rwarn').innerText(), /חסרה שעת סיום/); assert.equal(await cell(0, 'name').inputValue(), 'עובד א');
+  await cell(0, 'end').fill('16:30'); assert.doesNotMatch(await p.locator('#rwarn').innerText(), /חסרה שעת סיום/);
+  t = await next(p, () => p.click('#rcsv')); assert.deepEqual(column(t, end), ['16:30', '']); assert.ok(t.every(r => r.length === 7));
+  /* from a file: as text, as Excel keeps an hour (16:45 is 0.697916...), and a value that is not an hour */
+  await p.reload(); await p.waitForSelector('[data-tab=report]'); await S.settle(p); await p.click('[data-tab=report]');
+  await p.setInputFiles('#rf', csv('w.csv', [['שם המורה', 'מספר שעות עבודה', end], ['עובד א', '5', '16:00:00'], ['עובד ב', '6', '0.697916666666667'], ['עובד ג', '7', '25:10'], ['עובד ד', '7', 'לא']]));
+  await cell(3, 'end').waitFor(); assert.ok(await p.isChecked('#rlate')); assert.deepEqual(await p.$$eval('[data-k=end]', x => x.map(i => i.value)), ['16:00', '16:45', '', '']);
+  await p.close();
+});
+
 /* the Ministry's files, with the columns that the budget screen reads by their titles */
 const MUC = ['חודש חישוב', 'חודש תחולה', 'סמל מוטב', 'שם מוטב', 'סמל מוסד', 'שם מוסד', 'קוד נושא', 'א', 'נושא', 'ב', 'ג', 'מספר יחידות', 'ד', 'עלות', 'סכום מחושב', 'הפרש מחושב', 'ה', 'תאור יחידה'];
 const muc = (m, inst, code, topic, units, cost, unit) => [m, m, inst, 'x', inst, 'גן ' + inst, code, '', topic, '', '', units, '', cost, units * cost, units * cost, '', unit];
