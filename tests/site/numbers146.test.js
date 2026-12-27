@@ -148,6 +148,7 @@ test('money that came back reduces the expenses, and income that was returned re
 /* ---------- a scanned 857 ---------- */
 test('the amount of a scanned 857: as it is printed, with a minus, and alone in the next line', async () => {
   const cases = Array.from({ length: 2000 }, () => { const a = pick([ri(1, 99), ri(100, 5e7), ri(1e8, 9e9), -ri(1, 5e6), 0]), s = (a < 0 ? '-' : '') + (Math.abs(a) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 }); return { a, s, y: ri(2020, 2027), below: R() < .3 }; });
+  await S.show(p, 'mitar');   // the file that reads it is downloaded with its screen
   const got = await p.evaluate(C => C.map(({ s, y, below }) => { const l = (...t) => ({ items: t.map(s => ({ s, conf: 95 })) }); return MitarReconcile.scan857([l('אישור על תשלום'), l('שנת מס', String(y)), l('מספר ספק בחשב הכללי', '40012345'), l('סוג תשלום', '12'), ...(below ? [l('תשלומים שבוצעו'), l(s)] : [l('תשלומים שבוצעו', s)])]); }), cases);
   got.forEach((g, i) => { const c = cases[i]; same([ag(g.amount.replace(/,/g, '')) + 0, g.year, g.supplier, g.type, g.low], [c.a, String(c.y), '40012345', '12', []], c.s); });
   done(2000);
