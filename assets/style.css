@@ -25,6 +25,7 @@
   --acc-soft:light-dark(#eaeff5,#1d2d45);
   --warn-soft:light-dark(#FFFBEB,#2b2410);
   --warn:light-dark(#8a5a00,#f5c451);
+  --dot:light-dark(#3b78c4,#ffffff); /* the point in the mark of the home screen */
   --danger:light-dark(#BE123C,#ff9a8f);
   --danger-bg:#BE123C;
   --ok:light-dark(#0f6b3f,#5fd39a);
@@ -42,7 +43,7 @@
 /* browsers without light-dark() (before Safari 17.5, Chrome 123, Firefox 120): the light colours only */
 @supports not (color:light-dark(#000,#fff)){
   :root{color-scheme:light;--bg:#F4F6F9;--surface:#ffffff;--sunk:#F8FAFC;--ink:#0F172A;--ink2:#334155;--mut:#475569;--line:#E2E8F0;--line2:#aebccb;--field:#7e8da2;
-    --frame:#0F2540;--frame2:#1c3657;--frame3:#24374f;--acc:#0F2540;--acc-soft:#eaeff5;--warn-soft:#FFFBEB;--warn:#8a5a00;--danger:#BE123C;--ok:#0f6b3f}
+    --frame:#0F2540;--frame2:#1c3657;--frame3:#24374f;--acc:#0F2540;--dot:#3b78c4;--acc-soft:#eaeff5;--warn-soft:#FFFBEB;--warn:#8a5a00;--danger:#BE123C;--ok:#0f6b3f}
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -117,6 +118,11 @@ nav .pic svg{color:var(--acc)}
 #navOut{display:flex;gap:10px;width:calc(100% - 16px);min-height:44px;margin:16px 8px 4px}
 @media screen and (forced-colors:active){nav .pic:not([aria-current]) svg{color:LinkText}nav .pic[aria-current] svg{color:HighlightText}}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
+/* the mark of the home screen, in the menu and beside its title */
+.hub{flex:none;fill:currentColor}
+.hub circle{fill:var(--dot)}
+h1.home{display:flex;align-items:center;gap:11px}
+h1.home .hub{color:var(--acc)}
 .lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px;overflow-wrap:anywhere}
 
 /* ---------- sheets, forms ---------- */
@@ -802,7 +808,8 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   nav a[aria-current] svg{color:HighlightText}
   :is(nav a.field,.logo) svg{color:LinkText}
   nav a.field[aria-current] svg{color:HighlightText}
-  .logo svg rect{fill:currentColor}
+  .logo svg rect,.hub circle{fill:currentColor}
+  h1.home .hub{color:CanvasText}
   :is(.tabs,.ttabs) button:not([aria-selected=true]){border-bottom-color:Canvas}
   :is(.tabs,.ttabs) button[aria-selected=true]{border-bottom:4px solid Highlight}
   .res,.toast,.capwarn{border:2px solid CanvasText}

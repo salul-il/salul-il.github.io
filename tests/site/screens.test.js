@@ -120,6 +120,19 @@ test('the menu: every row has a drawing, and on a phone the sign-out is a button
   }
 });
 
+test('the home screen has its own mark, in the title and in the menu, and it is not read aloud', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const c = await S.context({ ...SIZES.narrow, colorScheme }), p = await S.signIn(c, user); await S.show(p, 'dashboard');
+    const look = q => p.locator(q).evaluate(e => ({ hidden: e.getAttribute('aria-hidden'), size: Math.round(e.getBoundingClientRect().width), body: getComputedStyle(e.querySelector('path')).fill, dot: getComputedStyle(e.querySelector('circle')).fill }));
+    const title = await look('#main h1 .hub'); assert.equal((await p.locator('#main h1').innerText()).trim(), 'Center');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await p.click('#menuBtn'); const menu = await look('#nav a[href="#dashboard"] .hub');   // on a phone the open menu takes the place of the screen
+    assert.deepEqual([title.size, menu.size], [34, 21]);
+    for (const x of [title, menu]) { assert.equal(x.hidden, 'true'); assert.notEqual(x.body, x.dot); }
+    await c.close();
+  }
+});
+
 test('a topic outside the license is closed', async () => {
   const c = await S.context(SIZES.computer), p = await S.signIn(c, await S.server.addUser({ modules: ['loan'] }));
   await S.show(p, 'budget'); assert.match(await p.locator('#main').innerText(), /לא כלול/);

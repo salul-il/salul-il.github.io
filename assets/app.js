@@ -208,7 +208,7 @@ const seenTopics=(id,open)=>View.arrange(catTopics(id).filter(t=>!View.off(t.id)
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 /* The side menu: the fields of work, and the topics of the open field only. On a phone it opens from a button. */
-const ICONS={dashboard:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',inst:'M4 21V8l8-5 8 5v13M9 21v-6h6v6',staff:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M17 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.5-4.5-6.5',fin:'M4 20V10M10 20V4M16 20v-7M21 20H3',auth:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',misc:'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',mine:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',account:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+const ICONS={inst:'M4 21V8l8-5 8 5v13M9 21v-6h6v6',staff:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M17 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.5-4.5-6.5',fin:'M4 20V10M10 20V4M16 20v-7M21 20H3',auth:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',misc:'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',mine:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',account:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
   /* the last rows. Apart from the fields, because a topic may have the same name as a field */
   rows:{rules:'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7',info:'M12 6C10 4.6 7.5 4 4 4v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14',calendar:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15.500l2 2 4-4',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.5 2.5 0 1 1 3.7 2.200c-.8.4-1.2 1-1.2 1.800M12 16.900v.1',
     'new-year':'M2 9l10-5 10 5-10 5zM6 11.500V16c0 1.6 2.7 3 6 3s6-1.4 6-3v-4.500M22 9v6',demo:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',members:'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.100M18 14v6M15 17h6',
@@ -227,12 +227,14 @@ const ICONS={dashboard:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 
     'new-topic':'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',own:'M5 3h14v18H5zM8.500 8h7M12 11.500v5M9.500 14h5'}};
 const SAME={team:'people',budgets:'orgbudget',pupils:'students',schedule:'timetable',absences:'absence',forecasts:'scenarios',banks:'cash',fees:'parents'};
 const topicIcon=id=>icon(Object.hasOwn(ICONS.topics,SAME[id]||id)?ICONS.topics[SAME[id]||id]:ICONS.topics.own);   // own: a topic that the user made
+/* The mark of the home screen: four parts that meet around one point. Filled, and not a line drawing as the others */
+const HOME=n=>`<svg class="hub" width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.1 17.6V19.2A2.8 2.8 0 0 0 15.9 22H19.2A2.8 2.8 0 0 0 22 19.2V15.9A2.8 2.8 0 0 0 19.2 13.1H17.6A5.7 5.7 0 0 1 13.1 17.6zM10.9 17.6V19.2A2.8 2.8 0 0 1 8.1 22H4.8A2.8 2.8 0 0 1 2 19.2V15.9A2.8 2.8 0 0 1 4.8 13.1H6.4A5.7 5.7 0 0 0 10.9 17.6zM13.1 6.4V4.8A2.8 2.8 0 0 1 15.9 2H19.2A2.8 2.8 0 0 1 22 4.8V8.1A2.8 2.8 0 0 1 19.2 10.9H17.6A5.7 5.7 0 0 0 13.1 6.4zM10.9 6.4V4.8A2.8 2.8 0 0 0 8.1 2H4.8A2.8 2.8 0 0 0 2 4.8V8.1A2.8 2.8 0 0 0 4.8 10.9H6.4A5.7 5.7 0 0 1 10.9 6.4z"/><circle cx="12" cy="12" r="3.2"/></svg>`;
 const icon=d=>`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard',at=topicById(cur),inside=at&&at.inside?topicById(at.inside):at;
   const now=id=>cur===id||inside&&inside.id===id?'aria-current="page"':'';
   const open=inside?inside.cat:cur.startsWith('cat-')?cur.slice(4):/^(new-topic$|edit-)/.test(cur)?'mine':'';
-  const main=(k,id,name)=>`<a class="field${open&&open===k?' open':''}" href="#${id}" ${now(id)}>${icon(ICONS[k])}${name}</a>`;
+  const main=(k,id,name)=>`<a class="field${open&&open===k?' open':''}" href="#${id}" ${now(id)}>${k==='dashboard'?HOME(21):icon(ICONS[k])}${name}</a>`;
   const a=(id,name)=>`<a class="sub tp" href="#${esc(id)}" ${now(id)}>${topicIcon(id)}${esc(name)}</a>`,row=(id,name)=>`<a class="sub pic" href="#${id}" ${now(id)}>${icon(ICONS.rows[id])}${esc(name)}</a>`;
   const field=k=>main(k.id,'cat-'+k.id,esc(k.name))+(open===k.id?seenTopics(k.id,inside&&inside.id).map(t=>a(t.id,t.name)).join('')+(k.id==='mine'?a('new-topic','נושא חדש'):''):'');
   const list=seenCats(open),own=ownField;
@@ -288,7 +290,7 @@ function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))h
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">מצב המוסד, מה דורש טיפול והמשימות, במקום אחד.</p><div id="over"></div>
+  m.innerHTML=`<h1 class="home">${HOME(34)}<bdi lang="en">Center</bdi></h1><p class="lead">מצב המוסד, מה דורש טיפול והמשימות, במקום אחד.</p><div id="over"></div>
   <div class="strip">${[[tp.length,'נושאים'],[cs.length,'חישובים<i> שמורים</i>'],[wk,'<i>נשמרו </i>השבוע'],[cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL',{day:'numeric',month:'numeric',year:'2-digit'})):'—','שמירה<i> אחרונה</i>']].map(([v,n])=>`<div><b>${v}</b> <span>${n}</span></div>`).join('')}</div>
   ${boxed('attn')?'':'<div id="attn"></div>'}<div id="steps"></div>
   <div class="dtop">${taskWin()}</div><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שכאן.</p>
