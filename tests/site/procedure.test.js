@@ -83,7 +83,9 @@ test('an admin who edits the text does not lose the steps', async () => {
 });
 
 test('a page of an older release, that could not save a mark, does not open the steps', async () => {
-  const c = await S.context(), p = await S.signIn(c, user); await S.loaded(p); await p.evaluate(() => { delete LocalFiles.later; location.hash = '#procedure'; });
+  const c = await S.context(), p = await S.signIn(c, user); await S.loaded(p);
+  await c.route('**/rpc/log_client_error', r => r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }));   // the table is shared with errors.test.js, which counts its rows
+  await p.evaluate(() => { delete LocalFiles.later; location.hash = '#procedure'; });
   await p.waitForSelector('#main [role=alert]'); assert.equal(await p.locator('#main [data-step], #main input').count(), 0);
   S.problems.length = 0; await p.reload(); await p.waitForSelector('[data-step]'); assert.equal(await p.locator('[data-step]').count(), 4); S.clean(); await c.close();
 });
