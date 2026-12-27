@@ -90,6 +90,8 @@ test('the automatic checks: an admin sees one that failed and one that did not r
   await q("select public.job_run('mosdit-mail-clean')");
   await q("insert into public.job_log (job,outcome,at,last_at,err) values ('mosdit-signins','error',now(),now(),'42P01')");
   /* three full days up to ten minutes ago, which is what job_watch() looks at: always three missed times, at any hour of the day */
+  /* the time of the day passed while the tests were running: that miss is already written, and would be counted too */
+  await q("delete from public.job_log where job='mosdit-task-reminders' and outcome='missed'");
   await q("update public.job_log set at=now()-interval '3 days 10 minutes', last_at=now()-interval '3 days 10 minutes' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
   await q("update public.job_log set last_at=now()-interval '1 hour', at=now()-interval '1 hour' where job='mail'");
   await q("insert into net._http_response (id,status_code,content,created) values (1,401,'secret@test.invalid',now()-interval '9 minutes'),(2,401,'',now()-interval '8 minutes'),(3,201,'',now()-interval '8 minutes')"); await q('select public.job_watch()');
