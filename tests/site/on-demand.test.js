@@ -66,3 +66,24 @@ test('a page of an older release took newer screens: one that could not save wha
   for (const id of ['cash', 'parents', 'orgbudget', 'funds', 'monthly', 'scenarios']) { await go(p, id); await p.waitForSelector('#main [role=alert]', { timeout: 8000 }).catch(() => assert.fail(id + ' opened')); assert.equal(await p.locator('#main input, #main textarea').count(), 0, id); await S.show(p, 'loan'); }
   S.problems.length = 0; await p.reload(); await p.waitForSelector('#main h1'); await S.loaded(p); await S.show(p, 'monthly'); assert.equal(await p.locator('#ma').count(), 1); await c.close(); S.clean();
 });
+
+test('an older page (index.html) that took a newer app.js: the screens say that there is a new version, and a refresh opens them', async () => {
+  const c = await S.context(), names = /<script type="later"[^>]*assets\/(readfile|topics|budget)\.js[^>]*><\/script>\n/g; let old = true;
+  const page = fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8'), older = page.replace(names, ''); assert.equal(page.match(names).length, 3);
+  await c.route(u => u.href.split(/[?#]/)[0] === S.HOME, r => old ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: older }) : r.fallback());
+  const p = await S.signIn(c, user); await S.loaded(p); assert.equal(await p.evaluate(() => typeof window.MosditTopics), 'undefined');
+  for (const id of ['loan', 'budget', 'mitar', 'new-topic', 'payments', 'students']) { await go(p, id); await p.waitForFunction(() => /יש גרסה חדשה/.test(document.querySelector('#main').textContent), null, { timeout: 8000 }).catch(() => assert.fail(id + ' opened')); assert.equal(await p.locator('#main input').count(), 0, id); }
+  await go(p, 'dashboard'); await p.waitForSelector('#main .wins'); await go(p, 'support'); await p.waitForSelector('#main textarea'); S.clean();
+  await go(p, 'loan'); await p.waitForSelector('#main .empty button'); old = false; await p.click('#main .empty button');
+  await p.waitForSelector('#lp'); assert.equal(await p.locator('#main h1').innerText(), 'הלוואה'); await c.close(); S.clean();
+});
+
+test('leaving the budget and signing out empties what was read from the files, and the next user starts with an empty screen', async () => {
+  const c = await S.context(), p = await S.signIn(c, user); await S.show(p, 'budget');
+  const row = Array(21).fill(''); Object.assign(row, { 10: '09/2026', 11: 'א1', 12: 'רגיל', 15: '20', 16: '30', 17: '10', 20: '6000' });
+  await p.setInputFiles('#bs', { name: 'sacal.csv', mimeType: 'text/csv', buffer: Buffer.from([Array(21).fill('כותרת').join(','), row.join(',')].join('\n')) });
+  await p.waitForFunction(() => /6,000/.test(document.querySelector('#btot').textContent)); await S.show(p, 'loan'); await S.show(p, 'budget'); assert.match(await p.locator('#btot').textContent(), /6,000/);
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible');
+  await p.fill('#li-email', user.email); await p.fill('#li-pass', 'Test-only-12345'); await p.click('#v-login button[type=submit]'); await p.waitForSelector('#app:not([hidden])');
+  await S.show(p, 'budget'); assert.doesNotMatch(await p.locator('#main').innerText(), /6,000|09\/2026/); await c.close(); S.clean();
+});
