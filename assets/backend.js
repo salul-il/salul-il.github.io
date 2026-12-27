@@ -283,7 +283,12 @@ window.Backend=Object.freeze({
 
   /* ---- explanations, information center, calendar, help (supabase/site-content.sql). A client receives only exposed items ---- */
   async contentList(asAdmin){
-    const {data,error}=asAdmin?await sb.rpc('admin_list_content'):await sb.from('site_content').select('key,kind,data,status,sort').order('kind').order('sort').order('key').limit(1000);chk(error);return data||[]},
+    const {data,error}=asAdmin?await sb.rpc('admin_list_content').not('key','like','info:r-%'):await sb.from('site_content').select('key,kind,data,status,sort').not('key','like','info:r-%').order('kind').order('sort').order('key').limit(1000);chk(error);return data||[]},
+  /* the procedures of the Ministry (rules.js), items info:r-…: they are many, so only a short list of them is read with the rest, and the texts by subject. An empty subject: all of them */
+  async rulesIndex(asAdmin){const c='key,status,data->>subj,data->>name,data->>cat,data->at,data->n',q=asAdmin?sb.rpc('admin_list_content').select(c+',visible'):sb.from('site_content').select(c);
+    const {data,error}=await q.like('key','info:r-%').order('sort').order('key').limit(1000);chk(error);return data||[]},
+  async rulesOf(subject,asAdmin){if(!/^[a-z0-9-]*$/.test(subject))throw new Error('subject');const q=asAdmin?sb.rpc('admin_list_content').select('key,data'):sb.from('site_content').select('key,data');
+    const {data,error}=await q.like('key','info:r-'+(subject?subject+'-':'')+'%').order('key').limit(1000);chk(error);return (data||[]).filter(r=>!subject||r.data.subj===subject)},
   async contentSave(x){const {error}=await sb.rpc('admin_save_content',{item_key:x.key,item_kind:x.kind,item_data:x.data,item_status:x.status,item_note:x.note});chk(error)},
   async contentExpose(key,expose){const {error}=await sb.rpc('admin_expose_content',{item_key:key,expose});chk(error)},
   async contentDelete(key){const {error}=await sb.rpc('admin_delete_content',{item_key:key});chk(error)},

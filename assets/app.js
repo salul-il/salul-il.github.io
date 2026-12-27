@@ -212,7 +212,7 @@ const topicById=id=>allTopics().find(t=>t.id===id);
 /* The side menu: the fields of work, and the topics of the open field only. On a phone it opens from a button. */
 const ICONS={dashboard:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',inst:'M4 21V8l8-5 8 5v13M9 21v-6h6v6',staff:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M17 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.5-4.5-6.5',fin:'M4 20V10M10 20V4M16 20v-7M21 20H3',auth:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',misc:'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',mine:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',account:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
   /* the last rows. Apart from the fields, because a topic may have the same name as a field */
-  rows:{info:'M12 6C10 4.6 7.5 4 4 4v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14',calendar:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15.500l2 2 4-4',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.5 2.5 0 1 1 3.7 2.200c-.8.4-1.2 1-1.2 1.800M12 16.900v.1',
+  rows:{rules:'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7',info:'M12 6C10 4.6 7.5 4 4 4v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14',calendar:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15.500l2 2 4-4',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.5 2.5 0 1 1 3.7 2.200c-.8.4-1.2 1-1.2 1.800M12 16.900v.1',
     'new-year':'M2 9l10-5 10 5-10 5zM6 11.500V16c0 1.6 2.7 3 6 3s6-1.4 6-3v-4.500M22 9v6',demo:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',members:'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.100M18 14v6M15 17h6',
     'org-move':'M12 15V4M7.5 8.5 12 4l4.5 4.500M4 15v5h16v-5',license:'M12 14a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8.5 13 7 21l5-2.5 5 2.5-1.5-8',menu:'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
     activity:'M3.5 12A8.5 8.5 0 1 0 6 6L3.5 8.500M3.5 4v4.500H8M12 7.500V12l3 2',out:'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h9'}};
@@ -621,6 +621,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   else if(id==='file-drop')window.MosditFiles.page(m);
   else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='procedure')window.MosditCalcs.procedure(m,null,H());
+  else if(id==='rules')window.MosditCalcs.rules(m,null,H());
   else if(id==='new-year')window.MosditNewYear.page(m);
   else if(id==='activity')activity(m);
   else if(id==='errors')window.MosditErrors.page(m);
@@ -699,7 +700,7 @@ window.MosditApp={
   stop(timedOut){MosditDrafts.reset(timedOut);made=null;visit++;hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=-1;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();MosditShared.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
-    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankTrial','MosditBankCard','MosditAttention','MosditOverview','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault','MosditProcedure'].forEach(n=>{if(window[n])window[n].reset()});
+    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankTrial','MosditBankCard','MosditAttention','MosditOverview','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault','MosditProcedure','MosditRules'].forEach(n=>{if(window[n])window[n].reset()});
     window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',fill:fillFields,
   /* may this user open the screen? used by the guide (info.js) */
