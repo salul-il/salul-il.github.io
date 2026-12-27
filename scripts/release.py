@@ -24,6 +24,7 @@ FRESH = '''/* the ?v= of these files. An older page from the cache is loaded aga
 const BUILD=0,asked=+(/\\?v=(\\d+)/.exec((document.currentScript||{}).src)||[])[1];
 if(asked<BUILD)try{const s=sessionStorage;if(+s.fresh!==BUILD){s.fresh=BUILD;location.reload()}}catch(e){}
 '''   # put into the files of a version from before it, when going back
+AFTER = [((1, 47), (1, 49), 'separation.patch'), ((1, 49), (1, 49), 'calc-shared.patch')]   # going back from 1.50 or later: the tests of these versions fail on the newer scripts of the database, until these are applied
 REF = re.compile(r'<(script|link)\b[^>]*?\b(?:src|href)="((?:assets/|config\.js)[^"?]*)(?:\?v=(\d+))?"[^>]*>')
 
 def git(*a, ok=False):
@@ -117,6 +118,9 @@ def back(version, line='HEAD'):
     clean()
     log = read(LOG); V = versions(log); top = V[0]['v']
     if version == top: sys.exit(f'{version} is the current version')
+    # a line that is not a part of this branch would bring a version that never went up from here
+    if git('rev-parse', '--verify', '-q', line + '^{commit}', ok=True) is None: sys.exit(f'--line {line} was not found. It is the merge of that pull request on main, and then ^2. Nothing was changed')
+    if git('merge-base', '--is-ancestor', line, 'HEAD', ok=True) is None: sys.exit(f'--line {line} is not a part of this branch, so a version from there may never have been on the site. Start the branch from main, and take the merge from: git log --first-parent --merges. Nothing was changed')
     # the last commit of that version on the main line, without the commits inside its pull requests
     found = None
     for c in git('log', '--first-parent', '--format=%H', line, '--', *SITE).split():
@@ -139,6 +143,8 @@ def back(version, line='HEAD'):
     changed = git('diff', '--name-only', found, 'HEAD', '--', 'supabase', 'workers').split()
     if changed: print('Changed since then and left as they are:\n  ' + '\n  '.join(changed))
     if not has_tests: print(f'{version} had no {TESTS}, so the current tests stay, and they fail on screens that are not in {version}.')
+    need = [f for a, b, f in AFTER if key(top) >= (1, 50, 0) and a <= key(version)[:2] <= b]
+    if need: print(f'NOTICE: before the commit, git apply --index {" and ".join(need)} (in the folder of the project and not here: release-tool/groups/after-back/). Tests only: without it the checks on GitHub fail.')
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
