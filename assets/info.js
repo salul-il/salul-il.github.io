@@ -42,11 +42,14 @@ const noteOf=x=>admin()&&x.note?`<span class="unote"><b>למנהל בלבד:</b>
 const links=d=>{const s=list(d.src).filter(l=>l&&l.t);return s.length?`<small>מקור: ${s.map(l=>/^https:\/\//.test(l.u||'')?`<a href="${esc(l.u)}" target="_blank" rel="noopener noreferrer">${esc(l.t)}</a>`:esc(l.t)).join(', ')}</small>`:''};
 const tools=x=>admin()?`<button class="btn g" type="button" data-ix="${esc(x.key)}">${x.visible?'הסתרה מלקוחות':'חשיפה ללקוחות'}</button><button class="btn g" type="button" data-ie="${esc(x.key)}">עריכה</button>`:'';
 const find=k=>C.find(x=>x.key===k);
+/* an item that is also a procedure with steps to mark (procedure.js) */
+const isFlow=x=>x.kind==='info'&&!!x.data.flow&&list(x.data.flow.stages).length>0;
 const lead=t=>`<p class="lead">${t}${admin()?' פריט חדש הוא פנימי, ולקוחות רואים רק מה שחשפת.':''}</p>`;
 async function load(){const me=++run;let r=[];try{r=await Backend.contentList(admin())}catch(e){r=null}
   if(me!==run)return;C=(r||[]).filter(x=>x&&x.data&&typeof x.data==='object');api.installed=!!r}
 /* what every management button does: change, read again, draw again */
 function wire(m,draw){
+  m.querySelectorAll('[data-fl]').forEach(b=>b.onclick=()=>{api.flowAt=b.dataset.fl});
   m.querySelectorAll('[data-ie]').forEach(b=>b.onclick=()=>edit(m,find(b.dataset.ie),draw));
   m.querySelectorAll('[data-in]').forEach(b=>b.onclick=()=>edit(m,{kind:b.dataset.in,data:{},status:'unverified',note:''},draw));
   m.querySelectorAll('[data-ix]').forEach(b=>{let armed=false;b.onclick=async()=>{const x=find(b.dataset.ix);
@@ -70,7 +73,7 @@ function edit(m,x,back){
     const c=t==='pick'?`<select id="${id}">${opts(o).map(([v,l])=>`<option value="${esc(v)}" ${val(f)===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`
       :['area','lines','src'].includes(t)?`<textarea id="${id}" rows="${t==='area'?3:5}" maxlength="6000">${esc(val(f))}</textarea>`:`<input id="${id}" type="${t}" maxlength="300" value="${esc(val(f))}">`;
     return `<label class="f">${esc(n)}${c}</label>`};
-  m.innerHTML=`<h1>${x.key?'עריכת פריט':'פריט חדש'}</h1><p class="lead">${x.visible?'הפריט גלוי ללקוחות, וכל שינוי יופיע אצלם מיד.':'הפריט פנימי. לקוחות לא רואים אותו עד שחושפים אותו ברשימה.'}</p>
+  m.innerHTML=`<h1>${x.key?'עריכת פריט':'פריט חדש'}</h1><p class="lead">${x.visible?'הפריט גלוי ללקוחות, וכל שינוי יופיע אצלם מיד.':'הפריט פנימי. לקוחות לא רואים אותו עד שחושפים אותו ברשימה.'}${d.flow?' הצעדים של התהליך לא נערכים כאן, ונשארים כמו שהם.':''}</p>
   <form class="panel info-form" id="ief" novalidate>${F.map(field).join('')}
    <label class="f">מצב אימות<select id="ie-status">${opts(STATUS).map(([v,l])=>`<option value="${v}" ${x.status===v?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">הערה למנהל בלבד<textarea id="ie-note" rows="2" maxlength="2000">${esc(x.note)}</textarea></label>
@@ -80,7 +83,7 @@ function edit(m,x,back){
   window.scrollTo(0,0);q('#iec').onclick=back;
   const del=q('#ied');if(del)del.onclick=async()=>{
     del.disabled=true;try{await Backend.contentDelete(x.key);await load();toast('הפריט נמחק');back()}catch(e){del.disabled=false;fail(e)}};
-  q('#ief').onsubmit=async e=>{e.preventDefault();const out={};
+  q('#ief').onsubmit=async e=>{e.preventDefault();const out=d.flow?{flow:d.flow}:{}; // the steps of a procedure have no field here, and stay
     for(const [k,n,t,must] of F){
       if(t==='many'){out[k]=[...m.querySelectorAll(`[data-many="${k}"]:checked`)].map(c=>c.value);continue}
       const v=q('#ie-'+k).value.trim();
@@ -98,7 +101,7 @@ function edit(m,x,back){
 const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',parts:'רכיב לפי חודש',menu:'התאמת התפריט',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים','file-drop':'קליטת קבצים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
-  ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
+  ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${isFlow(x)?`<div class="row"><a class="btn" href="#procedure" data-fl="${esc(x.key)}">פתיחת התהליך, צעד אחר צעד</a></div>`:''}${noteOf(x)}</div>
   <div>${state(x)}${exposed(x)}</div>${admin()?`<div class="uact">${tools(x)}</div>`:''}</li>`};
 let infoTab='info',word='';
 function infoPage(m){
@@ -222,10 +225,13 @@ const PAGES={info:['info','מרכז מידע',infoPage],calendar:['date','מוע
 const open=()=>Object.entries(PAGES).filter(([id,[k]])=>api.installed&&(admin()||id==='calendar'||of(k).length));
 const api=window.MosditInfo={
   installed:false,next,tasksChanged(){},
+  /* for procedure.js. flowAt: the one that was asked for. dateOf: the last day of an official date, and the key of its task */
+  flowAt:'',links,badge:x=>state(x)+exposed(x),async flows(){await ready;return of('info').filter(isFlow)},
+  dateOf(k){const x=find(k);if(!x||x.kind!=='date'||!isDay(x.data.from))return null;const n={from:x.data.from,to:isDay(x.data.to)?x.data.to:x.data.from};return {at:n.to,task:taskKey(x,n)}},
   /* not awaited: the site opens at once, and the texts join when they arrive */
   start(redraw){C=[];api.installed=false;onLoad=redraw;const me=run+1;
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
-  stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';helpTab='';helpWord='';helpAt='';if(eye)eye.disconnect()},
+  stop(){run++;C=[];api.installed=false;api.flowAt='';pref={types:[],roles:[]};word='';infoTab='info';helpTab='';helpWord='';helpAt='';if(eye)eye.disconnect()},
   watch,head,has:id=>Object.hasOwn(PAGES,id),
   /* the nearest date to report by, for the first screen: {title, from, left}. page: the calendar is open to this user */
   async nearest(){await ready;const day=today(),r=due(day)[0];return {page:open().some(([id])=>id==='calendar'),next:r?{title:r.x.data.title,from:r.at,left:left(r.n,day)}:null}},

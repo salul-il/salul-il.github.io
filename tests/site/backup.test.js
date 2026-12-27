@@ -25,7 +25,7 @@ const fill = p => p.evaluate(async () => {
   const all = { ...window.MosditDemoData(new Date()).notes, people: await window.MosditPayments.seal({ v: 1, emp: {}, staff: [] }, 'another-password', 'mosdit-people'),
     'people-more': await window.MosditPayments.seal({ v: 1, emps: {}, no: [], of: {} }, 'another-password', 'mosdit-people'),
     'strength-audit': { cur: 'case01', list: [{ id: 'case01', type: Object.keys(window.MOSDIT_AUDIT.TYPES)[0], kind: Object.keys(window.MOSDIT_AUDIT.KINDS)[0], docs: { tb: { files: [{ key: 'k1', name: 'מאזן לדוגמה.txt', lf: audit, issues: [], years: [] }] } } }] },
-    'strength-accounts': { org: { 'א|1|ב': 'x' }, any: {}, tag: {}, cats: [] }, 'vacation-plan': { rate: '100', types: [{ name: 'חופשה לדוגמה' }], vacs: [{ hours: [{}] }] }, menu: { hide: ['loan'], order: {} }, payers: { s1: [['משלם לדוגמה', ['k1']]] } };
+    procedure: { by: { 'i:900001|info:x|2027': { map: '2026-12-20', table: '-' } } }, 'strength-accounts': { org: { 'א|1|ב': 'x' }, any: {}, tag: {}, cats: [] }, 'vacation-plan': { rate: '100', types: [{ name: 'חופשה לדוגמה' }], vacs: [{ hours: [{}] }] }, menu: { hide: ['loan'], order: {} }, payers: { s1: [['משלם לדוגמה', ['k1']]] } };
   for (const [k, v] of Object.entries(all)) await L.setNote(u, k, v);
 });
 /* everything in the browser of the signed-in user, or of the id: name and content, without the notes that are not backed up */
