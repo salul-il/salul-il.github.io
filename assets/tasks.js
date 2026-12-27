@@ -59,26 +59,28 @@ function summary(list,today,cur){const H=holders(list,today),n=H.reduce((s,h)=>s
   return `<div class="twho" role="group" aria-label="מי מעכב"><span>${n===1?'משימה אחת מחכה':n+' משימות מחכות'} לגורם אחר:</span> ${H.map(h=>`<button class="link" type="button" data-hold="${h.id}" aria-pressed="${h.id===cur}">${h.name} (${h.n}${h.late?', '+(h.late===1?'אחת':h.late)+' באיחור':''})</button>`).join(' ')}${cur?' <button class="link" type="button" data-hold="">הצגת כל המשימות</button>':''}</div>`}
 const held=(t,id)=>stOf(t)==='wait'&&waitOf(t)===id;
 const note=t=>{const s=stOf(t);return [s==='done'?'בוצע':s==='wait'?'מחכה: '+WAIT[waitOf(t)]:s==='work'?'בטיפול':'פתוח',repOf(t)?'חוזרת '+REP[repOf(t)]:'',t.by?'אחראי: '+t.by:'',body(t)].filter(Boolean).join(' · ')};
-/* The lists of tasks on the first screen are tabs where they do not fit side by side: a finger swipes between them, and a press or
-   the arrows do the same. The strip scrolls by itself (style.css), so here is only which list is open. The lists that are out of
-   sight are inert, so the Tab key and a screen reader do not wander into them. On a wide screen all are in sight, without tabs. */
-const WIDE='(min-width:1160px)';let jump=()=>{};
-function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1,want=-1,late=0;
-  const mark=i=>{cur=i;keep(i);const all=matchMedia(WIDE).matches;B.forEach((b,j)=>{b.setAttribute('aria-selected',j===i);b.tabIndex=j===i?0:-1;const p=P[j];p.inert=!all&&j!==i;p.classList.toggle('on',j===i);
-    if(all)p.removeAttribute('role');else p.setAttribute('role','tabpanel')})};
+/* The lists of the first screen are tabs in one box: a finger swipes between them, and a press or the arrows do the same. The strip scrolls by itself (style.css), so here is only which list is open. The lists that are out of
+   sight are inert, so the Tab key and a screen reader do not wander into them. */
+let jump=()=>{};
+/* more tabs than the row can hold: the open one is always in sight, with a little of the next */
+const inSight=t=>{const bar=t.parentNode,b=t.getBoundingClientRect(),r=bar.getBoundingClientRect();if(b.left<r.left+28)bar.scrollLeft-=r.left+28-b.left;else if(b.right>r.right-28)bar.scrollLeft+=b.right-r.right+28};
+function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1,want=-1,late=0,still=0,hand=false;
+  const mark=i=>{cur=i;keep(i);B.forEach((b,j)=>{b.setAttribute('aria-selected',j===i);b.tabIndex=j===i?0:-1;const p=P[j];p.inert=j!==i;p.classList.toggle('on',j===i);p.setAttribute('role','tabpanel')});inSight(B[i])};
   /* right to left: the first list is at 0, and the next ones are at negative places */
   /* want: the list that a press is scrolling to. The end of the scroll before it may be told only now, with the old place, and the
      browser may then not tell of the new end: so until the strip is there the press decides. A finger takes over at once */
   const free=()=>{want=-1;clearTimeout(late)};
-  const go=(i,now)=>{free();want=i;mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
-  const rest=()=>{if(!s.isConnected||matchMedia(WIDE).matches||!s.clientWidth)return;const i=Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/s.clientWidth));
+  const go=(i,now)=>{free();hand=false;want=i;mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
+  const rest=()=>{if(!s.isConnected||!s.clientWidth)return;const i=Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/s.clientWidth));
     if(want>=0&&i!==want){clearTimeout(late);late=setTimeout(()=>{want=-1;rest()},800);return}free();if(i!==cur)mark(i)};
-  for(const e of ['pointerdown','wheel'])s.addEventListener(e,free,{passive:true});
+  for(const e of ['pointerdown','wheel'])s.addEventListener(e,()=>{hand=true;free()},{passive:true});
+  /* the browser itself may move the strip, for example when it takes a picture of the whole page: between two lists it goes back to the open one, and at a whole list the place decides (rest) */
+  s.addEventListener('scroll',()=>{clearTimeout(still);still=setTimeout(()=>{const at=Math.abs(s.scrollLeft),w=s.clientWidth;if(!hand&&s.isConnected&&w&&Math.abs(at-Math.round(at/w)*w)>2)go(cur,true)},200)},{passive:true});
   if('onscrollend' in window)s.addEventListener('scrollend',rest);else s.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(rest,150)},{passive:true});
   B.forEach((b,i)=>{b.onclick=()=>go(i);b.onkeydown=e=>{const n=B.length,k={ArrowLeft:(i+1)%n,ArrowRight:(i+n-1)%n,Home:0,End:n-1}[e.key];if(k==null)return;e.preventDefault();go(k);B[k].focus({preventScroll:true})}});
   jump=p=>{if(P.includes(p))go(P.indexOf(p),true)};
   mark(cur);new ResizeObserver(()=>{if(s.clientWidth!==width){width=s.clientWidth;go(cur,true)}}).observe(s);go(cur,true)}
 /* opens the list that a task is in, before the focus goes to it */
 const reveal=e=>{const p=e.closest('.win');if(p&&p.inert)jump(p)};
-window.MosditTasks=Object.freeze({tabs,reveal,REP,repOf,missed,tick,undo,setDue,lastLine,details,change,holders,summary,held,note});
+window.MosditTasks=Object.freeze({tabs,inSight,reveal,REP,repOf,missed,tick,undo,setDue,lastLine,details,change,holders,summary,held,note});
 })();

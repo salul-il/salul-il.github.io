@@ -54,18 +54,19 @@ function when(x){if(!x.due)return '';const d=days(today(),x.due);return `${Mosdi
 function html(L){const li=x=>`<li><span class="pill ${LEVEL[x.level][0]}">${LEVEL[x.level][1]}</span><span class="t">${x.task?`משימה: <button class="link" type="button" data-attn="${esc(x.task)}">${esc(x.title)}</button>`:`<a href="#${esc(x.go)}"${x.tab?` data-tab="${esc(x.tab)}"`:''}>${esc(x.title)}</a>`}${x.of?' · '+esc(x.of):''}${x.why?': '+esc(x.why):''}${x.hidden?' <small class="note">(מסך שהסתרת)</small>':''}</span>${x.due?`<span class="note">${when(x)}</span>`:''}${x.later?`<button class="link" type="button" data-later>${esc(x.later)}</button>`:''}</li>`;
   const more=L.length-MAX;
   return `<h2 id="attnh">דורש טיפול <small class="note">${n(L.length,'עניין אחד','עניינים')}</small></h2><ul class="tlist">${L.slice(0,MAX).map(li).join('')}</ul>${more>0?`<details><summary>${n(more,'עוד עניין אחד','עניינים נוספים')}</summary><ul class="tlist">${L.slice(MAX).map(li).join('')}</ul></details>`:''}`}
-/* box: an empty element. o: {topics: the screens this user may open [{id,name}], off(id): hidden, items, tasks}.
+/* box: an empty element. o: {topics: the screens this user may open [{id,name}], off(id): hidden, items, tasks,
+   boxed: it is a tab of the first screen, so an empty list says so, count(n): the number on that tab}.
    What is known at once is drawn at once, together with what the last visit found, so the page does not jump */
 async function show(box,o){
   const g=++gen,base=general(o.tasks);let late=()=>{};
   const draw=L=>{if(g!==gen||!box.isConnected)return;L.sort(order);const s=box.firstElementChild,open=!!(s&&s.querySelector('details[open]')),a=document.activeElement,had=!!s&&s.contains(a);
-    box.innerHTML=L.length?`<section class="panel attn" aria-labelledby="attnh" tabindex="-1">${html(L)}</section>`:'';
+    box.innerHTML=L.length?`<section class="panel attn" aria-labelledby="attnh" tabindex="-1">${html(L)}</section>`:o.boxed?'<p class="note">אין כרגע דבר שדורש טיפול.</p>':'';if(o.count)o.count(L.length);
     if(open&&box.querySelector('details'))box.querySelector('details').open=true;
-    if(had&&box.firstElementChild)box.firstElementChild.focus({preventScroll:true});
+    if(had&&box.querySelector('.attn'))box.firstElementChild.focus({preventScroll:true});
     box.querySelectorAll('[data-attn]').forEach(b=>b.onclick=()=>{const t=document.querySelector(`#main [data-tk="${CSS.escape(b.dataset.attn)}"]`);if(t){MosditTasks.reveal(t);t.focus();t.scrollIntoView({block:'center'})}});
     box.querySelectorAll('[data-tab]').forEach(a=>a.onclick=()=>{const go=a.hash.slice(1),own={cash:MosditCash,monthly:MosditMonthly}[go];own?own.openAt(a.dataset.tab):MosditRequests.openAt(go,a.dataset.tab)});
     const l=box.querySelector('[data-later]');if(l)l.onclick=()=>{late();last=last.filter(x=>!x.later);draw([...base,...last])}};
-  if(last.length||base.length)draw([...base,...last]);
+  if(last.length||base.length||o.boxed)draw([...base,...last]);
   let uid=null;try{uid=LocalFiles.available()?await Backend.uid():null}catch(e){}
   const got=await Promise.all([
     ...o.topics.map(t=>of(t.id,uid,o.items).then(L=>L.map(x=>({...x,go:t.id,title:t.name,hidden:o.off(t.id)}))).catch(()=>last.filter(x=>x.go===t.id))),

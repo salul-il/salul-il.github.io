@@ -14,7 +14,8 @@ const NOWHERE = { server: 'http://127.0.0.1:9' };
 const MISSING_OK = /pdfjs[^/]*\/wasm\/qcms_bg\.wasm$/;
 /* not faults: the server's refusals (whether the screen handles them is checked there), a note of the text recognition, and
    Firefox telling that it did not look for an icon of the site or that a font was cut off because the page was left (NS_BINDING_ABORTED), and Safari's words for a request that was cut off because the page was left */
-const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico|downloadable font: download failed .* status=2152398850/;
+// also in Safari: a note that was being read from the browser's own store when the page was refreshed
+const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|^ttps:\/\/mosdit\.test\/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12} due to access control checks\.$|the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico|downloadable font: download failed .* status=2152398850/;
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 

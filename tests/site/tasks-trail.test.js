@@ -41,7 +41,7 @@ test('a task: responsible, status, who holds it up, and body', async () => {
 
 test('what is typed in a task is text only, and a new task belongs to the chosen body', async () => {
   const c = await S.context(), p = await S.signIn(c, user);
-  await S.body(p, 'i:654321'); await p.fill('.tadd[data-src=self] input', '"><img src=x onerror=window.bad=1>'); await p.keyboard.press('Enter');
+  await S.body(p, 'i:654321'); await p.click('.ttabs [data-box=self]'); await p.fill('.tadd[data-src=self] input', '"><img src=x onerror=window.bad=1>'); await p.keyboard.press('Enter');
   const li = p.locator('.tlist li', { hasText: 'onerror' }); await li.waitFor(); await li.locator('summary').click();
   await li.locator('[data-tf=by]').fill('<b onclick=1>x"'); await li.locator('[data-tf=by]').press('Tab');
   await until(async () => /אחראי: <b onclick=1>x"/.test(await li.locator('summary').innerText()), 'shown as typed');

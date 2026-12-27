@@ -227,7 +227,8 @@ function head(m){
     const li=(name,at,hot,note,d)=>`<li><span class="t">${esc(name)}${note?` <span class="pill st-pending">${esc(note)}</span>`:''}${farPill(d)}</span><span class="${hot?'pill st-blocked':'note'}">${esc(at)}</span></li>`;
     const R=up.map(({x,n})=>li(x.data.title,left(n,day),days(day,n.from)<=WEEK,x.status==='unverified'?STATUS.unverified:'',x.data));
     s.innerHTML=`<h2>מועדים קרובים</h2>${R.length?`<ul class="tlist">${R.slice(0,8).join('')}</ul>`:'<p class="note">אין מועדים ב-30 הימים הקרובים.</p>'}<a href="#calendar">${R.length>8?`לכל המועדים (עוד ${R.length-8} בקרוב)`:'לכל המועדים'}</a>`;
-    const w=m.querySelector('.wins');if(w)w.after(s)}}
+    /* the user may have it as a tab of the box (M-239), instead of under it */
+    const w=m.querySelector('.wins'),t=m.querySelector('[data-dates]');if(t){t.replaceChildren(...s.childNodes);t.dataset.soon='1';const n=m.querySelector('[data-box=dates] .n');n.hidden=false;n.innerHTML=R.length+'<span class="vh"> מועדים</span>'}else if(w)w.after(s)}}
 let eye=null;
 /* a screen may draw itself again (tabs, a saved item, data that arrived), so the top is put back when that happens */
 function watch(m){if(eye)eye.disconnect();eye=new MutationObserver(()=>head(m));eye.observe(m,{childList:true});head(m)}

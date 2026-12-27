@@ -101,11 +101,8 @@ test('on a phone: a press, the arrows and a swipe open the same three lists', as
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await c.close();
 });
 
-test('on a wide screen the three lists are side by side, without tabs, and turning a tablet changes that', async () => {
+test('on a wide screen it is the same box with tabs, and turning a tablet keeps the open one', async () => {
   const c = await S.context({ viewport: { width: 1366, height: 900 } }), p = await S.signIn(c, await person()); await S.settle(p);
-  assert.ok(!await p.isVisible('.ttabs')); assert.deepEqual((await state(p)).free, [true, true, true]); assert.equal(await p.locator('.win[role]').count(), 0);
-  assert.equal(new Set(await p.$$eval('.win', l => l.map(w => Math.round(w.getBoundingClientRect().top)))).size, 1);
-  await p.setViewportSize({ width: 800, height: 1100 }); await p.waitForSelector('.win[inert]', { state: 'attached' }); await until(p, 0); assert.ok(await p.isVisible('.ttabs')); assert.deepEqual((await state(p)).free, [true, false, false]);
-  await p.click('#wt-2'); await until(p, 2); await p.setViewportSize({ width: 700, height: 1100 }); await until(p, 2); await p.setViewportSize({ width: 1366, height: 900 });
-  await p.waitForFunction(() => ![...document.querySelectorAll('.win')].some(w => w.inert)); await c.close();
+  await until(p, 0); assert.ok(await p.isVisible('.ttabs')); assert.deepEqual((await state(p)).free, [true, false, false]);
+  await p.click('#wt-2'); await until(p, 2); await p.setViewportSize({ width: 800, height: 1100 }); await until(p, 2); await p.setViewportSize({ width: 1366, height: 900 }); await until(p, 2); await c.close();
 });

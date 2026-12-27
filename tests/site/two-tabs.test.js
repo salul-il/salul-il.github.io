@@ -86,7 +86,7 @@ test('changes that still wait when the user signs out are not saved for the next
   for (const screen of ['docs', 'dashboard']) {
     const a = await S.server.addUser({ modules: mods, institutions: inst }), b = await S.server.addUser({ modules: mods, institutions: inst }), c = await S.context(), x = await S.signIn(c, a); await S.show(x, screen);
     let go, asked = 0; const gate = new Promise(r => { go = r; }); await x.route(u => u.pathname.endsWith('/rest/v1/items'), async r => { if (r.request().method() !== 'GET' && !asked++) await gate; return r.fallback(); });
-    if (screen === 'docs') { await x.locator('[data-s]').nth(0).selectOption('missing'); await x.locator('[data-s]').nth(1).selectOption('na'); } else { await x.locator('[data-tk]').nth(0).click(); await x.locator('[data-tk]').nth(1).click(); }
+    if (screen === 'docs') { await x.locator('[data-s]').nth(0).selectOption('missing'); await x.locator('[data-s]').nth(1).selectOption('na'); } else { await x.click('.ttabs [data-box=ext]'); await x.waitForFunction(() => { const w = document.querySelector('.wswipe'); return Math.abs(w.scrollLeft) > 1.99 * w.clientWidth; }); await x.locator('#win-ext [data-tk]').nth(0).click(); await x.locator('#win-ext [data-tk]').nth(1).click(); }
     await x.click('#logout'); await x.waitForSelector('#v-login:not([hidden])'); await x.fill('#li-email', b.email); await x.fill('#li-pass', PASS); await x.click('#v-login button[type=submit]'); await x.waitForSelector('#app:not([hidden])'); await x.waitForSelector('#main h1');
     go(); await x.waitForTimeout(1000); await S.settle(x); assert.deepEqual([asked, await count(a), await count(b)], [1, 1, 0], screen); await c.close(); }
 });

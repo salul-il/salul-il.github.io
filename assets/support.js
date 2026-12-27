@@ -39,6 +39,18 @@ async function mine(m){
     catch(er){b.disabled=false;if(MosditAuth.offline(er))lost=sig;$('#sfe').textContent=/limit reached/.test(er.message)?'הגעת למספר הפניות המרבי ליום. נסו שוב מחר.':MosditAuth.heb(er)}};
 }
 
+/* The messages as a tab of the first screen: subject, date and state, without the text and without names, because that screen is seen
+   by whoever is near it. Asked once, and again after the screen of the messages was opened */
+let seen=null,turn=0;
+async function brief(box,count){const g=turn,admin=MosditAuth.isAdmin(),go='<a href="#support">'+(admin?'לכל הפניות':'לכל הפניות ולפנייה חדשה')+'</a>';
+  try{if(!seen){const may=admin||MosditLicense.valid(MosditAuth.profile()||{})||await Backend.hasAccess();if(g!==turn)return; // signed out while it was asked: nothing is kept for the next user
+      seen=admin?Backend.adminSupportList():may?Backend.supportList():Promise.resolve(null)}
+    const l=await seen;if(g!==turn||!box.isConnected)return;
+    if(!l){box.innerHTML=mail;return}
+    const open=l.filter(x=>!x.closed);count(open.length);
+    const L=admin?open:l;box.innerHTML=(L.length?`<ul class="tlist">${L.slice(0,6).map(x=>`<li><span class="t">${esc(TOPICS[x.topic]||x.topic)} <span class="note">${esc(dt(x.created_at))}</span></span>${state(x)}</li>`).join('')}</ul>`:`<p class="note">${admin?'אין פניות פתוחות.':'עוד לא שלחת פניות.'}</p>`)+go}
+  catch(e){if(g!==turn)return;seen=null;if(box.isConnected)box.innerHTML=missing(e)?mail:'<p class="note">הפניות לא נטענו.</p>'+go}}
+
 async function all(m){
   const title='פניות מהמשתמשים';
   m.innerHTML=`<h1>${title}</h1><p class="note">טוען…</p>`;
@@ -58,7 +70,8 @@ window.MosditSupport=Object.freeze({mail:MAIL,
   /* opens the screen with a fault already described; the user completes and sends it */
   report(text){draft=String(text).slice(0,500);if(location.hash==='#support')window.MosditApp.route();else location.hash='support'},
   topicName:k=>TOPICS[k]||k||'',
-  page:m=>MosditAuth.isAdmin()?all(m):mine(m),
+  brief,reset(){seen=null;turn++;draft=''},
+  page:m=>(seen=null,MosditAuth.isAdmin())?all(m):mine(m),
   /* number of open messages for the admin screen, or null when it is not known */
   async open(){try{return (await Backend.adminSupportList()).filter(x=>!x.closed).length}catch(e){return null}}
 });
