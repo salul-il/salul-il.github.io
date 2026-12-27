@@ -59,3 +59,9 @@ test('a page that was open while a new version was published does not take a fil
   next = false; await go(p, 'ofek'); await p.waitForFunction(() => /אופק/.test((document.querySelector('#main h1') || {}).textContent)); assert.equal(asked.length, 1);
   await c.close(); S.clean();
 });
+
+test('a page of an older release took newer screens: one that could not save what is typed does not open, and a refresh brings it back', async () => {
+  const c = await S.context(), p = await S.signIn(c, user); await S.loaded(p); await p.evaluate(() => { delete LocalFiles.later; });
+  for (const id of ['cash', 'parents', 'orgbudget', 'funds', 'monthly', 'scenarios']) { await go(p, id); await p.waitForSelector('#main [role=alert]', { timeout: 8000 }).catch(() => assert.fail(id + ' opened')); assert.equal(await p.locator('#main input, #main textarea').count(), 0, id); await S.show(p, 'loan'); }
+  S.problems.length = 0; await p.reload(); await p.waitForSelector('#main h1'); await S.loaded(p); await S.show(p, 'monthly'); assert.equal(await p.locator('#ma').count(), 1); await c.close(); S.clean();
+});

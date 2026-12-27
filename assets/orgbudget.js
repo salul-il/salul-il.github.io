@@ -113,6 +113,7 @@ async function orgbudget(m,t,H){
   const g=gen; // signed out meanwhile: what was read is dropped
   try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||[];id=null}
   if(!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const data=D,store=()=>{if(id)L.later(id,'orgbudget',data,()=>D===data,toast)};
   board(box,data,{store,live:()=>g===gen&&D===data,note:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 

@@ -75,7 +75,9 @@ window.LocalFiles={
   off:()=>unread.size?'מה ששמור בדפדפן לא נקרא הפעם. הוא לא נמחק, ומה שיוקלד עכשיו לא יישמר. כדאי לרענן את הדף. אם זה חוזר, אפשר לשחזר מהגיבוי.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.',
   async setNote(uid,name,data,more){read.add(uid+':'+name);if(unread.has(uid+':'+name)||more&&unread.has(uid+':'+name+'-more'))throw new Error('not read');const x=both(uid,name,data,Date.now(),more);await write(x.rows,x.gone);
     if(window.MosditTrail)MosditTrail.kept(name);told(uid,name)},
-  /* A deletion of the note stops it. live(): false when the screen's data was replaced or the user signed out, and then nothing is written */
+  /* A page of the release before this function came may still take newer screens (a tab that was put to sleep). Such a screen does not open
+     when later() is missing: it would show what is typed and not save it. A refresh brings one release.
+     A deletion of the note stops it. live(): false when the screen's data was replaced or the user signed out, and then nothing is written */
   later(uid,name,data,live,toast){const k=uid+':'+name;stop(k);
     const f=()=>{stop(k);if(!live())return;busy++;
       LocalFiles.setNote(uid,name,data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')).finally(()=>{busy--})};

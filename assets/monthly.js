@@ -125,6 +125,7 @@ async function monthly(m,t,H){
   m.innerHTML=topicHead(t)+'<div id="mb"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'monthly');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
   const store=()=>{if(id)L.later(id,'monthly',P,()=>D===P,toast)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;

@@ -64,6 +64,7 @@ async function scenarios(m,t,H){
   m.innerHTML=topicHead(t)+'<div id="sn"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(g!==gen)return;if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'scenarios');if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||{};id=null}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const data=D,store=()=>{if(id)L.later(id,'scenarios',data,()=>D===data,toast)};
   const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
   board(m.querySelector('#sn'),{P:data[key]=data[key]||plan(MosditScope.schoolYear()||now),budgets,store,alive:()=>D===data,

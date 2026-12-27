@@ -121,6 +121,7 @@ async function parents(m,t,H){
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
   const g=gen;try{id=await Backend.uid();if(g===gen)await data(id);if(!L||!L.available())id=null}catch(e){if(g===gen){unsure=unsure||!D;D=D||[];id=null}}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   board(m,{id,all:D,alive:x=>D===x,swap:x=>{D=x},store:x=>{if(id)L.later(id,'parents',x,()=>D===x,toast)},
     where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':L.off()},H)}
 /* The lists themselves, inside #pp of m. Also for the lists that an institution shares (org-work.js). X: all the lists, store(all)
