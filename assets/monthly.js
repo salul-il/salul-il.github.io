@@ -129,9 +129,10 @@ async function monthly(m,t,H){
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
   const store=()=>{if(id)L.later(id,'monthly',P,()=>D===P,toast)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;
-  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.filter(([k])=>k!=='use'||MosditApp.canOpen('mitar')).map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
+  const hasUse=()=>!!window.MosditUse&&MosditApp.canOpen('mitar');   // a page of an older release does not load that file
+  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.filter(([k])=>k!=='use'||hasUse()).map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
   const views=()=>box.querySelectorAll('[data-mv]').forEach(x=>x.onclick=()=>{tab=x.dataset.mv;monthly(m,t,H).then(()=>{const y=m.querySelector(`[data-mv="${tab}"]`);if(y)y.focus()})});
-  if(tab==='use'&&!MosditApp.canOpen('mitar'))tab='report';
+  if(tab==='use'&&!hasUse())tab='report';
   if(tab==='use'){box.innerHTML=seg()+'<div id="mu"></div>';views();return MosditUse.mount($('#mu'),{H,b,mo,monthName,alive:()=>g===gen&&m.isConnected})}
   if(tab==='close'){box.innerHTML=seg()+'<div id="mc"></div>';views();
     return MosditClose.mount($('#mc'),{H,b,mo,month:x=>{mo=x},months:Array.from({length:13},(_,i)=>shift(now,-i)),monthName,P,store,kept:!!id,alive:()=>g===gen&&m.isConnected,gather})}

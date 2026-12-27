@@ -84,3 +84,11 @@ test('a narrow phone: the tab fits, and a user without the Mitar screen does not
   const d = await S.context(), q = await S.signIn(d, await user({ modules: all.filter(m => m !== 'budget' && m !== 'mitar') }));
   await S.show(q, 'monthly'); assert.equal(await q.locator('[data-mv=use]').count(), 0); await d.close(); S.clean();
 });
+
+test('a page of 1.53 that is still open gets the new screens without the new file: no empty tab, and the month that was not closed is still told', async () => {
+  const c = await S.context(), p = await S.signIn(c, await user()); await S.show(p, 'monthly'); assert.equal(await p.locator('[data-mv=use]').count(), 1);
+  const told = await p.evaluate(async () => { window.MosditUse = undefined; window.MosditClose = { ...window.MosditClose, attention: async () => [{ level: 'soon', why: 'חודש לבדיקה' }] };
+    return (await MosditAttention.of('monthly', await Backend.uid(), [])).map(x => x.why); });
+  assert.deepEqual(told, ['חודש לבדיקה']);
+  await S.show(p, 'dashboard'); await S.show(p, 'monthly'); assert.deepEqual(await p.locator('[data-mv]').evaluateAll(l => l.map(x => x.dataset.mv)), ['report', 'close']); await c.close(); S.clean();
+});
