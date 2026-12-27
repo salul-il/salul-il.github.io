@@ -81,12 +81,14 @@ test('no room for a file: every screen that takes one says so, and does not list
   await S.show(q, 'budget'); await q.click('[data-bt=files]'); await q.setInputFiles('#lff', file); await q.fill('#lfm', '2026-11'); await after('budget', () => q.click('#lfs'));
   for (const [id, t] of Object.entries(said)) assert.match(t, /השמירה נכשלה. ייתכן שאין מספיק מקום/, id); assert.equal(await kept(), 0);
 });
+/* the strip of tabs is in place, and stays there. A click that scrolls to its target while the strip still moves can leave it on another tab */
+const still = async x => { for (let n = 0, i = 0; n < 4; i++) { assert.ok(i < 100, 'the strip did not stop'); n = await x.evaluate(() => { const w = document.querySelector('.wswipe'); return Math.abs(Math.abs(w.scrollLeft) - 2 * w.clientWidth) < 1; }) ? n + 1 : 0; await x.waitForTimeout(100); } };
 test('changes that still wait when the user signs out are not saved for the next user', async () => {
   const mods = await H.modules(S.server), inst = [{ code: '123456', name: 'מוסד לדוגמה' }], PASS = require('./supabase-stub.js').PASSWORD, count = async u => (await S.server.root.query('select count(*)::int n from public.items where user_id=$1', [u.id])).rows[0].n;
   for (const screen of ['docs', 'dashboard']) {
     const a = await S.server.addUser({ modules: mods, institutions: inst }), b = await S.server.addUser({ modules: mods, institutions: inst }), c = await S.context(), x = await S.signIn(c, a); await S.show(x, screen);
     let go, asked = 0; const gate = new Promise(r => { go = r; }); await x.route(u => u.pathname.endsWith('/rest/v1/items'), async r => { if (r.request().method() !== 'GET' && !asked++) await gate; return r.fallback(); });
-    if (screen === 'docs') { await x.locator('[data-s]').nth(0).selectOption('missing'); await x.locator('[data-s]').nth(1).selectOption('na'); } else { await x.click('.ttabs [data-box=ext]'); await x.waitForFunction(() => { const w = document.querySelector('.wswipe'); return Math.abs(w.scrollLeft) > 1.99 * w.clientWidth; }); await x.locator('#win-ext [data-tk]').nth(0).click(); await x.locator('#win-ext [data-tk]').nth(1).click(); }
+    if (screen === 'docs') { await x.locator('[data-s]').nth(0).selectOption('missing'); await x.locator('[data-s]').nth(1).selectOption('na'); } else { await x.click('.ttabs [data-box=ext]'); await still(x); await x.locator('#win-ext [data-tk]').nth(0).click(); await x.locator('#win-ext [data-tk]').nth(1).click(); }
     await x.click('#logout'); await x.waitForSelector('#v-login:not([hidden])'); await x.fill('#li-email', b.email); await x.fill('#li-pass', PASS); await x.click('#v-login button[type=submit]'); await x.waitForSelector('#app:not([hidden])'); await x.waitForSelector('#main h1');
     go(); await x.waitForTimeout(1000); await S.settle(x); assert.deepEqual([asked, await count(a), await count(b)], [1, 1, 0], screen); await c.close(); }
 });

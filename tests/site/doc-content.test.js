@@ -69,7 +69,8 @@ test('nothing of the document is saved or sent, and the registry gets only the t
   assert.ok(asked.length === 2 && asked.every(q => /^\{"(SEMEL_MOSAD|מספר עמותה)":\[(123456|580000008)\]\}$/.test(q)), asked.join('\n'));
   const row = JSON.stringify((await S.server.root.query("select data from public.items where kind='docs' and key='docs-123456' and user_id=$1", [user.id])).rows);
   assert.match(row, /2027-08-31/); assert.ok(!/הדקל|580000008|4321|ליקויים/.test(row), row);
-  const kept = await p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])); assert.ok(!/הדקל|4321|ליקויים/.test(kept), 'in the browser');
+  /* without the sign-in itself: its random ids may hold the digits 4321 by chance */
+  const kept = await p.evaluate(() => JSON.stringify([localStorage, sessionStorage].map(o => Object.fromEntries(Object.entries({ ...o }).filter(([k]) => !k.endsWith('-auth-token')))))); assert.equal((/.{0,40}(הדקל|4321|ליקויים).{0,40}/.exec(kept) || [''])[0], '', 'in the browser');
 });
 
 test('another institution starts empty, a registry that is down is said, and a page of 320 does not slide', async () => {
