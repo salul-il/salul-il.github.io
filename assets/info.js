@@ -240,7 +240,7 @@ const api=window.MosditInfo={
   /* for procedure.js. flowAt: the one that was asked for. dateOf: the last day of an official date, and the key of its task */
   flowAt:'',links,farPill,
   /* for rules.js. want: the screen it was opened from */
-  rules:{want:'',list:()=>subjects,ready:()=>ready,load:()=>loadRules()},badge:x=>state(x)+exposed(x),async flows(){await ready;return of('info').filter(isFlow)},
+  rules:{want:'',list:()=>subjects,ready:()=>ready,load:()=>loadRules(run)},badge:x=>state(x)+exposed(x),async flows(){await ready;return of('info').filter(isFlow)},
   dateOf(k){const x=find(k);if(!x||x.kind!=='date'||!isDay(x.data.from))return null;const n={from:x.data.from,to:isDay(x.data.to)?x.data.to:x.data.from};return {at:n.to,task:taskKey(x,n),far:farPill(x.data)}},
   /* not awaited: the site opens at once, and the texts join when they arrive */
   start(redraw){C=[];subjects=[];api.installed=false;onLoad=redraw;const me=run+1;

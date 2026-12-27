@@ -2,7 +2,7 @@
    The texts of a subject are read only when it is opened, a client never gets an internal subject, a rule or a date that is not from the
    Ministry says so, and a procedure of one event leaves no mark behind. */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js'), { PASSWORD } = require('./supabase-stub.js');
 const RULE = { id: 'a-1', t: 'כלל ראשון', x: 'הסבר של הכלל', who: 'מנהל המוסד', steps: ['צעד של הכלל'], dl: 'באמצע ינואר', by: '2027-01-15', rep: 'y', src: 'חוזר לדוגמה', u: 'https://apps.education.gov.il/x', read: '2026-12-20', q: 1 };
 const part = (subj, name, at, rules) => ({ title: name, name, subj, cat: 'כספים ותשלומים', at, n: rules.length, rules });
 const put = (key, kind, data, visible = true) => S.server.root.query("insert into public.site_content(key,kind,data,status,visible,sort) values($1,$2,$3,'partial',$4,1) on conflict(key) do update set data=excluded.data, visible=excluded.visible", [key, kind, JSON.stringify(data), visible]);
@@ -23,6 +23,7 @@ before(async () => {
 });
 after(async () => { if (S) { await S.server.root.query("delete from public.site_content where key ~ ':(r-)?y-'"); await S.stop(); } });
 const text = p => p.locator('#main').innerText(), wait = (p, re) => p.waitForFunction(r => new RegExp(r).test(document.querySelector('#main').innerText), re.source);
+const until = async f => { for (const end = Date.now() + 15000; !f() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); assert.ok(f()); };
 const row = (p, t) => p.locator('.urow', { hasText: t });
 
 test('from the screen it belongs to: only the subject that is opened is read, and what is not of the Ministry says so', async () => {
@@ -63,6 +64,19 @@ test('an admin exposes a whole subject, after a second press', async () => {
   await p.click('#ru-x'); await wait(p, /נחשף ללקוחות/); assert.equal(await seen(), true); await p.click('#ru-x'); await wait(p, /פנימי/); await S.settle(p); assert.equal(await seen(), false);
   /* they are not in the information center, that would load all of them */
   await S.show(p, 'info'); assert.doesNotMatch(await text(p), /נושא ראשון/); S.clean(); await c.close();
+});
+
+test('the list of an admin that arrives after signing out is not kept for the next user', async () => {
+  const boss = Object.assign(await S.server.addUser({ role: 'admin' }), { admin: true }), c = await S.context(), p = await S.signIn(c, boss); await S.show(p, 'rules'); await p.click('[data-rs="y-one"]'); await p.waitForSelector('#ru-x');
+  const answer = S.server.answer; let free, held = false; const wait1 = new Promise(r => { free = r; });
+  S.server.answer = async (m, url, ...x) => { if (!held && /admin_list_content/.test(url)) { held = true; await wait1; } return answer(m, url, ...x); };
+  try {
+    await p.click('#ru-x'); await until(() => held); await p.click('#logout'); await p.waitForSelector('#v-login:not([hidden])');
+    await p.fill('#li-email', user.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]'); await p.waitForSelector('#app:not([hidden])'); await S.show(p, 'rules');
+    const late = p.waitForResponse(r => /admin_list_content/.test(r.url())); free(); await late.catch(() => {}); await p.waitForTimeout(300);
+    assert.ok(!(await p.evaluate(() => MosditInfo.rules.list().map(s => s.name))).includes('נושא פנימי'));
+  } finally { free(); S.server.answer = answer; await S.server.root.query("update public.site_content set visible=true where key like 'info:r-y-one-0%'"); }
+  S.clean(); await c.close();
 });
 
 test('a date that is not from a site of the Ministry is marked in the calendar and on the first screen', async () => {
