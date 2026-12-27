@@ -1,5 +1,6 @@
 /* The box of the first screen: the user adds tabs and changes their order (M-239, assets/hometabs.js), and nothing that was arranged is lost. */
 'use strict';
+const fs = require('fs'), path = require('path');
 const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
 let S, all;
 before(async () => { S = await H.open(); all = await H.modules(S.server); });
@@ -111,6 +112,13 @@ test('the screen of the editing is downloaded only when it is opened, and a down
   await p.click('#tabsEdit'); await p.waitForSelector('#tabsBox [role=alert]'); assert.match(await p.innerText('#tabsBox'), /העריכה לא נטענה/);
   off = false; await p.click('#tabsEdit'); await p.click('#tabsEdit'); await p.waitForSelector('[data-list] li'); await c.close();
   S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/Failed to load resource|ERR_FAILED|hometabs/.test(x)));
+});
+
+test('the page itself is from an older release, without this file: the editing says so and does not stay empty', async () => {
+  const c = await S.context(), page = fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8'), older = page.replace(/<script[^>]*hometabs\.js[^>]*><\/script>/, ''); assert.notEqual(older, page);
+  await c.route(u => u.href.split(/[?#]/)[0] === S.HOME, r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: older }));
+  const p = await S.signIn(c, await person()); await S.settle(p); assert.equal(await p.locator('script[data-src*=hometabs]').count(), 0);
+  await p.click('#tabsEdit'); await p.waitForSelector('#tabsBox [role=alert]'); assert.match(await p.innerText('#tabsBox'), /רעננו את הדף/); assert.equal(await ids(p), 'mail,self,ext'); await c.close();
 });
 
 test('a sign-out while the tab of the messages still asks: nothing of the first user is kept for the next one', async () => {

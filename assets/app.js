@@ -306,9 +306,11 @@ const boxed=id=>View.tabs(BOX).some(b=>b.id===id);
 function boxCount(id,k,word){const n=document.querySelector(`#main .ttabs [data-box="${id}"] .n`);if(!n)return;n.hidden=k==null;n.innerHTML=k==null?'':`${k}<span class="vh"> ${word}</span>`;const t=n.parentNode;if(t.getAttribute('aria-selected')==='true')Tasks.inSight(t)}
 /* adding tabs and changing their order: the screen of it is in hometabs.js, and it is downloaded when it is opened. Every change is saved and drawn at once */
 function tabsDraw(m,focus){const b=$('#tabsEdit'),box=$('#tabsBox');b.setAttribute('aria-expanded',tabsOpen);box.hidden=!tabsOpen;if(!tabsOpen){box.innerHTML='';return}
-  MosditLater.open('hometabs',()=>{if(!box.isConnected||!tabsOpen)return;MosditHomeTabs.draw(box,{all:BOX,shown:View.tabs(BOX).map(x=>x.id),chosen:View.tabsChosen(),kept:View.kept(),focus,
+  /* also when the page itself is from an older release, and has no tag for that file */
+  const failed=()=>{if(box.isConnected)box.innerHTML='<div class="empty" role="alert">העריכה לא נטענה. רעננו את הדף ונסו שוב.</div>'};
+  MosditLater.open('hometabs',()=>{if(!box.isConnected||!tabsOpen)return;if(!window.MosditHomeTabs)return failed();MosditHomeTabs.draw(box,{all:BOX,shown:View.tabs(BOX).map(x=>x.id),chosen:View.tabsChosen(),kept:View.kept(),focus,
     save(ids,to,say){View.setTabs(ids,BOX);const y=box.getBoundingClientRect().top;dashboard(m);const now=$('#tabsBox');scrollBy({top:now.getBoundingClientRect().top-y,behavior:'instant'});tabsDraw(m,to);$('#say').textContent=say},
-    close(){tabsOpen=false;tabsDraw(m);$('#tabsEdit').focus({preventScroll:true})}})},()=>{if(box.isConnected)box.innerHTML='<div class="empty" role="alert">העריכה לא נטענה. רעננו את הדף ונסו שוב.</div>'})}
+    close(){tabsOpen=false;tabsDraw(m);$('#tabsEdit').focus({preventScroll:true})}})},failed)}
 function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.querySelector('#attn');
   if(!MosditLater.done)box().innerHTML='<p class="note" role="status">בודק מה דורש טיפול…</p>';
   const ask=()=>MosditLater.run(()=>{const b=box();if(!b)return;drawn=true;b.innerHTML='';dashLater(m)},()=>{const a=box(),b=a&&(a.closest('.win')?m.querySelector('#steps'):a);if(!b)return; // not inside a tab, where it may be out of sight
