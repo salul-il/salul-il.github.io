@@ -81,4 +81,13 @@ test('no room for a file: every screen that takes one says so, and does not list
   await S.show(q, 'budget'); await q.click('[data-bt=files]'); await q.setInputFiles('#lff', file); await q.fill('#lfm', '2026-11'); await after('budget', () => q.click('#lfs'));
   for (const [id, t] of Object.entries(said)) assert.match(t, /השמירה נכשלה. ייתכן שאין מספיק מקום/, id); assert.equal(await kept(), 0);
 });
+test('changes that still wait when the user signs out are not saved for the next user', async () => {
+  const mods = await H.modules(S.server), inst = [{ code: '123456', name: 'מוסד לדוגמה' }], PASS = require('./supabase-stub.js').PASSWORD, count = async u => (await S.server.root.query('select count(*)::int n from public.items where user_id=$1', [u.id])).rows[0].n;
+  for (const screen of ['docs', 'dashboard']) {
+    const a = await S.server.addUser({ modules: mods, institutions: inst }), b = await S.server.addUser({ modules: mods, institutions: inst }), c = await S.context(), x = await S.signIn(c, a); await S.show(x, screen);
+    let go, asked = 0; const gate = new Promise(r => { go = r; }); await x.route(u => u.pathname.endsWith('/rest/v1/items'), async r => { if (r.request().method() !== 'GET' && !asked++) await gate; return r.fallback(); });
+    if (screen === 'docs') { await x.locator('[data-s]').nth(0).selectOption('missing'); await x.locator('[data-s]').nth(1).selectOption('na'); } else { await x.locator('[data-tk]').nth(0).click(); await x.locator('[data-tk]').nth(1).click(); }
+    await x.click('#logout'); await x.waitForSelector('#v-login:not([hidden])'); await x.fill('#li-email', b.email); await x.fill('#li-pass', PASS); await x.click('#v-login button[type=submit]'); await x.waitForSelector('#app:not([hidden])'); await x.waitForSelector('#main h1');
+    go(); await x.waitForTimeout(1000); await S.settle(x); assert.deepEqual([asked, await count(a), await count(b)], [1, 1, 0], screen); await c.close(); }
+});
 test('no errors, and no request to another site', () => S.clean());

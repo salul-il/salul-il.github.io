@@ -656,7 +656,7 @@ document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b
 const taskOf=k=>tasks().find(x=>x.key===k);
 /* One change after the other, each on the task as the one before it left it: two fields changed quickly are both kept. */
 let taskQ=Promise.resolve();
-function editTask(k,d,ch){taskQ=taskQ.then(()=>{const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()})};Object.assign(o,typeof ch==='function'?ch(o):ch);
+function editTask(k,d,ch){const mine=visit;taskQ=taskQ.then(()=>{if(mine!==visit)return false;const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()})};Object.assign(o,typeof ch==='function'?ch(o):ch);
   Object.keys(o).forEach(x=>{if(o[x]===undefined)delete o[x]});return put(o).then(ok=>{if(!ok)refresh();else if(location.hash==='#calendar')MosditInfo.tasksChanged(k);return ok&&o})});return taskQ}
 let ticked={k:'',at:0}; // a double click is one tick: the same box already stands for the next time
 function tickTask(el){const k=el.dataset.tk,t=taskOf(k),r=t&&Tasks.repOf(t);
