@@ -102,6 +102,11 @@ const EXAMPLES = {
     for (let d = 0; d < 5; d++) await p.fill(`[data-i="0"][data-e="${d}"]`, '15:00');
     for (const [k, v] of [['reg', 2], ['p', 20], ['c', 1]]) await p.fill(`[data-i="0"][data-k="${k}"]`, String(v));
     await shows(p, '#tb', '₪13,040');
+    /* until 20:00: 60 hours, 30 over the budget. 5 + 5 hours at 177 (no pupils typed) = 1,770. With 10 approved hours: 885 + 1,770 + 400 = 3,055, over the 2,020 of grades 1-4 */
+    for (let d = 0; d < 5; d++) await p.fill(`[data-i="0"][data-e="${d}"]`, '20:00');
+    for (const [k, v] of [['reg', 5], ['tor', 5], ['p', 40]]) await p.fill(`[data-i="0"][data-k="${k}"]`, String(v));
+    assert.doesNotMatch(await p.textContent('#tmsg'), /2,020/);
+    await p.fill('[data-i="0"][data-k="tor"]', '10'); await shows(p, '#tmsg', /2,020/); await shows(p, '#tb', '₪122,200', '3,055 for 40 pupils: a warning, the sum is not cut');
   },
   async vacation(p) {
     /* 22-30.4.2027: 9 days with one Saturday (24) and the first and last day of Passover (22, 28).
