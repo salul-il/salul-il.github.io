@@ -10,7 +10,7 @@ const nf0=new Intl.NumberFormat('he-IL',{maximumFractionDigits:0});
 const ils=v=>'₪'+nf2.format(Math.round(v*100)/100);
 const ils0=v=>'₪'+nf0.format(Math.round(v));
 /* a number as people and files write it: 1,234.5, ₪100, and a minus as -5, 5-, (5) or with the marks that Hebrew Excel adds around it */
-const num=v=>{const x=parseFloat(String(v).replace(/[,₪\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^[−–](?=[\d.])/,'-').replace(/^\(-?([\d.]+)\)$/,'-$1').replace(/^([\d.]+)[-−–]$/,'-$1'));return isFinite(x)?x:0};
+const num=v=>{const x=parseFloat(MosditExport.typed(v).replace(/[,₪\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^[−–](?=[\d.])/,'-').replace(/^\(-?([\d.]+)\)$/,'-$1').replace(/^([\d.]+)[-−–]$/,'-$1'));return isFinite(x)?x:0};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1800)};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -409,7 +409,7 @@ function budget(m,t){
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
-  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f),got=kind==='s'?sacalRows(rows):mucRows(rows);
+  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f);if(rows.slice(1).some(r=>(kind==='s'?[15,16,17,20]:[11,13,14]).some(i=>!MosditExport.thousands(r[i]))))throw {user:'בקובץ יש מספרים עם פסיק במקום נקודה, כמו 1234,50. תקנו ל-1234.50 והעלו שוב'};const got=kind==='s'?sacalRows(rows):mucRows(rows);
       /* another file, or the two files swapped, has no month in its month column. Nothing is replaced then. */
       if(!got.some(r=>/^\d\d\/\d{4}$/.test(r.m))){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
       $('#bopen').textContent='';

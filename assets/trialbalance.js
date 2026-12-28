@@ -6,7 +6,7 @@
 const flat=s=>String(s??'').replace(/["'״׳”“’‘`]/g,'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/\s+/g,' ').trim();
 /* a minus is written as -5, 5-, (5), a long dash, or with hidden direction marks; PDF text may hold the brackets reversed */
 const MARKS=/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,dash=s=>s.replace(MARKS,'').replace(/[−–]/g,'-');
-const amt=v=>{let s=dash(String(v??'')).replace(/[₪,\s]/g,'');if(!s)return 0;let neg=false;
+const amt=v=>{let s=dash(String(v??'')).replace(/[₪,\s]/g,'');if(!s)return 0;if(!MosditExport.thousands(v))return NaN;let neg=false;
   if(/^[()].*[()]$/.test(s)){neg=true;s=s.slice(1,-1)}if(/-$/.test(s)){neg=true;s=s.slice(0,-1)}
   const n=Number(s);return isFinite(n)?(neg?-Math.abs(n):n):NaN};
 /* joins the pieces of one number in a PDF, such as "(" "1,200" ")": without the bracket the minus is lost */
