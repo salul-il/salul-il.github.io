@@ -151,7 +151,9 @@ function helpPage(m){
   draw()}
 
 /* ---------- calendar ---------- */
-const fits=x=>[['types',TYPES],['roles',ROLES]].every(([k,all])=>{const v=list(x.data[k]).filter(c=>all[c]);return !pref[k].length||!v.length||v.some(c=>pref[k].includes(c))});
+/* a date of day-care centres only is shown to who marked that kind, and to the administrator, who edits it. With nothing marked every other date is shown */
+const daycare=x=>String(list(x.data.types))==='maon'&&!pref.types.includes('maon')&&!admin();
+const fits=x=>!daycare(x)&&[['types',TYPES],['roles',ROLES]].every(([k,all])=>{const v=list(x.data[k]).filter(c=>all[c]);return !pref[k].length||!v.length||v.some(c=>pref[k].includes(c))});
 const mine=()=>MosditApp.tasks().filter(t=>isDay(t.due));
 const taskKey=(x,n)=>('d-'+x.key.replace(/^date:/,'').slice(0,50)+'-'+n.from);
 /* the dates to report by, without those that the user marked as done */
@@ -177,7 +179,7 @@ function calendarPage(m){
     const past=D.filter(x=>!next(x.data,day)&&fits(x)&&(x.data.group||'deadline')===group).sort((a,b)=>a.data.from<b.data.from?1:-1);
     const picks=(k,o,n)=>`<div role="group" aria-label="${n}"><span class="note">${n}</span><div class="row">${opts(o).map(([v,l])=>`<label class="check"><input type="checkbox" data-cp="${k}" value="${v}" ${pref[k].includes(v)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`;
     /* on a phone the dates come first, and the form and the choice are closed above them */
-    const small=matchMedia('(max-width:640px)').matches,filter=`<details class="panel"${small?' style="margin-top:12px"':''}${pref.types.length||pref.roles.length||small?'':' open'}><summary>מה מוצג לי${small&&!pref.types.length&&!pref.roles.length?': הכול':''}</summary>${picks('types',TYPES,'סוג המוסד')}${picks('roles',ROLES,'התפקיד שלי')}<p class="note">בלי סימון מוצגים כל המועדים. הבחירה נשמרת בחשבון שלך.</p></details>`,
+    const small=matchMedia('(max-width:640px)').matches,filter=`<details class="panel"${small?' style="margin-top:12px"':''}${pref.types.length||pref.roles.length||small?'':' open'}><summary>מה מוצג לי${small&&!pref.types.length&&!pref.roles.length?': הכול':''}</summary>${picks('types',TYPES,'סוג המוסד')}${picks('roles',ROLES,'התפקיד שלי')}<p class="note">בלי סימון מוצגים כל המועדים, חוץ ממועדים של מעונות יום, שמוצגים רק כשמסמנים „מעונות יום”. הבחירה נשמרת בחשבון שלך.</p></details>`,
       add=`${small?'<details class="panel"><summary>הוספת משימה או אירוע</summary>':''}<form class="${small?'':'panel sec '}fl" id="cf" novalidate><label class="f">משימה או אירוע שלי<input id="cn" maxlength="200"></label><label class="f">תאריך<input id="cdt" type="date"></label><label class="f">חזרה<select id="crp"><option value="">לא חוזרת</option>${opts(MosditTasks.REP).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><div class="row"><button class="btn" type="submit">הוספה</button>${admin()?'<button class="btn g" type="button" data-in="date">+ מועד רשמי</button>':''}</div></form>${small?'</details>':''}`,
       tabs=`<div class="seg btabs sec" role="group" aria-label="מה להציג">${[['deadline','מועדים ומשימות'],['vacation','חופשות'],['tasks','רק המשימות שלי']].map(([k,n])=>`<button type="button" data-cg="${k}" aria-pressed="${group===k}">${n}</button>`).join('')}</div>`;
     m.innerHTML=`<h1>מועדים ומשימות</h1>${lead('המועדים של משרד החינוך ושל הרשויות, יחד עם המשימות שלך. מועד שלא אומת מסומן, וכדאי לבדוק אותו במקור.')}
@@ -194,7 +196,7 @@ function calendarPage(m){
     m.querySelector('#cf').onsubmit=async e=>{e.preventDefault();const name=m.querySelector('#cn').value.trim(),due=m.querySelector('#cdt').value,rep=m.querySelector('#crp').value,same=s=>s.trim().replace(/\s+/g,' ');
       if(!name||!isDay(due))return toast(name?'בחרו תאריך':'כתבו מה צריך לעשות');
       /* the calendar already brings this date back by itself */
-      if(rep&&of('date').some(x=>x.data.repeat===rep&&same(x.data.title)===same(name)))return toast('המועד הזה כבר ביומן וחוזר לבד. מוסיפים אותו למשימות מהשורה שלו.');
+      if(rep&&of('date').some(x=>!daycare(x)&&x.data.repeat===rep&&same(x.data.title)===same(name)))return toast('המועד הזה כבר ביומן וחוזר לבד. מוסיפים אותו למשימות מהשורה שלו.');
       if(await MosditApp.newTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,...(rep?{rep,from:due}:{}),ts:Date.now()})){toast('נוסף');draw()}};
     wire(m,draw)};
   /* a task that moved to its next time is drawn again in its new place */
@@ -256,6 +258,6 @@ const api=window.MosditInfo={
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},
   search(){return open().length?[{name:'מידע, מועדים ועזרה',entries:open().map(([id,[,n]])=>({href:id,title:n,more:''})).concat(subjects.length?[{href:'rules',title:'נהלי משרד החינוך',note:'לפי נושא',more:subjects.map(s=>s.name).join(' ')}]:[],of('info').map(x=>({href:'info',title:x.data.title,note:x.data.cat,more:[x.data.text,x.data.who,...list(x.data.steps)].join(' ')})))
-    .concat(of('date').map(x=>{const n=next(x.data,today());return {href:'calendar',title:x.data.title,note:x.data.when||(n?show(n.from):'עבר'),more:x.data.who||''}}),of('faq').filter(usable).map(x=>({href:'help',title:x.data.q,note:x.data.cat,more:[x.data.a,...list(x.data.steps)].join(' ')})))}]:[]}
+    .concat(of('date').filter(x=>!daycare(x)).map(x=>{const n=next(x.data,today());return {href:'calendar',title:x.data.title,note:x.data.when||(n?show(n.from):'עבר'),more:x.data.who||''}}),of('faq').filter(usable).map(x=>({href:'help',title:x.data.q,note:x.data.cat,more:[x.data.a,...list(x.data.steps)].join(' ')})))}]:[]}
 };
 })();
