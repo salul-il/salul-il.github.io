@@ -40,7 +40,11 @@ const EXTRA=[
   {id:'insur',name:'ביטוח המוסד',exp:true},
   {id:'nihul',name:'אישור ניהול תקין (עמותה)',exp:true},
   {id:'tax',name:'אישור ניהול ספרים וניכוי מס במקור',exp:true}];
-const WHEN='נדרש בחידוש עם תוספת כיתות או תלמידים. הנוסח בנוהל לא חד לגבי חידוש רגיל, ולכן הוא נספר רק אם סימנתם אותו.';
+/* 3.2 and 4 ask for them in a renewal "with added classes and pupils", a separate kind of application (1 ד). The renewal of a
+   kindergarten does not ask for them at all. The ministry was not asked, so they still count only if the user marks them. */
+const WHEN='לפי נוסח הנוהל, מוגש רק בבקשה לחידוש עם תוספת כיתות או תלמידים. בחידוש רגיל מגישים את אישור הבטיחות השנתי. נספר רק אם סימנתם אותו.';
+/* Kept by the owner and not sent with the application: the declaration in appendix 1, the law on employing sex offenders (3), the Supervision of Schools Law (16, 27). */
+const KEPT=['אישורי משטרה על היעדר עבירות מין: נשמרים במוסד, והבעלות מצהירה שהם בידיה','אישור העסקה ממשרד החינוך לכל עובד הוראה: עותק נשמר אצל הבעלות','אישור בריאות לכל עובד הוראה ועובד שירות: נשמר אצל הבעלות'];
 const TYPES={
   school:{name:'בית ספר מוכר שאינו רשמי, חידוש רישיון',src:'renew',apply:'03-31',yearly:'07-31',docs:[
     {id:'license',name:'רישיון המוסד',must:true,exp:true,src:'renew',sec:'4'},
@@ -53,7 +57,7 @@ const TYPES={
     {id:'service',name:'רשימת עובדי שירות',must:true,exp:true,annual:true,src:'renew',sec:'4',rule:SERV},
     {id:'plans',name:'תשריטים',src:'renew',sec:'4',rule:'רק בבקשה לתוספת כיתות או תלמידים. קובץ TIF, בחתימת מהנדס או אדריכל.'},
     ...CERTS('renew','3.2, 4, נספח 2',false,WHEN),...EXTRA],
-   more:['חוות דעת פדגוגית חיובית של הפיקוח','היעדר התנגדות מבחינת איתנות פיננסית','נגישות המבנה לפי הדין']},
+   more:['חוות דעת פדגוגית חיובית של הפיקוח','היעדר התנגדות מבחינת איתנות פיננסית','נגישות המבנה לפי הדין',...KEPT]},
   gan:{name:'גן ילדים מוכר שאינו רשמי, חידוש רישיון',src:'gan',apply:'03-31',yearly:'07-31',docs:[
     {id:'license',name:'רישיון הגן',must:true,exp:true,src:'gan',sec:'4'},
     {id:'declare',name:'טופס התחייבות והצהרת הבעלות',must:true,exp:true,annual:true,src:'gan',sec:'4, נספח 1',rule:'כולל התחייבות לפעול לפי דרישות הבטיחות והתברואה.'},
@@ -64,7 +68,7 @@ const TYPES={
     {id:'teachers',name:'רשימת עובדי חינוך',must:true,exp:true,annual:true,src:'gan',sec:'4',rule:STAFF},
     {id:'service',name:'רשימת עובדי שירות',must:true,exp:true,annual:true,src:'gan',sec:'4',rule:SERV},
     {id:'plans',name:'תשריטים',src:'gan',sec:'4',rule:'רק בבקשה להגדלת מספר הילדים. קובץ TIF, בחתימת מהנדס או אדריכל.'},...EXTRA],
-   more:['חוות דעת פדגוגית חיובית של הפיקוח','היעדר התנגדות מבחינת איתנות פיננסית','נגישות המבנה לפי הדין','לפחות 11 ילדים בגן']},
+   more:['חוות דעת פדגוגית חיובית של הפיקוח','היעדר התנגדות מבחינת איתנות פיננסית','נגישות המבנה לפי הדין',...KEPT,'לפחות 11 ילדים בגן']},
   open:{name:'בית ספר חדש, בקשה ראשונה לרישיון',src:'open',apply:'03-31',docs:[
     {id:'form',name:'טופס הבקשה',must:true,src:'open',sec:'7, נספח 1',rule:'בחתימת מורשי החתימה. בעלות חדשה מגיעה קודם לאגף הרישוי, עד 25.3, לקבל שם משתמש וסיסמה (סעיף 5.5).'},
     {id:'declare',name:'טופס התחייבות והצהרת המבקש',must:true,src:'open',sec:'7'},
@@ -83,7 +87,7 @@ const TYPES={
     {id:'finance',name:'מסמכי איתנות פיננסית',src:'open',sec:'5.4, 7, נספח 10',rule:'לבעלות חדשה בלבד.'},
     {id:'recog',name:'טופס בקשה להכרה',must:true,src:'open',sec:'2, 7, 8, נספח 7',rule:'חובה למוסד לגילאי 3 עד 17, למעט מוסד פטור לפי חוק לימוד חובה.'},
     {id:'memo',name:'תזכיר הסבר לחינוך מיוחד',src:'open',sec:'7',rule:'לבית ספר לחינוך מיוחד בלבד.'},...EXTRA],
-   more:['אישורי משטרה על היעדר עבירות מין לכל העובדים: נשמרים במוסד ולא מוגשים','אישור רפואי לעובדים חדשים','אישור בריאות (תברואה)','נגישות המבנה לפי הדין']},
+   more:[...KEPT,'אישור בריאות (תברואה)','נגישות המבנה לפי הדין']},
   other:{name:'מוסד אחר (בלי רשימה מוכנה)',docs:[
     {id:'license',name:'רישיון או אישור הפעלה',exp:true},{id:'safety',name:'אישור בטיחות',exp:true},{id:'fire',name:'אישור כיבוי אש',exp:true},{id:'use',name:'חוזה שכירות או הוכחת שימוש במבנה'},...EXTRA],more:[]}
 };
