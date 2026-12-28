@@ -23,7 +23,7 @@ async function start(o) { const c = await S.context(o); await c.addInitScript(FA
   await S.show(p, 'vat'); await p.reload(); await p.waitForSelector('#main h1'); await S.loaded(p); return p; }
 const go = async (p, id) => { await S.show(p, id); if (await p.locator('dialog[open]').count()) { const b = p.locator('dialog[open] .danger, dialog[open] button').first(); await b.click().catch(() => {}); await S.settle(p); } };
 const wait = p => p.waitForTimeout(700);
-const add = (f, b) => async (p, x) => { for (const [s, v] of Object.entries(f)) await p.fill(s, v.replace('$', x)); await p.click(b); };
+const add = (f, b) => async (p, x) => { await p.locator('#main form details').evaluateAll(l => l.forEach(d => { d.open = true; })); for (const [s, v] of Object.entries(f)) await p.fill(s, v.replace('$', x)); await p.click(b); };
 const SCREENS = {
   orgbudget: { edit: add({ '#oi': '$', '#oy': 'תשפ״ט' }, '#on button') },
   parents: { edit: add({ '#pi': '$', '#py': 'תשפ״ט' }, '#pn button[type=submit]') },

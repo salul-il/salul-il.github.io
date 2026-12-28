@@ -35,7 +35,7 @@ const EDIT = { cash: async () => { await press(TAB.cash); await fill('#can', n()
   scenarios: async () => { if (await p.locator('#sa').count()) await press('#sa'); await fill('[data-s="base.students"]', String(100 + ++edits)); },
   timetable: async () => { await press(TAB.timetable); await fill('#cn', n()); await press('#ca'); } };
 /* the form of a new list, or of a new budget */
-const add = async () => { const f = p.locator('#main form:visible').first(), l = await f.locator('input:visible').all(); for (const i of l) if (!/checkbox|radio|file/.test(await i.getAttribute('type') || '')) await i.fill(n()); await f.locator('button').first().click(); };
+const add = async () => { const f = p.locator('#main form:visible').first(); await f.locator('details').evaluateAll(l => l.forEach(d => { d.open = true; })); const l = await f.locator('input:visible').all(); for (const i of l) if (!/checkbox|radio|file/.test(await i.getAttribute('type') || '')) await i.fill(n()); await f.locator('button').first().click(); };
 const edit = async id => { if (EDIT[id]) await EDIT[id](); await p.waitForTimeout(450); };
 
 test('a note that was not read once: the screen says so, nothing is written over it, and the next visit shows it', async () => {

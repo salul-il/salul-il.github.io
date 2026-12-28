@@ -116,7 +116,7 @@ test('the payroll file enters the yearly budget as it is', async () => {
 
 test('a second budget for the same year is refused, however the marks of the year are typed', async () => {
   await S.show(p, 'orgbudget'); const n = await p.locator('#oc option').count();
-  await p.fill('#oi', A); await p.fill('#oy', 'תשפ"ז'); await p.click('#on button[type=submit]');
+  await p.click('#on summary'); await p.fill('#oi', A); await p.fill('#oy', 'תשפ"ז'); await p.click('#on button[type=submit]');
   await has('#toast', 'כבר יש תקציב'); assert.equal(await p.locator('#oc option').count(), n);
 });
 
