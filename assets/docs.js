@@ -140,7 +140,7 @@ function regNotes(i,reg){const r=reg||regs.get(i.inst)||{},s=r.school,b=r.body,o
   if(s&&s.status==='none')out.push(`הסמל ${i.inst} לא נמצא ברשימת המוסדות של משרד החינוך.`);
   if(s&&s.status==='found'&&!MosditDocRead.alike(s.name,i.name))out.push(`שם המוסד במאגר של משרד החינוך: ${s.name}. במערכת: ${i.name}.`);
   /* the list of a kindergarten and the list of a school are different, and a new row starts as a school */
-  const k=window.MosditRegistry?MosditRegistry.kinds(s):[],as=i.rec&&i.rec.type||'school',gan=k.includes('gan'),sch=k.includes('yesodi')||k.includes('high');
+  const k=window.MosditRegistry&&MosditRegistry.kinds?MosditRegistry.kinds(s):[],as=i.rec&&i.rec.type||'school',gan=k.includes('gan'),sch=k.includes('yesodi')||k.includes('high');
   if(gan!==sch&&(gan&&as==='school'||sch&&as==='gan'))out.push(`לפי המאגר המוסד הוא ${as==='gan'?'בית ספר':'גן ילדים'}, ורשימת המסמכים שנבחרה היא של ${as==='gan'?'גן ילדים':'בית ספר'}. מחליפים ב„רשימת המסמכים”.`);
   if(b&&b.status==='none')out.push(`המספר ${i.amuta} לא נמצא במאגר העמותות והחברות.`);
   if(b&&b.status==='found'&&b.state&&!/^(?:רשומה|פעילה)$/.test(b.state))out.push(`${b.name}: הסטטוס במאגר הוא „${b.state}”.`);
