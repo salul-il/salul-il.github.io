@@ -86,6 +86,8 @@ after(async () => { if (S) await S.stop(); });
 test('the files of the ministry: budget, pupils and scenarios count the same pupils', async () => {
   await S.show(p, 'budget'); await p.setInputFiles('#bs', SACAL);
   await has('#bst', '701', '801'); await has('#bsf', '₪2,063.28');
+  /* hours that did not change keep the ministry's sum: by the formula it would be 1,197.01 + 866.28 = 2,063.29 */
+  assert.deepEqual((await row('#bsf', 'סה״כ')).slice(-2), ['₪2,063.28', '₪2,063.28']);
   await S.show(p, 'students'); await p.setInputFiles('#sx', ROSTER); await p.click('#iy'); await p.waitForSelector('#sl table');
   await has('#main', 'ז1 (3)', 'ח1 (2)');
   await p.click('[data-st=fund]'); await p.setInputFiles('#gf', SACAL); await has('#main', 'הפער לפי כיתה');
