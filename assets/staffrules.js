@@ -19,7 +19,7 @@ const SRC={
   limit:{t:'משרד החינוך, נוהל שיבוץ עובדי הוראה תשפ״ז, עמוד 26',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/assigning-procedure-tashpaz.pdf',d:'24.05.2026'},
   ofekmain:{t:'משרד החינוך, עיקרי הסכם אופק חדש',u:'https://meyda.education.gov.il/files/mosdot/ofek.pdf',d:'21.10.2022'},
   owners:{t:'משרד החינוך, חוזר לבעלויות תשפ״ז/1, חינוך מיוחד מוכר שאינו רשמי באופק חדש, עמודים 21 ו-22',u:'https://meyda.education.gov.il/files/Sherut/hinohmuhad.pdf',d:'28.06.2026'},
-  bagrut:{t:'תקנון שירות עובדי הוראה, סעיף 6.6.4',u:'https://cms.education.gov.il/EducationCMS/Units/Sherut/Takanon/Perek6/Gmul/bagrut.htm',d:'עודכן 12.01.2014'}
+  bagrut:{t:'משרד החינוך, חוזר לבעלויות תשפ״ה/10',u:'https://meyda.education.gov.il/files/Sherut/sdatfd.pdf',d:'12.06.2025, נבדק 27.12.2026'}
 };
 
 /* ---------- Ofek Hadash profile weights ---------- */
@@ -159,14 +159,20 @@ function roleLimit(roles){const L=(roles||[]).filter(r=>!notRole(r)),mentor=L.so
 
 /* ---------- allowance for preparing for matriculation exams ---------- */
 const BAGRUT={1:1,2:1.5,3:2,4:3,5:3.5},BPCT=2;
+/* What the general table does not cover, from the same circular: [name, units, hours, percent]. With units, only the percent differs. */
+const BEXAMS=[...[['3 יח״ל, שאלון 35173',.5,2],['3 יח״ל, שאלון 35371',.5,2],['3 יח״ל, שאלון 35372',1,2],['4 יח״ל, שאלון 35471',2,4],['4 יח״ל, שאלון 35472',1,2],['5 יח״ל, שאלון 35571',2.25,4],['5 יח״ל, שאלון 35572',1.25,2]].map(([n,h,p])=>['מתמטיקה '+n,'',h,p]),
+  ...[['A',.5],['B',.5],['C',1],['D',1],['E',1],['F',1.25],['G',1.25]].map(([n,h])=>['אנגלית, שאלון '+n,'',h,2]),['אנגלית, בחינה בעל פה','',0,2],
+  ['לשון והבעה, 2 יח״ל','',2,4],['כימיה, 5 יח״ל',5,'',4],['אזרחות, מטלת ביצוע','',.4,0],['ביוחקר, ביוטופ או אקוטופ','',1.5,0],['גיאוטופ','',1,0]];
 const groupShare=n=>!n||n>=10?1:n>=6?.5:.25;
 /* {total: units of the subject, taught: units this teacher prepares, pupils (empty = whole class), share: part of the teaching in percent,
-   hours: hours of the questionnaire when the general table does not apply} -> weekly hours and percent */
+   hours: hours of the questionnaire when the general table does not apply, pct: its percent, empty = 2} -> weekly hours and percent */
 function bagrut(b){
-  const total=Math.min(5,Math.max(0,Math.round(+b.total||0))),full=+b.hours>0?+b.hours:BAGRUT[total]||0;
-  const taught=b.taught===''||b.taught==null?total:Math.max(0,+b.taught||0);
-  const part=(total?Math.min(1,taught/total):full?1:0)*groupShare(+b.pupils||0)*(b.share===''||b.share==null?1:Math.min(100,Math.max(0,+b.share||0))/100);
-  return {hours:full*part,pct:BPCT*part}}
+  /* 1.5 units are paid as 2 and 2.5 as 3 (circular to owners 2022-23/3). The part of the teacher is of the units as typed */
+  const units=Math.min(5,Math.max(0,+b.total||0)),total=Math.round(units),full=+b.hours>0?+b.hours:BAGRUT[total]||0;
+  const taught=b.taught===''||b.taught==null?units:Math.max(0,+b.taught||0);
+  const pct=b.pct===''||b.pct==null?BPCT:Math.min(10,Math.max(0,+b.pct||0)),own=b.pct>0;
+  const part=(total?Math.min(1,taught/units):full||own?1:0)*groupShare(+b.pupils||0)*(b.share===''||b.share==null?1:Math.min(100,Math.max(0,+b.share||0))/100);
+  return {hours:full*part,pct:pct*part}}
 
 /* ---------- composition of a job ---------- */
 /* The tables of reforms.js with a clear name and the reform each belongs to. */
@@ -193,7 +199,7 @@ function job(o){
 const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel="noopener">${s.t}</a>`:s.t)+` (${s.d})`};
 /* the official table that a table of reforms.js was compared with, row by row, by its place in the list. '' = not compared */
 const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':i>=3&&i<=5?'ozmom':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
-window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,capOf,ozFront,ROLES,roleLimit,bagrut,groupShare,tables,composition,momAdd,momNote,job,cite,tableSource};
+window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,capOf,ozFront,ROLES,roleLimit,bagrut,BEXAMS,groupShare,tables,composition,momAdd,momNote,job,cite,tableSource};
 window.MosditStaff.SRC=SRC; // read by validity.js
 window.MosditStaff.schoolPay=schoolPay;window.MosditStaff.schoolCheck=schoolCheck;
 })();
