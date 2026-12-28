@@ -91,12 +91,15 @@ const keyOf=(g,p,t,lv)=>lv==='grade'?String(g):lv==='class'?g+'|'+p:g+'|'+p+'|'+
    Ministry moves pupils over the quota of a major from track 1 to 9, and that is not a missing pupil */
 function autoLevel(list,fund){const c=fund.map(f=>klass(f.cls)).filter(Boolean),on=list.filter(s=>s.g);
   return on.some(s=>!s.p)||c.some(x=>!x.p)?'grade':'class'}
+/* The Ministry funds some pupils of a class (track 7) under a parallel class higher by 50: 1253 is 12-3, not another class.
+   A school that has such a class in its own list keeps it */
+const real=(g,p,own)=>+p>50&&!own.has(g+'|'+p)?String(+p-50):p;
 /* list: pupils, fund: SACAL rows of one month, day: yyyy-mm-dd, man: {key:{n,rate}} typed by the user.
    A gap is worth its number of pupils times the monthly amount per pupil in that class, as the Ministry's file has it */
 function gaps(list,fund,day,lv,man){const by={},row=(g,p,t)=>{const k=keyOf(g,p,t,lv);return by[k]=by[k]||{k,g,p:lv==='grade'?'':p,t:lv==='track'?t:'',have:0,st:0,sum:0,file:false}};
   /* someone listed twice counts once */
-  const seen=new Set();let odd=0;for(const s of list)if(inOn(s,day)&&!(s.id&&seen.has(s.id))){seen.add(s.id);if(s.g)row(s.g,s.p,s.track).have++;else odd++}
-  const bad=[];for(const f of fund){const c=klass(f.cls);if(!c){bad.push(f.cls);continue}const r=row(c.g,c.p,trk(f.trk));r.st+=f.st;r.sum+=f.sum||f.st*f.h*f.cost;r.file=true}
+  const seen=new Set(),own=new Set(list.map(s=>s.g+'|'+s.p));let odd=0;for(const s of list)if(inOn(s,day)&&!(s.id&&seen.has(s.id))){seen.add(s.id);if(s.g)row(s.g,s.p,s.track).have++;else odd++}
+  const bad=[];for(const f of fund){const c=klass(f.cls);if(!c){bad.push(f.cls);continue}const r=row(c.g,real(c.g,c.p,own),trk(f.trk));r.st+=f.st;r.sum+=f.sum||f.st*f.h*f.cost;r.file=true}
   const o={rows:[],low:fund.reduce((n,f)=>n+(trk(f.trk)==='9'?f.st:0),0),have:0,st:0,miss:0,over:0,missN:0,overN:0,unknown:0,odd,bad};
   for(const r of Object.values(by)){const m=man[r.k]||{};
     if(!fund.length&&m.n!=null)r.st=m.n;r.known=fund.length>0||m.n!=null;
