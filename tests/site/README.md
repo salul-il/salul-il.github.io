@@ -80,3 +80,4 @@ cd tests/site && npm ci && npx playwright install chromium && npm test
 אותן בדיקות (בלי `hostile`) רצות גם ב-Firefox ובמנוע של Safari, בהרצה נפרדת: `.github/workflows/test-browsers.yml`. מקומית: `BROWSER=firefox npm test` או `BROWSER=webkit npm test`, אחרי `npx playwright install` של אותו דפדפן.
 
 מה לא נבדק: מיילים, כניסה עם Google, Cloudflare Turnstile האמיתי, Safari ואייפון אמיתיים (נבדק רק המנוע שלהם) וחלון ההדפסה עצמו. בדיקת נגישות אוטומטית מוצאת רק חלק מהליקויים.
+- `pension-choice.test.js`: ניכוי הפנסיה של עובד הוראה: 6%, 7% או אחוז ביניהם לפי בחירתו, ו-6% בלי בחירה. פיצויים 8.33%, והמינימום שבחוק נשאר בבדיקת הביקורת. כרטיס שמור לא משתנה, ומי שאינו עובד הוראה לא נשאל.

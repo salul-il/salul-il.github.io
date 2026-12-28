@@ -113,7 +113,7 @@ const vacations={list:[{...OA,rate:'100',types:[{name:'תקשורת',n:'2'}],vac
 /* saved calculations, exactly as the screens save them. The budget one fits the sample files of that screen. */
 const CALCS=[
   {topic:'budget',label:'תקציב כולל לחודש '+my(0),value:'₪88,382',detail:'לפני ₪88,382',inst:CA,inputs:{_month:my(0),_hours:{},_aff:{},_before:88381.7}},
-  {topic:'salary',label:'שכר ברוטו ₪11,800.00',value:'₪9,178.88 נטו',detail:'עלות ₪15,042.98',inst:CA,inputs:{sc:'100',gr:'11800',cj:'teach',cs:'reg','e-tax':'4','e-ni':'3.1093','e-health':'3.9036','e-pen':'7','e-edu':'4.2','r-ni':'5.5829','r-pen':'7.5','r-sev':'6','r-edu':'8.4'}},
+  {topic:'salary',label:'שכר ברוטו ₪11,800.00',value:'₪9,178.88 נטו',detail:'עלות ₪15,317.92',inst:CA,inputs:{sc:'100',gr:'11800',cj:'teach',cp:'7',cs:'reg','e-tax':'4','e-ni':'3.1093','e-health':'3.9036','e-pen':'7','e-edu':'4.2','r-ni':'5.5829','r-pen':'7.5','r-sev':'8.33','r-edu':'8.4'}},
   {topic:'loan',label:'הלוואה ₪120,000 · 5.4% · 36 ח׳',value:'₪3,618.10 לחודש',detail:'סך ריבית ₪10,252',inst:CA,inputs:{lp:'120000',lr:'5.4',ln:'36'}},
   {topic:'vat',label:'הוספת מע״מ ל-₪4,200.00',value:'₪4,956.00',detail:'מע״מ ₪756.00',inputs:{va:'4200',vr:'18',_mode:'add'}}];
 

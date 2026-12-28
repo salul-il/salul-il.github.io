@@ -224,10 +224,11 @@ const EXAMPLES = {
     await shows(p, '#main .res', /₪1,000/);
   },
   async people(p) {
-    const r = await p.evaluate(() => { const C = window.MosditContrib, x = C.calc({ gross: 10000, rates: C.rates('teach'), status: 'reg' }); return [x.pen, x.edu, x.ni, x.health, x.er, x.cost]; });
+    const r = await p.evaluate(() => { const C = window.MosditContrib; return ['', '7', '6.5'].map(k => C.calc({ gross: 10000, rates: C.rates('teach', k), status: 'reg' })).map(x => [x.pen, x.edu, x.ni, x.health, x.er, x.cost]); });
     /* 2026: 7703 at the reduced rate and 2297 at the full one. ni 80.11+160.79, health 248.81+118.75, employer 347.41+174.57.
-       Severance of teachers is 6.224%: pension 750, severance 622.40, study fund 840, so the employer pays 2734.38 */
-    assert.deepEqual(r, [700, 420, 240.9, 367.56, 2734.38, 12734.38]);
+       Severance is 8.33%: pension 750, severance 833, study fund 840, so the employer pays 2944.98.
+       Without a choice 6% is taken for the pension, or 7% or 6.5% by choice */
+    assert.deepEqual(r, [[600, 420, 240.9, 367.56, 2944.98, 12944.98], [700, 420, 240.9, 367.56, 2944.98, 12944.98], [650, 420, 240.9, 367.56, 2944.98, 12944.98]]);
   },
   async timetable(p) {
     const r = await p.evaluate(() => {

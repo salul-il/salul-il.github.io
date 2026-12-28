@@ -187,18 +187,25 @@ function people(m,t,H){
 
   contrib(){if(none())return;const p=person();
     const row=(l,k)=>`<label class="f">${l}, %<input data-r="${k}" inputmode="decimal" value="${esc(p.r[k])}" maxlength="8" autocomplete="off"></label>`;
-    B().innerHTML=`<div class="calc"><div class="panel">${pick(p)}<div class="fl"><label class="f">סוג המשרה<select data-k="job" id="pj">${C.jobOptions(p.job)}</select></label><label class="f">מצב בביטוח לאומי<select data-k="status">${C.statusOptions(p.status)}</select></label>${f(p,'gross','שכר ברוטו לחודש (₪)',nm)}${f(p,'base','שכר קובע לפנסיה (₪), אם שונה',nm)}${C.asks(today)?`<label class="f">השכר הוא של<select id="py">${C.monthOptions(when,today)}</select></label>`:''}</div>
+    B().innerHTML=`<div class="calc"><div class="panel">${pick(p)}<div class="fl"><label class="f">סוג המשרה<select data-k="job" id="pj">${C.jobOptions(p.job)}</select></label><label class="f" id="pc0" hidden>ניכוי הפנסיה שהעובד בחר<select id="pc"></select></label><label class="f" id="pc2" hidden>האחוז שהעובד בחר, בין 6 ל-7<input id="pc1" inputmode="decimal" maxlength="6" autocomplete="off"></label><label class="f">מצב בביטוח לאומי<select data-k="status">${C.statusOptions(p.status)}</select></label>${f(p,'gross','שכר ברוטו לחודש (₪)',nm)}${f(p,'base','שכר קובע לפנסיה (₪), אם שונה',nm)}${C.asks(today)?`<label class="f">השכר הוא של<select id="py">${C.monthOptions(when,today)}</select></label>`:''}</div>
       <h2 class="sec">ניכויים מהעובד</h2><div class="fl">${row('פנסיה','pen')}${row('קרן השתלמות','edu')}</div><h2 class="sec">הפרשות המעסיק</h2><div class="fl">${row('פנסיה','rpen')}${row('פיצויים','sev')}${row('קרן השתלמות','redu')}</div>
       <div id="cn"></div></div><div class="res"><div class="lab">עלות שכר למעסיק</div><div class="big" id="cc">—</div><dl id="cd"></dl></div></div>
      <div class="sec"><h2>כל העובדים</h2><div class="scroll"><table><thead><tr><th>עובד</th><th>סוג המשרה</th><th class="n">ברוטו</th><th class="n">ניכוי פנסיה והשתלמות</th><th class="n">ביטוח לאומי ובריאות</th><th class="n">הפרשות לקופות</th><th class="n">ביטוח לאומי מעסיק</th><th class="n">עלות</th></tr></thead><tbody id="ct"></tbody><tfoot id="cf0"></tfoot></table></div></div>`;
     const money=v=>v==null?'—':ils(v),plus=(...v)=>v.includes(null)?null:v.reduce((a,b)=>a+b,0);
-    const calc=()=>{const x=contrib(p,num,when);$('#cc').textContent=x.gross?money(x.cost):'—';
+    /* the choice of a teacher is read from the percentages of the card: opening a card changes nothing in it */
+    let job=p.job;const put=(r,L)=>L.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]});
+    let asked=false;const choice=()=>{const now=C.picked(p.job,p.r,num),s=$('#pc');if(!C.picks(p.job))asked=false;const v=asked?C.MID:C.choiceOf(now);$('#pc0').hidden=!C.picks(p.job);if(!s.options.length||s.value!==v)s.innerHTML=C.pickOptions(v);
+      $('#pc2').hidden=v!==C.MID;if(v===C.MID&&!asked)$('#pc1').value=now};
+    const calc=()=>{choice();const x=contrib(p,num,when);$('#cc').textContent=x.gross?money(x.cost):'—';
       $('#cd').innerHTML=x.gross?[['פנסיה, עובד',x.pen],['קרן השתלמות, עובד',x.edu],['ביטוח לאומי, עובד',x.ni],['מס בריאות, עובד',x.health],['פנסיה, מעסיק',x.rpen],['פיצויים, מעסיק',x.sev],['קרן השתלמות, מעסיק',x.redu],['ביטוח לאומי, מעסיק',x.rni],['סך הפרשות המעסיק',x.er]].map(([a,b])=>`<dt>${a}</dt><dd>${money(b)}</dd>`).join(''):'';
       $('#cn').innerHTML=C.fundNote(p.job,num(p.r.edu),num(p.r.redu))+C.about(p.job,when)+(x.capped&&x.gross?'<p class="note">השכר הקובע גבוה מהתקרה שבצו, ולכן הפנסיה חושבה עד התקרה. חוזה יכול לקבוע הפרשה על כל השכר.</p>':'')+(when===C.NEXT?C.LATER.replace(/<\/b>.*<\/p>/,'</b> לכן גם עלות השכר לא מוצגת.</p>'):C.periodNote(when,today))+`<p class="note">מס הכנסה לא מחושב כאן. ביטוח לאומי: ${C.cite('btl')}, למי שזה מקום העבודה היחיד שלו.</p>`;
       const R=staff().map(s=>[s,contrib(s,num,when)]),k=[x=>x.gross,x=>plus(x.pen,x.edu),x=>plus(x.ni,x.health),x=>plus(x.rpen,x.sev,x.redu),x=>x.rni,x=>x.cost],td=v=>`<td class="n">${money(v)}</td>`;
       $('#ct').innerHTML=R.map(([s,x])=>`<tr class="${s===p?'ch':''}"><td>${esc(s.name)}</td><td>${esc((C.JOBS.find(j=>j.id===s.job)||{name:'לא נבחר'}).name)}</td>${k.map(g=>td(g(x))).join('')}</tr>`).join('');
       $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(plus(...R.map(x=>g(x[1]))))).join('')}</tr>`};
-    bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});const y=$('#py');if(y)y.onchange=()=>{when=y.value;calc()};calc()},
+    bind(p,d=>{if(d.r)asked=false;if(d.k==='job'){const r=C.rates(p.job,C.picked(job,p.r,num));job=p.job;if(r)put(r,C.FIELDS)}calc()});
+    /* another percent: the card changes only when one was typed */
+    $('#pc').onchange=e=>{const v=e.target.value;if(!v)return;asked=v===C.MID;if(asked){$('#pc1').value='';calc();$('#pc1').focus();return}put(C.rates(p.job,v),['pen']);touch();calc()};
+    $('#pc1').onchange=e=>{const v=num(e.target.value);if(!C.inPick(v)){toast('ממלאים אחוז בין 6 ל-7');return}asked=false;put(C.rates(p.job,String(v)),['pen']);touch();calc()};const y=$('#py');if(y)y.onchange=()=>{when=y.value;calc()};calc()},
 
   notice(){if(none())return;const p=person();if(mine!==p.id){mine=p.id;skip=new Set();hand=[]}
     B().innerHTML=`<div class="seg noprint" role="group" aria-label="סוג ההודעה"><button type="button" data-nk="first" class="${kind==='first'?'on':''}" aria-pressed="${kind==='first'}">תחילת עבודה</button><button type="button" data-nk="change" class="${kind==='change'?'on':''}" aria-pressed="${kind==='change'}">שינוי בתנאים</button></div><div class="sec" id="nk"></div>`;
