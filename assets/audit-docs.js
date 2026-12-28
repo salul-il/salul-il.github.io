@@ -3,11 +3,11 @@
    and from the official procedure, with a link and the date it was read. No scoring rules here: they are on the server. */
 (function(){
 "use strict";
-const BASE='https://meyda.education.gov.il/files/PortalBaaluyot/POB/finance/',CHECKED='24.12.2026';
+const BASE='https://meyda.education.gov.il/files/PortalBaaluyot/POB/finance/',CHECKED='28.12.2026';
 const PAGE='https://pob.education.gov.il/institutions/main-licensing/financial-audit/';
 const PROC='https://meyda.education.gov.il/files/MinhalRishuyBakaraAchifa/minhal/nohalaitanot.pdf';
 /* who prepares: org, cpa (accountant), gov (an authority). sign: who signs it, apart from the bottom of each page.
-   both: Excel and PDF. exp: has an expiry date. mem: holds personal rows or bank details, so the file is never kept.
+   both: Excel and PDF. excel: Excel only. exp: has an expiry date. mem: holds personal rows or bank details, so the file is never kept.
    years: every one of them must be covered. only: kinds of corporation that need it. */
 const NEW='אם הגוף הוקם אחרי השנה הזאת, מצרפים הצהרה על כך.';
 const DOCS={
@@ -15,6 +15,7 @@ const DOCS={
   undertake:{name:'כתב התחייבות של מנהלי הבעלות',annex:'ב',by:'org',sign:['כל מורשי החתימה','אישור עו״ד או רו״ח'],mem:true,rule:'חייבים לחתום כל מורשי החתימה, ולא רק חלק מהם.'},
   declare:{name:'הצהרת שכר והפרשות וחוות דעת רו״ח',annex:'ג',by:'cpa',sign:['מורשי חתימה','אימות עו״ד','רו״ח'],mem:true,years:[2023,2024,2025],rule:'שלושה חלקים: ההצהרה, חוות דעת רו״ח על ההצהרה, וחוות דעת רו״ח נפרדת בדבר איתנות פיננסית (עסק חי). '+NEW},
   register:{name:'תעודת רישום של העמותה או החברה',by:'gov'},
+  bylaws:{name:'תקנון של העמותה או החברה',by:'org'},
   proper:{name:'אישור ניהול תקין',by:'gov',exp:true,only:['amuta','chalatz','hekdesh'],rule:'גוף שפועל פחות משנתיים מצרף אישור חלופי מרשם התאגידים.'},
   vat:{name:'אישור על מעמד הגוף במע״מ',by:'gov',rule:'מלכ״ר או עוסק מורשה.'},
   withhold:{name:'אישור ניכוי מס במקור',by:'gov',exp:true},
@@ -31,6 +32,7 @@ const DOCS={
   use:{name:'התחייבות לאופן השימוש בכספי המשרד',annex:'ט',by:'org',sign:['מורשי חתימה','אימות עו״ד'],mem:true},
   funds:{name:'דוח מיוחד: תשלומים לקופות וקרנות',annex:'י',by:'cpa',sign:['רו״ח, על כל עמוד'],both:true,years:[2024,2025],mem:true,rule:'הפרשות מעביד בלבד. העובדים באותו סדר כמו בטופס 126 חלק ב׳ של אותה שנה.'},
   f126:{name:'טופס 126, חלקים א׳ וב׳',by:'cpa',both:true,years:[2024,2025],mem:true,rule:'גוף שלא פעל בשנה מסוימת מצהיר על כך.'},
+  f126x:{name:'טופס 126, חלקים א׳ וב׳, עם פירוט חודשי של חל״ת לכל עובד',by:'cpa',excel:true,mem:true,rule:'קובץ נפרד מטופס 126 הרגיל. חל״ת היא חופשה ללא תשלום. ברשימה לא כתוב לאילו שנים. סביר שמדובר בשנים 2024 ו-2025, כמו בטופס הרגיל, וכדאי לוודא במוקד.'},
   invest:{name:'תקציב השקעות תשפ״ח ומקורות המימון',by:'org',sign:['מורשי חתימה']},
   current:{name:'תקציב שוטף תשפ״ז',by:'org',sign:['מורשי חתימה'],rule:'בעלות שפותחת מוסד ראשון מגישה תקציב לשנה הראשונה.'},
   guarantee:{name:'ערבות בנקאית',by:'org',rule:'לפי נוהל הערבות הבנקאית מיום 12.11.2024.'},
@@ -59,10 +61,15 @@ const DOCS={
 };
 const HEAD=['details','undertake','declare'],GOV=['proper','vat','withhold','books'],CPA=['sector','top5','related','transfer'],REST=['use','funds','f126'],OPT=['fin26','verbal26'];
 const FIN=['employees','fin24','fin25','verbal25'],OLD=[...HEAD,...GOV,...FIN,...CPA,...REST];
+/* an ownership that already works: the list of the submission screen, as the owner of this system gave it on 28.12.2026. It has three
+   documents that the instructions do not mention, and its own numbers: two of them appear twice.
+   held: documents that are there from the time the ownership was new. They are not missing, and are given again only after a change */
+const SCREEN=['register','bylaws','details','f126x',...OLD.slice(1)],ASIS='בבעלות ותיקה המסמך בדרך כלל כבר תקין במערכת ההגשה, ומגישים אותו שוב רק אם חל בו שינוי.';
+const NOS={...Object.fromEntries([...OLD,...OPT].map((id,i)=>[id,i+1])),register:3,bylaws:'',f126x:1};
 const type=(file,name,due,early,docs,more)=>({name,url:BASE+file+'-tashpach.docx',due,early,docs,opt:OPT,...more});
 const TYPES={
-  old:type('baalutvatika','בעלות ותיקה, מוכר שאינו רשמי','2026-12-31','',OLD),
-  oldunique:type('baalutvatikaunique','בעלות ותיקה, תרבותי ייחודי או פטור','2026-12-31','',OLD,{annex:{f126:'יא'},hours:true,rules:{undertake:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',declare:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',employees:'בטבלה שבנספח יש עמודה של שעות העסקה שבועיות, ובהנחיות כתוב אחוז משרה. כדאי לכלול את שתיהן.'}}),
+  old:type('baalutvatika','בעלות ותיקה, מוכר שאינו רשמי','2026-12-31','',SCREEN,{nos:NOS,annex:{f126:'יא',f126x:'יא'},heads:{register:'מסמכי בעלות',details:'מסמכי בדיקת איתנות פיננסית'},rules:{register:ASIS,bylaws:ASIS},held:['register','bylaws'],note:'תעודת הרישום, התקנון וקובץ 126 עם החל״ת, וגם הסדר והמספרים, הם לפי רשימת המסמכים להגשה מ-28.12.2026. שלושת המסמכים האלה לא מופיעים בקובץ ההנחיות.'}),
+  oldunique:type('baalutvatikaunique','בעלות ותיקה, תרבותי ייחודי או פטור','2026-12-31','',OLD,{annex:{f126:'יא'},hours:true,rules:{undertake:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',declare:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',use:'הנוסח כאן שונה מזה של מוכר שאינו רשמי, ולכן חותמים רק על הטופס מהקובץ של תרבותי ייחודי ופטור.',employees:'בטבלה שבנספח יש עמודה של שעות העסקה שבועיות, ובהנחיות כתוב אחוז משרה. כדאי לכלול את שתיהן.'}}),
   new:type('newbaalut','בעלות חדשה, מוכר שאינו רשמי','2027-03-31','2027-02-26',[...OLD,'tb26','guarantee']),
   newpetor:type('newpetor','בעלות חדשה, מוסד פטור','2027-03-31','2027-02-26',[...HEAD,...GOV,...FIN,'tb26',...CPA,...REST,'guarantee']),
   newunique:type('baalutunique','בעלות חדשה, תרבותי ייחודי','2027-05-07','2027-04-30',[...HEAD,...GOV,...FIN,'tb26',...CPA,...REST,'guarantee']),
@@ -77,15 +84,17 @@ const RULES=['ההגשה היא במערכת הממוחשבת של משרד הח
 /* ---------- which document a file is ---------- */
 const flat=s=>String(s??'').replace(/[\u200c-\u200f\u202a-\u202e]/g,'').replace(/["'״׳”“’‘`]/g,'').replace(/[_\-–.,()]+/g,' ').replace(/\s+/g,' ').trim();
 const W=(s)=>new RegExp('(^|[^א-ת])[והלב]?(?:'+s+')(?![א-ת])');
+/* unpaid leave, and not the end of the word for a beginning (of work), which is in most lists of employees */
+const HALAT='(?<![א-ת])[והלב]?חלת(?![א-ת])',LEAVE=new RegExp(HALAT+'|ללא תשלום');
 /* from the most specific to the least. y: the year is part of the name of the document */
 const NAMES=[
-  ['f126',/(^|\D)126(\D|$)/],['v102',/(^|\D)102(\D|$)/],['funds',/קופות וקרנות|לקופות|קרנות|קופות גמל/],
+  ['f126x',new RegExp(`126.*(${HALAT}|ללא תשלום)|(${HALAT}|ללא תשלום).*126|פי?רוט.*${HALAT}|${HALAT}.*חודש`)],['f126',/(^|\D)126(\D|$)/],['v102',/(^|\D)102(\D|$)/],['funds',/קופות וקרנות|לקופות|קרנות|קופות גמל/],
   ['employees',/רשימת (כל )?ה?(עובדים|מועסקים)/],['cost',/עלות (ה)?(שכר|עבודה|העסקה|מעביד)|עלויות שכר/],['scope',/נתוני (ה)?משרה|היקפי משרה/],
   ['register',/תעודת (ה)?(רישום|התאגדות)/],['proper',/ניהול תקין/],['withhold',/ניכוי (ה)?מס|ניכוי במקור|ניכוי מס/],['books',/ניהול (ה)?(ספרים|פנקסים|פנקסי)/],['vat',W('מעמ|מלכר|עוסק מורשה')],
   ['details',/תיאור מילולי|פרטי (ה)?(בעלות|גוף)|פרטים לגבי/],['verbal',/מילולי/],['use',/שימוש בכספ/],['transfer',/העבר(ת|ות) (ה)?כספ/],['undertake',/כתב (ה)?התחייבות/],
   ['declare',/הצהר.*(שכר|הפרשות)|תשלום שכר/],['sector',/מגזר/],['top5',/חמשת|הנהלה וכלליות|מקבלי (ה)?שכר/],['related',/צדדים קשורים|צד קשור/],
   ['guarantee',W('ערבות')],['invest',/תקציב (ה)?השקעות/],['current',/תקציב שוטף/],['budget',/תקציב/],['forecast',/תזרים/],['lease',W('שכירות')],['balances',/אישור.? יתר/],['bank',/דפי (ה)?(בנק|חשבון)/],
-  ['pupils',W('תלמידים')],['gifts',W('תרומות|תרומה')],['tb',/מאזן( ה)? ?בוחן|בוחן/],['fin',/דוח(ות)?( ה)? ?כספי|מבוקר|כספיים/]
+  ['pupils',W('תלמידים')],['gifts',W('תרומות|תרומה')],['tb',/מאזן( ה)? ?בוחן|בוחן/],['fin',/דוח(ות)?( ה)? ?כספי|מבוקר|כספיים/],['bylaws',W('תקנון')]
 ];
 const years=s=>[...new Set((String(s).match(/(?<!\d)20[23]\d(?!\d)/g)||[]).map(Number))].sort();
 /* the general names, for one kind of audit */
@@ -96,6 +105,7 @@ function settle(k,ids,ys){
   if(k==='tb')return has('tb26')||has('tbnow')||k;
   if(k==='cost')return has('cost3')||'cost';
   if(k==='employees'&&!ids.includes(k))return has('planned');
+  if(k==='f126x')return has(k)||has('f126');
   return k==='scope'?k:has(k)}
 /* returns {docs, how}. The name of the file comes first, then the letter of the annex, the number in front, and the text. */
 function identify(typeId,fileName,text){
@@ -103,13 +113,15 @@ function identify(typeId,fileName,text){
   const find=(s,y)=>{for(const [k,re] of NAMES)if(re.test(s)){const d=settle(k,ids,y);if(d)return d==='withhold'&&/ניהול (ה)?(ספרים|פנקס)/.test(s)&&ids.includes('books')?['withhold','books']:[d]}return null};
   let d=find(n,ys);if(d)return {docs:d,how:'name'};
   const a=n.match(/(?:^| )נספח (יא|[א-י])(?= |$)/);
-  if(a){const id=ids.find(i=>annex(t,i)===a[1]);if(id)return {docs:[id],how:'annex'}}
-  const lead=n.match(/^(\d{1,2})(?=\D|$)/);if(lead&&t.docs[+lead[1]-1]&&!/\d{1,2} \d{1,2} (20)?\d\d/.test(n))return {docs:[t.docs[+lead[1]-1]],how:'number'};
+  if(a){const id=ids.filter(i=>annex(t,i)===a[1]).pop();if(id)return {docs:[id],how:'annex'}}
+  const lead=n.match(/^(\d{1,2})(?=\D|$)/);const at=lead&&ids.filter(i=>i!=='f126x'&&no(t,i)===+lead[1]).pop();if(at&&!/\d{1,2} \d{1,2} (20)?\d\d/.test(n))return {docs:[at],how:'number'};
   /* the title of a document is near its beginning. A trial balance also holds words that are titles of other documents */
   for(const n of [200,1500]){const top=flat(String(text||'').slice(0,n));if(top&&(d=find(top,years(top))))return {docs:d,how:'text'}}
   return {docs:[],how:''}}
 /* what to say about a document: the common rule, and what is different for this type */
 const rule=(t,id)=>[DOCS[id].rule,t.rules&&t.rules[id]].filter(Boolean).join(' ');
 const annex=(t,id)=>(t.annex&&t.annex[id])||(DOCS[id].annex||'');
-window.MOSDIT_AUDIT=Object.freeze({DOCS,TYPES,KINDS,RULES,PAGE,PROC,CHECKED,annex,rule,identify,years,flat});
+/* the number of a document in the list of the ministry. '' when it has none */
+const no=(t,id)=>t.nos?t.nos[id]:t.docs.indexOf(id)+1||'';
+window.MOSDIT_AUDIT=Object.freeze({DOCS,TYPES,KINDS,RULES,PAGE,PROC,CHECKED,annex,rule,no,identify,years,flat,LEAVE});
 })();
