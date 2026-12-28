@@ -64,15 +64,15 @@ const note=t=>{const s=stOf(t);return [s==='done'?'בוצע':s==='wait'?'מחכ�
 let jump=()=>{};
 /* more tabs than the row can hold: the open one is always in sight, with a little of the next */
 const inSight=t=>{const bar=t.parentNode,b=t.getBoundingClientRect(),r=bar.getBoundingClientRect();if(b.left<r.left+28)bar.scrollLeft-=r.left+28-b.left;else if(b.right>r.right-28)bar.scrollLeft+=b.right-r.right+28};
-function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1,want=-1,late=0,still=0,hand=false;
+function tabs(w,cur,keep){const s=w.querySelector('.wswipe'),B=[...w.querySelectorAll('[role=tab]')],P=B.map(b=>w.querySelector('#'+b.getAttribute('aria-controls')));let timer=0,width=-1,want=-1,late=0,still=0,hand=false,from=0;
   const mark=i=>{cur=i;keep(i);B.forEach((b,j)=>{b.setAttribute('aria-selected',j===i);b.tabIndex=j===i?0:-1;const p=P[j];p.inert=j!==i;p.classList.toggle('on',j===i);p.setAttribute('role','tabpanel')});inSight(B[i])};
   /* right to left: the first list is at 0, and the next ones are at negative places */
   /* want: the list that a press is scrolling to. The end of the scroll before it may be told only now, with the old place, and the
-     browser may then not tell of the new end: so until the strip is there the press decides. A finger takes over at once */
+     browser may then not tell of the new end: so until the strip is there the press decides, and a strip that is still on its way (a busy computer) is moved there at once. One that went past it was moved by something else, and then the place decides. A finger takes over at once */
   const free=()=>{want=-1;clearTimeout(late)};
-  const go=(i,now)=>{free();hand=false;want=i;mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
-  const rest=()=>{if(!s.isConnected||!s.clientWidth)return;const i=Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/s.clientWidth));
-    if(want>=0&&i!==want){clearTimeout(late);late=setTimeout(()=>{want=-1;rest()},800);return}free();if(i!==cur)mark(i)};
+  const here=()=>Math.min(P.length-1,Math.round(Math.abs(s.scrollLeft)/(s.clientWidth||1))),go=(i,now)=>{free();hand=false;from=here();want=i;mark(i);s.scrollTo({left:-i*s.clientWidth,behavior:now||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})};
+  const rest=()=>{if(!s.isConnected||!s.clientWidth)return;const i=here();
+    if(want>=0&&i!==want){clearTimeout(late);late=setTimeout(()=>{if(!s.isConnected||!s.clientWidth)return;const at=here();if(at>=Math.min(from,want)&&at<=Math.max(from,want))go(want,true);free();rest()},800);return}free();if(i!==cur)mark(i)};
   for(const e of ['pointerdown','wheel'])s.addEventListener(e,()=>{hand=true;free()},{passive:true});
   /* the browser itself may move the strip, for example when it takes a picture of the whole page: between two lists it goes back to the open one, and at a whole list the place decides (rest) */
   s.addEventListener('scroll',()=>{clearTimeout(still);still=setTimeout(()=>{const at=Math.abs(s.scrollLeft),w=s.clientWidth;if(!hand&&s.isConnected&&w&&Math.abs(at-Math.round(at/w)*w)>2)go(cur,true)},200)},{passive:true});

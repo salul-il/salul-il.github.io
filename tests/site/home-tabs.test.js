@@ -132,3 +132,13 @@ test('a sign-out while the tab of the messages still asks: nothing of the first 
     who = 'next'; await window.MosditSupport.brief(b, () => {}); [window.Backend, window.MosditLicense] = keep; const t = [a.innerText, b.innerText]; a.remove(); b.remove(); return t; });
   assert.equal(r[0], ''); assert.match(r[1], /of-the-next/); assert.doesNotMatch(r[1], /of-the-first/); await c.close();
 });
+
+test('a press decides also when the strip is slow: the end of the move before it does not open the old list', async () => {
+  const c = await S.context(PHONE), p = await S.signIn(c, await person()); await S.settle(p); await p.waitForTimeout(500);
+  /* a busy computer: the smooth move that the press asked for has not started yet, and the browser tells of the end of an earlier one */
+  await p.evaluate(() => { const s = document.querySelector('.wswipe'), f = s.scrollTo; s.scrollTo = function (o) { if (o.behavior === 'instant') f.call(s, o); }; });
+  await p.evaluate(() => { document.querySelector('[data-box=ext]').click(); document.querySelector('.wswipe').dispatchEvent(new Event('scrollend')); });
+  assert.equal(await open(p), 'ext'); await p.waitForTimeout(1300); assert.equal(await open(p), 'ext', 'the list that was pressed stays open');
+  assert.ok(await p.evaluate(() => Math.abs(document.querySelector('#win-ext').getBoundingClientRect().left - document.querySelector('.wswipe').getBoundingClientRect().left) < 2), 'and it is the one in sight');
+  await S.show(p, 'loan'); await S.show(p, 'dashboard'); assert.equal(await open(p), 'ext'); await c.close();
+});
