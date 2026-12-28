@@ -6,7 +6,7 @@
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CATS=['כוח אדם ושכר','תלמידים ושילוב','כספים ותשלומים','רישוי ובקרה','ניהול תקין'];
-const TYPES={gan:'גני ילדים',yesodi:'יסודי',high:'על יסודי',special:'חינוך מיוחד',amuta:'עמותה או חל״צ'};
+const TYPES={maon:'מעונות יום',gan:'גני ילדים',yesodi:'יסודי',high:'על יסודי',special:'חינוך מיוחד',amuta:'עמותה או חל״צ'};
 const ROLES={owner:'בעלות',manager:'מנהל',office:'מזכירות',finance:'כספים ושכר',maint:'מנהל משק',counselor:'יועצת',teacher:'עובד הוראה'};
 const STATUS={verified:'אומת',partial:'אומת חלקית',unverified:'לא אומת'};
 const PARTS={faq:'שאלות נפוצות',guide:'מדריך שימוש'},GROUPS={deadline:'מועד הגשה או דיווח',vacation:'חופשה'},REPEAT={none:'חד-פעמי',year:'חוזר כל שנה',month:'חוזר כל חודש'};

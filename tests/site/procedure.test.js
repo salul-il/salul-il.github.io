@@ -114,3 +114,11 @@ test('nothing was published: the page says so', async () => {
   await S.server.root.query("update public.site_content set visible=false where key='info:x-steps'"); const c = await S.context(), p = await S.signIn(c, user);
   await S.show(p, 'procedure'); assert.match(await text(p), /עוד אין כאן תהליכים/); S.clean(); await c.close(); await S.server.root.query("update public.site_content set visible=true where key='info:x-steps'");
 });
+
+test('a date of day-care centres is not shown to who chose only kindergartens, and is shown to who chose nothing', async () => {
+  await put('date:x-daycare', 'date', { title: 'מועד של מעונות', from: '2027-02-02', types: ['maon'] });
+  const c = await S.context(), p = await S.signIn(c, single), seen = () => p.getByText('מועד של מעונות').count(), pick = async (k, on) => { await p.locator(`[data-cp="types"][value="${k}"]`).setChecked(on); await S.settle(p); };
+  await S.show(p, 'calendar'); assert.ok(await seen());
+  await pick('gan', true); assert.equal(await seen(), 0); await pick('maon', true); assert.ok(await seen()); await pick('gan', false); await pick('maon', false); assert.ok(await seen());
+  S.clean(); await c.close();
+});
