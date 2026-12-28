@@ -159,9 +159,10 @@ const mark=k=>{let e=document.querySelector('#pmark');if(!e){e=document.createEl
    It is recorded, and blocked, like every other print */
 async function print(what,count,{form=false}={}){const k=await start(what,count||0,'print');if(!k)return false;const t=document.title;ready=k;document.title=what+' '+new Date(k.at||Date.now()).toLocaleDateString('he-IL').replace(/\./g,'-');
   empty=form===true;try{window.print()}finally{ready=null;empty=false;document.title=t}return true}
-/* A table wider than the page would be cut. It is made smaller to fit, and a very wide one also turns the page on its side. */
+/* A table wider than the page would be cut. It is made smaller to fit, and a very wide one also turns the page on its side.
+   The paper has its ordinary cells, so the narrow ones of a laptop (tight) are not measured. */
 const PAGE=690,SIDE=1030;
-function fit(){const T=[...document.querySelectorAll('#main .scroll>table:not(.ttg)')].filter(t=>t.offsetWidth).map(t=>{const s=t.style,o=[s.width,s.minWidth];s.minWidth='0';s.width='min-content';const w=t.offsetWidth;[s.width,s.minWidth]=o;return[t,w]});
+function fit(){const T=[...document.querySelectorAll('#main .scroll>table:not(.ttg)')].filter(t=>t.offsetWidth).map(t=>{const s=t.style,o=[s.width,s.minWidth],k=t.className;t.classList.remove('tight');s.minWidth='0';s.width='min-content';const w=t.offsetWidth;[s.width,s.minWidth]=o;t.className=k;return[t,w]});
   const side=T.some(([,w])=>w>PAGE*1.35);document.body.classList.toggle('pwide',side);
   for(const[t,w]of T){const z=(side?SIDE:PAGE)/w;if(z<1)t.style.setProperty('--pz',Math.max(.4,z).toFixed(3))}}
 const lines=()=>[...document.querySelectorAll('#main tbody tr,#main .hist>li')].filter(x=>x.offsetParent&&!x.closest('#hist,.noprint')).length;

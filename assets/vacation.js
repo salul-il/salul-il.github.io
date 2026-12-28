@@ -237,7 +237,7 @@ function vacation(m,t,H){
       <label class="f">עלות הזנה ליום לתלמיד, לפני מע״מ (₪)<input type="number" min="0" step="any" data-c="meal" value="${esc(C.meal)}"></label>
       <label class="f">מחיר מסלול הסעה לנסיעה, לפני מע״מ (₪)<input type="number" min="0" step="any" data-c="route" value="${esc(C.route)}"></label></div>
       <h2 class="sec">ימי חופשה</h2><p class="note">שבתות וימי חג (ראש השנה, כיפור, סוכות, שמחת תורה, פסח ושבועות) יורדים לבד לפי הלוח העברי. את שאר החופשות, כולל ערבי חג, חול המועד, יום העצמאות וחופשת הקיץ, מוסיפים כאן לפי לוח החופשות של המשרד.</p>
-      <div class="scroll"><table class="rt"><thead><tr><th>חופשה</th><th>מתאריך</th><th>עד תאריך</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="coff"></tbody></table></div>
+      <div class="scroll"><table class="rt tight"><thead><tr><th>חופשה</th><th>מתאריך</th><th>עד תאריך</th><th><span class="vh">פעולות</span></th></tr></thead><tbody id="coff"></tbody></table></div>
       <div class="row"><button class="btn g" type="button" id="cadd">הוספת חופשה</button></div></div>
       <div class="res"><div class="lab">עלות שנתית כולל מע״מ</div><div class="big" id="ctot"></div><dl id="cdl"></dl><div class="row"><button class="btn l" type="button" id="csave">שמור בתיק</button></div><div class="note" id="cwarn" role="status"></div></div></div>
       <div class="sec"><h2>לפי חודש</h2><p class="note">ימי הזנה: א׳ עד ה׳. ימי הסעה: א׳ עד ו׳, שתי נסיעות ביום. המע״מ לפי השיעור שחל בכל חודש.</p><div class="scroll"><table><thead><tr><th>חודש</th><th class="n">ימי הזנה</th><th class="n">ימי הסעה</th><th class="n">מע״מ</th><th class="n">הזנה</th><th class="n">הסעות</th></tr></thead><tbody id="cm"></tbody><tfoot id="cf"></tfoot></table></div></div>`;

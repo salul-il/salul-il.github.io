@@ -49,7 +49,7 @@ function draw(){const b=main()&&main().querySelector('#fdl');if(!b)return;
   const at=document.activeElement&&b.contains(document.activeElement)&&document.activeElement.dataset.fk;
   const ready=L.filter(x=>x.r&&x.k&&!blocked(x)),G=groups(ready.filter(x=>!x.sent)),also=x=>TO[x.k].slice(1).filter(may);
   const row=x=>{const all=Object.keys(window.MosditFileKind.KINDS),first=x.r?x.r.list:[],order=[...first,...all.filter(k=>!first.includes(k))],more=x.k&&!blocked(x)?also(x):[];
-    return `<li class="panel sec" data-id="${x.id}"><p><b><bdi>${esc(x.name)}</bdi></b> <button class="link" type="button" data-x="${x.id}" aria-label="הסרת הקובץ ${esc(x.name)} מהרשימה">הסרה</button></p><p>${state(x)}</p>
+    return `<li class="panel sec" data-id="${x.id}"><p><b><bdi>${esc(x.name)}</bdi></b> <button class="link" type="button" data-x="${x.id}" aria-label="הסרה: הקובץ ${esc(x.name)}">הסרה</button></p><p>${state(x)}</p>
       ${x.r&&!x.r.none?`${x.r.stop&&x.k===x.r.list[0]?`<p class="warnline">${esc(x.r.stop)}</p>`:''}<label class="f">מה יש בקובץ<select data-fk="${x.id}"><option value="">${x.r.sure?'לא ידוע':'בחרו מה יש בקובץ'}</option>${order.map(k=>`<option value="${k}" ${k===x.k?'selected':''}>${esc(kindName(k))}</option>`).join('')}</select></label>
       ${x.sent?`<p class="note">הועבר למסך „${esc(x.sent)}”. <button class="link" type="button" data-again="${x.id}">העברה שוב</button></p>`:''}${more.map(t=>`<button class="link" type="button" data-to="${x.id}.${TO[x.k].indexOf(t)}">פתיחה במקום זאת ב„${esc(t.name)}”</button>`).join(' ')}`:''}</li>`};
   b.innerHTML=(G.length?`<div class="panel sec"><h2>מה עושים עם הקבצים</h2>${G.map((g,i)=>{const names=g.files.map(z=>`<bdi>${esc(z.x.name)}</bdi>`).join(', ');

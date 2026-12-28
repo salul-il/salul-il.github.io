@@ -55,7 +55,7 @@ async function page(m,t,H){
       ${objs(c.docs).length?`<h3>מה מצרפים</h3><ul class="vlist">${objs(c.docs).map(i=>`<li><b>${esc(i.t)}</b>${i.more?': '+esc(i.more):''}${list(i.src).length?'. '+src(i.src):''}</li>`).join('')}</ul>`:''}${c.note?`<p class="unote">${esc(c.note)}</p>`:''}`};
   /* all the institutions of the chosen body. An institution that was chosen at the top has its own list, and no table */
   const group=once||/^i:/.test(body)?[]:Sc.insts().filter(i=>!body||i.amuta===body.slice(2)),many=group.length>1,nameOf=i=>i.name?`${i.name} (${i.code})`:Sc.label({inst:i.code});
-  const rowOf=i=>{const M=marks(keyOf('i:'+i.code)),n=esc(nameOf(i)),open=`<td><button class="btn g" type="button" data-po="${esc(i.code)}" aria-label="פתיחת הרשימה: ${n}">פתיחה</button></td></tr>`,s=pick&&stepsOf(f).find(t=>t.id===pick);
+  const rowOf=i=>{const M=marks(keyOf('i:'+i.code)),n=esc(nameOf(i)),open=`<td><button class="btn g" type="button" data-po="${esc(i.code)}" aria-label="פתיחה: הרשימה של ${n}">פתיחה</button></td></tr>`,s=pick&&stepsOf(f).find(t=>t.id===pick);
     if(s){const v=M[s.id],due=dueOf(s),[cls,txt]=due&&!v?left(due.at,today):['',''];
       return `<tr data-pi="${esc(i.code)}"><td>${v==='-'?n:`<label class="check"><input type="checkbox" data-pa="${esc(i.code)}" ${v?'checked':''}><span>${n}</span></label>`}</td><td>${v==='-'?'<span class="pill">לא נוגע לנו</span>':v?`<span class="pill on">סומן ב-${show(v)}</span>`:due?`<span class="pill ${cls}">${txt}</span>`:'<span class="pill">פתוח</span>'}</td>${open}`}
     const c=count(f,M,today);
