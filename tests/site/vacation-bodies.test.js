@@ -1,7 +1,7 @@
 /* The vacation plan that is kept in the browser: one for each institution (M-007), and a table of all of them. Invented data.
    The plan of an older version has no body: it stays whole, and gets one only when the person assigns it. */
 'use strict';
-const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js');
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), H = require('./harness.js'), { PASSWORD } = require('./supabase-stub.js');
 const A = 'i:111111', B = 'i:222222', own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' };
 const OLD = { rate: '100', types: [{ name: 'רגשי', n: '2' }], vacs: [{ name: 'חופשה ישנה', from: '2026-11-01', to: '2026-11-03', off: '', ent: '', hours: [{ basic: '10' }], inst: {} }] };
 let S, C, p, all;
@@ -80,4 +80,13 @@ test('one institution: the same note as before and no table', async () => {
   await S.show(q, 'vacation'); assert.equal(await q.locator('#vinst *').count(), 0); await type(q, 'קיץ', '12'); await keep(q);
   assert.equal((await note('vacation-plan', null, q)).vacs[0].name, 'קיץ'); assert.equal(await note('vacation-bodies', null, q), null); assert.equal(await q.innerText('#vkept'), '');
   await fresh(q); await q.click('#vload'); await toast(q, /נפתח/); assert.equal(await q.inputValue('[data-v="0"][data-k=name]'), 'קיץ'); await c.close();
+});
+
+test('a plan whose saving is still waiting when another user signs in is not kept for the other user', async () => {
+  const c = await S.context({ realClock: true }), two = { modules: all, max_institutions: 3, institutions: [{ code: '111111', name: 'מוסד ראשון', ...own }, { code: '222222', name: 'מוסד שני', ...own }] };
+  const q = await S.signIn(c, await S.server.addUser(two)), next = await S.server.addUser(two); await S.show(q, 'vacation'); await S.settle(q); await type(q, 'של הראשון', '5'); await q.selectOption('#vinst select', '111111');
+  await q.evaluate(() => { const L = window.LocalFiles, f = L.get; let n = 0; const g = new Promise(r => { window.go = r; }); L.get = async (...x) => { const v = await f.apply(L, x); if (JSON.stringify(x).includes('vacation-bodies') && !n++) { window.held = true; await g; } return v; }; });
+  await q.click('#vkeep'); await q.waitForFunction(() => window.held); await q.evaluate(() => document.querySelector('#logout').click()); await q.waitForSelector('#v-login:not([hidden])');
+  await q.fill('#li-email', next.email); await q.fill('#li-pass', PASSWORD); await q.click('#v-login button[type=submit]'); await q.waitForSelector('#app:not([hidden])'); await q.waitForSelector('#main h1'); await S.loaded(q);
+  await q.evaluate(() => window.go()); await q.waitForTimeout(400); assert.deepEqual(await bodies(q), []); assert.doesNotMatch(await q.innerText('#toast'), /מוסד ראשון/); await c.close();
 });

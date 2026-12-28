@@ -58,11 +58,12 @@ const isPlan=p=>!!p&&typeof p==='object'&&Array.isArray(p.types)&&p.types.every(
 /* what is on the screen and what was kept, in one form that can be compared */
 const bare=p=>JSON.parse(JSON.stringify({rate:String(p.rate??''),types:p.types.map(x=>({name:String(x.name??''),n:x.n??''})),
   vacs:p.vacs.map(v=>({...newVac(0),...v,name:String(v.name??''),from:String(v.from??''),to:String(v.to??''),inst:v.inst||{}}))}));
-async function kept(){const u=await Backend.uid(),a=await LocalFiles.getNote(u,NOTE),b=await LocalFiles.getNote(u,NOTES),B=window.MosditScope.bodyOf;
+/* u: whoever pressed. It is asked once, at the start, so that a slow answer never writes to the next user of this browser */
+async function kept(u){u=u||await Backend.uid();const a=await LocalFiles.getNote(u,NOTE),b=await LocalFiles.getNote(u,NOTES),B=window.MosditScope.bodyOf;
   return (isPlan(a)?[bare(a)]:[]).concat((b&&Array.isArray(b.list)?b.list:[]).filter(isPlan).map(p=>({...window.MosditScope.kept(p),...bare(p)})).filter(B))}
 /* writes the plan of one body, or takes it away when p is null. The others are read again just before, so another window is not undone */
-async function keep(key,p){const u=await Backend.uid(),B=window.MosditScope.bodyOf;if(!key)return p?LocalFiles.setNote(u,NOTE,p):LocalFiles.delNote(u,NOTE);
-  const L=(await kept()).filter(x=>B(x)&&B(x)!==key);if(p)L.push(p);return L.length?LocalFiles.setNote(u,NOTES,{list:L}):LocalFiles.delNote(u,NOTES)}
+async function keep(key,p,u){u=u||await Backend.uid();const B=window.MosditScope.bodyOf;if(!key)return p?LocalFiles.setNote(u,NOTE,p):LocalFiles.delNote(u,NOTE);
+  const L=(await kept(u)).filter(x=>B(x)&&B(x)!==key);if(p)L.push(p);return L.length?LocalFiles.setNote(u,NOTES,{list:L}):LocalFiles.delNote(u,NOTES)}
 const newVac=n=>({name:'',from:'',to:'',off:'',ent:'',hours:Array.from({length:n},()=>({})),inst:{}});
 const newWorker=()=>({name:'',id:'',role:'general',hours:'',end:''}); // end: the hour the long day ended, only for frameworks that report it
 
@@ -144,10 +145,10 @@ function vacation(m,t,H){
     const nameOf=x=>Sc.label(Sc.kept(x))||(many?'ללא שיוך':'תכנון שמור'),failed=()=>toast('הדפדפן לא מאפשר שמירה, או שמה ששמור בו לא נקרא. דבר לא נמחק');
     const size=x=>x.vacs.reduce((n,v)=>n+planOne(v,x.types,0,num).total,0),busy=f=>async(...a)=>{if(b.dataset.busy)return;b.dataset.busy='1';try{await f(...a)}catch(e){failed()}finally{delete b.dataset.busy}};
     const count=n=>n===1?'חופשה אחת':n+' חופשות';
-    q('#vkeep').onclick=busy(async()=>{const g=need();if(!g)return;const to=many?Sc.kept(g):{},key=Sc.bodyOf(to),p=now(),j=JSON.stringify(p),old=(await kept()).find(x=>Sc.bodyOf(x)===key),oj=old&&JSON.stringify(bare(old));
+    q('#vkeep').onclick=busy(async()=>{const g=need();if(!g)return;const u=await Backend.uid(),to=many?Sc.kept(g):{},key=Sc.bodyOf(to),p=now(),j=JSON.stringify(p),old=(await kept(u)).find(x=>Sc.bodyOf(x)===key),oj=old&&JSON.stringify(bare(old));
       /* a plan that was not opened here, or that another window changed: it is replaced only after a question */
       if(old&&oj!==j&&oj!==S.was[key]&&!await MosditBookCheck.replace('להחליף את התכנון השמור?',`${many?nameOf(old)+': כבר':'כבר'} שמור תכנון של ${count(old.vacs.length)}, ${nf.format(size(old))} שעות. מה שעל המסך יחליף אותו.`,undefined,'ביטול'))return;
-      await keep(key,{...to,...p});S.was[key]=S.last=j;if(j===said())MosditDrafts.saved(t.id);toast('התכנון נשמר בדפדפן הזה'+(key?': '+nameOf(to):''));if(b.isConnected)await list()});
+      await keep(key,{...to,...p},u);if(await Backend.uid().catch(()=>null)!==u)return;S.was[key]=S.last=j;if(j===said())MosditDrafts.saved(t.id);toast('התכנון נשמר בדפדפן הזה'+(key?': '+nameOf(to):''));if(b.isConnected)await list()});
     const open=async x=>{if(said()!==S.last&&!await MosditBookCheck.replace('לפתוח את התכנון השמור?','מה שהוקלד בתכנון שעל המסך ועוד לא נשמר יוחלף.','לפתוח','ביטול'))return;if(!b.isConnected)return;
       const p=bare(x),key=Sc.bodyOf(x);S.rate=p.rate;S.types=p.types;S.vacs=p.vacs;S.rv=0;S.was[key]=S.last=said();
       where.use(x.inst);if(many&&key&&Sc.bodyOf(Sc.kept(where.tag()||{}))!==key)Sc.choose(key);   // the top bar shows another one
@@ -165,9 +166,9 @@ function vacation(m,t,H){
       box.querySelectorAll('[data-kopen]').forEach(e=>e.onclick=busy(()=>open(R[e.dataset.kopen].x)));
       box.querySelectorAll('[data-kdel]').forEach(e=>e.onclick=busy(async()=>{const key=Sc.bodyOf(R[e.dataset.kdel].x);if(S.last===JSON.stringify(bare(R[e.dataset.kdel].x)))S.last='';await keep(key,null);delete S.was[key];await list();box.focus({preventScroll:true});toast('התכנון נמחק מהדפדפן')}));
       /* a plan from before there was one for each body: the user says whose it is */
-      const f=R.find(r=>!Sc.bodyOf(r.x));if(f)Sc.own(box,()=>f.x,busy(async()=>{const key=Sc.bodyOf(f.x);if(!key)return list();
-        if((await kept()).some(x=>Sc.bodyOf(x)===key)){toast('ל'+nameOf(f.x)+' כבר שמור תכנון. כדי להחליף אותו, פותחים את התכנון שללא שיוך ושומרים אותו למוסד');return list()}
-        await keep(key,f.x);await keep('',null);toast('התכנון שויך: '+nameOf(f.x));await list();box.focus({preventScroll:true})}))}
+      const f=R.find(r=>!Sc.bodyOf(r.x));if(f)Sc.own(box,()=>f.x,busy(async()=>{const key=Sc.bodyOf(f.x),u=await Backend.uid();if(!key)return list();
+        if((await kept(u)).some(x=>Sc.bodyOf(x)===key)){toast('ל'+nameOf(f.x)+' כבר שמור תכנון. כדי להחליף אותו, פותחים את התכנון שללא שיוך ושומרים אותו למוסד');return list()}
+        await keep(key,f.x,u);await keep('',null,u);toast('התכנון שויך: '+nameOf(f.x));await list();box.focus({preventScroll:true})}))}
     list().catch(()=>{});
     draw();
   }
