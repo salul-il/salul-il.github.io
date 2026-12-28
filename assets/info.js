@@ -170,8 +170,17 @@ const dateRow=({x,n},day)=>{const d=x.data,a=n?days(day,n.from):0,has=n&&MosditA
   ${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}${d.caution?`<span class="unote">${esc(d.caution)}</span>`:''}${links(d)}${noteOf(x)}</div>
   <div>${n&&a<=WEEK?'<span class="pill st-blocked">קרוב</span> ':''}${d.repeat&&d.repeat!=='none'?`<span class="pill">${esc(REPEAT[d.repeat]||'')}</span> `:''}${state(x)}${farPill(d)}${exposed(x)}</div>
   <div class="uact">${n&&d.group!=='vacation'?has?'<span class="note">במשימות שלי</span>':`<button class="btn g" type="button" data-ca="${esc(x.key)}">הוספה למשימות שלי</button>`:''}${n?MosditReminders.button(calItem(x,n)):''}${tools(x)}</div></li>`};
+/* The kinds of the user's institutions, by the open list of the Ministry of Education. It only adds marks. When one institution did not
+   get an answer nothing is marked, because a mark hides the dates of every other kind. {add: kinds, say: what to tell the user} */
+const myInsts=()=>window.MosditDemo&&MosditDemo.on?[]:MosditScope.insts().filter(i=>/^\d{4,9}$/.test(i.code));
+async function kindsOfMine(L){const R=window.MosditRegistry,r=await R.schools(L.map(i=>i.code)),add=new Set(),miss=[];
+  if([...r.values()].some(v=>v.status==='error'))return {add:[],say:'המאגר של משרד החינוך לא ענה, ולא סומן דבר. אפשר לנסות שוב או לסמן ביד.'};
+  for(const i of L){const k=R.kinds(r.get(i.code));if(!k.length)miss.push(i.name||i.code);k.forEach(x=>add.add(x))}
+  if(!add.size)return {add:[],say:'סוג המוסד לא נמצא במאגר, ולא סומן דבר. מסמנים ביד.'};
+  if(L.some(i=>/^58/.test(i.amuta)))add.add('amuta');
+  return {add:[...add],say:`סומן לפי המאגר של משרד החינוך: ${[...add].map(k=>TYPES[k]).join(', ')}.${miss.length?` לא נמצא סוג ל: ${miss.join(', ')}. אם הסוג שלהם לא מסומן, מסמנים אותו ביד, אחרת המועדים שלו לא יוצגו.`:''}${add.has('amuta')?'':' מי שפועל כעמותה או חל״צ מסמן גם את זה.'} סימון שלא מתאים אפשר להוריד.`}}
 function calendarPage(m){
-  let group='deadline';
+  let group='deadline',said='';
   const draw=()=>{if(!m.isConnected)return;const day=today(),near=upcoming(day),D=of('date');
     const rows=group==='tasks'?[]:near.filter(r=>(r.x.data.group||'deadline')===group),T=group==='vacation'?[]:mine().filter(t=>group==='tasks'||(!t.done&&!/^d-/.test(t.key)));
     const all=rows.map(r=>({at:r.at,h:dateRow(r,day)})).concat(T.map(t=>({at:t.due,h:taskRow(t,day)}))).sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
@@ -179,7 +188,7 @@ function calendarPage(m){
     const past=D.filter(x=>!next(x.data,day)&&fits(x)&&(x.data.group||'deadline')===group).sort((a,b)=>a.data.from<b.data.from?1:-1);
     const picks=(k,o,n)=>`<div role="group" aria-label="${n}"><span class="note">${n}</span><div class="row">${opts(o).map(([v,l])=>`<label class="check"><input type="checkbox" data-cp="${k}" value="${v}" ${pref[k].includes(v)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`;
     /* on a phone the dates come first, and the form and the choice are closed above them */
-    const small=matchMedia('(max-width:640px)').matches,filter=`<details class="panel"${small?' style="margin-top:12px"':''}${pref.types.length||pref.roles.length||small?'':' open'}><summary>מה מוצג לי${small&&!pref.types.length&&!pref.roles.length?': הכול':''}</summary>${picks('types',TYPES,'סוג המוסד')}${picks('roles',ROLES,'התפקיד שלי')}<p class="note">בלי סימון מוצגים כל המועדים, חוץ ממועדים של מעונות יום, שמוצגים רק כשמסמנים „מעונות יום”. הבחירה נשמרת בחשבון שלך.</p></details>`,
+    const small=matchMedia('(max-width:640px)').matches,filter=`<details class="panel"${small?' style="margin-top:12px"':''}${pref.types.length||pref.roles.length||small?'':' open'}><summary>מה מוצג לי${small&&!pref.types.length&&!pref.roles.length?': הכול':''}</summary>${picks('types',TYPES,'סוג המוסד')}${myInsts().length?`<div class="row"><button class="btn g" type="button" id="ckm">סימון לפי המוסדות שלי</button></div><p class="note" id="cks" role="status">${esc(said)||'הסוג נבדק לפי סמל המוסד במאגר הפתוח של משרד החינוך. נשלחים רק סמלי המוסדות.'}</p>`:''}${picks('roles',ROLES,'התפקיד שלי')}<p class="note">בלי סימון מוצגים כל המועדים, חוץ ממועדים של מעונות יום, שמוצגים רק כשמסמנים „מעונות יום”. הבחירה נשמרת בחשבון שלך.</p></details>`,
       add=`${small?'<details class="panel"><summary>הוספת משימה או אירוע</summary>':''}<form class="${small?'':'panel sec '}fl" id="cf" novalidate><label class="f">משימה או אירוע שלי<input id="cn" maxlength="200"></label><label class="f">תאריך<input id="cdt" type="date"></label><label class="f">חזרה<select id="crp"><option value="">לא חוזרת</option>${opts(MosditTasks.REP).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><div class="row"><button class="btn" type="submit">הוספה</button>${admin()?'<button class="btn g" type="button" data-in="date">+ מועד רשמי</button>':''}</div></form>${small?'</details>':''}`,
       tabs=`<div class="seg btabs sec" role="group" aria-label="מה להציג">${[['deadline','מועדים ומשימות'],['vacation','חופשות'],['tasks','רק המשימות שלי']].map(([k,n])=>`<button type="button" data-cg="${k}" aria-pressed="${group===k}">${n}</button>`).join('')}</div>`;
     m.innerHTML=`<h1>מועדים ומשימות</h1>${lead('המועדים של משרד החינוך ושל הרשויות, יחד עם המשימות שלך. מועד שלא אומת מסומן, וכדאי לבדוק אותו במקור.')}
@@ -187,9 +196,14 @@ function calendarPage(m){
     ${months.map(k=>`<div class="sec"><h2>${esc(month(k))}</h2><ul class="ulist">${all.filter(r=>r.at.startsWith(k)).map(r=>r.h).join('')}</ul></div>`).join('')||'<div class="empty">אין מועדים להצגה.</div>'}
     ${past.length?`<details class="sec"><summary>מועדים שעברו (${past.length})</summary><ul class="ulist">${past.map(x=>dateRow({x,n:null},day)).join('')}</ul></details>`:''}`;
     m.querySelectorAll('[data-cg]').forEach(b=>b.onclick=()=>{group=b.dataset.cg;draw()});
-    m.querySelectorAll('[data-cp]').forEach(c=>c.onchange=async()=>{for(const k of ['types','roles'])pref[k]=[...m.querySelectorAll(`[data-cp="${k}"]:checked`)].map(i=>i.value);
+    m.querySelectorAll('[data-cp]').forEach(c=>c.onchange=async()=>{said='';for(const k of ['types','roles'])pref[k]=[...m.querySelectorAll(`[data-cp="${k}"]:checked`)].map(i=>i.value);
       const cp=c.dataset.cp,v=c.value;draw();const d=m.querySelector('[data-cp]').closest('details');d.open=true;const again=m.querySelector(`[data-cp="${cp}"][value="${v}"]`);if(again)again.focus();
       try{await Backend.setPrefs({cal_types:pref.types,cal_roles:pref.roles})}catch(e){fail(e)}});
+    const km=m.querySelector('#ckm');if(km)km.onclick=async()=>{km.disabled=true;const me=run,st=m.querySelector('#cks');st.textContent='בודק…';let r;
+      try{r=await kindsOfMine(myInsts())}catch(e){r={add:[],say:'הבדיקה לא הצליחה, ולא סומן דבר. אפשר לסמן ביד.'}}
+      if(me!==run)return;const add=r.add.filter(k=>!pref.types.includes(k));said=r.say;
+      if(add.length){pref.types=pref.types.concat(add);try{await Backend.setPrefs({cal_types:pref.types,cal_roles:pref.roles})}catch(e){fail(e)}if(me!==run)return}
+      if(!m.isConnected||!m.querySelector('#ckm'))return;draw();const b=m.querySelector('#ckm');b.closest('details').open=true;b.focus();const t=m.querySelector('#cks');t.textContent='';t.textContent=said};
     m.querySelectorAll('[data-ca]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=find(b.dataset.ca),n=next(x.data,day);
       if(await MosditApp.putTask({kind:'task',key:taskKey(x,n),name:x.data.title.slice(0,200),src:'ext',done:false,due:x.data.when?n.to:n.from>=day?n.from:n.to,ts:Date.now()}))toast('נוסף למשימות שלך');draw()});
     m.querySelectorAll('[data-cd]').forEach(b=>b.onclick=async()=>{await MosditApp.delTask(b.dataset.cd);draw()});
