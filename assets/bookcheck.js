@@ -15,16 +15,16 @@ const fail=(c,m)=>window.MosditReaders.fail(c,m),full=r=>r.some(c=>String(c??'')
 const rowsOf=n=>n===1?'שורה אחת':n+' שורות';
 
 /* one question at a time. L: [[value, title, note]] */
-function ask(title,text,L){return new Promise((ok,no)=>{
+function ask(title,text,L,stop='ביטול הקליטה'){return new Promise((ok,no)=>{
   const d=document.createElement('dialog');d.className='sure';d.setAttribute('aria-labelledby','bk-t');d.setAttribute('aria-describedby','bk-d');
-  d.innerHTML=`<h2 id="bk-t">${esc(title)}</h2><p id="bk-d">${esc(text)}</p><div class="bk">${L.map((x,i)=>`<button class="btn g" type="button" data-bk="${i}">${esc(x[1])}${x[2]?`<small>${esc(x[2])}</small>`:''}</button>`).join('')}<button class="link" type="button">ביטול הקליטה</button></div>`;
+  d.innerHTML=`<h2 id="bk-t">${esc(title)}</h2><p id="bk-d">${esc(text)}</p><div class="bk">${L.map((x,i)=>`<button class="btn g" type="button" data-bk="${i}">${esc(x[1])}${x[2]?`<small>${esc(x[2])}</small>`:''}</button>`).join('')}<button class="link" type="button">${stop}</button></div>`;
   let over=false;const end=i=>{if(over)return;over=true;d.close();d.remove();i==null?no(fail('cancel','הקליטה בוטלה. שום דבר מהקובץ לא נכנס.')):ok(L[i][0])};
   d.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>end(+b.dataset.bk));d.querySelector('.link').onclick=()=>end(null);
   d.oncancel=e=>{e.preventDefault();end(null)};d.onclose=()=>end(null);
   document.querySelector('#main').append(d);d.showModal();d.querySelector('button').focus()})}
 
 /* before a file takes the place of what was typed or kept here. True to go on, false when the user cancelled */
-const replace=(title,text,yes='להחליף')=>ask(title,text,[[true,yes]]).catch(e=>{if(e&&e.user)return false;throw e});
+const replace=(title,text,yes='להחליף',stop)=>ask(title,text,[[true,yes]],stop).catch(e=>{if(e&&e.user)return false;throw e});
 
 /* ---------- the order of day and month in dates that are text ---------- */
 const DATE=/^\s*(\d{1,2})([\/.\-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/;
