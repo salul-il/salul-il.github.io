@@ -15,6 +15,8 @@ const SRC={
   ozage:{t:'משרד החינוך, נספח ג׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-c.pdf',d:'נבדק 24.12.2026'},
   midtab:{t:'משרד החינוך, מבנה שבוע העבודה באופק חדש בחט״ב',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/ofek-middle-school-teacher.PDF',d:'נבדק 24.12.2026'},
   limit:{t:'משרד החינוך, נוהל שיבוץ עובדי הוראה תשפ״ז, עמוד 26',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/assigning-procedure-tashpaz.pdf',d:'24.05.2026'},
+  ofekmain:{t:'משרד החינוך, עיקרי הסכם אופק חדש',u:'https://meyda.education.gov.il/files/mosdot/ofek.pdf',d:'21.10.2022'},
+  owners:{t:'משרד החינוך, חוזר לבעלויות תשפ״ז/1, חינוך מיוחד מוכר שאינו רשמי באופק חדש, עמודים 21 ו-22',u:'https://meyda.education.gov.il/files/Sherut/hinohmuhad.pdf',d:'28.06.2026'},
   bagrut:{t:'תקנון שירות עובדי הוראה, סעיף 6.6.4',u:'https://cms.education.gov.il/EducationCMS/Units/Sherut/Takanon/Perek6/Gmul/bagrut.htm',d:'עודכן 12.01.2014'}
 };
 
@@ -91,13 +93,17 @@ const CAPS={none:{name:'ללא רפורמה',scope:1.4},oz:{name:'עוז לתמ�
 /* ---------- role allowances: percent of the combined salary ---------- */
 /* [id, role, Ofek elementary, Ofek middle school, Oz, remark]. A number in "old" was found only in an older or non-official source. */
 const ROLES=[
- ['class','מחנך כיתה',10,10,10,'בעוז לתמורה: 10% או 1,000 ₪, הגבוה מביניהם'],
- ['class1','מחנך כיתה א׳',11.5,null,null,''],
+ ['class','מחנך כיתה',10,10,10,'10% או 1,000 ₪, הגבוה מביניהם'],
+ ['class1','מחנך כיתה א׳',11.5,null,null,'11.5% או 1,000 ₪, הגבוה מביניהם'],
  ['subject','רכז מקצוע',6,8,8,''],
  ['subject9','רכז מקצוע, מתמטיקה או אנגלית',6,8,9,''],
- ['grade','רכז שכבה',6,7,6,'באופק: 6% או 7%, לפי מספר הכיתות בשכבה. בעוז: 6% או 1,100 ₪, הגבוה מביניהם, משלוש כיתות'],
+ /* In Ofek the percent goes by the number of classes and not by the stage of the school. "grade" stays for Oz, and for what was saved before */
+ ['grade','רכז שכבה',null,null,6,'באופק: 7% עד 4 כיתות בשכבה, 6% מעל 4 כיתות, או 1,100 ₪, הגבוה מביניהם. בעוז: 6% או 1,100 ₪, הגבוה מביניהם, משלוש כיתות'],
+ ['grade4','רכז שכבה, עד 4 כיתות בשכבה',7,7,null,'7% או 1,100 ₪, הגבוה מביניהם'],
+ ['grade5','רכז שכבה, יותר מ-4 כיתות בשכבה',6,6,null,'6% או 1,100 ₪, הגבוה מביניהם'],
  ['social','רכז חינוך חברתי',8,10,10,''],
- ['pedag','רכז פדגוגי',8,8,8,''],
+ ['pedag','רכז פדגוגי',8,8,8,'באופק בחינוך מיוחד מוכר שאינו רשמי: 6%'],
+ ['pedagsp','רכז פדגוגי, חינוך מיוחד מוכר שאינו רשמי',6,6,null,''],
  ['ict','רכז תקשוב',6,8,8,'',['el','mid']],
  ['skills','רכז מיומנויות',null,null,6,''],
  ['eval','רכז הערכה ומדידה',6,6,6,'',['oz']],
@@ -114,6 +120,24 @@ const ROLES=[
  ['dep2','סגן מנהל שני ומעלה',20,20,null,''],
  ['young','מנהל חטיבה צעירה',20,null,null,'']
 ].map(r=>({id:r[0],name:r[1],el:r[2],mid:r[3],oz:r[4],note:r[5],old:r[6]||[]}));
+
+/* ---------- school role allowance, from the school year 2026-27: whole units in shekels, and not a percent ---------- */
+/* The principal sets the role. The amount is whole from a third of a job, and does not grow above a full one. The quota of units of the school
+   depends on the number of its classes, which is not known here, so it is not checked */
+SRC.school={t:'משרד החינוך, חוזר לבעלויות תשפ״ז/4, חטיבות עליונות בעוז לתמורה',u:'https://meyda.education.gov.il/files/Sherut/hbdrd.pdf',d:'20.08.2026'};
+SRC.schoolsp={t:'משרד החינוך, חוזר לבעלויות תשפ״ז/7, חינוך מיוחד מוכר שאינו רשמי באופק חדש',u:'https://meyda.education.gov.il/files/sherut/hozrim/tashpaz7.pdf',d:'11.10.2026'};
+const SCHOOL={unit:200,min:2,max:5};
+ROLES.push({id:'school',name:'תפקיד בית ספרי (גמול ביחידות)',el:0,mid:0,oz:0,old:[],units:true,note:'2 עד 5 יחידות שלמות, 200 ₪ לחודש ליחידה. באופק חדש: רק בחינוך מיוחד מוכר שאינו רשמי'});
+/* shekels a month for what was typed, or 0 when it is not a whole number of units in the range */
+const schoolPay=u=>{const s=String(u??'').trim(),n=+s;return /^\d+$/.test(s)&&n>=SCHOOL.min&&n<=SCHOOL.max?n*SCHOOL.unit:0};
+/* what to check about these roles. kind: oz, ofek or none */
+function schoolCheck(roles,kind){const L=(roles||[]).filter(r=>r.id==='school'),w=[];if(!L.length)return w;
+  if(L.some(r=>!schoolPay(r.units)))w.push(`תפקיד בית ספרי: חסר מספר יחידות, ${SCHOOL.min} עד ${SCHOOL.max} יחידות שלמות`);
+  if(kind==='none')w.push('תפקיד בית ספרי: הגמול קיים בעוז לתמורה, ובאופק חדש בחינוך מיוחד. לעובד לא נבחרה רפורמה');
+  if(kind==='oz'&&L.length>1)w.push('תפקיד בית ספרי: בעוז לתמורה תפקיד אחד כזה למורה בשנה');
+  if((roles||[]).some(r=>r.id==='dep2')&&kind==='oz')w.push('תפקיד בית ספרי: בעוז לתמורה סגן מנהל לא זכאי לגמול');
+  if(kind==='ofek'&&roles.filter(r=>!notRole(r)).length>MAXROLES)w.push('שלושה תפקידים שאחד מהם בית ספרי: באופק חדש לא ידוע אם מותר, כי הסעיף בחוזר נקטע באמצע. כדאי לברר במשרד החינוך לפני שמשלמים');
+  return w}
 
 /* How many roles one teacher may hold (SRC.limit): two. A third one needs an approval, which depends on whether it is a mentor's.
    The special-education allowance is not a role. Returns the warnings. */
@@ -151,4 +175,5 @@ const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel=
 const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
 window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,roleLimit,bagrut,groupShare,tables,composition,job,cite,tableSource};
 window.MosditStaff.SRC=SRC; // read by validity.js
+window.MosditStaff.schoolPay=schoolPay;window.MosditStaff.schoolCheck=schoolCheck;
 })();
