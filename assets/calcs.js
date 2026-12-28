@@ -73,38 +73,43 @@ function mitar(m,t,H){
 /* ===================================================================== */
 /* 3. היקף משרה וחריגות                                                   */
 /* ===================================================================== */
-const MAXSCOPE=[['ללא רפורמה',1.4],['עוז',1.25],['אופק יסודי',1.17],['אופק חטיבה',1.17],['מוחרג',0]];
+/* the names are saved with a calculation: do not change them. The limits themselves are in staffrules.js. '' = nothing may be added */
+const REFORM={'ללא רפורמה':'none','עוז':'oz','אופק יסודי':'ofek','אופק חטיבה':'ofek','מוחרג':''};
 function staff(m,t,H){
   const {formState,reopen,esc,num,nf,saveCalc,topicHead,topicHist,toast}=H;const $=s=>m.querySelector(s);
   const TB=(window.MOSDIT_REFORMS||[]).map((x,i)=>({...x,name:x.name+(i===4||i===5?' (אימהות)':'')}));
-  const ref=MAXSCOPE.map(r=>`<option>${esc(r[0])}</option>`).join('');
-  const N=6;
+  const ref=Object.keys(REFORM).map(r=>`<option>${esc(r)}</option>`).join('');
+  const N=6,sc=v=>v.toLocaleString('he-IL',{maximumFractionDigits:4}); // a scope: 1.0305 is 103.05%
   m.innerHTML=topicHead(t)+`<div class="calc"><div class="panel"><h2>שיבוץ קיים לפי מוסד</h2><p class="note">השורה הראשונה היא המוסד שבו רוצים לבדוק כמה עוד אפשר לשבץ. שאר השורות: מוסדות אחרים שבהם המורה כבר מועסק.</p>
-   <div class="scroll"><table class="stf"><thead><tr><th>מוסד</th><th class="n">שעות במוסד</th><th class="n">היקף במוסד</th><th>רפורמה</th><th class="n">בסיס משרה</th></tr></thead><tbody>${Array.from({length:N},(_,i)=>`<tr><td><input data-i="${i}" data-c="n" style="width:6em" aria-label="שם מוסד ${i+1}"></td><td class="n"><input type="number" step="0.01" data-i="${i}" data-c="h" aria-label="שעות ${i+1}"></td><td class="n"><input type="number" step="0.00001" data-i="${i}" data-c="s" aria-label="היקף ${i+1}"></td><td><select data-i="${i}" data-c="r" aria-label="רפורמה ${i+1}">${ref}</select></td><td class="n" data-base="${i}"></td></tr>`).join('')}</tbody><tfoot id="sft"></tfoot></table></div></div>
+   <div class="scroll"><table class="stf"><thead><tr><th>מוסד</th><th class="n">שעות במוסד</th><th class="n">היקף במוסד</th><th>רפורמה</th><th class="n">בסיס משרה</th></tr></thead><tbody>${Array.from({length:N},(_,i)=>`<tr><td><input data-i="${i}" data-c="n" style="width:6em" aria-label="שם מוסד ${i+1}"></td><td class="n"><input type="number" step="0.01" data-i="${i}" data-c="h" aria-label="שעות ${i+1}"></td><td class="n"><input type="number" step="0.00001" data-i="${i}" data-c="s" aria-label="היקף ${i+1}"></td><td><select data-i="${i}" data-c="r" aria-label="רפורמה ${i+1}">${ref}</select></td><td class="n" data-base="${i}"></td></tr>`).join('')}</tbody><tfoot id="sft"></tfoot></table></div>
+   <p class="note">המרבי בלי אישור מיוחד: 140% בלי רפורמה, 131.5% בעוז לתמורה, ו-42 שעות שבועיות כשיש משרה באופק חדש. באופק חדש, בשני מוסדות ומעל 106%, מגישים בקשה. מנהל וסגן ראשון באופק חדש, ומנהל בעוז לתמורה: עד 100%. תוספת אם של 7% בעוז היא מעבר למרבי. מקור: ${MosditStaff.cite('scope')}.</p></div>
    <div class="res"><div class="lab">אפשר עוד לשבץ במוסד הראשון</div><div class="big" id="sbig">—</div><dl id="sdl"></dl><div class="row"><button class="btn l" id="ssv">שמור בתיק</button></div></div></div>
    <div class="sec panel"><h2>הרכב משרה לפי טבלת רפורמה</h2><div class="fl"><label class="f">טבלה<select id="tb">${TB.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">שעות פרונטליות<input id="fh" type="number" step="0.01" inputmode="decimal"></label></div>
    <div class="scroll" style="margin-top:14px"><table><thead><tr><th><span class="vh">הרכב</span></th><th class="n">פרונטלי</th><th class="n">פרטני</th><th class="n">שהייה</th><th class="n">סה״כ</th><th class="n">היקף משרה</th></tr></thead><tbody id="ct"></tbody></table></div>
-   <p class="note" id="csrc"></p>
+   <p class="note" id="csrc"></p><p class="note" id="cmom"></p>
    <p class="note">„הרכב מתוקן” הוא השורה הגבוהה ביותר בטבלה שסך השעות שלה נכנס בשעות שעוד אפשר לשבץ. החישוב זהה בעוז לתמורה ובאופק חדש.</p></div>`+topicHist(t);
   const R=Array.from({length:N},()=>({n:'',h:'',s:'',r:'ללא רפורמה'}));let out={};
   const calc=()=>{const base=R.map(r=>num(r.h)>0&&num(r.s)>0?num(r.h)/num(r.s):0);
     base.forEach((b,i)=>{$(`[data-base="${i}"]`).textContent=b?nf.format(Math.round(b*100)/100):''});
     const H0=R.reduce((s,r)=>s+num(r.h),0),S0=R.reduce((s,r)=>s+num(r.s),0);
-    const ofek=R.some(r=>/אופק/.test(r.r)&&num(r.s)>0);const key=ofek?R.find(r=>/אופק/.test(r.r)&&num(r.s)>0).r:R[0].r;
-    const max=(MAXSCOPE.find(x=>x[0]===key)||[0,0])[1];
-    $('#sft').innerHTML=`<tr><td>סיכום</td><td class="n">${nf.format(H0)}</td><td class="n">${nf.format(Math.round(S0*100000)/100000)}</td><td>היקף מרבי</td><td class="n">${nf.format(max)}</td></tr>`;
-    const others=R.slice(1).reduce((s,r)=>s+num(r.s),0);const scope=Math.max(0,max-others);const hrs=scope*base[0];
-    const has=base[0]>0;
+    const used=R.filter((r,i)=>!i||num(r.s)>0||num(r.h)>0).map(r=>REFORM[r.r]),cap=used[0]===''&&!used.includes('ofek')?{scope:0}:MosditStaff.capOf(used);
+    /* Ofek limits the weekly hours of all the jobs, the others limit their scope */
+    const oh=R.slice(1).reduce((s,r)=>s+num(r.h),0),others=R.slice(1).reduce((s,r)=>s+num(r.s),0);
+    const hrs=cap.hours?Math.max(0,cap.hours-oh):Math.max(0,cap.scope-others)*base[0],scope=base[0]?hrs/base[0]:0;
+    const over=cap.hours?H0-cap.hours:S0-cap.scope,unit=cap.hours?' ש״ש':'';
+    $('#sft').innerHTML=`<tr><td>סיכום</td><td class="n">${nf.format(H0)}</td><td class="n">${nf.format(Math.round(S0*100000)/100000)}</td><td>היקף מרבי</td><td class="n">${cap.hours?cap.hours+unit:sc(cap.scope)}</td></tr>`;
+    const has=base[0]>0,front=has?MosditStaff.ozFront(base[0],scope):null;
     $('#sbig').textContent=has?nf.format(Math.round(hrs*100)/100)+' ש״ש':'—';
-    $('#sdl').innerHTML=has?`<dt>היקף משרה לשיבוץ</dt><dd>${nf.format(Math.round(scope*1000)/1000)}</dd><dt>שעות לעובד הוראה (בכל המוסדות)</dt><dd>${nf.format(Math.round((hrs+R.slice(1).reduce((s,r)=>s+num(r.h),0))*100)/100)}</dd><dt>היקף כולל אחרי שיבוץ</dt><dd>${nf.format(Math.round((scope+others)*1000)/1000)}</dd><dt>חריגה כרגע</dt><dd>${S0>max?'כן, '+nf.format(Math.round((S0-max)*1000)/1000):'לא'}</dd>`+(R[0].r==='עוז'?`<dt>פרונטלי מוצע (עוז לתמורה)</dt><dd>${nf.format(Math.round((base[0]-16)*scope*100)/100)}</dd>`:''):'<dt>ממתין לנתונים</dt><dd>שעות והיקף במוסד הראשון</dd>';
+    $('#sdl').innerHTML=has?`<dt>היקף משרה לשיבוץ</dt><dd>${sc(scope)}</dd><dt>שעות לעובד הוראה (בכל המוסדות)</dt><dd>${nf.format(Math.round((hrs+R.slice(1).reduce((s,r)=>s+num(r.h),0))*100)/100)}</dd><dt>היקף כולל אחרי שיבוץ</dt><dd>${sc(scope+others)}</dd><dt>חריגה כרגע</dt><dd>${over>1e-6?'כן, '+sc(over)+unit:'לא'}</dd>`+(R[0].r==='עוז'?`<dt>פרונטלי מוצע (עוז לתמורה)</dt><dd>${front==null?'אין טבלה לבסיס המשרה הזה':nf.format(Math.round(front*100)/100)}</dd>`:''):'<dt>ממתין לנתונים</dt><dd>שעות והיקף במוסד הראשון</dd>';
     /* composition */
     const T=TB[+$('#tb').value];let rows='';
     if(T){const fh=num($('#fh').value);const pick=f=>T.rows.find(x=>x[0]===Math.round(f))||[...T.rows].reverse().find(x=>x[0]<=f)||null;
-      const line=(l,x)=>{if(!x)return `<tr><td>${l}</td><td colspan="5" class="note">—</td></tr>`;const tot=x[0]+x[1]+x[2];return `<tr><td>${l}</td><td class="n">${nf.format(x[0])}</td><td class="n">${nf.format(x[1])}</td><td class="n">${nf.format(x[2])}</td><td class="n">${nf.format(tot)}</td><td class="n">${nf.format(Math.round(tot/T.base*10000)/10000)}</td></tr>`};
-      const x1=$('#fh').value!==''?pick(fh):null;rows+=line('הרכב לפי השעות הפרונטליות',x1);
+      const line=(l,x)=>{if(!x)return `<tr><td>${l}</td><td colspan="5" class="note">—</td></tr>`;const tot=x[0]+x[1]+x[2];return `<tr><td>${l}</td><td class="n">${nf.format(x[0])}</td><td class="n">${nf.format(x[1])}</td><td class="n">${nf.format(x[2])}</td><td class="n">${nf.format(tot)}</td><td class="n">${sc(tot/T.base+MosditStaff.momAdd(+$('#tb').value,x[0]))}</td></tr>`};
+      let x1=$('#fh').value!==''?pick(fh):null;if(x1&&T.base&&/עוז/.test(T.name)){const c=MosditStaff.composition(T,fh);x1=[fh,c.ind,c.stay]}rows+=line('הרכב לפי השעות הפרונטליות',x1);
       if(x1&&has){let fit=null;for(const x of T.rows)if(x[0]+x[1]+x[2]<=hrs+1e-9)fit=x;rows+=line('הרכב מתוקן לפי השעות שעוד אפשר לשבץ',fit)}}
     $('#ct').innerHTML=rows;
     const from=MosditStaff.tableSource(+$('#tb').value);$('#csrc').innerHTML=from?'מקור הטבלה: '+MosditStaff.cite(from)+'.':'הטבלה לא הושוותה במלואה לטבלה רשמית.';
+    $('#cmom').innerHTML=MosditStaff.momNote(+$('#tb').value);
     out={has,hrs,scope}};
   m.addEventListener('input',e=>{const i=e.target.dataset.i;if(i!=null){R[i][e.target.dataset.c]=e.target.value}calc()});
   m.addEventListener('change',calc);

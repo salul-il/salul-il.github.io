@@ -62,8 +62,19 @@ const EXAMPLES = {
   async staff(p) {
     await p.fill('[data-i="0"][data-c=h]', '12'); await p.fill('[data-i="0"][data-c=s]', '0.5'); await p.selectOption('[data-i="0"][data-c=r]', 'עוז');
     await p.fill('[data-i="1"][data-c=h]', '18'); await p.fill('[data-i="1"][data-c=s]', '0.75');
-    await shows(p, '#sbig', '12 ש״ש');
-    await p.selectOption('[data-i="1"][data-c=r]', 'אופק יסודי'); await shows(p, '#sdl', /חריגה כרגע כן, 0\.08/, 'the lower ceiling of Ofek Hadash');
+    await shows(p, '#sbig', '13.56 ש״ש', 'Oz with a job outside the reforms: (1.315 - 0.75) * 24');
+    await p.selectOption('[data-i="1"][data-c=r]', 'אופק יסודי'); await shows(p, '#sbig', '24 ש״ש', 'any job in Ofek Hadash: 42 hours in all, 42 - 18');
+    await p.fill('[data-i="0"][data-c=h]', '26'); await shows(p, '#sdl', /חריגה כרגע כן, 2 ש״ש/, '26 + 18 = 44');
+    /* a full job in Oz and nothing else: 0.315 * 38 = 11.97 more hours, all of them frontal */
+    await p.fill('[data-i="1"][data-c=h]', ''); await p.fill('[data-i="1"][data-c=s]', ''); await p.selectOption('[data-i="1"][data-c=r]', 'ללא רפורמה');
+    await p.fill('[data-i="0"][data-c=h]', '38'); await p.fill('[data-i="0"][data-c=s]', '1');
+    await shows(p, '#sbig', '49.97 ש״ש'); await shows(p, '#sdl', /פרונטלי מוצע \(עוז לתמורה\) 36\.97/, '25 + 11.97');
+    /* 31.5% are left beside a full job: 11.97 hours, and the row of 7 frontal hours is 10.5 */
+    await p.fill('[data-i="1"][data-c=h]', '38'); await p.fill('[data-i="1"][data-c=s]', '1'); await shows(p, '#sdl', /פרונטלי מוצע \(עוז לתמורה\) 7(?!\d)/);
+    await p.selectOption('[data-i="0"][data-c=r]', 'מוחרג'); await shows(p, '#sbig', '0 ש״ש');
+    /* the remark under the table of the ministry: 24.5 frontal, 3 individual and 10 stay hours are 37.5 / 38 = 98.68% */
+    await p.selectOption('#tb', '0'); await p.fill('#fh', '24.5'); await shows(p, '#ct', /24\.5 3 10 37\.5 0\.9868/);
+    await p.fill('#fh', '24'); await shows(p, '#ct', /24 3 9\.5 36\.5 0\.9605/); await p.selectOption('#tb', '3'); await shows(p, '#ct', /24 3 9\.5 36\.5 1\.0305/, 'a mother, 103.05%'); await shows(p, '#cmom', /מתחת לגיל 14 ומשרה של 79%/);
   },
   async budget(p) {
     const row = o => wide(21, o);
@@ -294,6 +305,20 @@ const EXAMPLES = {
 for (const [id, run] of Object.entries(EXAMPLES)) test('example: ' + id, async () => {
   const p = await C.newPage();
   try { await p.goto(S.HOME + '#' + (id === 'custom' ? 'new-topic' : id)); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
+});
+
+/* the mothers' tables of the ministry, column by column: frontal, individual, stay, percent (table-b, 23.9.2024) */
+const MOTHERS = { 3: [[19, 2.5, 8, 84.63], [20, 2.5, 8, 87.26], [21, 2.5, 8.5, 91.21], [22, 2.5, 9, 95.16], [23, 3, 9, 99.11], [24, 3, 9.5, 103.05], [25, 3, 10, 107]],
+  4: [[17, 2, 7.5, 80.61], [18, 2, 8, 84.78], [19, 2.5, 8, 88.94], [20, 2.5, 8.5, 93.11], [21, 3, 9, 98.67], [22, 3, 9.5, 102.83], [23, 3, 10, 107]],
+  5: [[16, 2.5, 8, 84.94], [17, 2.5, 8, 87.88], [18, 2.5, 8.5, 92.29], [19, 3, 9, 98.18], [20, 3, 9.5, 102.59], [21, 3, 10, 107]] };
+test('the scope of a mother in Oz is the one in the table of the ministry', async () => {
+  const p = await C.newPage(); await p.goto(S.HOME + '#staff'); await p.waitForSelector('#main h1');
+  const got = await p.evaluate(M => Object.entries(M).map(([t, L]) => [t, L.map(([front]) => { const S = window.MosditStaff, c = S.composition(S.tables()[t], front);
+    return [front, c.ind, c.stay, Math.round(S.job({ table: +t, front, ...c, role: 0, bagrut: 0, others: 0 }).scope * 10000) / 100]; })]), MOTHERS);
+  assert.deepEqual(Object.fromEntries(got), MOTHERS);
+  /* below the first column of the table nothing is added, and the 7% are above the maximum of 131.5% */
+  const more = await p.evaluate(() => { const j = (table, front) => window.MosditStaff.job({ table, front, ind: 0, stay: 0, role: 0, bagrut: 0, others: 0 }); return [j(3, 18).scope, j(3, 49.97).over, j(3, 50.5).over > 0, j(0, 50.5).over > 0]; });
+  assert.deepEqual(more, [18 / 38, 0, true, true]); await p.close();
 });
 
 test('a comma that is typed as a decimal point', async () => {

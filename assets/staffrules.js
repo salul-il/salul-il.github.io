@@ -13,6 +13,8 @@ const SRC={
   scope:{t:'משרד החינוך, נוהל חריגות העסקה תשפ״ז',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/deviation-employment-tashpaz.pdf',d:'24.05.2026'},
   oztab:{t:'משרד החינוך, נספח א׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-a.pdf',d:'נבדק 24.12.2026'},
   ozage:{t:'משרד החינוך, נספח ג׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-c.pdf',d:'נבדק 24.12.2026'},
+  ozmom:{t:'משרד החינוך, נספח ב׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-b.pdf',d:'נבדק 25.12.2026'},
+  mother:{t:'משרד החינוך, נוהל שיבוץ עובדי הוראה תשפ״ז, עמודים 10, 18 ו-19',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/assigning-procedure-tashpaz.pdf',d:'24.05.2026'},
   midtab:{t:'משרד החינוך, מבנה שבוע העבודה באופק חדש בחט״ב',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/ofek-middle-school-teacher.PDF',d:'נבדק 24.12.2026'},
   limit:{t:'משרד החינוך, נוהל שיבוץ עובדי הוראה תשפ״ז, עמוד 26',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/assigning-procedure-tashpaz.pdf',d:'24.05.2026'},
   ofekmain:{t:'משרד החינוך, עיקרי הסכם אופק חדש',u:'https://meyda.education.gov.il/files/mosdot/ofek.pdf',d:'21.10.2022'},
@@ -89,6 +91,16 @@ function promotion(p){
 
 /* ---------- maximum employment without a special approval, school year 2026-27 ---------- */
 const CAPS={none:{name:'ללא רפורמה',scope:1.4},oz:{name:'עוז לתמורה',scope:1.315},ofek:{name:'אופק חדש',hours:42}};
+/* Which maximum applies to all the jobs of one teacher together, by the reforms of the jobs (keys of CAPS): any job in Ofek Hadash
+   limits all of them to the weekly hours, and Oz sets the limit when the other jobs are outside the reforms (SRC.scope, appendix A). */
+const capOf=kinds=>CAPS[kinds.includes('ofek')?'ofek':kinds.includes('oz')?'oz':'none'];
+/* Frontal hours that go with a scope in Oz, by the table of this base (SRC.oztab, SRC.ozage). Above a full job the added hours are all
+   frontal, up to OZMORE (SRC.scope). null: no table with this base. */
+const OZMORE=12;
+function ozFront(base,scope){
+  const T=(window.MOSDIT_REFORMS||[]).slice(0,3).find(x=>Math.abs(x.base-base)<.2);if(!T)return null;
+  const fits=T.rows.filter(x=>x[0]+x[1]+x[2]<=Math.min(1,scope)*T.base+1e-6),top=fits.length?fits[fits.length-1][0]:0;
+  return top+(scope>1?Math.min(OZMORE,(scope-1)*T.base):0)}
 
 /* ---------- role allowances: percent of the combined salary ---------- */
 /* [id, role, Ofek elementary, Ofek middle school, Oz, remark]. A number in "old" was found only in an older or non-official source. */
@@ -160,20 +172,28 @@ function bagrut(b){
 /* The tables of reforms.js with a clear name and the reform each belongs to. */
 const tables=()=>(window.MOSDIT_REFORMS||[]).map((x,i)=>({base:x.base,rows:x.rows,name:x.name+(i===4||i===5?' (אימהות)':''),kind:/עוז/.test(x.name)?'oz':'ofek',stage:/עוז/.test(x.name)?'oz':/יסודי/.test(x.name)?'el':'mid'}));
 /* individual and stay hours that go with these frontal hours */
-const composition=(T,front)=>{const r=[...T.rows].reverse().find(x=>x[0]<=front+1e-9)||[0,0,0];return {ind:r[1],stay:r[2]}};
+/* In Oz a half hour takes the nearest column of the table, half upwards (the remark under SRC.oztab: 24.5 hours go with those of 25) */
+const composition=(T,front)=>{const f=/עוז/.test(T.name)?Math.floor(front+.5+1e-9):front,r=[...T.rows].reverse().find(x=>x[0]<=f+1e-9)||[0,0,0];return {ind:r[1],stay:r[2]}};
+/* Mothers in Oz (SRC.ozmom): the hours are those of the other tables, and the scope is higher by 7%, from the first column of the
+   mothers' table of this base. i is the place of the table in reforms.js. */
+const MOM=.07,MOMFROM={38:19,36:17,34:16};
+const momAdd=(i,front)=>{const T=(window.MOSDIT_REFORMS||[])[i];return i>=3&&i<=5&&T&&front+.5+1e-9>=MOMFROM[T.base]?MOM:0};
+/* who the mothers' tables are for, shown where one of them is chosen. The age is not checked: the site keeps only the number of children up to 18 */
+const momNote=i=>i>=3&&i<=5?`הטבלה לאם שיש לה ילד מתחת לגיל 14 ומשרה של 79% ומעלה, והיקף המשרה כולל תוספת של 7%. אב זכאי לקיצור שעות בלבד, בלי תוספת. אב גרוש, אלמן או רווק שמגדל את ילדיו: דינו כדין אם לעניין הפחתת השעות. את התנאים בודקים ביד. מקור: ${cite('mother')}.`:'';
 /* o: {table index or -1, base, front, ind, stay, role, bagrut, others (scope elsewhere, in percent)} */
 function job(o){
-  const T=o.table>=0?tables()[o.table]:null,kind=T?T.kind:'none',base=T?T.base:+o.base||0,cap=CAPS[kind];
-  const total=o.front+o.ind+o.stay+o.role+o.bagrut,oth=(+o.others||0)/100,scope=base?total/base:null;
+  const T=o.table>=0?tables()[o.table]:null,kind=T?T.kind:'none',base=T?T.base:+o.base||0;
   /* in Oz the matriculation hours are frontal role hours, so they carry individual and stay hours too */
-  const need=T?composition(T,o.front+o.role+(kind==='oz'?o.bagrut:0)):null;
+  const front=o.front+o.role+(kind==='oz'?o.bagrut:0),mom=momAdd(o.table,front),cap=mom?{...CAPS[kind],scope:CAPS[kind].scope+mom}:CAPS[kind]; // the 7% are above the maximum (SRC.scope)
+  const total=o.front+o.ind+o.stay+o.role+o.bagrut,oth=(+o.others||0)/100,scope=base?total/base+mom:null;
+  const need=T?composition(T,front):null;
   const all=scope==null?null:scope+oth,over=cap.hours?(total+oth*base)-cap.hours:all==null?null:all-cap.scope;
   return {kind,base,total,scope,all,need,cap,over:over!=null&&over>1e-6?over:0}}
 /* link to a source, for a note under a table */
 const cite=k=>{const s=SRC[k];return (s.u?`<a href="${s.u}" target="_blank" rel="noopener">${s.t}</a>`:s.t)+` (${s.d})`};
 /* the official table that a table of reforms.js was compared with, row by row, by its place in the list. '' = not compared */
-const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
-window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,ROLES,roleLimit,bagrut,groupShare,tables,composition,job,cite,tableSource};
+const tableSource=i=>i===0?'oztab':i===1||i===2?'ozage':i>=3&&i<=5?'ozmom':/חטיבה/.test(((window.MOSDIT_REFORMS||[])[i]||{}).name)?'midtab':'';
+window.MosditStaff={GRADES,MGRADES,EDU,weight,nearest,counted,promotion,CAPS,capOf,ozFront,ROLES,roleLimit,bagrut,groupShare,tables,composition,momAdd,momNote,job,cite,tableSource};
 window.MosditStaff.SRC=SRC; // read by validity.js
 window.MosditStaff.schoolPay=schoolPay;window.MosditStaff.schoolCheck=schoolCheck;
 })();
