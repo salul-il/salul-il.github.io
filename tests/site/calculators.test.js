@@ -327,12 +327,12 @@ test('the scope of a mother in Oz is the one in the table of the ministry', asyn
   assert.deepEqual(more, [18 / 38, 0, true, true]); await p.close();
 });
 
-test('a comma that is typed as a decimal point', async () => {
-  const p = await C.newPage(), open = async id => { await p.goto(S.HOME + '#' + id); await p.reload(); await p.waitForSelector('#main h1'); };
-  await open('orgbudget'); await p.locator('#on details').evaluateAll(l => l.forEach(d => { d.open = true; })); await p.fill('#oi', 'מוסד לדוגמה'); await p.fill('#oy', 'תשפ״ח'); await p.click('#on [type=submit], #on button'); await p.fill('[data-o=frame]', '1000,50'); await p.fill('[data-o="parts.0.amount"]', '400,25'); await shows(p, '#od', /עוד לא חולק ₪600\.25/, '1000.50 - 400.25');
-  await open('vat'); await p.fill('[data-x=total]', '1234,50'); await p.fill('[data-w="0"]', '100'); await shows(p, '#vsp', /1,234\.50/, 'the sum that is divided, by num()');
-  assert.deepEqual(await p.evaluate(() => ['1234,50', '(1.234,50)', '1234,50-', '7,5', '0,125', '₪ 12,5', '1,234', '1,234.5', '1,234,567', '12,345', ''].map(MosditExport.typed)), ['1234.50', '-1234.50', '-1234.50', '7.5', '0.125', '12.5', '1234', '1234.5', '1234567', '12345', '']);
-  assert.equal(await p.evaluate(() => { const item = { name: 'פריט', supplier: '', plan: '', actual: '100,25' }; return OrgBudget.summary({ name: 'דוגמה', year: '2026', frame: '', parts: [{ name: 'א', amount: '1500,75' }], acts: [{ part: 'א', items: [item] }] }).parts[0].left; }), 1400.5);
+test('a comma that is typed as a decimal point is not read as an amount', async () => {
+  const p = await C.newPage();
+  await p.goto(S.HOME + '#vat'); await p.waitForSelector('#main h1'); await p.fill('[data-w="0"]', '100'); await p.fill('[data-x=total]', '1234,50'); await shows(p, '#main .vmsg', /1234\.50$/); assert.match(await text(p, '#vsp'), /סה״כ שחולק —/, 'nothing is divided');
+  await p.fill('[data-x=total]', '1,234.50'); await shows(p, '#vsp', /1,234\.50/, 'the sum that is divided, by num()'); assert.equal(await p.locator('#main .vmsg').count(), 0);
+  assert.deepEqual(await p.evaluate(() => ['1234,50', '(1.234,50)', '1234,50-', '7,5', '0,125', '₪ 12,5', '1234,567', '1,234', '1,234.5', '1,234,567', '(1,234)', '12,345', '500-', ''].map(MosditExport.typed)), [...Array(7).fill('NaN'), '1234', '1234.5', '1234567', '-1234', '12345', '-500', '']);
+  assert.equal(await p.evaluate(() => { const item = { name: 'פריט', supplier: '', plan: '', actual: '100.25' }; return OrgBudget.summary({ name: 'דוגמה', year: '2026', frame: '', parts: [{ name: 'א', amount: '1,500.75' }], acts: [{ part: 'א', items: [item] }] }).parts[0].left; }), 1400.5);
   await p.close();
 });
 

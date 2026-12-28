@@ -37,11 +37,13 @@ function clockOf(p){const C=p.clock||[],days=DAYS.map((_,d)=>{const x=C[d];retur
   return {days,total:days.reduce((s,x)=>s+x,0),bad:DAYS.map((_,d)=>d).filter(d=>C[d]&&(C[d].a||C[d].b)&&!days[d])}}
 const cleanClock=(C,tx)=>DAYS.map((_,d)=>{const x=(Array.isArray(C)?C:[])[d]||{},t=y=>TIME.test(y)?y:'';return {a:t(x.a),b:t(x.b),r:/^\d{1,3}$/.test(x.r)?tx(x.r,3):''}});
 const clockText=(p,d)=>{const x=(p&&p.clock||[])[d];return x&&clockOf(p).days[d]?`${x.a} עד ${x.b}${+x.r?`, הפסקה ${+x.r} דקות`:''}`:''};
+/* one bagrut of the plan, as it was typed. An empty field stays empty, because empty is the rule and 0 is nothing */
+const bagrut=(b,num)=>S.bagrut({...b,...Object.fromEntries(['total','hours','pupils','taught','share','pct'].map(k=>[k,String(b[k]??'').trim()===''?'':num(b[k])]))});
 /* own: byStaff(v), when it is asked for many people */
 function planOf(v,p,num,own=byStaff(v)){
   const L=own.get(p.id)||[],n=t=>L.filter(x=>x.t===t).length,subj={};
   L.filter(x=>x.t==='front').forEach(x=>{const k=x.b||'בלי מקצוע';subj[k]=(subj[k]||0)+1});
-  const bg=(p.bagrut||[]).map(b=>S.bagrut({...b,total:num(b.total),hours:num(b.hours),pupils:num(b.pupils),pct:String(b.pct??'').trim()===''?'':num(b.pct)})),bh=bg.reduce((s,x)=>s+x.hours,0),bp=bg.reduce((s,x)=>s+x.pct,0);
+  const bg=(p.bagrut||[]).map(b=>bagrut(b,num)),bh=bg.reduce((s,x)=>s+x.hours,0),bp=bg.reduce((s,x)=>s+x.pct,0);
   const roles=p.roles||[],rp=roles.reduce((s,x)=>s+num(x.pct),0),rh=roles.reduce((s,x)=>s+num(x.hours),0),ils=roles.reduce((s,x)=>s+(x.id==='school'?S.schoolPay(x.units):0),0);
   /* only: the whole job is by the clock, so its scope is by those hours. A lesson and an hour are not the same unit, so a job
      with both has no scope. The maximum scope is a rule of teaching staff, and is not checked here */
@@ -248,7 +250,7 @@ function board(m,t,H,X){
     $('#ra').onclick=()=>{const r=S.ROLES.find(x=>x.id===$('#rs').value),own=$('#ro').value.trim(),n=!r?own:r.units?('תפקיד בית ספרי'+(own?': '+own:'')).slice(0,80):r.name;if(!n){toast('חסר שם התפקיד');return}const s=stage(p);p.roles.push({id:r?r.id:'other',name:n,pct:r&&!r.units&&s!=='none'?String(r[s]??''):'',hours:''});save();draw()};
     B().querySelectorAll('[data-r]').forEach(i=>i.onchange=()=>{const r=p.roles[+i.dataset.r],k=i.dataset.k,x=i.value.trim();if(k==='units'&&!x)delete r.units;else r[k]=x;save();if(k==='units'){$(`[data-ru="${i.dataset.r}"]`).textContent=unitText(r);$('#rsc').innerHTML=school(p)}});
     B().querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{p.roles.splice(+b.dataset.rx,1);save();draw()});
-    const bc=()=>p.bagrut.forEach((b,i)=>{const r=S.bagrut({...b,total:num(b.total),hours:num(b.hours),pupils:num(b.pupils),pct:String(b.pct??'').trim()===''?'':num(b.pct)});$(`[data-bh="${i}"]`).textContent=n2(r.hours);$(`[data-bp="${i}"]`).textContent=n2(r.pct)+'%'});bc();
+    const bc=()=>p.bagrut.forEach((b,i)=>{const r=bagrut(b,num);$(`[data-bh="${i}"]`).textContent=n2(r.hours);$(`[data-bp="${i}"]`).textContent=n2(r.pct)+'%'});bc();
     $('#ba').onclick=()=>{const e=S.BEXAMS[$('#bs').value||-1]||['','','',''];p.bagrut.push({subj:e[0],total:String(e[1]),taught:'',pupils:'',share:'',hours:String(e[2]),pct:String(e[3])});save();draw()};
     B().querySelectorAll('[data-b]').forEach(i=>i.oninput=()=>{p.bagrut[+i.dataset.b][i.dataset.k]=i.value.trim();save();bc()});
     B().querySelectorAll('[data-bx]').forEach(b=>b.onclick=()=>{p.bagrut.splice(+b.dataset.bx,1);save();draw()})},

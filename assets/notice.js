@@ -7,8 +7,11 @@ const FORM={t:'משרד העבודה, דוגמה לנוסח הודעה לעוב�
 const BASIS=[['month','משכורת חודשית'],['hour','שכר לפי שעה'],['day','שכר לפי יום'],['week','שכר לפי שבוע'],['piece','שכר לפי תוצאה'],['cap','שכר לפי קיבולת'],['other','אחר']];
 const show=d=>d?d.split('-').reverse().join('/'):'',LINE='____________';
 const or=v=>String(v??'').trim()||LINE;
-const money=v=>{const n=+String(v??'').replace(/[₪,\s]/g,'');return n>0?n.toLocaleString('he-IL',{maximumFractionDigits:2})+' ₪':''};
-const pct=v=>String(v??'').trim()===''?LINE:+v+'%';
+/* numbers as they were typed in the card. 1234,50 and 6,5 are not numbers (agorot are typed with a point), so their place stays empty */
+const typed=v=>MosditExport.typed(v),rate=v=>parseFloat(typed(v))||0,
+  percent=v=>isNaN(parseFloat(typed(v)))?String(v).trim():rate(v)+'%';
+const money=v=>{const n=+typed(v);return n>0?n.toLocaleString('he-IL',{maximumFractionDigits:2})+' ₪':''};
+const pct=v=>String(v??'').trim()===''||typed(v)==='NaN'?LINE:percent(v);
 /* last day to hand over the notice: 30 days from the first day of work, 7 for a worker under 18 */
 function due(start,young){if(!/^\d{4}-\d\d-\d\d$/.test(start||''))return '';const d=new Date(start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(young?7:30));return d.toISOString().slice(0,10)}
 
@@ -29,7 +32,7 @@ function build(E,p){
   h('6. שכר העבודה');
   if(p.rank||p.grade)t(`דירוג: ${or(p.rank)}. דרגה: ${or(p.grade)}.${p.sen?` ותק: ${p.sen}.`:''}`);
   t('סך השכר הקבוע, ברוטו: '+need(money(p.gross),'השכר הקבוע'));
-  t('היקף המשרה: '+(p.scope?p.scope+'%':LINE));
+  t('היקף המשרה: '+pct(p.scope));
   const pays=p.pays.length?p.pays:[{name:'',var:false,amount:'',when:''}];
   table(['התשלום','קבוע או לא קבוע','סכום או דרך החישוב','מועד התשלום'],pays.map(x=>[or(x.name),x.name?x.var?'לא קבוע':'קבוע':LINE,or(money(x.amount)||x.amount),or(x.when)]));
   if(!p.pays.length)missing.push('רכיבי השכר ומועדי התשלום');else if(p.pays.some(x=>!x.when))missing.push('מועד תשלום לכל רכיב שכר');
@@ -37,8 +40,8 @@ function build(E,p){
   h('8. יום המנוחה השבועי');t(need(p.rest,'יום המנוחה השבועי'));
   h('9. תשלומים סוציאליים');
   const soc=[];
-  if(+p.r.pen||+p.r.rpen)soc.push(['פנסיה',need(p.pfund,'שם קופת הפנסיה'),pct(p.r.pen),`${pct(p.r.rpen)}, ועוד פיצויים ${pct(p.r.sev)}`,need(show(p.pfrom),'תחילת ההפרשה לפנסיה')]);
-  if(+p.r.edu||+p.r.redu)soc.push(['קרן השתלמות',need(p.efund,'שם קרן ההשתלמות'),pct(p.r.edu),pct(p.r.redu),need(show(p.efrom),'תחילת ההפרשה לקרן ההשתלמות')]);
+  if(rate(p.r.pen)||rate(p.r.rpen))soc.push(['פנסיה',need(p.pfund,'שם קופת הפנסיה'),pct(p.r.pen),`${pct(p.r.rpen)}, ועוד פיצויים ${pct(p.r.sev)}`,need(show(p.pfrom),'תחילת ההפרשה לפנסיה')]);
+  if(rate(p.r.edu)||rate(p.r.redu))soc.push(['קרן השתלמות',need(p.efund,'שם קרן ההשתלמות'),pct(p.r.edu),pct(p.r.redu),need(show(p.efrom),'תחילת ההפרשה לקרן ההשתלמות')]);
   if(!soc.length){soc.push([LINE,LINE,LINE,LINE,LINE]);missing.push('סוג המשרה להפרשות')}
   table(['סוג התשלום','הגוף המקבל ושם התוכנית','הפרשות העובד','הפרשות המעסיק','תחילת התשלום'],soc);
   h('10. הסכם קיבוצי');t(E.union?`ארגון העובדים שהוא צד להסכם הקיבוצי שחל על העובד: ${E.union}. מענו: ${need(E.unionaddr,'מען ארגון העובדים')}`:'ארגון העובדים שהוא צד להסכם קיבוצי שחל על העובד, ומענו (למילוי אם חל הסכם קיבוצי): '+LINE);if(!E.union)missing.push('ארגון העובדים, אם חל הסכם קיבוצי');
@@ -53,7 +56,7 @@ const LAW={t:'סעיף 3 לחוק הודעה לעובד',u:'https://www.efraty.c
 const FIELDS={text:['rank','grade','sen','pfund','efund','scope','gross','duties','boss','basisx','dayh','weekh','rest'],date:['start','end','pfrom','efrom'],emp:['name','num','addr','union','unionaddr']};
 const payKeys=L=>{const n={};return L.map(x=>{const k=x.name.trim()||'רכיב בלי שם';n[k]=(n[k]||0)+1;return 'pay:'+k+(n[k]>1?` (${n[k]})`:'')})};
 function items(E,p){
-  const I=[],a=(k,l,v,f)=>I.push({k,l,v:String(v||'').trim(),f:f||[k]}),per=v=>String(v??'').trim()===''?'':+v+'%',hours=v=>v?v+' שעות':'';
+  const I=[],a=(k,l,v,f)=>I.push({k,l,v:String(v||'').trim(),f:f||[k]}),per=v=>String(v??'').trim()===''||typed(v)==='NaN'?'':percent(v),hours=v=>v?v+' שעות':'';
   a('e.name','שם המעסיק',E.name);a('e.num','מספר התאגיד של המעסיק',E.num);a('e.addr','מען המעסיק',E.addr);
   a('start','תאריך תחילת העבודה',show(p.start));a('term','תקופת החוזה',p.fixed?`תקופה קצובה${p.end?', עד '+show(p.end):''}`:'תקופה שאינה קצובה',['fixed','end']);
   a('duties','תפקידים עיקריים',p.duties);a('boss','הממונה הישיר',p.boss);
@@ -62,7 +65,7 @@ function items(E,p){
   a('gross','השכר הקבוע, ברוטו לחודש',money(p.gross)||p.gross);a('scope','היקף המשרה',per(p.scope));
   const K=payKeys(p.pays);p.pays.forEach((x,i)=>a(K[i],'רכיב שכר: '+K[i].slice(4),[money(x.amount)||x.amount,x.var?'לא קבוע':'קבוע',x.when&&'מועד התשלום: '+x.when].filter(Boolean).join(', ')));
   a('dayh','אורך יום העבודה הרגיל',hours(p.dayh));a('weekh','אורך שבוע העבודה הרגיל',hours(p.weekh));a('rest','יום המנוחה השבועי',p.rest);
-  const soc=(n,fund,from,w,R)=>{a(fund,n+': הגוף המקבל',p[fund]);a(fund+'%',n+': אחוזי ההפרשה',[w,...R].some(x=>+p.r[x[0]])?[w,...R].map(x=>`${x[1]} ${per(p.r[x[0]])||'0%'}`).join(', '):'',[w,...R].map(x=>'r.'+x[0]));a(from,n+': תחילת ההפרשה',show(p[from]))};
+  const soc=(n,fund,from,w,R)=>{a(fund,n+': הגוף המקבל',p[fund]);a(fund+'%',n+': אחוזי ההפרשה',[w,...R].some(x=>rate(p.r[x[0]]))?[w,...R].map(x=>`${x[1]} ${per(p.r[x[0]])||'0%'}`).join(', '):'',[w,...R].map(x=>'r.'+x[0]));a(from,n+': תחילת ההפרשה',show(p[from]))};
   soc('פנסיה','pfund','pfrom',['pen','עובד'],[['rpen','מעסיק'],['sev','פיצויים']]);soc('קרן השתלמות','efund','efrom',['edu','עובד'],[['redu','מעסיק']]);
   a('union','ארגון העובדים, אם חל הסכם קיבוצי',[E.union,E.union&&E.unionaddr].filter(Boolean).join(', '),['e.union','e.unionaddr']);
   return I}

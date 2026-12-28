@@ -26,7 +26,7 @@ test('the card of a teacher: the choice, and nobody else is asked', async () => 
   assert.equal(await p.innerText('#cc'), cost, 'the deduction is not a cost of the employer');
   await p.fill('[data-r=edu]', '0'); const mid = p.getByLabel('האחוז שהעובד בחר, בין 6 ל-7'); assert.equal(await mid.isVisible(), false);
   await ask.selectOption('mid'); assert.equal((await rates(p)).pen, '7', 'nothing changes before a percent is typed');
-  await mid.fill('8'); await mid.press('Tab'); assert.equal((await rates(p)).pen, '7', 'above the range'); await mid.fill('6,5'); await mid.press('Tab');
+  await mid.fill('8'); await mid.press('Tab'); assert.equal((await rates(p)).pen, '7', 'above the range'); await mid.fill('6,5'); await mid.press('Tab'); assert.equal((await rates(p)).pen, '7', 'a comma is not read as a percent'); assert.match(await p.innerText('.vmsg'), /6\.5$/); await mid.fill('6.5'); await mid.press('Tab');
   assert.deepEqual(await rates(p), { pen: '6.5', edu: '0', rpen: '7.5', sev: '8.33', redu: '8.4' }, 'a percent between, and the study fund stays as typed');
   assert.match(await p.innerText('#cd'), /650\.00/); assert.equal(await ask.inputValue(), 'mid'); assert.equal(await mid.inputValue(), '6.5');
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 320, 'fits a phone');
@@ -73,7 +73,7 @@ test('the salary calculator fills by the choice', async () => {
   assert.deepEqual(await got(), ['6', '7.5', '8.33']);
   await ask.selectOption('7'); assert.equal(await p.inputValue('#e-pen'), '6', 'nothing moves before the button'); assert.deepEqual(await got(), ['7', '7.5', '8.33']);
   const mid = p.getByLabel('האחוז שהעובד בחר, בין 6 ל-7'); assert.equal(await mid.isVisible(), false); await ask.selectOption('mid');
-  assert.deepEqual(await got(), ['7', '7.5', '8.33'], 'nothing is filled without the percent'); await mid.fill('6,5'); assert.deepEqual(await got(), ['6.5', '7.5', '8.33']);
+  assert.deepEqual(await got(), ['7', '7.5', '8.33'], 'nothing is filled without the percent'); await mid.fill('6,5'); assert.deepEqual(await got(), ['7', '7.5', '8.33'], 'a comma'); await mid.fill('6.5'); assert.deepEqual(await got(), ['6.5', '7.5', '8.33']);
   await p.selectOption('#cj', 'adminst'); assert.equal(await ask.isVisible(), false); assert.equal(await mid.isVisible(), false); assert.deepEqual(await got(), ['7', '7.5', '8.33']);
   await p.selectOption('#cj', 'admin'); await ask.waitFor({ state: 'hidden' }); assert.deepEqual(await got(), ['6', '6.5', '8.33']);
   await c.close();

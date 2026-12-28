@@ -105,12 +105,14 @@ const TEXTCOLS=10; /* columns up to here are identity and place; the rest are nu
 const LEN={0:9,1:9,2:30,3:25,4:20,5:9,8:6,9:20,10:6},YESNO=[14,15,30,31],ZERO=[26,27,32,40],WHOLE=[11,12,13],UNITS=[28,29],
   EDUCODE=[1,2,3,4,5,6,7,8,9,10,11,12,13,17,18,19],ROLECODE=[0,1,3,4,5,9,22,601];
 const share=i=>i>=20&&i<=27; /* percentages of a job, up to three decimals; amounts and units have two */
+/* 33,3 is not a number here: without the comma it would go out as 333 */
+const plainNum=v=>/^-?[\d,]+(\.\d+)?$/.test(v)&&MosditExport.thousands(v);
 /* One cell in the form the circular asks for. A value that breaks a rule stays as it is, and convCheck names it. */
 function convCell(v,i){
   if(i<=TEXTCOLS){if(i===1)v=window.MosditValidate.check('id',v).value||v; // Excel drops the leading zero of an identity number
     v=v.replace(/\s+/g,' ');return [2,3,4,9].includes(i)?v.replace(/['’]/g,''):v}
   if(YESNO.includes(i)&&/^(כן|לא|true|false)$/i.test(v))return /^(כן|true)$/i.test(v)?'1':'0';
-  if(!/^-?[\d,]+(\.\d+)?$/.test(v))return v;
+  if(!plainNum(v))return v;
   v=v.replace(/,/g,'');return i>=20?String(+(+v).toFixed(share(i)?3:2)):String(+v)}
 function convRows(rows,H){
   const {findCol}=H,h=rows.findIndex(r=>findCol(r,[CONV[1]])>=0);if(h<0)return null;
@@ -129,7 +131,7 @@ function convCheck(r,num){
     if(v==='')return;
     if(LEN[i]&&v.length>LEN[i])say(`ארוך מדי, עד ${LEN[i]} תווים`);
     if(i<=TEXTCOLS){if(/(^|[,;\t])\s*[=+@-]/.test(v))say('סימן שאקסל קורא כנוסחה');if([0,5,8,10].includes(i)&&!/^\d+$/.test(v))say('ספרות בלבד');return}
-    if(!/^-?[\d,]+(\.\d+)?$/.test(v)){say('לא מספר');return}
+    if(!plainNum(v)){say('לא מספר');return}
     const n=num(v);
     if(n<0)say('צריך ערך חיובי');
     else if(YESNO.includes(i)){if(n>1||n%1)say('כן או לא (1 או 0)')}
