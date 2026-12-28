@@ -5,6 +5,7 @@
 "use strict";
 const SRC={
   sheet:{t:'הגיליון „תכנון פרופיל”, לשונית מקרא',d:'06.2026'},
+  chief:{t:'משרד החינוך, הסכם אופק חדש, נספח א׳9 (מ-1.9.2023)',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/ofek_agreement_2022.pdf',d:'נבדק 27.12.2026'},
   promo:{t:'משרד החינוך, דרגת אופק חדש',u:'https://poh.education.gov.il/administrative/salary-agreements/new-ofek/new-ofek-degree/',d:'נבדק 24.12.2026'},
   ofek:{t:'משרד החינוך, הצטרפות לאופק חדש',u:'https://poh.education.gov.il/administrative/salary-agreements/new-ofek/joining-ofek-hadash/',d:'נבדק 24.12.2026'},
   conv:{t:'משרד החינוך, חוזר המרות לאופק חדש תשפ״ד',u:'https://meyda.education.gov.il/files/Sherut/xozerhamarotofektashpad.pdf',d:'18.07.2023, נבדק 25.12.2026'},
@@ -57,16 +58,17 @@ const WEIGHTS=[
  [1.378,1.406,1.435,1.466,1.498,1.533,1.568,1.607,1.646,1.689,1.732,1.786,1.84,1.899,1.957,2.028,2.099],
  [1.39,1.419,1.447,1.479,1.511,1.547,1.583,1.622,1.662,1.706,1.749,1.804,1.858,1.917,1.977,2.048,2.12],
  [1.402,1.431,1.46,1.493,1.525,1.561,1.598,1.638,1.678,1.722,1.766,1.821,1.877,1.937,1.997,2.069,2.141]];
-/* Principals and first deputies: rows are complexity 1-8, columns are grades. These did NOT match the Ministry report. */
-const MGRADES=['א','א+','ב','ב+','ג','ג+','ד'];
-const MANAGER=[[2.42,2.52,2.63,2.74,2.86,2.98,3.11],[2.54,2.65,2.76,2.88,3.0,3.13,3.26],[2.64,2.75,2.87,3.0,3.12,3.26,3.39],[2.74,2.87,2.99,3.12,3.25,3.39,3.53],[2.84,2.97,3.09,3.22,3.36,3.51,3.65],[2.93,3.05,3.18,3.32,3.46,3.61,3.76],[2.98,3.12,3.25,3.39,3.53,3.68,3.84],[3.04,3.18,3.31,3.46,3.6,3.76,3.92]];
-const DEPUTY=[null,[1.957,2.042,2.128,2.221,2.314,2.415,2.516],[2.053,2.138,2.224,2.317,2.41,2.511,2.613],[2.149,2.235,2.32,2.413,2.506,2.608,2.709],[2.245,2.331,2.416,2.51,2.603,2.704,2.805],[2.342,2.427,2.513,2.606,2.699,2.8,2.901],[2.438,2.523,2.609,2.702,2.795,2.896,2.998],[2.534,2.62,2.705,2.798,2.891,2.993,3.094]];
+/* Principals and first deputies: the wage table of the agreement from 1.9.2023 (annex A9), over the wage of a new teacher at grade 1.
+   Rows are complexity 1-8, a deputy starts at 2. Columns are grades. The division is ours: its results are within 0.001 of the three weights we have from the Ministry report of 2025-26. */
+const MGRADES=['א','א+','ב','ב+','ג','ג+','ד'],NEWT=7886;
+const MWAGE={mgr:[18436.68,550,1,[0,550,1100,1700,2300,2950,3600]],dep:[15076.68,440,2,[0,440,880,1360,1840,2360,2880]]};
+const mwage=(role,cx,g)=>{const [a,step,from,add]=MWAGE[role];return cx>=from&&cx<=8&&g in add?a+step*(cx-from)+add[g]:null};
 const EDU=[['BA','תואר ראשון (BA)',1],['MA','תואר שני (MA)',1.05],['DR','תואר שלישי (DR)',1.1025],['senior','מורה בכיר',.75],['cert','מוסמך',.68366],['none','בלתי מוסמך',.59477]];
-const MFACTOR={BA:1,MA:1,DR:1,senior:.75,cert:.6836,none:.5948},DFACTOR={BA:.85,MA:.85,DR:.85,senior:.6375,cert:.58106,none:.50558};
+const MFACTOR={BA:1,MA:1,DR:1,senior:.75,cert:.6836,none:.5948};
 /* Weight of one teacher, or null when something is missing: {role, edu, grade, sen, cx} */
 function weight(p){
-  if(p.role==='mgr'||p.role==='dep'){const T=p.role==='mgr'?MANAGER:DEPUTY,F=p.role==='mgr'?MFACTOR:DFACTOR,row=T[(+p.cx||0)-1],g=MGRADES.indexOf(p.grade);
-    return row&&g>=0&&F[p.edu]?row[g]*F[p.edu]:null}
+  if(p.role==='mgr'||p.role==='dep'){const x=mwage(p.role,+p.cx||0,MGRADES.indexOf(p.grade));
+    return x&&MFACTOR[p.edu]?x/NEWT*MFACTOR[p.edu]:null}
   const e=EDU.find(x=>x[0]===p.edu),g=GRADES.indexOf(p.grade),s=Math.floor(+p.sen);
   return e&&g>=0&&s>=1?WEIGHTS[Math.min(s,36)-1][g]*e[2]:null}
 /* The grade (2 or 8, as in the sheet) and seniority whose weight is closest to an average weight. */
