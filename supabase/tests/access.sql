@@ -51,7 +51,7 @@ create function t.org(o uuid) returns text language sql stable security definer 
 create function t.oid(o text) returns uuid language sql stable security definer as $$ select id from t.orgs where name = o $$;
 insert into public.orgs (id, kind, parent, name, code, modules, license_until, max_institutions, max_members)
   select id, case when name in ('A','B') then 'owner' else 'institution' end, case when name in ('A1','A2') then t.oid('A') end, 'Org ' || name,
-    case when name in ('A','B') then '' else (10 + ascii(right(name, 1)))::text end, '{budget,staff,expenses,upkeep}',
+    case when name in ('A','B') then '' else (10 + ascii(right(name, 1)))::text end, '{budget,staff,expenses,upkeep,payees,schedule}',
     case when name = 'E' then current_date - 2 when name in ('A','B') then current_date + 100 end, 5, 30 from t.orgs order by name;
 insert into public.org_members (org_id, user_id, role, perms, valid_until) values
   (t.oid('A1'), t.id('staff'), 'staff', '{"budget":"read","expenses":"write","upkeep":"write"}', null),
@@ -88,6 +88,18 @@ insert into public.client_errors (id, version, screen, place, message) values ('
 insert into public.license_packages (id, name, months, max_institutions) values ('33333333-0000-0000-0000-000000000001', 'Made up', 12, 1);
 insert into public.job_log (job, outcome, at, last_at) values ('made-up', 'ok', now(), now());
 insert into public.org_closures (org_id, org_name, status, asked_by, ended_at) values (t.oid('A'), 'Org A', 'cancelled', t.id('owner'), now());
+-- the encrypted cards, switched on here only: one card in A1 and one in B, one of each in the bin, and a request to erase
+insert into public.vault_config (enabled, gate) values (true, encode(sha256('made up'), 'hex'));
+create table t.cards (org text primary key, card uuid default gen_random_uuid(), batch uuid default gen_random_uuid());
+insert into t.cards (org) values ('A1'), ('B');
+insert into public.vault_keys (org_id, wrapped) select t.oid(org), 'k1.m1.' || repeat('a', 16) || '.' || repeat('a', 64) from t.cards;
+insert into public.vault_marks (kid, mark) values ('m1', repeat('a', 43));
+insert into public.vault_records (id, org_id, module, body, secret) select card, t.oid(org), 'payees', v, v from t.cards, (values ('v1.' || repeat('a', 16) || '.' || repeat('a', 22))) c(v);
+insert into public.vault_trash (id, org_id, module, rev, body, secret, idx, nidx, created_at, updated_at, batch) select gen_random_uuid(), t.oid(org), 'payees', 1, r.body, r.secret, '', '', now(), now(), batch
+  from t.cards join public.vault_records r on r.id = card;
+insert into public.vault_log (org_id, module, actor, action, n) select t.oid(org), 'payees', t.id('left'), 'list', 1 from t.cards;
+insert into public.vault_people (org_id, user_id, person) values (t.oid('A1'), t.id('staff'), 'p1');
+insert into public.vault_erasures (org_id, module, asked_by) values (t.oid('A1'), 'schedule', t.id('owner')), (t.oid('B'), 'schedule', t.id('other'));
 -- the admin's own browser, already approved
 insert into public.admin_devices (id, key_hash, name, approved_at) values ('44444444-0000-0000-0000-000000000001', public.admin_device_hash(repeat('d', 64)), 'made up', now());
 
@@ -120,7 +132,10 @@ insert into t.tables values
   ('org_request_steps', 't.who(by_user)', 'note', '{}'),
   ('job_log', '''a run''', 'runs', '{}'),
   ('org_closures', 't.org(org_id)', 'org_name', '{}'),
-  ('leave_rules', '''the rule''', 'keep_days', '{}');
+  ('leave_rules', '''the rule''', 'keep_days', '{}'),
+  ('vault_config', '''the switch''', 'enabled', '{}'), ('vault_keys', 't.org(org_id)', 'wrapped', '{}'), ('vault_marks', '''a mark''', 'mark', '{}'),
+  ('vault_records', 't.org(org_id)', 'body', '{}'), ('vault_trash', 't.org(org_id)', 'body', '{}'), ('vault_log', 't.org(org_id)', 'n', '{}'),
+  ('vault_people', 't.org(org_id)', 'person', '{}'), ('vault_erasures', 't.org(org_id)', 'asked_by', '{}');
 
 create table t.calls (n serial, fn text, about text not null default '', q text not null);
 insert into t.calls (fn, about, q) values
@@ -185,6 +200,47 @@ insert into t.calls (fn, about, q) values
   ('leave_close', 'A', '(select public.leave_close({A},''Org A'')::text from t.closing({A},''waiting'',{owner1}))'),
   -- who may keep their own tasks and write to the admin: a personal license, or work in an institution with one (member-access.sql)
   ('has_access', '', 'public.has_access()'),
+  -- the encrypted cards of an institution (org-vault.sql). The secret of the function is known here, so that the user's own permission is what decides
+  ('vault_list', 'payees of A1', '(select ''sees ''||jsonb_array_length(x->''rows'') from public.vault_list(''made up'',{A1},''payees'') x)'),
+  ('vault_list', 'payees of B', '(select ''sees ''||jsonb_array_length(x->''rows'') from public.vault_list(''made up'',{B},''payees'') x)'),
+  ('vault_list', 'payees of A1 with a wrong secret', '(select ''sees ''||jsonb_array_length(x->''rows'') from public.vault_list(''wrong'',{A1},''payees'') x)'),
+  ('vault_open', 'a payee of A1', 'left(public.vault_open(''made up'',{A1},''payees'',array[(select card from t.cards where org = ''A1'')],''view'')::text, 0)'),
+  ('vault_before', 'a payee of A1', 'left(public.vault_before(''made up'',{A1},''payees'',array[(select card from t.cards where org = ''A1'')])::text, 0)'),
+  ('vault_key', 'payees of A1', 'left(public.vault_key(''made up'',{A1},''payees'',''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),repeat(''a'',43))::text, 0)'),
+  ('vault_rewrap', 'payees of A1', 'left(public.vault_rewrap(''made up'',{A1},''payees'',''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),repeat(''a'',43))::text, 0)'),
+  ('vault_save', 'payees of A1', 'left(public.vault_save(''made up'',{A1},''payees'',''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),''[]'')::text, 0)'),
+  ('vault_twins', 'payees of A1', 'left(public.vault_twins(''made up'',{A1},''payees'',''{}'',''{}'')::text, 0)'),
+  ('vault_bin', 'payees of A1', 'left(public.vault_bin(''made up'',{A1},''payees'')::text, 0)'),
+  ('vault_restore_see', 'a payee of A1', 'left(public.vault_restore_see(''made up'',{A1},''payees'',(select batch from t.cards where org = ''A1''))::text, 0)'),
+  ('vault_mine', 'own hours in A1', 'left(public.vault_mine(''made up'',{A1})::text, 0)'),
+  ('vault_delete', 'a payee of A1', 'left(public.vault_delete({A1},''payees'',array[(select card from t.cards where org = ''A1'')],null)::text, 0)'),
+  ('vault_history', 'payees of A1', 'left(public.vault_history({A1},''payees'')::text, 0)'),
+  ('vault_people_list', 'A1', 'left(public.vault_people_list({A1})::text, 0)'),
+  ('vault_people_set', 'staff in A1', 'left(public.vault_people_set({A1},{staff},null)::text, 0)'),
+  ('vault_erase_state', 'timetables of A1', 'left(public.vault_erase_state({A1},''schedule'')::text, 0)'),
+  ('vault_erase_ask', 'payees of A1', 'left(public.vault_erase_ask({A1},''Org A1'',''payees'')::text, 0)'),
+  ('vault_erase_cancel', 'timetables of A1', 'left(public.vault_erase_cancel({A1},''schedule'')::text, 0)'),
+  ('vault_erase', 'timetables of A1, asked by the owner', 'left(public.vault_erase({A1},''Org A1'',''schedule'')::text, 0)'),
+  ('vault_open', 'a payee of B', 'left(public.vault_open(''made up'',{B},''payees'',array[(select card from t.cards where org = ''B'')],''view'')::text, 0)'),
+  ('vault_before', 'a payee of B', 'left(public.vault_before(''made up'',{B},''payees'',array[(select card from t.cards where org = ''B'')])::text, 0)'),
+  ('vault_key', 'payees of B', 'left(public.vault_key(''made up'',{B},''payees'',''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),repeat(''a'',43))::text, 0)'),
+  ('vault_rewrap', 'payees of B', 'left(public.vault_rewrap(''made up'',{B},''payees'',''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),repeat(''a'',43))::text, 0)'),
+  ('vault_save', 'payees of B', 'left(public.vault_save(''made up'',{B},''payees'',''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),''[]'')::text, 0)'),
+  ('vault_twins', 'payees of B', 'left(public.vault_twins(''made up'',{B},''payees'',''{}'',''{}'')::text, 0)'),
+  ('vault_bin', 'payees of B', 'left(public.vault_bin(''made up'',{B},''payees'')::text, 0)'),
+  ('vault_restore_see', 'a payee of B', 'left(public.vault_restore_see(''made up'',{B},''payees'',(select batch from t.cards where org = ''B''))::text, 0)'),
+  ('vault_mine', 'own hours in B', 'left(public.vault_mine(''made up'',{B})::text, 0)'),
+  ('vault_delete', 'a payee of B', 'left(public.vault_delete({B},''payees'',array[(select card from t.cards where org = ''B'')],null)::text, 0)'),
+  ('vault_history', 'payees of B', 'left(public.vault_history({B},''payees'')::text, 0)'),
+  ('vault_people_list', 'B', 'left(public.vault_people_list({B})::text, 0)'),
+  ('vault_people_set', 'staff in B', 'left(public.vault_people_set({B},{staff},null)::text, 0)'),
+  ('vault_erase_state', 'timetables of B', 'left(public.vault_erase_state({B},''schedule'')::text, 0)'),
+  ('vault_erase_ask', 'payees of B', 'left(public.vault_erase_ask({B},''Org B'',''payees'')::text, 0)'),
+  ('vault_erase_cancel', 'timetables of B', 'left(public.vault_erase_cancel({B},''schedule'')::text, 0)'),
+  ('vault_erase', 'timetables of B, asked by other', 'left(public.vault_erase({B},''Org B'',''schedule'')::text, 0)'),
+  ('vault_restore', 'a payee of A1', 'left(public.vault_restore(''made up'',{A1},''payees'',(select batch from t.cards where org = ''A1''),''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),'''',''[]'')::text, 0)'),
+  ('vault_restore', 'a payee of B', 'left(public.vault_restore(''made up'',{B},''payees'',(select batch from t.cards where org = ''B''),''k1.m1.''||repeat(''a'',16)||''.''||repeat(''a'',64),'''',''[]'')::text, 0)'),
+  ('vault_state', '', '(select string_agg(distinct t.org((o->>''id'')::uuid), '','' order by t.org((o->>''id'')::uuid)) from jsonb_array_elements(public.vault_state()->''orgs'') o)'),
   -- the system admin only
   ('admin_list_users', '', '(select left(count(*)::text, 0) from public.admin_list_users())'), ('admin_set_status', '', 'public.admin_set_status({pending},''approved'')'),
   ('admin_set_license', '', 'public.admin_set_license({pending},current_date+9,''{vat}'',''[]'',1)'), ('admin_set_export_rules', '', 'public.admin_set_export_rules({pending},''{print}'')'),
@@ -214,7 +270,7 @@ create function t.closing(org uuid, st text, asker uuid) returns integer languag
 end $$;
 create view t.msgs as select id from public.support_messages;
 grant usage on schema t to anon, authenticated;
-grant select on t.drafts, t.msgs, t.sessions to anon, authenticated;
+grant select on t.drafts, t.msgs, t.sessions, t.cards to anon, authenticated;
 
 do $$ declare x text; begin
   select string_agg(c.relname, ', ') into x from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r','p','v','m') and not exists (select 1 from t.tables where tab = c.relname);

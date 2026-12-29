@@ -101,10 +101,11 @@ function putOpening(set,list){let c=set.charges.find(x=>x.own&&x.name===OPEN);co
     if(!c)set.charges.unshift(c={id:uid(),name:OPEN,type:'אחר',ag:0,due:x.date,n:1,cls:'',own:true});set.over[x.kid+'|'+c.id]=x.ag})}
 /* a saved file is input like any other: only known fields come in */
 function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Error('format');const int=v=>Number.isSafeInteger(v)&&v>=0?v:null;
+  const seen=new Set(),fresh=x=>{const v=/^[\w-]{1,40}$/.test(x)&&!seen.has(x)?x:uid();seen.add(v);return v};   // a payment keeps its id
   return o.sets.map(s=>{const kids=(s.kids||[]).map(k=>({id:str(k.id,40),name:str(k.name),cls:str(k.cls,20),parent:str(k.parent)})).filter(k=>k.id&&k.name),K=new Set(kids.map(k=>k.id));
     const charges=(s.charges||[]).filter(c=>str(c.id)&&(int(c.ag)||c.own===true)&&isDate(c.due)).map(c=>({id:str(c.id,40),name:str(c.name),type:TYPES.includes(c.type)?c.type:'אחר',ag:int(c.ag)||0,...(c.own===true?{own:true}:{}),due:c.due,n:Math.min(12,Math.max(1,int(c.n)||1)),cls:str(c.cls,200),...(MosditFeeCaps.part(c.item)?{item:c.item}:{})})),C=new Set(charges.map(c=>c.id));
     const over={};Object.entries(s.over||{}).forEach(([k,v])=>{const [a,b]=k.split('|');if(K.has(a)&&C.has(b)&&int(v)!=null)over[k]=v});
-    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),...MosditParentsBank.kept(s,K),...MosditCollect.kept(s,K),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:uid(),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:'',...MosditParentsBank.key(p)}))}})}
+    return{id:str(s.id,40)||uid(),...MosditScope.kept(s),...MosditParentsBank.kept(s,K),...MosditCollect.kept(s,K),name:str(s.name),year:str(s.year,20),kids,charges,over,pays:(s.pays||[]).filter(p=>K.has(p.kid)&&int(p.ag)&&isDate(p.date)).map(p=>({id:fresh(p.id),kid:p.kid,date:p.date,ag:p.ag,how:HOW.includes(p.how)?p.how:'אחר',c:C.has(p.c)?p.c:'',...MosditParentsBank.key(p)}))}})}
 
 /* ---------- screen ---------- */
 const TABS=[['st','מצב הגבייה'],['fol','מעקב גבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
@@ -112,11 +113,19 @@ const TABS=[['st','מצב הגבייה'],['fol','מעקב גבייה'],['kids','
 let gen=0;
 const data=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D)D=Array.isArray(d)?d:[]}return D};
 async function parents(m,t,H){
-  const {esc,ils,toast,topicHead}=H,L=window.LocalFiles,money=a=>ils(a/100);let id=null,timer=0,edit=null,only='',cls='';
+  const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
   const g=gen;try{id=await Backend.uid();if(g===gen)await data(id)}catch(e){if(g===gen){D=D||[];id=null}}
   if(g!==gen||!m.isConnected)return;
-  let all=D;const store=()=>{clearTimeout(timer);const x=all;timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  board(m,{id,all:D,alive:x=>D===x,swap:x=>{D=x},store:x=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)},
+    where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+/* The lists themselves, inside #pp of m. Also for the lists that an institution shares (org-work.js). X: all the lists, store(all)
+   after a change, where: the line about where it is kept, org: the name of the institution. Without org: id of the user, for the
+   accounts of the bank screen, and swap, for a file. alive(all): still the lists that are in use */
+function board(m,X,H){
+  const {esc,ils,toast,readFile}=H,money=a=>ils(a/100),MosditScope=X.org?window.MosditScope.none(X.org):window.MosditScope,tabs=X.org?TABS.filter(x=>x[0]!=='file'):TABS;let edit=null,only='',cls='';
+  const part=s=>(X.org?'org|':'')+s.id;   // the same list may be open here and on the server
+  let all=X.all;const store=()=>X.store(all);if(!tabs.some(x=>x[0]===tab))tab='st';
   const S=()=>all.find(s=>s.id===cur),box=()=>m.querySelector('#pb');
   /* the question before a deletion is asked by app.js (data-ask) */
   const drop=(b,fn)=>{b.onclick=()=>{fn();store();draw()}};
@@ -125,13 +134,13 @@ async function parents(m,t,H){
 
   function draw(){const list=all.filter(MosditScope.mine),s=list.find(x=>x.id===cur)||list[0],free=all.map(x=>({x,name:x.name+' · '+x.year}));cur=s?s.id:'';
     m.querySelector('#pp').innerHTML=`<form class="panel" id="pn" novalidate><div class="fl">${s?`<label class="f">רשימה<select id="pc">${list.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="pi" maxlength="80" list="pil" autocomplete="off" value="${s?'':esc(MosditScope.instName())}"><datalist id="pil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label><label class="f">שנת לימודים<input id="py" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">רשימה חדשה</button></div>
-      <p class="note">${id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'} לא להזין מספרי זהות, כרטיסי אשראי או פרטי בנק.</p>${s?MosditScope.ownLine(s.id,s.name,s):''}</form>${MosditScope.loose(free,['רשימה אחת','רשימות','מוצגת'])}
-      ${s?'':`<div class="empty sec">עוד אין רשימה. כותבים למעלה את שם המוסד ואת שנת הלימודים, ולוחצים „רשימה חדשה”. אחר כך מוסיפים תלמידים, חיובים ותשלומים.</div><div class="row"><button class="btn g" type="button" id="pf0">פתיחת קובץ מוצפן</button></div><div id="pb"></div>`}
-      ${s?`<div class="seg btabs sec" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-qt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="pb"></div>`:''}`;
+      <p class="note">${X.where} לא להזין מספרי זהות, כרטיסי אשראי או פרטי בנק.</p>${s?MosditScope.ownLine(s.id,s.name,s):''}</form>${MosditScope.loose(free,['רשימה אחת','רשימות','מוצגת'])}
+      ${s?'':`<div class="empty sec">עוד אין רשימה. כותבים למעלה את שם המוסד ואת שנת הלימודים, ולוחצים „רשימה חדשה”. אחר כך מוסיפים תלמידים, חיובים ותשלומים.</div>${X.org?'':'<div class="row"><button class="btn g" type="button" id="pf0">פתיחת קובץ מוצפן</button></div>'}<div id="pb"></div>`}
+      ${s?`<div class="seg btabs sec" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-qt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="pb"></div>`:''}`;
     MosditScope.take(m,free,()=>{store();draw()});MosditScope.own(m.querySelector('#pp'),()=>s,()=>{store();draw()});
     m.querySelector('#pn').onsubmit=e=>{e.preventDefault();const name=str(m.querySelector('#pi').value),year=str(m.querySelector('#py').value,20);if(!name||!year)return toast('צריך שם מוסד ושנת לימודים');if(all.some(x=>x.name===name&&x.year===year&&(MosditScope.mine(x)||!MosditScope.bodyOf(x))))return toast('כבר יש רשימה למוסד ולשנה האלה');
       cur=uid();all.push({id:cur,...MosditScope.mark(),name,year,kids:[],charges:[],over:{},pays:[]});tab='kids';open='';store();draw()};
-    if(!s){m.querySelector('#pf0').onclick=()=>file(box());return}
+    if(!s){if(m.querySelector('#pf0'))m.querySelector('#pf0').onclick=()=>file(box());return}
     m.querySelector('#pc').onchange=e=>{cur=e.target.value;open='';edit=null;cls='';draw()};
     m.querySelectorAll('[data-qt]').forEach(b=>b.onclick=()=>{tab=b.dataset.qt;edit=null;draw()});
     ({st,fol,kids,ch,pay,file})[tab](box(),s)}
@@ -162,7 +171,7 @@ async function parents(m,t,H){
     rows();card()}
 
   /* ---- who to contact about late payments (collect.js) ---- */
-  const fol=(b,s)=>MosditCollect.panel(b,{set:s,H,uid,today:today(),classes:clsOf(s),save:store,letters:L=>letters(s,L)});
+  const fol=(b,s)=>MosditCollect.panel(b,{set:s,key:part(s),H,uid,today:today(),classes:clsOf(s),save:store,letters:L=>letters(s,L)});
 
   /* ---- letters: what is open, for one family on each page ---- */
   function letters(s,L){const now=today(),C=Object.fromEntries(s.charges.map(c=>[c.id,c]));
@@ -226,12 +235,12 @@ async function parents(m,t,H){
     $('#yf').onsubmit=ev=>{ev.preventDefault();const p={id:uid(),kid:$('#yk').value,date:$('#yd').value,ag:ag($('#ya').value),how:$('#yh').value,c:$('#yc').value},say=x=>{$('#ym').textContent=x};if(!p.kid)return say('קודם מוסיפים תלמידים.');if(!p.ag)return say('הסכום צריך להיות גדול מאפס.');if(!isDate(p.date))return say('צריך תאריך.');
       s.pays.push(p);open=p.kid;store();draw();toast('התשלום נרשם')};
     b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{MosditParentsBank.removed(s,s.pays.find(p=>p.id===x.dataset.x));s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
-    MosditParentsBank.panel($('#ybk'),{set:s,sets:all,id,H,uid,save(){store();draw()}});
+    MosditParentsBank.panel($('#ybk'),{set:s,key:part(s),sets:all,id:X.id,org:!!X.org,H,uid,save(){store();draw()}});
     intake(s,$('#yin'),{id:'yi',title:'קליטת תשלומים מאקסל',note:'כיתה דרושה רק כשיש שני תלמידים באותו שם. תשלום שכבר נרשם (אותו תלמיד, תאריך וסכום) לא נקלט שוב.',what:'תשלומים של הורים',file:'תשלומים לדוגמה',unit:'תשלומים',head:['תלמיד','תאריך','סכום (₪)','אמצעי תשלום'],
       cols:[...NAME,{k:'amount',name:'סכום',re:AMOUNT},{k:'date',name:'תאריך',re:/^תאריך( ה?(תשלום|פי?רעון|ערך))?$/},{k:'how',name:'אמצעי תשלום',re:/^(אמצעי|אופן|סוג|צורת) ה?תשלום$/},{k:'charge',name:'עבור',re:/^(עבור|(שם )?ה?חיוב)$/},FULL],need:[NEED,['amount'],['date']],sample:[['דוגמה','נועה','ג1',180,'15/01/2027','אשראי','טיול שנתי']],
       read:r=>readPays(s,r,H),put:L=>{s.pays.push(...L)}})}
   /* a file for one part of the list. Cancelling it puts the whole list back as it was */
-  function intake(s,host,x){MosditIntake.box(host,{...x,into:{x:s,name:s.name+' · '+s.year},take:L=>{const was=JSON.stringify(s);x.put(L);store();draw();return()=>{const i=all.indexOf(s);if(i<0||D!==all)return;all[i]=JSON.parse(was);store();draw()}}},H)}
+  function intake(s,host,x){MosditIntake.box(host,{...x,into:{x:s,name:s.name+' · '+s.year},take:L=>{const was=JSON.stringify(s);x.put(L);store();draw();return()=>{const i=all.indexOf(s);if(i<0||!X.alive(all))return;all[i]=JSON.parse(was);store();draw()}}},H)}
 
   /* ---- encrypted copy ---- */
   function file(b){const $=q=>b.querySelector(q);
@@ -242,8 +251,8 @@ async function parents(m,t,H){
     let sure=false;$('#ff').onchange=()=>{sure=false};
     $('#fo').onclick=async()=>{const f=$('#ff').files[0];if(!f)return say('בחרו קובץ לפתיחה.');if(all.length&&!sure){sure=true;return say('הפתיחה תחליף את כל הרשימות, של כל המוסדות. ללחוץ שוב כדי להמשיך.')}say('פותח…');
       let n;try{n=load(await MosditPayments.unseal(await MosditReaders.textOf(f),$('#fp').value))}catch(e){return say(e.user||'הקובץ לא נפתח: הסיסמה שגויה, או שזה לא קובץ של תשלומי הורים.')}
-      if(!m.isConnected||D!==all)return;MosditParentsBank.reset();MosditCollect.reset();D=all=n;cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
+      if(!m.isConnected||!X.alive(all))return;MosditParentsBank.reset();MosditCollect.reset();X.swap(all=n);cur='';open='';tab='st';store();draw();toast('הקובץ נפתח')}}
   draw()}
-window.MosditParents={reset(){gen++;MosditLetters.reset();MosditParentsBank.reset();MosditCollect.reset();D=null;cur='';tab='st';open=''},data,dues,account,expected,match,CREDIT,readKids,readPays,readCharges,readOpening,putOpening,load,later};
+window.MosditParents={reset(){gen++;MosditLetters.reset();MosditParentsBank.reset();MosditCollect.reset();D=null;cur='';tab='st';open=''},board,data,dues,account,expected,match,CREDIT,readKids,readPays,readCharges,readOpening,putOpening,load,later};
 Object.assign(window.MosditCalcs,{parents});
 })();

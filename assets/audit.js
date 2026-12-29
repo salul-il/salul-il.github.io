@@ -21,7 +21,11 @@ async function load(){if(N)return;const L=window.LocalFiles,at=epoch;let d=null,
   try{if(L&&L.available()){u=await window.Backend.uid();d=await L.getNote(u,'strength-audit')}}catch(e){u=''} // not read: nothing is written over it
   if(at!==epoch||N)return;uid=u;N=d&&Array.isArray(d.list)?{cur:String(d.cur||''),list:d.list.filter(c=>c&&A.TYPES[c.type]&&A.KINDS[c.kind]&&c.docs)}:fresh();
   if(!cur()&&N.list[0])N.cur=N.list[0].id}
-const reset=()=>{epoch++;N=null;uid='';mem={};tab='board';max=140;busy=0};
+/* the form of the score, one for every ownership. Kept in the page's memory only, while other parts and other screens are visited */
+let forms={};
+const dropForm=id=>{const f=forms[id];if(f)delete f.b.querySelector('#aus').dataset.keep;delete forms[id]};
+addEventListener('beforeunload',e=>{if(Object.values(forms).some(f=>f.dirty))e.preventDefault()});
+const reset=()=>{epoch++;N=null;uid='';Object.keys(forms).forEach(dropForm);mem={};tab='board';max=140;busy=0};
 
 /* ---------- reading the files ---------- */
 /* the calculations of one document, by its kind */
@@ -61,7 +65,7 @@ async function dropFile(c,id,key){const r=rec(c,id),x=r.files.find(f=>f.key===ke
   r.files=r.files.filter(f=>f.key!==key);const b=box(c),i=(b.docs[id]||[]).findIndex(f=>f.key===key);if(i>=0)b.docs[id].splice(i,1);
   r.calc=[];r.seen=false;if(!r.files.length)delete c.docs[id];recalc(c);await store()}
 async function dropCase(c){if(uid&&window.LocalFiles)for(const f of (await window.LocalFiles.list(uid)).filter(f=>String(f.type).startsWith(FT+c.id+':')))await window.LocalFiles.del(uid,f.id);
-  N.list=N.list.filter(x=>x!==c);delete mem[c.id];N.cur=(N.list[0]||{}).id||'';await store()}
+  N.list=N.list.filter(x=>x!==c);delete mem[c.id];N.cur=(N.list[0]||{}).id||'';return store()}
 /* the file itself, from the page or from the browser */
 async function fileOf(c,ids){for(const id of ids){const m=box(c,id).filter(x=>x.file).pop();if(m)return m.file;
     const r=((c.docs[id]||{}).files||[]).filter(f=>f.lf).pop();if(r&&uid){const o=await window.LocalFiles.get(uid,r.lf);if(o)return new File([o.blob],o.name,{type:o.mime})}}return null}
@@ -86,9 +90,9 @@ async function audit(m,t,H){
       ${due(c)}<div class="row"><button class="btn g" type="button" id="audel" data-ask="${esc(c.name)}, כולל הקבצים והסימונים בדפדפן">מחיקת הבעלות מכאן</button></div></div>
       <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-au="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`:newForm();
     if(!c)return bindNew();
-    q('#aucs').onchange=e=>{if(e.target.value==='+'){N.cur='';q('#aub').innerHTML='';b.innerHTML=newForm();bindNew();q('#aun').focus()}else{N.cur=e.target.value;store();keep=null;draw('#aucs')}};
+    q('#aucs').onchange=e=>{if(e.target.value==='+'){N.cur='';q('#aub').innerHTML='';b.innerHTML=newForm();bindNew();q('#aun').focus()}else{N.cur=e.target.value;store();draw('#aucs')}};
     q('#auty').onchange=e=>{c.type=e.target.value;recalc(c);store();draw('#auty')};q('#auki').onchange=e=>{c.kind=e.target.value;store();draw('#auki')};
-    q('#audel').onclick=async()=>{await dropCase(c);keep=null;toast('הבעלות נמחקה מהדפדפן');draw('#aucs')};
+    q('#audel').onclick=async()=>{const ok=await dropCase(c);dropForm(c.id);if(ok)toast('הבעלות נמחקה מהדפדפן');draw('#aucs')};
     m.querySelectorAll('[data-au]').forEach(x=>x.onclick=()=>{tab=x.dataset.au;draw(`[data-au="${tab}"]`)})}
   const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
   function due(c){const y=A.TYPES[c.type],n=y.due?days(today(),y.due):0;
@@ -100,12 +104,10 @@ async function audit(m,t,H){
     <div class="row"><button class="btn" type="submit">התחלה</button>${N.list.length?'<button class="btn g" type="button" id="auback">חזרה</button>':''}</div></form>`;
   function bindNew(){const back=q('#auback');if(back)back.onclick=()=>{N.cur=N.list[0].id;draw('#aucs')};
     q('#aunew').onsubmit=e=>{e.preventDefault();const name=q('#aun').value.trim(),no=q('#auno').value.replace(/\D/g,'');if(!name){toast('כתבו את שם הבעלות');q('#aun').focus();return}
-      const c={id:newId(),name,no,kind:q('#aunk').value,type:q('#aunt').value,docs:{}};N.list.push(c);N.cur=c.id;tab='board';keep=null;store();draw('[data-au="board"]')}}
+      const c={id:newId(),name,no,kind:q('#aunk').value,type:q('#aunt').value,docs:{}};N.list.push(c);N.cur=c.id;tab='board';store();draw('[data-au="board"]')}}
 
-  /* the strength screen keeps what was typed while the user moves between the tabs */
-  let keep=null;
   function body(){const c=cur(),o=q('#aub');if(!c){o.innerHTML='';return}
-    if(tab==='score'){if(!keep||keep.c!==c.id){keep={c:c.id,b:document.createElement('div')};o.replaceChildren(keep.b);score(keep.b,c)}else o.replaceChildren(keep.b);return}
+    if(tab==='score'){let f=forms[c.id];if(f){o.replaceChildren(f.b);f.back()}else{f=forms[c.id]={b:document.createElement('div'),dirty:false};o.replaceChildren(f.b);score(f,c)}return}
     const b=document.createElement('div');o.replaceChildren(b);tab==='calc'?calc(b,c):board(b,c)}
 
   /* ---------- documents ---------- */
@@ -148,7 +150,7 @@ async function audit(m,t,H){
       if(!L.length){toast('לא חסר דבר');return}
       window.MosditExport.copy([`בדיקת איתנות פיננסית, ${c.name}${c.no?' ('+c.no+')':''}`,y.due?`מועד אחרון להגשה: ${show(y.due)}`:'','',...L.map(r=>`${r.no}. ${D[r.id].name}${A.annex(y,r.id)?` (נספח ${A.annex(y,r.id)})`:''}: ${r.s==='missing'?'חסר'+(D[r.id].both?', Excel ו-PDF':''):r.why.join(' ')}`)].filter((x,i)=>x||i===2).join('\n'),'הרשימה הועתקה')};
     $('#aucp').onclick=()=>lack('cpa');$('#auco').onclick=()=>lack('org');
-    $('#audl').onclick=()=>window.MosditExport.file({what:'לוח בקרה לביקורת איתנות',name:'לוח-בקרה-ביקורת-איתנות.csv',csv:true,table:[['מס׳','מסמך','נספח','מכין','מצב','לתקן','לבדוק','בתוקף עד'],...e.rows.map(r=>[r.no,D[r.id].name,A.annex(y,r.id),BY[D[r.id].by],K.STATE[r.s][0],r.why.join(' '),r.s==='ok'?'':r.ask.join(' '),(c.docs[r.id]||{}).exp?show(c.docs[r.id].exp):''])]})}
+    $('#audl').onclick=()=>window.MosditExport.file({what:'לוח בקרה לביקורת איתנות',name:'לוח-בקרה-ביקורת-איתנות.csv',table:[['מס׳','מסמך','נספח','מכין','מצב','לתקן','לבדוק','בתוקף עד'],...e.rows.map(r=>[r.no,D[r.id].name,A.annex(y,r.id),BY[D[r.id].by],K.STATE[r.s][0],r.why.join(' '),r.s==='ok'?'':r.ask.join(' '),(c.docs[r.id]||{}).exp?show(c.docs[r.id].exp):''])]})}
 
   /* ---------- staff and payroll ---------- */
   const tbl=(hd,rows,foot)=>`<div class="scroll"><table><thead><tr>${hd.map((h,i)=>`<th${i?' class="n"':''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${i?' class="n"':''}>${v}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map((v,i)=>`<th${i?' class="n"':''}>${v}</th>`).join('')}</tr></tfoot>`:''}</table></div>`;
@@ -181,12 +183,16 @@ async function audit(m,t,H){
   const hasTb=c=>TB.some(id=>box(c,id).length);
 
   /* ---------- the score ---------- */
-  function score(b,c){const y=A.TYPES[c.type],fin=['fin26','finlast','fin25'];
-    b.innerHTML=`<div class="panel"><h2>מהמסמכים לחישוב</h2><p class="note">מעביר קובץ שכבר הועלה אל הטופס שלמטה, במקום לבחור אותו שוב. החישוב עצמו הוא מודל האיתנות הקיים.</p><div class="fl"><label class="f">לאיזו שנה<select id="ausy"><option value="cur">שנה אחרונה</option><option value="prev">שנה קודמת</option></select></label></div><div class="row"><button class="btn g" type="button" data-hand="tf">העברת מאזן הבוחן</button><button class="btn g" type="button" data-hand="rf">העברת הדוח הכספי המבוקר</button></div>
+  function score(form,c){const b=form.b,y=A.TYPES[c.type],fin=['fin26','finlast','fin25'];
+    b.innerHTML=`<div class="panel"><h2>מהמסמכים לחישוב</h2><p class="note">מעביר קובץ שכבר הועלה אל הטופס שלמטה, במקום לבחור אותו שוב. החישוב עצמו הוא מודל האיתנות הקיים.</p><div class="fl"><label class="f">לאיזו שנה<select id="ausy"><option value="cur">שנה אחרונה</option><option value="prev">שנה קודמת</option></select></label></div><div class="row"><button class="btn g" type="button" data-hand="tf">העברת מאזן הבוחן</button><button class="btn g" type="button" data-hand="rf">העברת הדוח הכספי המבוקר</button><button class="btn l" type="button" data-new data-ask="כל מה שהוקלד בטופס ולא נשמר בתיק">התחלה מחדש</button></div>
       ${y.docs.includes('tb26')||y.docs.includes('tbnow')?'':'<p class="note">מאזן בוחן לא נדרש להגשה בסוג הבדיקה הזה, אבל הוא ממלא את רוב הסעיפים בחישוב. מעלים אותו בלשונית ״מסמכים ולוח בקרה״, או בוחרים אותו ישירות בטופס.</p>'}</div><div id="aus"></div>`;
     const s=b.querySelector('#aus');
-    const save=async(topic,label,value,detail,inputs)=>{await H.saveCalc(topic,label,value,detail,inputs);c.score={value:String(value).slice(0,40),at:today()};store()};
-    window.MosditCalcs.strength(s,{id:'strength',cat:'fin',name:'מודל איתנות',sub:true},{...H,saveCalc:save});
+    const save=async(topic,label,value,detail,inputs)=>{const done=await H.saveCalc(topic,label,value,detail,inputs);if(done){c.score={value:String(value).slice(0,40),at:today()};store()}return done};
+    const topic={id:'strength',cat:'fin',name:'מודל איתנות',sub:true,typed:on=>{form.dirty=on}};s.dataset.keep='1';
+    window.MosditCalcs.strength(s,topic,{...H,saveCalc:save});
+    /* the saved list may have changed while the form was away */
+    form.back=()=>{const l=s.querySelector('#hist');if(l){const d=document.createElement('div');d.innerHTML=H.topicHist(topic);const n=d.querySelector('#hist');if(n)l.replaceWith(n)}s.querySelectorAll('dialog[open]').forEach(d=>d.close())};
+    b.querySelector('[data-new]').onclick=()=>{dropForm(c.id);window.MosditApp.route()};
     const kind=s.querySelector('#fk'),name=s.querySelector('#fn');name.value=c.name.slice(0,80);
     const want=/unique/.test(c.type)?'tarbuti':['old','new'].includes(c.type)?'mukar':'';if(want&&[...kind.options].some(o=>o.value===want))kind.value=want;
     b.querySelectorAll('[data-hand]').forEach(x=>x.onclick=async()=>{const isTb=x.dataset.hand==='tf',f=await fileOf(c,isTb?TB:fin);if(!f){toast(isTb?'עוד לא הועלה מאזן בוחן':'עוד לא הועלה דוח כספי מבוקר');return}

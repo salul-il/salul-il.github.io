@@ -60,19 +60,24 @@ function fromSacal(rows){const R=rows.filter(r=>/^\d\d\/\d{4}$/.test(r.m)&&r.cls
 /* ---------- screen ---------- */
 let D=null,gen=0;
 async function scenarios(m,t,H){
-  const {esc,ils0,nf,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,budgets=[];const g=gen;
+  const {esc,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,budgets=[];const g=gen;
   m.innerHTML=topicHead(t)+'<div id="sn"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D)D=clean(d)}if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;D=D||{};id=null}
   if(g!==gen||!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'scenarios',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
-  const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',HEB=MosditCohort.HEB,now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
-  const P=data[key]=data[key]||plan(MosditScope.schoolYear()||now),box=m.querySelector('#sn');
+  const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
+  board(m.querySelector('#sn'),{P:data[key]=data[key]||plan(MosditScope.schoolYear()||now),budgets,store,alive:()=>D===data,
+    head:`${who?`התכנון של ${esc(who)}. `:''}${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}`},H)}
+/* The plan itself, also for the plan that an institution shares (org-work.js). X: P the plan, budgets to fill from, store() after
+   a change, alive(): the plan was not replaced while a file was read, head: HTML of the first line */
+function board(box,{P,budgets,store,alive,head},H){
+  const {esc,ils0,nf,toast}=H,HEB=MosditCohort.HEB,now=MosditCohort.schoolYear(new Date());
   const yn=i=>HEB[P.year+i]||String(P.year+i),S=()=>P.list[P.cur]||P.list[P.cur=0];
   /* the number keyboard of a phone may have no minus, so only fields that are never negative ask for it */
   const inp=(path,v,label,pos)=>`<input data-s="${path}" value="${esc(v)}" aria-label="${esc(label)}" ${pos?'inputmode="decimal"':''} dir="ltr" maxlength="14" autocomplete="off"${/\.\d$/.test(path)?' style="width:5.4em;padding-inline:8px"':''}>`;
   const money=v=>`<bdi dir="ltr">${ils0(v)}</bdi>`;
   function draw(focus){const s=S(),B=budgets.filter(b=>!b.draft);
-    box.innerHTML=`<p class="note">${who?`התכנון של ${esc(who)}. `:''}${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}</p>
+    box.innerHTML=`<p class="note">${head}</p>
      <div class="calc"><div class="panel"><h2>המצב היום, לשנה שלמה</h2><div class="fl"><label class="f">שנת הבסיס<select id="sy">${[now-1,now,now+1].concat(P.year).filter((y,i,a)=>a.indexOf(y)===i).sort().map(y=>`<option value="${y}" ${y===P.year?'selected':''}>${esc(HEB[y]||y)}</option>`).join('')}</select></label>
        ${BASE.map(([k,l])=>`<label class="f">${l}${inp('base.'+k,P.base[k],l,1)}</label>`).join('')}</div>
        <details class="sec"><summary>מילוי מנתונים קיימים</summary><div class="fl sec"><label class="f">תלמידים והכנסה לתלמיד, מקובץ SACAL<input type="file" id="sf" accept=".csv,.xls,.xlsx,text/csv"></label><label class="f">חודשים בשנה<input id="sm" inputmode="numeric" dir="ltr" maxlength="2" value="12"></label></div>
@@ -103,7 +108,8 @@ async function scenarios(m,t,H){
       $('#sr').innerHTML=[{name:'בלי שינוי',r:Z}].concat(P.list.map(x=>({name:x.name||'בלי שם',r:run(P.base,x)}))).map(x=>`<tr class="${x.r.slice(1).some(y=>y.left<0)?'ch':''}"><td>${esc(x.name)}</td>${x.r.slice(1).map(y=>`<td class="n">${money(y.left)}</td>`).join('')}<td class="n"><b>${money(x.r[YEARS].sum)}</b></td><td class="n">${x.r===Z?'—':money(r2(x.r[YEARS].sum-Z[YEARS].sum))}</td></tr>`).join('')};
     box.oninput=e=>{const p=e.target.dataset.s;if(!p)return;const k=p.split('.'),last=k.pop(),o=k[0]==='base'?P.base:k.length?S()[k[0]]:S();o[last]=e.target.value;if(k[0]==='base'&&P.src){P.src='';$('#ss').textContent=''}store();live()};
     $('#sy').onchange=e=>{P.year=+e.target.value;store();draw('#sy')};
-    box.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{P.cur=+b.dataset.sc;store();draw(`[data-sc="${P.cur}"]`)});
+    /* looking at another scenario is not a change: a save here would say that the backup is out of date */
+    box.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{P.cur=+b.dataset.sc;draw(`[data-sc="${P.cur}"]`)});
     const add=x=>{P.list.push(x);P.cur=P.list.length-1;store();draw('[data-s=name]')};
     if($('#sa'))$('#sa').onclick=()=>add(scenario('תרחיש '+(P.list.length+1)));
     if($('#sc'))$('#sc').onclick=()=>{const c=JSON.parse(JSON.stringify(S()));c.name=(c.name+' (עותק)').slice(0,40);add(c)};
@@ -111,7 +117,7 @@ async function scenarios(m,t,H){
     const fill=(o,src)=>{Object.assign(P.base,o);P.src=src;store();draw('#ss')};
     $('#sf').onchange=async e=>{const f=e.target.files[0],mo=Math.floor(n($('#sm').value));if(!f)return;
       if(!(mo>=1&&mo<=12)){e.target.value='';return toast('חודשים בשנה: מספר בין 1 ל-12')}
-      try{const x=fromSacal(H.sacalRows(await H.readFile(f)));if(!box.isConnected||D!==data)return;if(!x||!x.sum){e.target.value='';return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד')}
+      try{const x=fromSacal(H.sacalRows(await H.readFile(f)));if(!box.isConnected||!alive())return;if(!x||!x.sum){e.target.value='';return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד')}
         fill({students:String(x.st),per:String(r2(x.sum/x.st*mo))},`מקובץ SACAL, חודש ${x.m}: ${nf.format(x.st)} תלמידים, ${H.ils(x.sum)} לחודש, כפול ${mo} חודשים. תלמיד שמופיע בכמה מסלולים נספר בכל אחד מהם, ואז מתקנים את המספר ביד.`)}
       catch(er){e.target.value='';toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
     if($('#sb'))$('#sb').onchange=e=>{const b=budgets.find(x=>x.id===e.target.value);if(!b)return;const x=OrgBudget.summary(b),v=x.split||x.frame;if(!v)return toast('בתקציב הזה עוד אין סכומים');
@@ -120,6 +126,6 @@ async function scenarios(m,t,H){
     $('#sp').onclick=()=>MosditExport.print('תרחישי תקציב לשלוש שנים',P.list.length);
     live();if(focus){const f=box.querySelector(focus);if(f){if(!f.matches('button,input,select'))f.tabIndex=-1;f.focus({preventScroll:true})}}}
   draw()}
-window.MosditScenarios={reset(){gen++;D=null},clean,scenario,run,effects,check,fromSacal};
+window.MosditScenarios={reset(){gen++;D=null},board,plan,NAMES:Object.fromEntries([...BASE,...ROWS,...CLS].map(([k,l])=>[k,l])),clean,scenario,run,effects,check,fromSacal};
 Object.assign(window.MosditCalcs,{scenarios});
 })();

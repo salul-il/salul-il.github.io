@@ -30,6 +30,14 @@ test('chosen in advance only when the supplier and the amount are certain', asyn
   assert.deepEqual(r.open, ['4', '5']); assert.equal(r.last, '2026-11-10');
 });
 
+test('another payee, a salary and a number that is not a reference are left for the user', async () => {
+  const L = [...SUP, sup('z', 'הסעות זהב'), sup('k', 'כהן'), sup('o', 'ספק א'), sup('d', 'אורן שיווק'), sup('e', 'אורן ובניו'), sup('b', 'חברת בן דוד בע"מ')];
+  const g = async (sid, text, x = {}) => { const r = (await compare([pay('1', sid, 500, x)], [row('2026-11-03', text, -500)], { sup: L })).rows[0]; return [r.g, r.why]; };
+  for (const [s, t, x] of [['z', 'העברה להסעות זהב'], ['k', 'העברה לכהן'], ['o', 'ספק א'], ['d', 'אורן שיווק בע"מ'], ['h', 'חיוב 10425', { ref: '10425' }], ['h', 'הסעות דקל 03/11/2026 10425', { ref: '10425' }], ['b', 'העברה לבן דוד']]) assert.equal((await g(s, t, x))[0], 'sure', t);
+  for (const [s, t, why, x] of [['z', 'העברה להסעות אלון', /./], ['k', 'העברה לכהן משה', /מילים אחרות/], ['k', 'משכורת כהן', /שכר, עמלה או מס/], ['k', 'משכורות כהן', /שכר, עמלה או מס/], ['d', 'העברה לאורן', /שם דומה/], ['o', 'ספק', /./], ['b', 'הפקדת שיק הסעות בן דוד', /מילים אחרות/], ['z', 'העברה דרך ביט זהב הסעות', /שם של בנק/],
+    ['h', 'העברה לחשבון 12-345-10425', /רק הסכום/, { ref: '10425' }], ['h', 'העברה לכהן 10425', /./, { ref: '10425' }]]) { const r = await g(s, t, x); assert.equal(r[0], 'pick', t); assert.match(r[1], why, t); }
+});
+
 test('one sum for some payments: to one supplier, and a MASAV file', async () => {
   const f = { filed: '2026-11-08' };
   let r = await compare([pay('1', 'h', 100), pay('2', 'h', 250)], [row('2026-11-03', 'העברה להסעות דקל', -350)]);

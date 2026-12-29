@@ -141,6 +141,25 @@ window.Backend=Object.freeze({
   async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
   async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
 
+  /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
+  async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
+  /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
+     harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
+  async vaultCall(q){for(let again=['list','mine','bin'].includes(q.action);;again=false){
+    const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error)return data;
+    let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
+    if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
+    await new Promise(r=>setTimeout(r,400+Math.random()*1200))}},
+  async vaultDelete(org,mod,ids,revs){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids,...(revs?{revs}:{})});chk(error)},
+  /* erasing takes two people. mod: one kind, whose cards move to the recycle bin; without it, everything of the institution, for good */
+  async vaultEraseState(org,mod=''){const {data,error}=await sb.rpc('vault_erase_state',{target:org,mod});chk(error);return data},
+  async vaultEraseAsk(org,name,mod=''){const {error}=await sb.rpc('vault_erase_ask',{target:org,confirm_name:name,mod});chk(error)},
+  async vaultEraseCancel(org,mod=''){const {error}=await sb.rpc('vault_erase_cancel',{target:org,mod});chk(error)},
+  async vaultErase(org,name,mod=''){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name,mod});chk(error);return data},
+  async vaultPeople(org){const {data,error}=await sb.rpc('vault_people_list',{target:org});chk(error);return data||[]},
+  async vaultPeopleSet(org,member,person){const {error}=await sb.rpc('vault_people_set',{target:org,member,person_id:person});chk(error)},
+  async vaultHistory(org,mod,before=null){const {data,error}=await sb.rpc('vault_history',{target:org,mod,before});chk(error);return data||[]},
+
   /* ---- mail that becomes a suggested task (supabase/mail-in.sql) ---- */
   async mailList(){const {data,error}=await sb.rpc('mail_in_list');chk(error);return data},
   async mailBox(inst,act,senders){const {error}=await sb.rpc('mail_box_set',{box_inst:inst,act,box_senders:senders||null});chk(error)},

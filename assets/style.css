@@ -309,6 +309,10 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .udata{flex-basis:100%;background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
 .udata h3{margin:12px 0 6px}
 .udata .hist{box-shadow:none}
+.vdl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 0}
+.vdl dt{color:var(--mut)}
+.vdl dd{margin:0;overflow-wrap:anywhere}
+.vgap{margin-bottom:14px}
 
 /* ---------- narrow screens ---------- */
 @media(max-width:900px){
@@ -544,6 +548,17 @@ summary{cursor:pointer;font-weight:600}
 #audz select{max-width:100%}
 .autb .check{margin:4px 0}.autb .check input{width:18px;min-width:18px;padding:0}
 .autb .check span{flex:1;min-width:0}
+/* on a phone a document of the audit is a small sheet: name and files, then its state, then what the user confirms */
+@media screen and (max-width:640px){
+  .autb,.autb tbody,.autb tr.hd,.autb tr.hd th{display:block}
+  .autb thead,.autb td:empty{display:none}
+  .autb tr:not(.hd){display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px 6px;padding:12px 10px;border-bottom:1px solid var(--line)}
+  .autb td{border:0;padding:0;background:none}
+  .autb td:nth-child(n+2){grid-column:2;min-width:0}
+  .autb td:nth-child(2),.autb td:first-child{grid-row:1}
+  .autb td:nth-child(4){grid-row:2}
+  .autb td:nth-child(3){grid-row:3}
+}
 #aub h3{margin:18px 0 6px}
 
 /* mail and documents that become a task (mailin.js) */

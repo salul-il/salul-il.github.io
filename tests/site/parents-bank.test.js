@@ -31,6 +31,23 @@ test('chosen in advance only when there is one family by name and the amount is 
   assert.deepEqual(rows[5].opts, []);
 });
 
+test('a name of someone else, a wording that names no one, and a payment written by hand are left for the user', async () => {
+  const s = list(); s.kids = [...KIDS, kid('f', 'רון כהן', 'ז1', 'משה כהן'), kid('g', 'ערבה גל', 'ז1'), kid('h', 'ערבה גלי', 'ח1')];
+  const g = async (text, x = s) => { const [r] = (await suggest(x, [row('2026-09-11', text, 100)])).rows; return [r.g, r.why, r.opts.map(o => o[0][0])]; };
+  for (const t of ['העברה מרון כהן', 'כהן רון 12-345-6789', 'העברה מכהן משה שכר לימוד', 'העברה מסבתא פלונית עבור רון כהן', 'ןהכ השמ תאמ הרבעה']) assert.deepEqual(await g(t), ['sure', 'לפי השם', ['f']], t);
+  /* one more word is one more name, also when only a letter of it is left */
+  for (const t of ['העברה מכהן משה לוי', 'כהן משה ל', 'כהן מרון', 'העברה מכהן אבי עבור לוי רון']) assert.notEqual((await g(t))[0], 'sure', t);
+  assert.match((await g('העברה מכהן משה לוי'))[1], /יש גם מילים אחרות/);
+  /* what may be the beginning of another name in the list */
+  let r = await g('העברה מערבה גל'); assert.equal(r[0], 'pick'); assert.match(r[1], /שם דומה/); assert.deepEqual(r[2], ['g', 'h']); assert.equal((await g('העברה מערבה גלי'))[0], 'sure'); assert.equal((await g('ערבה גל תשלום'))[0], 'sure');
+  assert.deepEqual(await g('ערבהגלי'), ['pick', 'חלק מהשם, והסכום מתאים', ['h']], 'without a space');
+  /* a wording that names no one is not remembered, and a grandmother is, whatever she pays for */
+  const keep = t => p.evaluate(([s, t]) => { let i = 0; MosditParentsBank.record(s, [{ r: { text: t, ids: [], key: 'k', date: '2026-08-20', why: '' }, p: [['f', 100]] }], () => 'z' + i++); s.pays = []; return s; }, [s, t]);
+  assert.equal((await keep('תשלום שכר לימוד ספטמבר')).payers, undefined); assert.deepEqual((await g('סבתא פלונית שכר לימוד אוקטובר', await keep('העברה מאת סבתא פלונית'))).slice(0, 2), ['sure', 'שילם כך גם קודם']);
+  /* written by hand a week before: may be the same money */
+  r = await g('העברה מרון כהן', { ...s, pays: [{ id: 'x', kid: 'f', date: '2026-09-03', ag: 10000, how: 'מזומן', c: '' }] }); assert.equal(r[0], 'pick'); assert.match(r[1], /נרשם ביד תשלום באותו סכום ב-03\/09\/2026/);
+});
+
 test('brothers and sisters: one deposit is divided only when the sum is exactly what they owe', async () => {
   const g = (net, day = '2026-09-11') => suggest(list(), [row(day, 'העברה מגפן אורי', net)]).then(x => x.rows[0]);
   /* 800 is all that the two owe, and more than one of them owes */

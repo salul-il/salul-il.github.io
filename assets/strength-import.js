@@ -14,10 +14,10 @@ const html=Y=>`<div class="panel tbi"><h2>קליטת מאזן בוחן</h2><div 
 
 /* the user's choices for accounts, kept in this browser only (they hold account names).
    org, any: the section of an account, for this body and for others; tag: its category; cats: the user's categories */
-const memory=()=>{let uid=null,data={org:{},any:{},tag:{},cats:[]};const L=window.LocalFiles;
+const memory=toast=>{let uid=null,data={org:{},any:{},tag:{},cats:[]};const L=window.LocalFiles;
   const ready=(async()=>{try{if(!L||!L.available())return;uid=await window.Backend.uid();const d=await L.getNote(uid,'strength-accounts');
     if(d&&d.org&&d.any)data={org:{...d.org,...data.org},any:{...d.any,...data.any},tag:{...d.tag,...data.tag},cats:[...(Array.isArray(d.cats)?d.cats:[]),...data.cats]}}catch(e){uid=null}})();
-  const save=()=>ready.then(()=>{if(uid)L.setNote(uid,'strength-accounts',data).catch(()=>{})});
+  const save=()=>ready.then(()=>{if(uid)L.setNote(uid,'strength-accounts',data).catch(()=>toast('הסעיפים שבחרתם לא נשמרו בדפדפן לפעם הבאה. החישוב הנוכחי לא מושפע. ייתכן שאין מספיק מקום במכשיר'))});
   const key=(d,a)=>[d.name,a.code,a.name].join('|'),gen=a=>a.sec+'|'+a.name,tag=(k,c)=>{if(c)data.tag[k]=c;else delete data.tag[k]};
   return{ready,has:()=>!!(Object.keys(data.org).length||data.cats.length),cats:()=>data.cats,
     get(d,a){const o=key(d,a),g=gen(a);return data.org[o]?{k:data.org[o],cat:data.tag[o],why:'לפי הבחירה שלכם בפעם הקודמת'}:!a.k&&data.any[g]?{k:data.any[g],cat:data.tag['*'+g],why:'לפי הבחירה שלכם במאזן של גוף אחר. לוודא'}:null},
@@ -28,10 +28,10 @@ const memory=()=>{let uid=null,data={org:{},any:{},tag:{},cats:[]};const L=windo
     async clear(){await ready;data={org:{},any:{},tag:{},cats:[]};if(uid)await L.delNote(uid,'strength-accounts')}}};
 
 function mount({m,H,fields,Y,changed}){
-  const {esc,num,ils,readBook,readFile,findCol,toast}=H,$=s=>m.querySelector(s),TB=window.TrialBalance,mem=memory();
+  const {esc,num,ils,readBook,readFile,findCol,toast}=H,$=s=>m.querySelector(s),TB=window.TrialBalance,mem=memory(toast);
   const imp={},mark={cur:{},prev:{}},FORM=fields.filter(g=>!g[1].some(f=>f[0].startsWith('mv_'))),ALL=FORM.flatMap(g=>g[1]),label=k=>k==='skip'?SKIP[1]:ALL.find(f=>f[0]===k)[1];
   const field=(y,k)=>m.querySelector(`[data-y="${y}"][data-k="${k}"]`),yname=y=>Y.find(x=>x[0]===y)[1],year=()=>$('#ty').value,r2=n=>Math.round(n*100)/100;
-  const live=()=>m.isConnected,parts=a=>a.parts||[{k:a.k,net:a.net,cat:a.cat}];
+  const live=()=>m.isConnected||!!m.dataset.keep,parts=a=>a.parts||[{k:a.k,net:a.net,cat:a.cat}];
   const catOf=(k,id)=>id&&mem.cats().find(c=>c.id===id&&c.k===k)||null,secName=(k,id)=>{const c=catOf(k,id);return label(k)+(c?' · '+c.name:'')};
   const setMark=(y,k,src)=>{const e=field(y,k);let s=e.parentElement.querySelector('.src');if(src){mark[y][k]=src;if(!s){s=document.createElement('small');s.className='src';e.after(s)}s.textContent=src}else{delete mark[y][k];if(s)s.remove()}};
   const add=(y,a,s)=>parts(a).forEach(p=>{const v=TB.amount(p.k,p.net);if(v){const e=field(y,p.k);e.value=r2(num(e.value)+s*v)||''}});
@@ -98,10 +98,13 @@ function mount({m,H,fields,Y,changed}){
   $('#tf').onchange=async e=>{const f=e.target.files[0],y=year(),id=++load;e.target.value='';if(!f)return;
     $('#ts').textContent='קורא את הקובץ…';$('#tr').innerHTML='';
     try{await mem.ready;const d=await TB.read(f,{readBook,findCol,progress:(i,n)=>{if(id===load&&live())$('#ts').textContent=`הקובץ סרוק. קורא את הטקסט מתוך התמונה: עמוד ${i} מתוך ${n}…`}});if(id!==load||!live())return;accept(y,d)
-    }catch(er){if(id!==load||!live())return;show();$('#ts').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ. נסו לשמור אותו כאקסל (xlsx) ולקלוט שוב.';if(er&&er.sheets&&er.sheets.length)columns(y,er.sheets)}};
+    }catch(er){if(id!==load||!live())return;show();$('#ts').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ. נסו לשמור אותו כאקסל (xlsx) ולקלוט שוב.';if(er&&er.sheets&&er.sheets.length){columns(y,er.sheets);
+        /* a page of bank movements was chosen here by mistake: the first rows are enough to tell */
+        if(er.sheets.some(s=>window.BankBook.parse(s.rows.slice(0,60),H))){$('#ts').innerHTML='זה נראה כמו דף של תנועות בנק, ולא מאזן בוחן. אם זה מאזן, סמנו למטה מה יש בכל עמודה. <button class="btn g" type="button" id="tbk">קליטה כתנועות בנק</button>';$('#tbk').onclick=()=>{$('#kf').closest('details').open=true;show();fromBank(f,y)}}}}};
 
   /* ---- a cash-basis trial balance out of bank movements ---- */
-  $('#kf').onchange=async e=>{const f=e.target.files[0],y=year(),id=++load;e.target.value='';if(!f)return;$('#ks').textContent='קורא את הקובץ…';
+  $('#kf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)fromBank(f,year())};
+  const fromBank=async(f,y)=>{const id=++load;$('#ks').textContent='קורא את הקובץ…';
     try{await mem.ready;const b=await window.BankBook.read(f,H);if(id!==load||!live())return;accept(y,window.BankBook.toTrial(b));$('#ks').textContent=`${b.rows.length} תנועות קובצו ל-${imp[y].accounts.length} שורות. הן מופיעות למעלה.`}
     catch(er){if(id===load&&live())$('#ks').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ.'}};
 

@@ -67,7 +67,7 @@ test('before signing in: the sign-in form, the request to join, and the privacy 
     const c = await S.context(options), p = await c.newPage(); await p.goto(S.HOME); await p.waitForSelector('#li-email');
     let f = await faults(p, 'sign-in', '#auth'); if (f.length) bad[size + ' sign-in'] = f;
     await p.click('#tabs [data-v=signup]'); f = await faults(p, 'sign-in', '#auth'); if (f.length) bad[size + ' join'] = f;
-    await p.goto(S.HOME + 'privacy.html'); f = await faults(p, 'privacy', 'body'); if (f.length) bad[size + ' privacy'] = f;
+    await p.goto(S.HOME + 'privacy.html'); await p.waitForSelector('.date'); f = await faults(p, 'privacy', 'body'); if (f.length) bad[size + ' privacy'] = f;
     await c.close();
   }
   assert.deepEqual(bad, {});

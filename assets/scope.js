@@ -124,7 +124,9 @@ function watch(m,id){if(eye)eye.disconnect();if(FILE[id])fileLine(m,id);
     const p=document.createElement('p');p.className='note noprint';p.dataset.shared='1';p.textContent='הנתונים במסך הזה משותפים לכל המוסדות שלך בדפדפן הזה. הבחירה בראש המסך משפיעה כאן רק על מה שנשמר בתיק.';h.after(p)};
   eye=new MutationObserver(line);eye.observe(m,{childList:true});line()}
 
-window.MosditScope=Object.freeze({
+/* The same names for a board that shows the record of one institution from the server: there is nothing to tell apart in it */
+const none=name=>({mark:()=>({}),kept:()=>({}),bodyOf:()=>'',bodies:()=>[],mine:()=>true,split:()=>false,own(){},ownLine:()=>'',loose:()=>'',take(){},instName:()=>name,names:()=>[name]});
+window.MosditScope=Object.freeze({none,
   /* a: {items(): every saved row, changed(): called after the user chose something else} */
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},

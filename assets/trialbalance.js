@@ -22,6 +22,8 @@ const COLS={sort:['מיון','קוד מיון','קבוצת מיון','סעיף',
 const cell=s=>flat(s).replace(/#/g,'').replace(/\s*-\s*/g,'-').trim();
 const isHead=o=>o.code>=0&&o.name>=0&&(o.debit>=0&&o.credit>=0||o.bal>=0);
 const NUM=/^[()]?-?(\d[\d,]*\.\d\d?|\d{1,3}(,\d{3})+)-?[()]?$/,isAmt=s=>s.length<60&&NUM.test(dash(s).replace(/₪/g,'').trim().replace(/^([()-])\s+|\s+([()-])$/g,'$1$2')),INT=/^[()]?-?\d+-?[()]?$/; // INT: an amount printed with no comma and no agorot
+/* most rows are not a heading, and looking for every column in every row is slow in a long file: a heading always names the account */
+const NAMES=new Set(COLS.name),named=row=>row.some(s=>NAMES.has(MosditExport.bare(cell(s)).replace(/\s+/g,' ').trim()));
 const headOf=(row,findCol)=>{const h=row.map(cell),o={};Object.keys(COLS).forEach(k=>o[k]=findCol(h,COLS[k]));return o};
 
 /* PDF lines to rows, always in the order of ORDER: amounts go to the column whose heading is nearest */
@@ -138,7 +140,7 @@ function parse(rows,findCol,map){
   let c=map||null,grp='',sub='',top='',comma=rows.comma||0,bad=0,any=false;const raw=[],totals=[],warn=[],confirm=[];
   const AMOUNTS=['debit','credit','bal','open'],at=(row,k)=>c[k]>=0?amt(row[c[k]]):0,nums=row=>({d:at(row,'debit'),k:at(row,'credit'),b:at(row,'bal'),o:at(row,'open')}),some=v=>v.d||v.k||v.b;
   rows.forEach(row=>{
-    const h=map?null:headOf(row,findCol);if(h&&isHead(h)){c=h;any=any||{pair:h.debit>=0&&h.credit>=0,bal:h.bal>=0,open:h.open>=0};return}
+    const h=map||!named(row)?null:headOf(row,findCol);if(h&&isHead(h)){c=h;any=any||{pair:h.debit>=0&&h.credit>=0,bal:h.bal>=0,open:h.open>=0};return}
     const cells=Array.from(row,flat).filter(Boolean);if(!cells.length||/^[-=*_\s]+$/.test(cells.join('')))return;
     const line=cells.join(' ');
     if(!c){top+=line+'\n';return}

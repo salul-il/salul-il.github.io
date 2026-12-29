@@ -10,7 +10,7 @@ const PAIR={ex_dep:['fixed','הפחת מקטין גם את הרכוש הקבוע
 
 /* groups: the sections of the form. filled(y): a trial balance was taken in for this year */
 function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done}){
-  const {esc,num,ils,toast,readBook,xlDate}=H,$=s=>m.querySelector(s),live=()=>m.isConnected,r2=n=>Math.round(n*100)/100;
+  const {esc,num,ils,toast,readBook,xlDate}=H,$=s=>m.querySelector(s),live=()=>m.isConnected||!!m.dataset.keep,r2=n=>Math.round(n*100)/100;
   const labels=groups.flatMap(g=>g[1]),form=(y,k)=>num(field(y,k).value),SRC='מהדוח הכספי';
   let rep=null,load=0,only='',sent={cur:{},prev:{}},moved=false,dirty=false; // dirty: approved lines changed after the last transfer
   /* which year of the report goes to which column of the form: [[y,year]…] */

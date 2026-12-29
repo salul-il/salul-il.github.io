@@ -30,13 +30,14 @@ const strip=rows=>{const out=rows.filter(r=>!String(r[0]??'').startsWith('הופ
    Every reader of amounts starts here, and then decides what to do with text that is not a number */
 const signed=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–—]/g,'-');
   return s==='-'?'':s.replace(/^[()]-?([\d.]+)-?[()]$/,'-$1').replace(/^([\d.]+)-$/,'-$1')};
+/* false: a comma that does not stand before thousands, as in 1234,50 or 1,5. Without the comma it would be read as 100 times the amount */
+const thousands=v=>!/\d,(?!\d{3}(?!\d))/.test(String(v??'').replace(/\s/g,''));
 /* true: a number with a comma that does not stand before thousands, as 1234,50 or 6,5 or 0,500 */
 const comma=v=>{const s=String(v??'').replace(/[₪%\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');return s.includes(',')&&!/^[()+\-−–—]*[1-9]\d{0,2}(,\d{3})+(\.\d*)?[()\-−–—]*$/.test(s)};
 /* What a person typed, as signed(). Agorot are typed with a point only (decided 28.12.2026): 1234,50 is not a number here, and validate.js says so
    next to the field. It is never changed to 1234.50, and never read as 123450 */
 const typed=v=>comma(v)?'NaN':signed(v);
-/* false: a comma that does not stand before thousands, as in 1234,50 or 1,5. Without the comma it would be read as 100 times the amount */
-const thousands=v=>!/\d,(?!\d{3}(?!\d))/.test(String(v??'').replace(/\s/g,''));
+
 /* true: a whole amount whose agorot come after a comma, as 1234,50 or (1.234,50). A list such as 1,2 is not one */
 const point=v=>!thousands(v)&&/^[()]?-?\d[\d.,]*,\d\d-?[()]?$/.test(signed(String(v??'').replace(/,/g,'~')).replace(/~/g,','));
 /* the one sentence for a file that has such amounts. n: how many */

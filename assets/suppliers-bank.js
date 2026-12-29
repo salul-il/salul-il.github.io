@@ -10,7 +10,22 @@ const B=()=>MosditParentsBank,clean=s=>String(s??'').replace(/["'״׳”“’]/
 /* words that say nothing about who the supplier is */
 const COMMON=new Set('בעמ עמ חברה חברת החברה שירותי שירות שרותי שיווק סחר אחזקות ניהול ישראל בישראל עמותה עמותת עיריית מועצה ועד אגודת קבוצת בית מרכז פרטי עוסק מורשה פטור ובניו את של'.split(' '));
 const words=s=>B().words(clean(s)),own=s=>words(s).filter(w=>!B().BANK.has(w)&&!COMMON.has(w));
-const OTHER=/עמל(ה|ת|ות)|ריבית|דמי ניהול|דמי כרטיס|משכורת|שכר עבודה|מס הכנסה|ביטוח לאומי|מעמ|הלוואה|פנסי|גמל|השתלמות/;
+const OTHER=/עמל(ה|ת|ות)|ריבית|דמי ניהול|דמי כרטיס|משכור(ת|ות)|שכר עבודה|מס הכנסה|ביטוח לאומי|מעמ|הלוואה|פנסי|גמל|השתלמות/;
+/* what a payment is for, and no more. A line of business, like rides or books, is a part of a supplier's name */
+const TRADE=new Set('חוג חוגים הסעה הסעות צהרון טיול טיולים ארוחות הזנה ספרים ביטוח לימוד לימודים'.split(' ')),about=w=>B().ABOUT.has(w)&&!TRADE.has(w);
+/* words of the kind of company, which banks add and leave out as they like */
+const LEGAL=new Set('בעמ עמ חברה חברת החברה'.split(' '));
+/* Is it certain that the wording names this supplier and no one else? Returns why not. all: [key, words of the name] of every supplier */
+function doubt(text,key,all){const t=clean(text),raw=all.get(key),b=B(),n=b.named(t,w=>b.BANK.has(w)&&!raw.includes(w)||about(w)&&!raw.includes(w)||LEGAL.has(w));
+  if(OTHER.test(words(t).join(' ')))return'אבל לפי התיאור זה שכר, עמלה או מס';
+  if(!n.L.some(w=>!b.BANK.has(w)))return'אבל חלק מהשם הוא גם שם של בנק';
+  if(raw.some(w=>w.length===1&&!n.L.includes(w)))return'אבל השם בבנק לא מלא';
+  if(b.beyond(n,raw,'לב').length)return'אבל בתיאור יש גם מילים אחרות';
+  if(raw.some(w=>b.BANK.has(w))&&/בנק|ביט|bit/i.test(t))return'אבל חלק מהשם הוא גם שם של בנק';
+  for(const [k,l] of all)if(k!==key&&b.short(n,l,'לב'))return'אבל יש עוד מוטב עם שם דומה';
+  return''}
+/* the numbers of a movement that may be a reference: not the parts of a date or of an account */
+const refs=t=>new Set((String(t).match(/\d+(?:[\/.\-]\d+)*/g)||[]).filter(x=>/^\d+$/.test(x)).map(x=>x.replace(/^0+/,'')));
 /* the wording without numbers, so that the same movement of another month is known too */
 const wording=t=>words(t).join(' ').slice(0,80);
 /* what to leave out next time: the wording when it names someone or something, or else this movement only, because a wording
@@ -29,30 +44,33 @@ const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5),sum=l=>l.reduc
    open   payments of the month that are not in sure. back: money that came back. last: the last day in the movements */
 function compare(P,movements,month,agorot,acc=''){
   const from=month+'-01',until=next(month,1)+'-'+String(TAIL).padStart(2,'0'),all=B().keyed(movements),used=new Set(P.pays.filter(p=>p.bk&&B().here(p,acc)).map(p=>p.bk)),twin=new Set(P.pays.filter(p=>p.bk&&!B().here(p,acc)).map(p=>p.bk)),skip=new Set(P.skip||[]);
-  const last=all.reduce((d,r)=>r.date>d?r.date:d,''),sup=new Map(P.suppliers.map(s=>[s.key,{s,w:own(s.name)}]));
+  const last=all.reduce((d,r)=>r.date>d?r.date:d,''),sup=new Map(P.suppliers.map(s=>[s.key,{s,w:own(s.name).length?words(s.name).filter(w=>!COMMON.has(w)):[]}])),joined=new Map(P.suppliers.map(s=>{const w=words(s.name);return[s.key,w.length>1?w.join(''):'']})),called=new Map(P.suppliers.map(s=>[s.key,B().tokens(clean(s.name))])),banks=new Set([...called.values()].flat().filter(w=>B().BANK.has(w)));
   const pays=P.pays.filter(p=>p.on&&!p.bk&&sup.has(p.sid)&&p.month>=next(month,-1)&&p.month<=next(month,1)).map(p=>({key:p.key,sid:p.sid,month:p.month,ref:String(p.ref||'').replace(/^0+/,''),filed:p.filed||'',ag:agorot(p.amount)})).filter(p=>p.ag>0),taken=new Set();
   const free=l=>l.filter(p=>!taken.has(p.key)),held=p=>!!sup.get(p.sid).s.chg;
   const out=all.filter(r=>r.ag<0&&r.date>=from&&r.date<=until&&!used.has(r.key)&&!skip.has(wording(r.text))&&!skip.has('#'+r.key)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(r=>{
     const W=new Set(words(r.text));[...W].forEach(w=>{if(/^[לב]/.test(w)&&w.length>2)W.add(w.slice(1))});
-    const full=new Set(),near=new Set();sup.forEach((x,k)=>{if(!x.w.length)return;if(x.w.every(w=>W.has(w)))full.add(k);else if(x.w.some(w=>w.length>2&&W.has(w)))near.add(k)});
-    return{...r,ag:-r.ag,mo:r.date.slice(0,7),prev:next(r.date.slice(0,7),-1),full,near,nums:new Set((r.text.match(/\d+/g)||[]).map(x=>x.replace(/^0+/,'')))}});
+    const full=new Set(),near=new Set();sup.forEach((x,k)=>{if(!x.w.length)return;if(x.w.every(w=>W.has(w)))full.add(k);else if(x.w.some(w=>w.length>2&&W.has(w))||W.has(joined.get(k)))near.add(k)});
+    return{...r,ag:-r.ag,mo:r.date.slice(0,7),prev:next(r.date.slice(0,7),-1),full,near,nums:refs(r.text),sayNo:new Map()}});
+  const why=(r,k)=>{if(!r.sayNo.has(k))r.sayNo.set(k,doubt(r.text,k,called));return r.sayNo.get(k)};
+  /* a wording with a number and no name, or with the name of this supplier */
+  const quiet=(r,k)=>!B().named(clean(r.text),w=>B().BANK.has(w)&&!banks.has(w)||about(w)||COMMON.has(w)&&called.get(k).includes(w)).L.length&&!OTHER.test(words(clean(r.text)).join(' '))||!why(r,k);
   /* a payment leaves in its own month, or in the first days of the next one */
   const soon=(r,p)=>p.month===r.mo||p.month===r.prev&&+r.date.slice(8)<=TAIL;
   const own1=(r,l)=>{const m=l.filter(p=>p.month===r.mo);return m.length?m:l}; // of the same month first
   const set=(r,g,opts,why)=>{r.g=g;r.opts=opts.map(l=>l.map(p=>p.key));r.why=why;if(g==='sure')opts[0].forEach(p=>taken.add(p.key))};
   const safe=(r,l,why)=>{if(l.some(held))return false;set(r,'sure',[l],why);return true};
   for(const pass of ['ref','one','group','batch'])for(const r of out){if(r.g||twin.has(r.key))continue;const can=free(pays).filter(p=>soon(r,p));
-    if(pass==='ref'){const l=can.filter(p=>p.ag===r.ag&&p.ref.length>3&&r.nums.has(p.ref));if(l.length===1)safe(r,l,'לפי האסמכתה והסכום')}
-    if(pass==='one'){const l=own1(r,can.filter(p=>p.ag===r.ag&&r.full.has(p.sid)));if(l.length&&new Set(l.map(p=>p.sid)).size===1)safe(r,[l[0]],'לפי השם והסכום')}
+    if(pass==='ref'){const l=can.filter(p=>p.ag===r.ag&&p.ref.length>3&&r.nums.has(p.ref));if(l.length===1&&quiet(r,l[0].sid))safe(r,l,'לפי האסמכתה והסכום')}
+    if(pass==='one'){const l=own1(r,can.filter(p=>p.ag===r.ag&&r.full.has(p.sid)));if(l.length&&new Set(l.map(p=>p.sid)).size===1&&!why(r,l[0].sid))safe(r,[l[0]],'לפי השם והסכום')}
     /* some payments to one supplier that left together */
-    if(pass==='group'&&r.full.size===1){const l=own1(r,can.filter(p=>r.full.has(p.sid)));if(l.length>1&&sum(l)===r.ag)safe(r,l,`לפי השם, ${l.length} תשלומים יחד`)}
+    if(pass==='group'&&r.full.size===1){const l=own1(r,can.filter(p=>r.full.has(p.sid)));if(l.length>1&&sum(l)===r.ag&&!why(r,l[0].sid))safe(r,l,`לפי השם, ${l.length} תשלומים יחד`)}
     /* a MASAV file leaves the account as one sum */
     if(pass==='batch'&&/מסב/.test(words(r.text).join(' '))){const by=new Map();can.filter(p=>p.filed&&p.filed<=r.date&&days(p.filed,r.date)<=45).forEach(p=>by.set(p.filed,[...by.get(p.filed)||[],p]));
       const l=[...by.values()].filter(l=>l.length>1&&sum(l)===r.ag);if(l.length===1)safe(r,l[0],`קובץ מס״ב, ${l[0].length} תשלומים יחד`)}}
   for(const r of out){if(r.g)continue;const can=free(pays),name=can.filter(p=>r.full.has(p.sid)),same=can.filter(p=>p.ag===r.ag),one=l=>l.slice(0,8).map(p=>[p]);
     const hold=[...name,...same].find(p=>p.ag===r.ag&&held(p)&&(r.full.has(p.sid)||p.ref.length>3&&r.nums.has(p.ref)));
     if(hold){set(r,'pick',[[hold]],'שימו לב: חשבון הבנק של המוטב השתנה ועוד לא אומת');continue}
-    const exact=name.filter(p=>p.ag===r.ag);if(exact.length){set(r,'pick',one(exact),new Set(exact.map(p=>p.sid)).size>1?'כמה מוטבים מתאימים':'השם והסכום מתאימים, אבל התשלום רשום לחודש אחר');continue}
+    const exact=name.filter(p=>p.ag===r.ag);if(exact.length){set(r,'pick',one(exact),new Set(exact.map(p=>p.sid)).size>1?'כמה מוטבים מתאימים':exact.some(p=>soon(r,p))&&why(r,exact[0].sid)?'השם והסכום מתאימים, '+why(r,exact[0].sid):'השם והסכום מתאימים, אבל התשלום רשום לחודש אחר');continue}
     const part=same.filter(p=>r.near.has(p.sid));if(part.length){set(r,'pick',one(part),'חלק מהשם, והסכום מתאים');continue}
     const near=own1(r,name.filter(p=>soon(r,p)));if(near.length){set(r,'pick',one(near.sort((a,b)=>Math.abs(a.ag-r.ag)-Math.abs(b.ag-r.ag))),'לפי השם, אבל הסכום שונה');continue}
     const all1=can.filter(p=>p.month===r.mo);if(all1.length>1&&sum(all1)===r.ag){set(r,'pick',[all1],'הסכום הכולל של כל התשלומים בחודש');continue}
@@ -113,6 +131,8 @@ async function panel(el,o){
     catch(er){if($('#sbm'))$('#sbm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   /* the button that was pressed is gone: the focus goes to what undoes it, or back to it after undoing */
   const land=()=>{const e=v.to&&$(v.to);v.to='';if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}};
+  /* Enter that is held down is one press. Otherwise writing and undoing would go round, and end by chance */
+  ['#sbs','#sbu'].forEach(q=>{if($(q))$(q).onkeydown=e=>{if(e.repeat&&e.key==='Enter')e.preventDefault()}});
   if($('#sbu'))$('#sbu').onclick=()=>{const u=v.undo;P.pays=P.pays.filter(p=>!u.made.includes(p.key));P.pays.forEach(p=>{if(u.keys.includes(p.key))unlink(p)});P.skip=u.skip;v.undo=null;v.msg='הסימון בוטל.';v.to='#sbs';touch();again()};
   el.querySelectorAll('[data-un]').forEach(b=>b.onclick=()=>{unlink(pay.get(b.dataset.un));touch();fresh()});
   el.querySelectorAll('[data-sk]').forEach(b=>b.onclick=()=>{P.skip=P.skip.filter((x,i)=>i!==+b.dataset.sk);touch();fresh()});
