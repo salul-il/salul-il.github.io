@@ -24,7 +24,9 @@ const text = async (p, s) => (await p.locator(s).first().innerText()).replace(/[
 /* the answer of the server may arrive a moment later */
 const shows = async (p, s, want) => {
   let v = '';
-  for (let i = 0; i < 100; i++) { v = await p.locator(s).first().isVisible() ? await text(p, s) : '(not on the screen)'; if (want.test(v)) return v; await p.waitForTimeout(100); }
+  for (let i = 0; i < 100; i++) { v = await p.locator(s).first().isVisible() ? await text(p, s) : '(not on the screen)'; if (want.test(v)) return v;
+    if (!v) await p.locator(s).first().scrollIntoViewIfNeeded().catch(() => {});   // a list of more than 100 users writes only the rows that are on the screen
+    await p.waitForTimeout(100); }
   assert.fail(`${s}: expected ${want}, the screen shows "${v}"`);
 };
 /* mail that would have been sent to an address, newest first */
@@ -46,6 +48,7 @@ const looked = async (p, name) => {
 
 async function join(p, u) {
   await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.click('#tabs [data-v=signup]');
+  await p.waitForFunction(() => document.activeElement.closest('#v-signup')); // the site moves to the first field a moment later, and would take the words typed before it
   for (const k of ['first', 'last', 'org', 'role', 'phone', 'email']) await p.fill('#su-' + k, u[k]);
   await p.fill('#su-pass', PASS); await p.fill('#su-pass2', PASS); await p.check('#su-ok'); await p.click('#v-signup button[type=submit]');
   await shows(p, '#amsg', /הבקשה נשלחה\. שלחנו מייל/);

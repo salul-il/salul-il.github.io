@@ -52,6 +52,7 @@ function way(where, size) {
   async function arrive(k) {
     const c = await S.context({ realClock: true, ...size, locale: 'he-IL' }); await registry(c); const p = P[k] = await c.newPage();
     await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.click('#tabs [data-v=signup]');
+    await p.waitForFunction(() => document.activeElement.closest('#v-signup')); // the site moves to the first field a moment later, and would take the words typed before it
     for (const [f, v] of Object.entries({ first: PEOPLE[k][0], last: 'לדוגמה', org: OWNER, role: PEOPLE[k][1], phone: '050-0000001', email: mailOf(k), pass: PASS, pass2: PASS })) await p.fill('#su-' + f, v);
     await p.check('#su-ok'); await p.click('#v-signup button[type=submit]'); await shows(p, '#amsg', /הבקשה נשלחה/);
     await p.goto(S.HOME + await S.server.confirm(mailOf(k)));
@@ -138,8 +139,8 @@ function way(where, size) {
       for (const id of list) { await S.show(p, id); const t = await text(p, '#main'); assert.doesNotMatch(t, /undefined|NaN|\[object/, k + ' ' + id); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${k} ${id} scrolls sideways`); }
     }
     const p = P.office; await S.show(p, 'dashboard'); await p.locator('.tadd input').first().fill('להתקשר לספק'); await p.locator('.tadd input').first().press('Enter'); await shows(p, '#main', /להתקשר לספק/); await again(p); await inside(p); await shows(p, '#main', /להתקשר לספק/);
-    /* out, and in again with the password */
-    await p.evaluate(() => window.Backend.signOut()); await p.waitForSelector('#v-login:not([hidden])'); await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o);
+    /* out, and in again with the password. Not in the middle of the check that the last sign-in began */
+    await S.settle(p); await p.evaluate(() => window.Backend.signOut()); await p.waitForSelector('#v-login:not([hidden])'); await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o);
     await p.fill('#li-email', mailOf('office')); await p.fill('#li-pass', PASS); await p.click('#v-login button[type=submit]'); await inside(p); await shows(p, '#main', /להתקשר לספק/);
   });
 
