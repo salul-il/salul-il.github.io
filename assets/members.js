@@ -46,6 +46,11 @@ async function act(box,fn,done){const bs=[...box.querySelectorAll('button')].fil
   try{const r=await fn();const t=typeof done==='function'?done(r):done;await load();if(t)toast(t);return true}
   catch(e){bs.forEach(b=>b.disabled=false);const z=box.querySelector('[role=alert]');if(z)z.textContent=heb(e);else toast(heb(e));return false}}
 
+/* after an answer that was lost it may be open already: the list is read again before another try */
+const opened=(box,form,same,send)=>async()=>{
+  if(box.lost){const had=new Set(S.orgs.map(o=>o.id)),x=(await Backend.orgState()).orgs.find(o=>!had.has(o.id)&&same(o));if(x){await Backend.savedBefore(form);return x.id}}
+  try{return await send()}catch(e){box.lost=MosditAuth.offline(e);throw e}};
+
 /* ---------- role, title, permissions and end date: the same fields for an invitation and for a change ---------- */
 function fields(o,x={}){const role=x.role||'staff',roles=['staff','external',...(o.top?['manager']:[])];
   return `<div class="fl" style="margin-top:14px"><label class="f">סוג המשתמש<select data-k="role">${roles.map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLE[r]}${r==='manager'?' של '+(o.kind==='owner'?'הבעלות':'המוסד'):''}</option>`).join('')}</select></label>
@@ -61,8 +66,8 @@ function wireFields(b,o,x={}){const role=b.querySelector('[data-k=role]'),upd=()
   return ()=>{const g=k=>b.querySelector(`[data-k=${k}]`).value.trim(),r=g('role'),p={};
     /* permissions for modules without a screen here stay as they were */
     if(r!=='manager'){for(const [k,v] of Object.entries(x.perms||{}))if(!LIVE().includes(k)&&o.modules.includes(k))p[k]=r==='external'?'read':v;b.querySelectorAll('[data-p]').forEach(s=>{if(s.value)p[s.dataset.p]=s.value})}
-    if(r!=='manager'&&!Object.keys(p).length)return {error:'בחרו הרשאה לפחות לתחום אחד.'};
-    const u=g('until');if(u&&u<L().todayIL())return {error:'בחרו תאריך מהיום והלאה, או השאירו ריק.'};
+    if(r!=='manager'&&!Object.keys(p).length)return {error:'בחרו הרשאה לפחות לתחום אחד.',at:'[data-p]'};
+    const u=g('until');if(u&&u<L().todayIL())return {error:'בחרו תאריך מהיום והלאה, או השאירו ריק.',at:'[data-k=until]'};
     return {role:r,title:g('title'),perms:p,until:u||null}}}
 
 /* ---------- the screen ---------- */
@@ -107,11 +112,11 @@ async function one(b,o,admin,again){
   if(!admin&&missing(o))numbers().then(ok=>{const n=q('[data-num]');if(ok&&n)MosditSetup.body(n,o,async()=>{await load();toast('המספר נשמר');again()})});
   if(q('[data-kid]'))MosditSetup.fill(q('[data-kid] [data-k=code]'),q('[data-kid] [data-k=name]'),()=>'institution');
   if(q('[data-kid]'))q('[data-kid]').onsubmit=async e=>{e.preventDefault();const f=q('[data-kid]'),n=f.querySelector('[data-k=name]').value.trim(),c=f.querySelector('[data-k=code]').value.trim(),z=f.querySelector('[role=alert]');
-    if(n.length<2){z.textContent='מלאו את שם המוסד.';return}if(c&&!/^\d*[1-9]\d*$/.test(c)){z.textContent='סמל המוסד צריך להיות מספר.';return}
-    if(await act(f,()=>Backend.orgAddInstitution(o.id,n,c,checked(f,'m')),'המוסד נוסף'))again()};
+    if(n.length<2){z.textContent='מלאו את שם המוסד.';f.querySelector('[data-k=name]').focus();return}if(c&&!/^\d*[1-9]\d*$/.test(c)){z.textContent='סמל המוסד צריך להיות מספר.';f.querySelector('[data-k=code]').focus();return}
+    if(await act(f,opened(f,'org',x=>x.parent===o.id&&x.name===n,()=>Backend.orgAddInstitution(o.id,n,c,checked(f,'m'))),'המוסד נוסף'))again()};
   const inv=q('[data-inv]');
   if(inv.querySelector('[data-k=email]')){const read=wireFields(inv,o);inv.onsubmit=async e=>{e.preventDefault();const z=inv.querySelector('[role=alert]'),em=inv.querySelector('[data-k=email]').value.trim(),v=read();
-    z.textContent='';if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){z.textContent='מלאו כתובת מייל תקינה.';return}if(v.error){z.textContent=v.error;return}
+    z.textContent='';if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){z.textContent='מלאו כתובת מייל תקינה.';inv.querySelector('[data-k=email]').focus();return}if(v.error){z.textContent=v.error;inv.querySelector(v.at).focus();return}
     if(await act(inv,()=>Backend.orgInvite(o.id,em,v),sent))again()}}
   /* people and open invitations */
   let ppl,open;try{[ppl,open]=await Promise.all([Backend.orgMembers(o.id),Backend.orgInvites(o.id)])}catch(e){const p=q('[data-people]');if(p)p.innerHTML=`<div class="empty">${ended||!o.active?'הרשימה תיפתח כשהרישיון יהיה בתוקף.':esc(heb(e))}</div>`;return}
@@ -125,7 +130,7 @@ async function one(b,o,admin,again){
     if(ch)ch.onclick=()=>{const was=li.querySelector('form');if(was)return was.remove();
       const f=document.createElement('form');f.className='udata';f.noValidate=true;f.innerHTML=fields(o,x)+'<p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שמירת ההרשאות</button></div>';li.appendChild(f);
       const read=wireFields(f,o,x);f.querySelector('select').focus();
-      f.onsubmit=async e=>{e.preventDefault();const v=read();if(v.error){f.querySelector('[role=alert]').textContent=v.error;return}
+      f.onsubmit=async e=>{e.preventDefault();const v=read();if(v.error){f.querySelector('[role=alert]').textContent=v.error;f.querySelector(v.at).focus();return}
         if(await act(f,()=>Backend.orgSetMember(o.id,x.user_id,v),'ההרשאות נשמרו'))again()}}});
   const oi=q('[data-open]');oi.hidden=!open.length;
   oi.querySelector('div').innerHTML=open.length?`<ul class="ulist">${open.map((x,i)=>`<li class="urow" data-i="${i}"><div class="uinfo"><div><b dir="ltr">${esc(x.email)}</b>${x.title?' · '+esc(x.title):''} <span class="pill">${esc(ROLE[x.role]||x.role)}</span></div><small>${esc(perms(x.role,x.perms))} · ההזמנה בתוקף עד ${esc(new Date(x.expires_at).toLocaleDateString('he-IL'))}</small></div>
@@ -160,13 +165,13 @@ function orgForm(box,o,done){
   box.querySelector('[data-x]').onclick=()=>{box.innerHTML=''};
   box.querySelector('form').onsubmit=async e=>{e.preventDefault();z.textContent='';
     const k=kind(),parent=k==='institution'?q('parent').value||null:null,n=q('name').value.trim(),reg=q('reg').value.replace(/[\s-]/g,''),code=k==='institution'?q('code').value.trim():'',memb=+q('memb').value,inst=k==='owner'?+q('inst').value:0;
-    if(n.length<2)return z.textContent='מלאו שם.';
-    if(reg){const c=MosditValidate.check('amuta',reg);if(!c.ok)return z.textContent=c.msg}
+    if(n.length<2){q('name').focus();return z.textContent='מלאו שם.'}
+    if(reg){const c=MosditValidate.check('amuta',reg);if(!c.ok){q('reg').focus();return z.textContent=c.msg}}
     if(code&&!/^\d*[1-9]\d*$/.test(code))return z.textContent='סמל המוסד צריך להיות מספר.';
     if(!parent&&!q('until').value)return z.textContent='בחרו עד מתי הרישיון בתוקף.';
     if(!parent&&!(Number.isInteger(memb)&&memb>=1&&memb<=1000))return z.textContent='מספר המשתמשים צריך להיות בין 1 ל-1000.';
     if(!(Number.isInteger(inst)&&inst>=0&&inst<=200))return z.textContent='מספר המוסדות צריך להיות בין 0 ל-200.';
-    let id;if(await act(box,async()=>{id=await Backend.adminSaveOrg({id:o&&o.id,kind:k,parent,name:n,reg_no:reg,code,modules:o?keep(o,checked(box,'m')):checked(box,'m'),until:parent?null:q('until').value,max_inst:inst,max_memb:parent?null:memb,active:q('active').checked})},o?'נשמר':'נפתח. עכשיו אפשר להזמין את המנהל'))done(id)}}
+    let id;if(await act(box,async()=>{const send=()=>Backend.adminSaveOrg({id:o&&o.id,kind:k,parent,name:n,reg_no:reg,code,modules:o?keep(o,checked(box,'m')):checked(box,'m'),until:parent?null:q('until').value,max_inst:inst,max_memb:parent?null:memb,active:q('active').checked});id=await(o?send:opened(box,'new org',x=>x.kind===k&&(x.parent||null)===parent&&x.name===n,send))()},o?'נשמר':'נפתח. עכשיו אפשר להזמין את המנהל'))done(id)}}
 
 /* ---------- an invitation to the signed-in user ---------- */
 function invites(b,done){

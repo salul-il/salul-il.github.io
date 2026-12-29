@@ -4,14 +4,14 @@
    itself needs the new code, and say in the pull request why. */
 'use strict';
 const { test, before, after } = require('node:test'), assert = require('assert/strict'), fs = require('fs'), path = require('path'), zlib = require('zlib'), H = require('./harness.js');
-const KB = 1024, FIRST = 260 * KB, ALL = 840 * KB, FOR = { shared: 50 * KB, admin: 20 * KB };        // compressed, as GitHub Pages and Cloudflare send them
+const KB = 1024, FIRST = 260 * KB, ALL = 830 * KB, FOR = { shared: 50 * KB, admin: 20 * KB };        // compressed, as GitHub Pages and Cloudflare send them
 const DRAW = 60;                                          // milliseconds, on a computer. A slow phone takes about six times more
 
 let S, user;
 before(async () => { S = await H.open(); user = await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [{ code: '1', name: 'מוסד לדוגמה' }] }, { full_name: 'משתמש לדוגמה' }) });
 after(async () => { if (S) await S.stop(); });
 
-const list = () => [...fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8').matchAll(/<(script|link)\b[^>]*?\b(data-src|src|href)="((?:assets\/|config\.js)[^"?]*)[^>]*>/g)].map(m => ({ later: m[2] === 'data-src', who: (/data-for="(\w+)"/.exec(m[0]) || [])[1] || '', file: m[3], tag: m[0] }));
+const list = () => [...fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8').matchAll(/<(script|link)\b[^>]*?\b(data-src|src|href)="((?:assets\/|config\.js)[^"?]*)[^>]*>/g)].map(m => ({ later: m[2] === 'data-src', who: (/data-for="(\w+)"/.exec(m[0]) || [])[1] || '', screen: (/data-screen="([^"]+)"/.exec(m[0]) || [])[1] || '', file: m[3], tag: m[0] }));
 const size = f => { const b = fs.readFileSync(path.join(S.files.root, f)); return /\.woff2$/.test(f) ? b.length : zlib.gzipSync(b).length; };
 
 test('download: what comes before the first screen, and everything together, stay within the limit', () => {
@@ -19,11 +19,11 @@ test('download: what comes before the first screen, and everything together, sta
   const first = L.filter(x => !x.later), big = l => l.map(x => [x.file, size(x.file)]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([f, n]) => f + ' ' + kb(n)).join(', ');
   assert.ok(L.some(x => x.later), 'no file loads later');
   assert.ok(sum(first) <= FIRST, `${kb(sum(first))} before the first screen, the limit is ${kb(FIRST)}. The largest: ${big(first)}`);
-  const everyone = L.filter(x => !x.who), only = w => L.filter(x => x.who === w).reduce((s, x) => s + size(x.file), 0);
+  const everyone = L.filter(x => !x.who && !x.screen), only = w => L.filter(x => x.who === w && !x.screen).reduce((s, x) => s + size(x.file), 0);
   assert.ok(sum(everyone) <= ALL, `${kb(sum(everyone))} for every user, the limit is ${kb(ALL)}. The largest: ${big(everyone)}`);
   /* the files that only some of the users download, on top of the others */
   for (const w of new Set(L.map(x => x.who).filter(Boolean))) assert.ok(only(w) <= FOR[w], `${kb(only(w))} for "${w}", the limit is ${kb(FOR[w] || 0)}`);
-  for (const x of L) if (x.later) assert.match(x.tag, /^<script type="later" defer (data-for="(shared|admin)" )?data-src="[^"]+\?v=\d+">$/, 'a line that loads later is not written as the others');
+  for (const x of L) if (x.later) assert.match(x.tag, /^<script type="later" defer (data-for="(shared|admin)" )?(data-screen="[a-z ]+" )?data-src="[^"]+\?v=\d+">$/, 'a line that loads later is not written as the others');
 });
 
 test('drawing: the first screen, a field and the menu are drawn quickly', async () => {

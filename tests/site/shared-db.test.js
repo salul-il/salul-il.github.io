@@ -3,7 +3,7 @@
    without a function or a column, use S.server.absent (supabase-stub.js), which only that file sees. */
 'use strict';
 const { test } = require('node:test'), assert = require('assert/strict'), fs = require('fs'), path = require('path');
-const CHANGE = /\b(?:alter|drop|truncate|create(?: or replace)?)\s+(?:table|function|column|schema|policy|trigger|index|view|type|extension|role|public\.)/i;
+const CHANGE = /\b(?:alter|drop|truncate|create(?: or replace)?)\s+(?:table|function|column|schema|policy|trigger|index|view|type|extension|role|public\.)(?!\s+sep\b)/i;   // sep: a schema of separation.test.js alone
 
 test('no test file changes the structure of the shared database', () => {
   const bad = [];

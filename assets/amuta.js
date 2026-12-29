@@ -68,6 +68,7 @@ function source(l){const esc=H.esc,s=A.SRC[l.src];
   return (s?`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>, ${esc(l.sec)}.`:'')+(l.old?` ${warn('לא אומת להיום:')} המקור ${esc(s.about)}.`:'')+(l.unsure?` ${warn('לא אומת:')} ${esc(l.unsure)}`:'')}
 const opts=(o,v)=>Object.entries(o).map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('');
 const DATE='type="date" min="2000-01-01" max="2099-12-31"',okDate=v=>/^20\d\d-\d\d-\d\d$/.test(v);
+const twice=(o,k,on)=>Object.values(o).some(x=>x.k===k&&x.on===on); // a double press
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const taskKey=(a,id)=>`amuta-${a.no}-${id}`;
 function actions(a,t){if(t.st==='done'||t.st==='na')return '';
@@ -141,7 +142,7 @@ function body(box,a,draw){
   <div class="row"><button class="btn l" type="button" id="acp">העתקת סיכום</button>${a.rec?`<button class="btn g" type="button" id="adl" data-ask="תיק העמותה ${esc(a.name)} והקבצים שלו במכשיר הזה">מחיקת התיק</button>`:''}</div>`;
 
   const q=s=>box.querySelector(s),each=(s,fn)=>box.querySelectorAll(s).forEach(fn);
-  const put=async(change,focus)=>{await save(a,change);draw(focus)};
+  const put=async(change,focus,typed)=>{if(await save(a,change)||!typed)draw(focus)}; // a form that was not saved keeps what was typed
   q('#ay').onchange=ev=>{yr=+ev.target.value;draw('#ay')};
   /* a year still being typed is not a date yet */
   const date=(el,fn)=>{el.onchange=()=>{if(!el.value||okDate(el.value))fn(el.value)}};
@@ -151,8 +152,8 @@ function body(box,a,draw){
   each('[data-ks]',s=>s.onchange=()=>{const id=s.dataset.ks;put(r=>{if(!s.value)delete r.docs[id];else r.docs[id]={s:s.value,x:s.value==='have'&&r.docs[id]&&r.docs[id].x||''}},`[data-ks="${id}"]`)});
   each('[data-kx]',d=>date(d,v=>{const id=d.dataset.kx;put(r=>{r.docs[id]={s:'have',x:v}},`[data-kx="${id}"]`)}));
   const full=k=>Object.keys(a.rec&&a.rec[k]||{}).length>=300&&(H.toast('אפשר לרשום עד 300 שורות. מחקו שורות ישנות.'),true);
-  q('#mf').onsubmit=ev=>{ev.preventDefault();const on=q('#mo').value,k=q('#mk').value;if(!okDate(on))return H.toast('בחרו את תאריך הישיבה.');if(!full('mt'))put(r=>{r.mt[newId()]={k,on}},'#mk')};
-  q('#cf').onsubmit=ev=>{ev.preventDefault();const on=q('#co').value,k=q('#ck').value;if(!okDate(on))return H.toast('בחרו את תאריך השינוי.');if(on>today)return H.toast('תאריך השינוי עוד לא הגיע.');if(!full('ev'))put(r=>{r.ev[newId()]={k,on}},'#ck')};
+  q('#mf').onsubmit=ev=>{ev.preventDefault();const on=q('#mo').value,k=q('#mk').value;if(!okDate(on)){H.toast('בחרו את תאריך הישיבה.');return q('#mo').focus()}if(!full('mt'))put(r=>{if(!twice(r.mt,k,on))r.mt[newId()]={k,on}},'#mk',true)};
+  q('#cf').onsubmit=ev=>{ev.preventDefault();const on=q('#co').value,k=q('#ck').value;if(!okDate(on)){H.toast('בחרו את תאריך השינוי.');return q('#co').focus()}if(on>today)return H.toast('תאריך השינוי עוד לא הגיע.');if(!full('ev'))put(r=>{if(!twice(r.ev,k,on))r.ev[newId()]={k,on}},'#ck',true)};
   each('[data-mp]',c=>c.onchange=()=>put(r=>{if(r.mt[c.dataset.mp])r.mt[c.dataset.mp].p=c.checked},`[data-mp="${c.dataset.mp}"]`));
   each('[data-cd]',d=>date(d,v=>put(r=>{const o=r.ev[d.dataset.cd];if(o){if(v)o.d=v;else delete o.d}},`[data-cd="${d.dataset.cd}"]`)));
   const drop=(k,id,f,focus)=>async()=>{if(await save(a,r=>{delete r[k][id]})!==false)await dropFiles(ftype(a.no,f+id));draw(focus)};
@@ -161,7 +162,8 @@ function body(box,a,draw){
     const t=l?{name:`${l.name} (שנת הדוח ${y.y})`,due:l.due}:{name:'הודעה לרשם: '+c.name,due:c.due};
     if(await MosditApp.putTask({kind:'task',key:taskKey(a,id),name:`${t.name}, ${a.name}`.slice(0,200),src:'ext',done:false,due:t.due,amuta:String(a.no),ts:Date.now()})){H.toast('נוסף למשימות שלך');draw()}else b.disabled=false});
   each('[data-fa]',i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>50*1048576)return H.toast('הקובץ גדול מ-50 MB. בחרו קובץ קטן יותר');
-    try{await LocalFiles.add(uid,{month:'',type:ftype(a.no,i.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');draw(`[data-fa="${i.dataset.fa}"]`)}catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
+    try{if(await LocalFiles.twin(uid,{month:'',type:ftype(a.no,i.dataset.fa)},f)){i.value='';return H.toast('הקובץ הזה כבר מצורף')}
+      await LocalFiles.add(uid,{month:'',type:ftype(a.no,i.dataset.fa),name:f.name},f);await loadFiles();H.toast('הקובץ נשמר במכשיר הזה');draw(`[data-fa="${i.dataset.fa}"]`)}catch(er){H.toast('השמירה נכשלה. ייתכן שאין מספיק מקום במכשיר.')}});
   each('[data-fo]',b=>b.onclick=()=>LocalFiles.download(uid,b.dataset.fo));
   each('[data-fd]',b=>b.onclick=async()=>{await LocalFiles.del(uid,b.dataset.fd);await loadFiles();H.toast('הקובץ נמחק מהמכשיר');draw()});
   q('#acp').onclick=()=>MosditExport.copy([`תיק עמותה: ${a.name} (${a.no}), ${show(today)}`,

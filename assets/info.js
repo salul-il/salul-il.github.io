@@ -76,6 +76,7 @@ function edit(m,x,back){
    <label class="f">הערה למנהל בלבד<textarea id="ie-note" rows="2" maxlength="2000">${esc(x.note)}</textarea></label>
    <div class="row"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="iec">ביטול</button>${x.key&&x.kind!=='screen'?'<button class="btn g" type="button" id="ied" data-ask="הפריט">מחיקה</button>':''}</div><p class="msg" id="iem" role="alert"></p></form>`;
   const q=s=>m.querySelector(s),bad=(t,k)=>{q('#iem').textContent=t;const e=q('#ie-'+k);if(e)e.focus()};
+  const fresh=x.kind+':'+Date.now().toString(36); // sending again is the same item
   window.scrollTo(0,0);q('#iec').onclick=back;
   const del=q('#ied');if(del)del.onclick=async()=>{
     del.disabled=true;try{await Backend.contentDelete(x.key);await load();toast('הפריט נמחק');back()}catch(e){del.disabled=false;fail(e)}};
@@ -90,7 +91,7 @@ function edit(m,x,back){
       else out[k]=t==='lines'?lines(v):v}
     if(x.kind==='date'&&out.to&&out.to<out.from)return bad('תאריך הסיום לפני תאריך ההתחלה','to');
     const b=q('#ief [type=submit]');b.disabled=true;
-    try{await Backend.contentSave({key:x.key||x.kind+':'+Date.now().toString(36),kind:x.kind,data:out,status:q('#ie-status').value,note:q('#ie-note').value.trim()});await load();toast('נשמר');back()}
+    try{await Backend.contentSave({key:x.key||fresh,kind:x.kind,data:out,status:q('#ie-status').value,note:q('#ie-note').value.trim()});await load();toast('נשמר');back()}
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
@@ -178,7 +179,7 @@ function calendarPage(m){
       if(!name||!isDay(due))return toast(name?'בחרו תאריך':'כתבו מה צריך לעשות');
       /* the calendar already brings this date back by itself */
       if(rep&&of('date').some(x=>x.data.repeat===rep&&same(x.data.title)===same(name)))return toast('המועד הזה כבר ביומן וחוזר לבד. מוסיפים אותו למשימות מהשורה שלו.');
-      if(await MosditApp.putTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,...(rep?{rep,from:due}:{}),ts:Date.now()})){toast('נוסף');draw()}};
+      if(await MosditApp.newTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,...(rep?{rep,from:due}:{}),ts:Date.now()})){toast('נוסף');draw()}};
     wire(m,draw)};
   /* a task that moved to its next time is drawn again in its new place */
   api.tasksChanged=k=>{const t=MosditApp.tasks().find(x=>x.key===k);if(!t||!t.rep||!m.isConnected)return;draw();const b=m.querySelector(`[data-tk="${CSS.escape(k)}"]`);if(b)b.focus({preventScroll:true})};

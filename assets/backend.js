@@ -4,6 +4,10 @@
 "use strict";
 const C=window.MOSDIT_CONFIG||{};
 const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supabaseUrl));
+/* a request to the database that gets no answer at all ends after 45 seconds. Once an answer began, a slow line may take its time */
+const patient=(url,o={})=>{if(!String(url).includes('/rest/v1/')||o.signal)return fetch(url,o);
+  const c=new AbortController(),t=setTimeout(()=>c.abort(new TypeError('network: no answer')),45000);
+  return fetch(url,{...o,signal:c.signal}).finally(()=>clearTimeout(t))};
 /* The clock of the computer was set back during the visit: the page takes a token that ended for a good one, and the server refuses it
    before anything is done. The request is sent once more with a new token. Without a new one the sign-in is over. */
 const whose=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return ''}};   // never with the session of another account
@@ -13,10 +17,10 @@ const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Author
   /* read again after the refresh: another tab may have put a newer session there meanwhile, or signed in to another account, and that one stays */
   if(same(s)){const {error}=await sb.auth.refreshSession();s=await now();
     if(same(s)){if(error&&error.status>=400&&error.status<500&&error.status!==429)await sb.auth.signOut({scope:'local'}).catch(()=>{});return r}}
-  if(!s||whose(s.access_token)!==whose(was))return r;h.set('Authorization','Bearer '+s.access_token);return fetch(url,{...o,headers:h})};
+  if(!s||whose(s.access_token)!==whose(was))return r;h.set('Authorization','Bearer '+s.access_token);return patient(url,{...o,headers:h})};
 /* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
    clock is an hour ahead every session looked expired, and new ones were asked for without end. */
-const bySeconds=async(url,o)=>{const r=await fetch(url,o);if(r.status===401)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
+const bySeconds=async(url,o)=>{const r=await patient(url,o);if(r.status===401)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
   const b=await r.clone().json().catch(()=>null);if(!b||!b.access_token||!b.expires_in||!b.expires_at)return r;
   delete b.expires_at;return new Response(JSON.stringify(b),{status:r.status,headers:r.headers})};
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{
@@ -30,6 +34,30 @@ const myId=async()=>{const {data}=await sb.auth.getSession();if(!data.session)th
 const myEmail=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.email};
 const beside=()=>window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{auth:{flowType:'pkce',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'mosdit-confirm'}});
 const endBeside=async c=>{try{await c.auth.signOut({scope:'local'})}catch(e){}};
+
+/* ---- a new row is saved once, also when it reaches the server twice (supabase/save-once.sql) ---- */
+/* Every form that adds a row has one waiting id. It is made before the first try and goes with every other try, also after the
+   page is refreshed, until the server answers that it was saved. So a request that arrives late finds that its id was already used.
+   Only the random ids are kept, for a day, in this tab. Without save-once.sql the row is saved directly, as before. */
+const SAVES='mosdit-saves';
+let saves=null,noOnce=false;
+async function waiting(){const uid=await myId();
+  if(!saves||saves.uid!==uid){saves={uid,k:{}};try{const x=JSON.parse(sessionStorage.getItem(SAVES));if(x&&x.uid===uid&&x.k&&typeof x.k==='object')saves=x}catch(e){}}
+  return saves}
+function wait(w,form,id){if(id)w.k[form]=[id,Date.now()];else delete w.k[form];try{sessionStorage.setItem(SAVES,JSON.stringify(w))}catch(e){}}
+async function once(form,what,args,direct){const w=await waiting(),old=w.k[form],id=old&&Date.now()-old[1]<864e5?old[0]:crypto.randomUUID();
+  if(!noOnce){
+    wait(w,form,id);const {data,error}=await sb.rpc('save_once',{save_id:id,what,args});
+    if(error&&['PGRST202','42883'].includes(error.code))noOnce=true;   // the function is not there, so nothing was saved
+    else{chk(error);wait(w,form);
+      if(!data.same)throw Object.assign(new Error('saved before'),{code:'SAVED'});   // the earlier version was saved, and this one was not
+      return data.result}}
+  const r=await direct();wait(w,form);return r}
+
+/* New cards of the encrypted data: sending the same ones again, after an answer that was lost, uses the same ids, and the server
+   refuses cards that it already has. Only a fingerprint of what was sent is kept, in the memory of the page. */
+const cards=new Map(),printOf=async q=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(q))))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const keyed=(mark,rows)=>{if(!cards.has(mark))cards.set(mark,rows.map(()=>crypto.randomUUID()));const l=cards.get(mark);return rows.map((r,i)=>r.id==null?{...r,key:l[i]}:r)};
 
 /* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
    A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
@@ -133,7 +161,10 @@ window.Backend=Object.freeze({
   /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
   async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
   async reqList(mod,since){const {data,error}=await sb.rpc('req_list',{mod,since:since||null});chk(error);return data},
-  async reqSave(id,rev,org,kind,d,send){const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data},
+  async reqSave(id,rev,org,kind,d,send){const save=async()=>{const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data};
+    return id?save():once('request '+kind,'request',{org,req_kind:kind,d,send:!!send},save)},
+  /* the screen found by itself that the waiting save of this form was done */
+  async savedBefore(form){wait(await waiting(),form)},
   async reqAct(id,rev,act,note,extra){const {error}=await sb.rpc('req_act',{target:id,seen_rev:rev,act,step_note:note||'',extra:extra||{}});chk(error)},
 
   /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
@@ -150,23 +181,27 @@ window.Backend=Object.freeze({
   async leaveClose(org,name){const {error}=await sb.rpc('leave_close',{target:org,confirm_name:name});chk(error)},
   async orgMembers(org){const {data,error}=await sb.rpc('org_list_members',{target:org});chk(error);return data||[]},
   async orgInvites(org){const {data,error}=await sb.from('org_invites').select('id,email,role,title,perms,valid_until,expires_at').eq('org_id',org).is('accepted_at',null).is('cancelled_at',null).gt('expires_at',new Date().toISOString()).order('created_at');chk(error);return data||[]},
-  async orgInvite(org,email,v){const {data,error}=await sb.rpc('org_invite',{target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error);return data},
+  async orgInvite(org,email,v){const a={target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until};
+    return once('invite '+org,'invite',a,async()=>{const {data,error}=await sb.rpc('org_invite',a);chk(error);return data})},
   async orgSetMember(org,member,v){const {error}=await sb.rpc('org_set_member',{target:org,member,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error)},
   async orgRemoveMember(org,member){const {error}=await sb.rpc('org_remove_member',{target:org,member});chk(error)},
   async orgAcceptInvite(id){const {error}=await sb.rpc('org_accept_invite',{invite:id});chk(error)},
   async orgCancelInvite(id){const {error}=await sb.rpc('org_cancel_invite',{invite:id});chk(error)},
-  async orgAddInstitution(owner,name,code,mods){const {data,error}=await sb.rpc('org_add_institution',{owner_id:owner,org_name:name,org_code:code,mods});chk(error);return data},
+  async orgAddInstitution(owner,name,code,mods){const a={owner_id:owner,org_name:name,org_code:code,mods};
+    return once('org','institution',a,async()=>{const {data,error}=await sb.rpc('org_add_institution',a);chk(error);return data})},
   /* the manager fills in the missing number of an owner or an institution (supabase/identify-org.sql). Without an id: is it installed */
   async identifyOrg(id,number){const {error}=await sb.rpc('identify_org',{target:id||null,reg_number:number||''});chk(error)},
   async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
-  async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
+  async adminSaveOrg(o){const a={org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active};
+    const save=async()=>{const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,...a});chk(error);return data};return o.id?save():once('new org','org',a,save)},
 
   /* ---- working data of an institution, kept encrypted (supabase/org-vault.sql, supabase/functions/org-vault) ---- */
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
   /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
      harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
-  async vaultCall(q){for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
-    const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error)return data;
+  async vaultCall(q){let mark='';if(q.action==='save'){mark=await printOf(q);q={...q,rows:keyed(mark,q.rows)}}
+   for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
+    const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error){cards.delete(mark);return data}
     let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
     if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
     await new Promise(r=>setTimeout(r,400+Math.random()*1200))}},
@@ -201,7 +236,7 @@ window.Backend=Object.freeze({
   async hasAccess(){const {data,error}=await sb.rpc('has_access');if(error&&error.code==='PGRST202')return false;chk(error);return data===true},
   async supportList(){const id=await myId();
     const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
-  async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
+  async supportSend(topic,body){await once('support','support',{topic,body},async()=>{const {error}=await sb.from('support_messages').insert({topic,body});chk(error)})},
   async adminSupportList(){const {data,error}=await sb.rpc('admin_list_support');chk(error);return data||[]},
   async adminSupportAnswer(id,answer,done){const {error}=await sb.rpc('admin_answer_support',{message:id,answer,done});chk(error)},
 

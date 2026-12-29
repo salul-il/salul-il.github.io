@@ -23,24 +23,29 @@ const strong=(p,admin)=>p.length>=(admin?12:8)&&(admin?/[a-z]/.test(p)&&/[A-Z]/.
 /* ---------- show / hide password (eye button on every password field) ---------- */
 const EYE='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+/* in a form with two passwords the button also says which one */
+function eyeName(inp,b,show){const t=show?'הסתרת הסיסמה':'הצגת הסיסמה',l=inp.closest('label'),two=inp.form&&inp.form.querySelectorAll('.pw').length>1;
+  b.title=t;b.setAttribute('aria-label',two&&l?t+': '+l.textContent.trim():t)}
 function eyes(root){
   for(const inp of (root||document).querySelectorAll('input[type=password]:not([data-eye])')){
     inp.dataset.eye='1';
     const w=document.createElement('span');w.className='pw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
     const b=document.createElement('button');b.type='button';b.className='pw-eye';b.innerHTML=EYE;
-    b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה';
     b.addEventListener('click',e=>{e.preventDefault();const show=inp.type==='password';inp.type=show?'text':'password';
-      b.innerHTML=show?EYE_OFF:EYE;const t=show?'הסתרת הסיסמה':'הצגת הסיסמה';b.setAttribute('aria-label',t);b.title=t;inp.focus()});
+      b.innerHTML=show?EYE_OFF:EYE;eyeName(inp,b,show);inp.focus()});
     w.appendChild(b);
   }
+  for(const inp of (root||document).querySelectorAll('input[data-eye]'))eyeName(inp,inp.parentNode.querySelector('.pw-eye'),inp.type==='text');
 }
-function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה'}}}
+function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;eyeName(inp,b,false)}}}
 const emailOk=e=>{
   if(typeof e!=='string'||e.length>254)return false;
   const m=/^([A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*)@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})$/.exec(e);
   return !!m&&m[1].length<=64;
 };
 
+/* no answer came, so the server may have done what was asked */
+const offline=e=>e instanceof TypeError||/fetch|network|load failed|abort/i.test(e&&e.message||'');
 function heb(e){
   const c=(e&&(e.code||''))+'',m=(e&&e.message||'')+'',s=e&&e.status;
   if(c==='invalid_credentials'||/Invalid login credentials/i.test(m))return 'המייל או הסיסמה שגויים. נסו שוב, או אפסו את הסיסמה ב„שכחתי סיסמה”.';
@@ -54,7 +59,8 @@ function heb(e){
   if(c==='insufficient_aal'||/AAL2 session is required/i.test(m))return 'צריך קודם להקליד את הקוד מאפליקציית האימות. היכנסו מחדש ונסו שוב.';
   if(/mfa|totp|factor/i.test(c+m))return 'הקוד מהאפליקציה שגוי. נסו את הקוד הנוכחי.';
   if(c==='signup_disabled')return 'ההרשמה סגורה כרגע.';
-  if(e instanceof TypeError||/fetch|network|load failed/i.test(m))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
+  if(c==='SAVED')return 'מה ששלחת קודם כן נשמר, ולכן מה שכתוב כאן עכשיו עוד לא נשמר. לחיצה נוספת תשמור גם אותו.';
+  if(offline(e))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
   return 'משהו השתבש. נסו שוב.'+(c?' ('+c+')':'');
 }
 
@@ -93,12 +99,12 @@ function show(v){
   hidePw();msg('');
   const f=$('#v-'+v+' input:not([type=hidden])');if(f)setTimeout(()=>f.focus(),0);
 }
-function lock(view){
+function lock(view,timedOut){
   if(view!=='setup')MosditSetup.reset();
   if(view!=='invite')$('#v-invite').innerHTML='';
   hideWarn();MosditConfirm.cancel();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
-  if(started){started=false;MosditApp.stop()}
+  if(started){started=false;MosditApp.stop(timedOut)}
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
   show(view);
 }
@@ -119,10 +125,13 @@ let offNow='';
 
 /* one evaluation at a time */
 let queue=Promise.resolve();
-const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
+/* no connection while someone works: the screen stays. The database refuses whoever may not enter */
+const evaluate=()=>{queue=queue.then(doEvaluate).catch(e=>{if(!(started&&offline(e)))lock('login')});return queue};
 async function doEvaluate(){
   const s=await Backend.session();
-  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login');return}
+  /* the 8 hours or the quiet time ended: also when another tab was the one that signed out */
+  if(!s){if(started?idle(IDLE_MIN)||capLeft()<=0:kept)kept=true;else MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login',kept);return}
+  kept=false;
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(entered()&&idle(IDLE_MIN))return expire();
   /* another account signed in from another tab: every screen closes with what it holds, and opens again for the new account */
@@ -313,7 +322,7 @@ $('#tabs').addEventListener('keydown',e=>{const d=e.key==='ArrowLeft'?1:e.key===
   e.preventDefault();show(n.dataset.v);setTimeout(()=>n.focus(),0)});
 $('#skip').addEventListener('click',()=>$('#main').focus());
 $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch(e){msg(heb(e))}});
-$('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+$('#logout').addEventListener('click',async()=>{kept=false;MosditDrafts.reset();await Backend.signOut();lock('login')});
 
 /* ---------- idle logout ---------- */
 /* The time of the last activity is kept in localStorage, so all tabs share it and it survives closing the browser. */
@@ -324,12 +333,12 @@ const lastSeen=()=>{let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}retur
 const entered=()=>started||!$('#auth').hidden&&!$('#v-setup').hidden&&(MosditSetup.licensed()||MosditSetup.asking());
 const idle=min=>Date.now()-lastSeen()>min*60000;
 function seenNow(){last=Date.now();wrote=last;try{localStorage.setItem(SEEN,String(last))}catch(e){}}
-let expiring=false;
+let expiring=false,kept=false; // kept: see reset() in drafts.js
 async function expire(why){
   if(expiring)return;expiring=true;
-  const min=IDLE_MIN;
+  const min=IDLE_MIN;kept=started||kept;
   try{await Backend.signOut()}catch(e){}finally{expiring=false}
-  lock('login');msg(why||'נותקת אחרי '+min+' דקות ללא פעילות.',true);
+  lock('login',true);kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים את הדף.':''),true);
 }
 // The first click after a long break locks the system; it does not extend the session.
 const touch=()=>{if(entered()&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
@@ -438,7 +447,7 @@ async function restart(){if(!started)return;location.hash='dashboard';MosditApp.
 /* ---------- boot ---------- */
 const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,eyes,wipe,restart};
+window.MosditAuth={isAdmin:()=>isAdmin,offline,profile:()=>profile,lock,heb,toast,eyes,wipe,restart};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;

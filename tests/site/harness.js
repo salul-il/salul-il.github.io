@@ -19,6 +19,14 @@ const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|the 
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
+/* tells when a scroll begins and ends. A scroll runs no code of the site, so one that began and does not end is held by the browser itself (see froze) */
+const SCROLL = 'mosdit-scroll:';
+const scrolls = tag => {
+  const tell = (name, f) => function (...a) { console.debug(tag + name); try { return f.apply(this, a); } finally { console.debug(tag); } };
+  for (const o of [Element.prototype, window]) for (const n of ['scrollIntoView', 'scrollTo', 'scrollBy', 'scroll']) if (typeof o[n] === 'function') o[n] = tell(n, o[n]);
+  for (const n of ['scrollTop', 'scrollLeft']) { const d = Object.getOwnPropertyDescriptor(Element.prototype, n); Object.defineProperty(Element.prototype, n, { ...d, set: tell(n, d.set) }); }
+};
+
 process.env.LC_ALL = 'C.UTF-8';                          // otherwise a browser on Linux cannot give a file a Hebrew name
 
 async function open() {
@@ -35,6 +43,7 @@ async function open() {
     const c = profile ? await playwright[BROWSER].launchPersistentContext(profile, { proxy: NOWHERE, ...o }) : await browser.newContext(o);
     if (profile) profiles.push(c);
     if (!realClock) await c.clock.setFixedTime(at);
+    if (BROWSER === 'chromium') { await c.addInitScript(scrolls, SCROLL); c.on('page', watch); }
     await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', async r => {
       const built = pages(files.root);                     // SITE is the folder that goes up to Cloudflare: answer as Cloudflare does
@@ -91,10 +100,44 @@ async function open() {
   }
   /* until every answer of the server arrived, and nothing on the screen changed for a moment after it: tables were measured.
      A quiet screen alone is not enough: with a slow answer the screen is quiet before it. look: another way to see that the screen is quiet */
-  const settle = async (p, look = quiet) => { const c = p.context(), end = Date.now() + 15000; for (let n = -1; (n !== c.answered || c.asked) && Date.now() < end;) { n = c.answered; await look(p); } };
-  const quiet = p => p.evaluate(() => new Promise(done => {
+  const settle = async (p, look = quiet) => { const c = p.context(), end = Date.now() + 15000; for (let n = -1; (n !== c.answered || c.asked) && Date.now() < end;) { n = c.answered; await patient(p, look(p)); } };
+  /* Chromium can stop inside a scroll and never go on (run.js tells about it). Recognized only when all of these hold: a scroll began and did not
+     end for 8 seconds, the page does not answer, and it does nothing at all: the other pages are held for two seconds, and no page uses the
+     processor. A page that is busy, for whatever reason, is not this. Under run.js it is written down and the file ends here */
+  function watch(p) {
+    let timer;
+    p.on('close', () => clearTimeout(timer));
+    p.on('console', m => { const t = m.text(); if (!t.startsWith(SCROLL)) return; clearTimeout(timer);
+      const call = t.slice(SCROLL.length); if (call) timer = setTimeout(() => froze(p, call).catch(() => {}), 8000); else p.scrolled = (p.scrolled || 0) + 1; });
+  }
+  async function froze(p, call) {
+    const n = p.scrolled, wait = ms => new Promise(r => setTimeout(r, ms));
+    if (await Promise.race([p.evaluate(() => true).catch(() => true), wait(2000)])) return;
+    const root = await browser.newBrowserCDPSession(), held = [];
+    for (const q of browser.contexts().flatMap(c => c.pages())) if (q !== p) { const d = await q.context().newCDPSession(q).catch(() => null); if (d) { held.push(d); d.send('Debugger.enable').then(() => d.send('Debugger.pause')).catch(() => {}); } }
+    await wait(500);
+    const used = async () => (await root.send('SystemInfo.getProcessInfo')).processInfo.filter(x => x.type === 'renderer').reduce((s, x) => s + x.cpuTime, 0);
+    const before = await used(); await wait(2000); const busy = await used() - before;
+    for (const d of held) d.detach().catch(() => {});
+    if (busy > 0.1 || p.scrolled !== n || p.isClosed()) return;
+    const found = { file: process.argv[1], screen: new URL(p.url()).hash || 'sign-in', call, problems: [...problems] };
+    if (!process.env.FROZE) return console.error('THE BROWSER FROZE. ' + JSON.stringify(found));
+    fs.appendFileSync(process.env.FROZE, JSON.stringify(found) + '\n');
+    process.kill(process.pid, 'SIGKILL');                  // not exit, which would report every test that did not run as a failure of its own. The browser ends with it
+  }
+  /* An answer of a page that never comes would hold the whole run, and nobody would know where. After a minute the test fails, and tells on
+     which screen, and whether the page still answers: if it does not, the page is busy without an end, or the browser holds it */
+  async function patient(p, answer, ms = 60000) {
+    let slow, last;
+    const late = new Promise((_, no) => { slow = setTimeout(async () => {
+      const alive = await Promise.race([p.evaluate(() => true).catch(() => false), new Promise(r => { last = setTimeout(r, 5000, false); })]); clearTimeout(last);
+      no(new Error(`the wait for a quiet screen did not end after ${ms / 1000} seconds: ${p.url()}. The page ${alive ? 'still answers, so the wait itself was lost' : 'does not answer: it is busy without an end, or the browser holds it'}`));
+    }, ms); });
+    try { return await Promise.race([answer, late]); } finally { clearTimeout(slow); }
+  }
+  const quiet = p => p.evaluate(() => new Promise((done, fail) => {
     const end = performance.now() + 5000; let last = '', same = 0;
-    const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
+    const look = () => { const main = document.querySelector('#main'); if (!main) return fail(new Error('the screen is gone')); const now = main.innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
     look();
   }));
   /* the institution or association at the top: opens the list and chooses. v as in scope.js: 'i:<code>', 'a:<number>', '-' or '' */

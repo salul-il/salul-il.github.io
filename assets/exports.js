@@ -96,7 +96,7 @@ const may=k=>{if(free(k))return true;toast(NO[k]);return false};
 function set(list){blocked=list;document.body.classList.toggle('nocopy',!free('copy'));document.body.classList.toggle('noprint-user',!free('print'))}
 /* called when the user's screens open and when they close */
 async function load(){set([]);if(MosditAuth.isAdmin())return;try{set(await Backend.exportRules())}catch(e){}}
-const clear=()=>set([]);
+const clear=()=>{whole(false);REST.clear();set([])};
 
 /* ---------- handing over ---------- */
 /* Asks the server first. null = do not go on (the user has been told why). */
@@ -133,12 +133,28 @@ async function own(name,kind,make){
 async function copy(text,done){if(!may('copy'))return false;
   try{await navigator.clipboard.writeText(text);toast(done||'הועתק');return true}catch(e){toast('ההעתקה נחסמה בדפדפן. אשרו לאתר להעתיק ונסו שוב');return false}}
 
+/* A list longer than the screen shows: REST draws the rest, on the page only while a file or a print is made. data-short: hidden then */
+const REST=new Map();let turn=0,back=null;
+function first(list,n,row){
+  const html=(l,at)=>l.map((x,i)=>row(x,i+at)).join('');if(list.length<=n)return['',html(list,0)];
+  /* the last ones may not be on the page yet */
+  if(REST.size>40)for(const k of [...REST.keys()].slice(0,-20))if(!document.querySelector(`[data-cut="${k}"]`))REST.delete(k);
+  REST.set(String(++turn),()=>html(list.slice(n),n));return[String(turn),html(list.slice(0,n),0)]}
+const cut=(tag,list,n,row)=>{const [k,h]=first(list,n,row);return `<${tag}${k?` data-cut="${k}"`:''}>${h}</${tag.split(' ')[0]}>`};
+function fill(el,list,n,row,none=''){const [k,h]=first(list,n,row);el.innerHTML=h||none;if(k)el.dataset.cut=k;else delete el.dataset.cut}
+function whole(on){
+  if(back){back();back=null}if(!on)return;
+  const add=[],off=[...document.querySelectorAll('#main [data-short]:not([hidden])')];
+  document.querySelectorAll('#main [data-cut]').forEach(el=>{const f=REST.get(el.dataset.cut);if(!f)return;const n=el.childNodes.length;el.insertAdjacentHTML('beforeend',f());add.push(...[...el.childNodes].slice(n))});
+  off.forEach(x=>{x.hidden=true});back=()=>{add.forEach(x=>x.remove());off.forEach(x=>{x.hidden=false})}}
+
 /* ---------- print ---------- */
 /* The mark is put on the page only for the printer (style.css). A print started from the browser's own menu cannot wait
    for the server, so it carries the name and time without a number, and is recorded as soon as it starts. */
 let ready=null,empty=false;
 const mark=k=>{let e=document.querySelector('#pmark');if(!e){e=document.createElement('div');e.id='pmark';e.setAttribute('aria-hidden','true');document.body.appendChild(e)}
-  const s=`<span>${esc(line(k).replace('קובץ מספר','הדפסה מספר'))}</span>`;e.innerHTML=s+s+s};
+  const t=line(k).replace('קובץ מספר','הדפסה מספר'),s=`<span>${esc(t)}</span>`;e.innerHTML=s+s+s;
+  e.style.fontSize=Math.min(15,1020/t.length).toFixed(1)+'pt'};   /* a long name or address must not push the number off the page */
 /* the name of the page is the name that the browser offers for a PDF.
    form:true: an empty form that is handed out, with no detail of anyone, so it goes without the mark, as an empty Excel file does.
    It is recorded, and blocked, like every other print */
@@ -149,13 +165,14 @@ const PAGE=690,SIDE=1030;
 function fit(){const T=[...document.querySelectorAll('#main .scroll>table:not(.ttg)')].filter(t=>t.offsetWidth).map(t=>{const s=t.style,o=[s.width,s.minWidth];s.minWidth='0';s.width='min-content';const w=t.offsetWidth;[s.width,s.minWidth]=o;return[t,w]});
   const side=T.some(([,w])=>w>PAGE*1.35);document.body.classList.toggle('pwide',side);
   for(const[t,w]of T){const z=(side?SIDE:PAGE)/w;if(z<1)t.style.setProperty('--pz',Math.max(.4,z).toFixed(3))}}
+const lines=()=>[...document.querySelectorAll('#main tbody tr,#main .hist>li')].filter(x=>x.offsetParent&&!x.closest('#hist,.noprint')).length;
 const unfit=()=>{document.body.classList.remove('pwide');document.querySelectorAll('#main .scroll>table').forEach(t=>t.style.removeProperty('--pz'))};
 const screenName=()=>{const id=location.hash.slice(1);return /^(t-|edit-)/.test(id)?'נושא אישי':window.MosditApp&&MosditApp.topicName(id)||'מסך במערכת'};
 addEventListener('beforeprint',()=>{
   if(document.body.classList.contains('locked')||!free('print'))return;
-  if(!empty)mark(ready||{at:new Date()});fit();
-  if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),0,'print').then(()=>MosditTrail.log('הדפסה','הדפסת מסך')).catch(()=>{})});
-addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove();unfit()});
+  whole(true);if(!empty)mark(ready||{at:new Date()});fit();
+  if(!ready)Backend.exportStart(('הדפסת מסך: '+screenName()).slice(0,80),lines(),'print').then(()=>MosditTrail.log('הדפסה','הדפסת מסך')).catch(()=>{})});
+addEventListener('afterprint',()=>{const e=document.querySelector('#pmark');if(e)e.remove();unfit();whole(false)});
 /* copying from a screen; what the user types in a field stays theirs */
 for(const ev of ['copy','cut'])document.addEventListener(ev,e=>{
   if(free('copy')||e.target.closest&&e.target.closest('input,textarea')||document.body.classList.contains('locked'))return;
@@ -192,5 +209,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,signed,typed,comma,thousands,point,pointNote,strip,csv,book,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,cut,fill,whole,may,free,load,clear,adminForm,finder,bare,signed,typed,comma,thousands,point,pointNote,strip,csv,book,decode});
 })();

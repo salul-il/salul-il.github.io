@@ -8,7 +8,7 @@
 const KINDS={moe:['in','תקציב משרד החינוך'],parents:['in','תשלומי הורים'],inc:['in','הכנסות שונות'],salary:['out','שכר'],supp:['out','ספקים'],loan:['out','החזר הלוואות'],exp:['out','הוצאות שונות']};
 const ENDS={school:'סוף שנת הלימודים (31 באוגוסט)',cal:'סוף השנה האזרחית (31 בדצמבר)',y12:'שנה קדימה'};
 const fresh=()=>({accounts:[],plan:[],commits:[],end:'school',parents:false,rate:'100',supp:false,suppDay:'10'});
-let D=null,sug=null,tab='fc';
+let D=null,unsure=false,sug=null,tab='fc';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8),r2=n=>Math.round(n*100)/100;
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const at=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -99,7 +99,7 @@ const payOf=(all,left)=>{const P=window.MosditPayments;return P&&(all||MosditSco
    What is read here is not kept in memory, so it cannot later write over a newer copy. Null after sign-out */
 async function summary(mo,scoped){
   const g=gen,L=window.LocalFiles,id=await Backend.uid();
-  const kept=D||Object.assign(fresh(),(L&&L.available()?await L.getNote(id,'cash'):null)||{});if(g!==gen)return null;
+  const kept=!unsure&&D||Object.assign(fresh(),(L&&L.available()?await L.getNote(id,'cash'):null)||{});if(g!==gen)return null;
   const all=!scoped||!MosditScope.split()||!kept.accounts.some(MosditScope.bodyOf),data=all?kept:view(kept);
   const list=data.accounts.map(a=>{const b=balance(a);return{name:a.name,bal:b&&b.bal,date:b&&b.date,typed:!!(b&&b.typed),mv:mo?moved([a],mo):null}});
   const P=position(data.accounts),now=iso(new Date());if(!P)return{accounts:data.accounts.length,P:null,all,list};
@@ -115,11 +115,11 @@ async function cash(m,t,H){
   const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="c0"><p class="note">טוען…</p></div>';
   let parents=null;const g=gen; // signed out meanwhile: what was read is dropped
-  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;D=Object.assign(fresh(),d||{});D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}parents=(await MosditParents.data(id)).filter(MosditScope.mine)}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(g!==gen)return;if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'cash'):null;if(g!==gen)return;if(!D||unsure&&d)D=Object.assign(fresh(),d||{});unsure=false;D.plan=D.plan.filter(l=>l&&Object.hasOwn(KINDS,l.kind));D.commits=MosditCommit.load(D.commits)}else if(L)await L.again(id,'cash');parents=(await MosditParents.data(id)).filter(MosditScope.mine);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const keep=D;
   board(m.querySelector('#c0'),{keep,parents,pay:left=>payOf(!MosditScope.split(),left),alive:()=>D===keep,store:()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===keep)L.setNote(id,'cash',keep).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)},
-    where:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+    where:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 /* The screen itself, in m. Also for what an institution shares (org-work.js). X: keep everything there is, parents and pay(left) what the
    two other screens expect (or nothing), store() after a change, alive(): keep was not replaced while a file was read, where: the
    line about where it is kept, org: the name of the institution */
@@ -182,8 +182,8 @@ function board(m,X,H){
        return `<div class="panel sec" data-a="${i}"><h2>${esc(a.name)} <small class="note">${x?`${ils(x.bal)} ב-${dmy(x.date)}${x.typed?', יתרה שהוקלדה':''}`:'אין עדיין יתרה'}</small></h2>
         <div class="fl"><label class="f">דף בנק (אקסל או CSV, אפשר כמה)<input type="file" data-f="file" accept=".xlsx,.xls,.csv" multiple></label><label class="f">יתרה ידועה (₪), אם אין קובץ<input data-f="bal" inputmode="decimal" dir="ltr" maxlength="16" value="${a.manual?esc(a.manual.bal):''}"></label><label class="f">נכון לתאריך<input type="date" data-f="date" value="${a.manual?esc(a.manual.date):''}"></label><label class="f">מסגרת אשראי (₪)<input data-f="line" inputmode="decimal" dir="ltr" maxlength="16" value="${a.line?esc(a.line):''}"></label></div>
         ${MosditScope.ownLine(a.id,a.name,a)}<p data-m role="status">${esc(a.msg||'')}</p>
-        ${R.length?`<p class="note">${R.length} תנועות, ${dmy(ds[0])} עד ${dmy(ds[ds.length-1])}.</p>${f.breaks?`<ul class="vlist">${f.gaps.slice(0,8).map(d=>`<li>היתרה ב-${dmy(d)} לא ממשיכה את השורה שלפניה. כנראה חסרות תנועות לפני התאריך הזה.</li>`).join('')}${f.breaks>8?`<li>ועוד ${f.breaks-8}.</li>`:''}</ul>`:f.seen?'':'<p class="note">אין בקובץ יתרות, ולכן צריך להקליד יתרה, ואי אפשר לבדוק שלא חסרות תנועות.</p>'}
-        <details><summary>התנועות האחרונות</summary><div class="scroll"><table><thead><tr><th>תאריך</th><th>תיאור</th><th class="n">סכום</th><th class="n">יתרה</th></tr></thead><tbody>${R.slice(-60).reverse().map(r=>`<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${ils(r.net)}</td><td class="n">${r.bal==null?'':ils(r.bal)}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+        ${R.length?`<p class="note">${R.length} תנועות, ${dmy(ds[0])} עד ${dmy(ds[ds.length-1])}.</p>${f.breaks?`${MosditExport.cut('ul class="vlist"',f.gaps,8,d=>`<li>היתרה ב-${dmy(d)} לא ממשיכה את השורה שלפניה. כנראה חסרות תנועות לפני התאריך הזה.</li>`)}${f.breaks>8?`<p class="note" data-short>ועוד ${f.breaks-8}.</p>`:''}`:f.seen?'':'<p class="note">אין בקובץ יתרות, ולכן צריך להקליד יתרה, ואי אפשר לבדוק שלא חסרות תנועות.</p>'}
+        <details><summary>התנועות האחרונות</summary><div class="scroll"><table><thead><tr><th>תאריך</th><th>תיאור</th><th class="n">סכום</th><th class="n">יתרה</th></tr></thead>${MosditExport.cut('tbody',[...R].reverse(),60,r=>`<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${ils(r.net)}</td><td class="n">${r.bal==null?'':ils(r.bal)}</td></tr>`)}</table></div></details>`:''}
         <div class="row">${R.length?`<button class="btn g" type="button" data-w="rows" data-ask="התנועות של ${esc(a.name)}">מחיקת התנועות</button>`:''}<button class="btn g" type="button" data-w="all" data-ask="החשבון ${esc(a.name)}">מחיקת החשבון</button></div></div>`}).join('')||'<div class="empty sec">עוד אין חשבונות.</div>'}
      <div class="sec panel"><h2>אישורי משרד החינוך ותשלומי מיתר</h2><p>בדיקה שהכסף ממשרד החינוך הגיע לבנק, מול קובצי מיתר ואישור 857: <a href="#mitar">ניתוח תשלומי מיתר</a>. שמירת קבצים לפי חודש, כולל דפי בנק ואישורי תשלום: <a href="#budget">תקציב חודשי ומיתר</a>, בלשונית „דוחות לפי חודש”.</p></div>`;
     MosditScope.take(b,keep.accounts.map(x=>({x})),again);MosditScope.own(b,k=>keep.accounts.find(a=>a.id===k),again);
@@ -196,10 +196,11 @@ function board(m,X,H){
       q('bal').onchange=typed;q('date').onchange=typed;
       q('file').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;say('קורא את הקובץ…');const out=[];
         for(const f of fs){try{const k=await BankBook.read(f,H,{ask:true});if(!alive()||!keep.accounts.includes(a))return;const old=a.rows||[],n=old.length;
+            if(k.own&&a.own&&k.own!==a.own){out.push(`${f.name}: לא נקלט. הקובץ הוא של חשבון ${k.own}, וכאן נקלטו תנועות של חשבון ${a.own}.`);continue}
             if(old.length&&foreign(old,k.rows)){out.push(`${f.name}: לא נקלט. בימים שכבר קיימים התנועות שונות, וכנראה זה דף של חשבון אחר.`);continue}
             const rows=k.rows.map(r=>({date:r.date,net:r.net,text:String(r.text).slice(0,120),bal:r.bal==null?null:r.bal}));
             if(k.close!=null&&!rows.some(r=>r.bal!=null))rows[rows.length-1].bal=k.close;
-            a.rows=old.length?BankBook.merge(old,rows):rows;out.push(`${f.name}: ${a.rows.length-n} תנועות חדשות מתוך ${rows.length}.`)}
+            if(k.own)a.own=String(k.own).slice(0,40);a.rows=old.length?BankBook.merge(old,rows):rows;out.push(`${f.name}: ${a.rows.length-n} תנועות חדשות מתוך ${rows.length}.`)}
           catch(er){out.push(`${f.name}: ${er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}`)}}
         a.msg=out.join(' ');sug=null;store();if(m.isConnected&&tab==='bank')go('bank')};
       el.querySelectorAll('[data-w]').forEach(x=>drop(x,()=>{sug=null;a.msg='';if(x.dataset.w==='all')cut('accounts',a);else a.rows=[]}))})}
@@ -223,11 +224,11 @@ function board(m,X,H){
       ${S.length?`<div class="scroll"><table><thead><tr><th>תיאור</th><th>סוג</th><th>יום</th><th class="n">ממוצע לחודש</th><th class="n">הנמוך והגבוה</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${S.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.dir==='in'?'נכנס':'יוצא'}: ${KINDS[s.kind][1]}</td><td>${s.day}</td><td class="n">${ils(s.amount)}</td><td class="n">${ils(s.min)} – ${ils(s.max)}</td><td><button class="btn g" type="button" data-s="${esc(s.key)}">הוספה לתחזית</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
     MosditScope.take(b,keep.plan.map(x=>({x})),again);MosditScope.own(b,k=>keep.plan.find(l=>l.id===k),again);
     const vis=()=>b.querySelectorAll('[data-w]').forEach(x=>x.hidden=x.dataset.w!==($('#cf').value==='o'?'o':'m'));vis();$('#cf').onchange=vis;
-    $('#cp').onsubmit=ev=>{ev.preventDefault();const kind=$('#ck').value,step=+$('#cf').value||1,freq=$('#cf').value==='o'?'o':'m',amount=money($('#cam').value),say=x=>{$('#cpm').textContent=x};
-      if(!(amount>0))return say('הסכום צריך להיות מספר גדול מאפס. הסוג קובע אם הכסף נכנס או יוצא.');
+    $('#cp').onsubmit=ev=>{ev.preventDefault();const kind=$('#ck').value,step=+$('#cf').value||1,freq=$('#cf').value==='o'?'o':'m',amount=money($('#cam').value),say=(x,f)=>{$('#cpm').textContent=x;$(f).focus()};
+      if(!(amount>0))return say('הסכום צריך להיות מספר גדול מאפס. הסוג קובע אם הכסף נכנס או יוצא.','#cam');
       const l={id:edit?edit.id:uid(),dir:KINDS[kind][0],kind,name:$('#cn').value.trim(),amount,freq,src:edit&&edit.src||''};
-      if(freq==='o'){l.date=$('#cdt').value;if(!isDate(l.date))return say('צריך תאריך.')}
-      else{const d=$('#cd').value.trim();if(!/^\d{1,2}$/.test(d)||+d<1||+d>31)return say('יום בחודש: מספר בין 1 ל-31.');l.day=+d;l.from=$('#cfr').value;l.to=$('#cto').value;if(l.from&&l.to&&l.from>l.to)return say('חודש הסיום לפני חודש ההתחלה.');if(step>1){if(!l.from)return say('כשלא משלמים בכל חודש צריך לבחור מאיזה חודש, כדי לדעת מתי התשלום הבא.');l.step=step}}
+      if(freq==='o'){l.date=$('#cdt').value;if(!isDate(l.date))return say('צריך תאריך.','#cdt')}
+      else{const d=$('#cd').value.trim();if(!/^\d{1,2}$/.test(d)||+d<1||+d>31)return say('יום בחודש: מספר בין 1 ל-31.','#cd');l.day=+d;l.from=$('#cfr').value;l.to=$('#cto').value;if(l.from&&l.to&&l.from>l.to)return say('חודש הסיום לפני חודש ההתחלה.','#cto');if(step>1){if(!l.from)return say('כשלא משלמים בכל חודש צריך לבחור מאיזה חודש, כדי לדעת מתי התשלום הבא.','#cfr');l.step=step}}
       const old=edit&&data.plan.find(x=>x.id===edit.id);if(old){Object.assign(l,MosditScope.kept(old));for(const p of [data.plan,keep.plan])p[p.indexOf(old)]=l}else put('plan',l);edit=null;store();go('plan')};
     if($('#cx'))$('#cx').onclick=()=>{edit=null;go('plan')};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=data.plan.find(l=>l.id===x.dataset.e);go('plan');m.querySelector('#cam').focus()});
@@ -242,11 +243,11 @@ function board(m,X,H){
   m.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{edit=null;MosditCommit.leave();go(x.dataset.ct)});go(data.accounts.length||tab==='com'?tab:'bank')}
 /* for the dashboard: commitments whose reminder date has come. docs: the rows of the documents screen. scoped: as in summary */
 async function renewals(docs,scoped){
-  const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
+  const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=!unsure&&D||(L&&L.available()?await L.getNote(id,'cash'):null);
   const c=d?MosditCommit.load(d.commits):[],all=!scoped||!MosditScope.split()||!c.some(MosditScope.bodyOf);
   return g!==gen||!d?null:MosditCommit.due(all?c:c.filter(MosditScope.mine),iso(new Date()),MosditCommit.fromDocs(docs))}
 /* the accounts that have movements, for the screens that read them (bank-trial.js). Not to be changed there. Empty after sign-out */
-async function books(){const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=D||(L&&L.available()?await L.getNote(id,'cash'):null);
+async function books(){const g=gen,L=window.LocalFiles,id=await Backend.uid(),d=!unsure&&D||(L&&L.available()?await L.getNote(id,'cash'):null);
   return g!==gen||!d?[]:(d.accounts||[]).filter(a=>a&&(a.rows||[]).length)}
 window.MosditCash={books,board,fresh,reset(){gen++;D=null;sug=null;tab='fc';MosditCommit.reset()},openAt(k){tab=k},renewals,balance,position,foreign,recurring,fromMitar,dates,events,run,endOf,money,dmy,summary};
 Object.assign(window.MosditCalcs,{cash});

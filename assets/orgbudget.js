@@ -5,7 +5,7 @@
 "use strict";
 const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'];
 const BUY=['rent','price','keep','life']; // b.buy: [{name: the item, and these as typed}]
-let D=null,cur='';
+let D=null,unsure=false,cur='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const val=(o,k)=>Math.max(0,parseFloat(MosditExport.typed(o[k]))||0);
 const sum=(l,k)=>l.reduce((s,x)=>s+val(x,k),0);
@@ -102,18 +102,18 @@ function dropDraft(all,y){for(let i=all.length-1;i>=0;i--)if(all[i].draft&&yearN
 /* what is kept in the browser, or came from a backup file, is input like any other: a payroll line of another shape is left out */
 const isMon=v=>/^20\d\d-(0[1-9]|1[0-2])$/.test(v),clean=d=>{const L=Array.isArray(d)?d:[];for(const b of L)if(b&&b.pay!==undefined)b.pay=(Array.isArray(b.pay)?b.pay:[]).filter(x=>x&&typeof x.part==='string'&&isMon(x.from)&&isMon(x.to)&&x.from<=x.to&&Number.isInteger(x.n)&&Number.isFinite(x.cost)&&Number.isFinite(x.gross));
   for(const b of L)if(b&&b.buy!==undefined)b.buy=(Array.isArray(b.buy)?b.buy:[]).filter(x=>x&&typeof x.name==='string').map(x=>Object.fromEntries(['name',...BUY].map(k=>[k,typeof x[k]==='string'?x[k]:''])));return L};
-const read=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D)D=clean(d)}return D};
-const save=async id=>{if(D)await LocalFiles.setNote(id,'orgbudget',D)};
+const read=async id=>{const L=window.LocalFiles;if(!D||unsure){const g=gen,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'orgbudget');return D};
+const save=async id=>{if(unsure)throw new Error('not read');if(D)await LocalFiles.setNote(id,'orgbudget',D)};
 
 async function orgbudget(m,t,H){
   const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
   m.innerHTML=topicHead(t)+'<div id="ob"><p class="note">טוען…</p></div>';
   const box=m.querySelector('#ob');
   const g=gen; // signed out meanwhile: what was read is dropped
-  try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||[];id=null}
+  try{id=await Backend.uid();if(g!==gen)return;await read(id);if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||[];id=null}
   if(!m.isConnected)return;
   const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'orgbudget',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
-  board(box,data,{store,live:()=>g===gen&&D===data,note:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+  board(box,data,{store,live:()=>g===gen&&D===data,note:id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()},H)}
 
 /* data: the budgets, changed in place. store(b): b was changed. remove(b): instead of store when a budget is deleted.
    live(): data was not replaced while something was read. name: the only institution there is. write false: to read only */
@@ -125,7 +125,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
   const B=()=>data.find(b=>b.id===cur),act=k=>B().acts.find(a=>a.id===k);
   const cell=(path,v,label,n)=>`<input ${path.startsWith('parts')?'style="width:6em"':''} data-o="${path}" value="${esc(v??'')}" aria-label="${esc(label)}" ${n?'inputmode="decimal" dir="ltr"':'maxlength="100"'} ${path.endsWith('supplier')?'list="osup"':''}>`;
   let refresh=()=>{},item='',other='',ratio=false,part='',undo=null;const loose=new Map(); // loose: rent or buy that is not saved, in a closed year, or by who may only look
-  function draw(){const b=B()||data[0];cur=b?b.id:'';const names=window.MosditPayments?MosditPayments.names():[];
+  function draw(){const b=B()||data.find(x=>!x.draft&&bare(x.year)===bare(MosditCohort.HEB[MosditCohort.schoolYear(new Date())]))||data[0];cur=b?b.id:'';const names=window.MosditPayments?MosditPayments.names():[];
     box.innerHTML=`<form class="panel" id="on" novalidate><div class="fl">${data.length?`<label class="f">תקציב<select id="oc">${data.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}${x.draft?' · טיוטה':''}</option>`).join('')}</select></label>`:''}${!write?(data.length?'':'<p>עוד אין כאן תקציבים.</p>'):`${only?'':`<label class="f">מוסד<input id="oi" maxlength="100" list="oil" autocomplete="off" value="${esc(wn)}"></label>`}<label class="f">שנה<input id="oy" maxlength="20" placeholder="תשפ״ז" value="${esc(yn)}"></label><button class="btn" type="submit" style="align-self:end">תקציב חדש</button>`}</div><p class="note">${write?note:''}</p></form>
      ${only?'':`<datalist id="oil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}<datalist id="osup">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`+(b?`
      ${b.draft?'<p class="sec"><span class="pill st-pending">טיוטה</span> הסכומים המתוכננים הועתקו מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>':!write?'':isClosed(b)?'<p class="sec">השנה הזו נסגרה לעריכה. <button class="link" type="button" id="obo">פתיחה לעריכה</button></p>':''}
@@ -146,7 +146,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
      <div class="sec panel" id="oby"></div>
      <div class="row"><button class="btn g" type="button" id="obd" data-ask="התקציב של ${esc(b.name)}, ${esc(b.year)}">מחיקת התקציב הזה</button></div>`:'<div class="empty sec">עוד אין תקציב. כותבים למעלה את שם המוסד ואת השנה, ולוחצים „תקציב חדש”. אחר כך מחלקים את הסכום לחלקים ומוסיפים פעילויות.</div>');
     const $=s=>box.querySelector(s);
-    $('#on').onsubmit=e=>{e.preventDefault();if(!write)return;const name=only||$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year)return toast('צריך שם מוסד ושנה');if(data.some(x=>x.name===name&&bare(x.year)===bare(year)))return toast('כבר יש תקציב למוסד ולשנה האלה');
+    $('#on').onsubmit=e=>{e.preventDefault();if(!write)return;const name=only||$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year){toast('צריך שם מוסד ושנה');return $(name?'#oy':'#oi').focus()}if(data.some(x=>x.name===name&&bare(x.year)===bare(year)))return toast('כבר יש תקציב למוסד ולשנה האלה');
       const old=data.filter(x=>x.name===name).pop();cur=uid();data.push({id:cur,name,year,frame:'',parts:(old?old.parts.map(p=>p.name):PARTS).map(n=>({name:n,amount:''})),acts:[]});store(B());draw()};
     if($('#oc'))$('#oc').onchange=e=>{cur=e.target.value;draw()};
     if(!b)return;
@@ -222,7 +222,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
       $('#oqa').onclick=()=>{const p=now();if(!b.parts.some(x=>x.name===p.part))b.parts.push({name:p.part,amount:''});addPay(b,p);store(b);draw();toast('השכר נוסף לתקציב')}};
     $('#ox').onchange=totals;
     $('#opa').onclick=()=>{const n=$('#opn').value.trim();if(!n||b.parts.some(p=>p.name===n))return toast('צריך שם שעוד לא קיים');b.parts.push({name:n,amount:''});store(b);draw()};
-    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:ITEMS.map(n=>({name:n,supplier:'',plan:'',actual:''}))});store(b);draw()};
+    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:ITEMS.map(n=>({name:n,supplier:'',plan:'',actual:''}))});store(b);draw();toast('הפעילות נוספה')};
     box.querySelectorAll('[data-ia]').forEach(x=>x.onclick=()=>{act(x.dataset.ia).items.push({name:'',supplier:'',plan:'',actual:''});store(b);draw()});
     box.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{const [i,j]=x.dataset.ix.split('.');b.acts[i].items.splice(+j,1);store(b);draw()});
     box.querySelectorAll('[data-ad]').forEach(x=>x.onclick=()=>{b.acts=b.acts.filter(a=>a.id!==x.dataset.ad);store(b);draw()});

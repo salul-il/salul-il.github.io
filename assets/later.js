@@ -7,6 +7,13 @@
    data-for="shared" or "admin": files that most users never open. They are left out until this user needs them (FOR), and
    then a screen waits for them as for the others. They come after all the other files, so no other file may use them.
 
+   data-screen="ofek": a large file that only that screen uses. It is downloaded when the screen is opened, and no other file may
+   use it (with data-for as well, only the files of that data-for). Before that, a page that has been open for more than a minute
+   asks which version the site has now, so that a new file never joins an old page. A page from the cache asks at once.
+
+   MosditLater.has(id) nothing is missing for this screen, apart from the files of everyone.
+   MosditLater.open(id,f,fail) runs f when the files of everyone and of this screen are here. fail(true): there is a new version,
+                       and the page has to be refreshed. A failure here does not stop any other screen.
    MosditLater.run(f)  runs f now if everything is loaded, and otherwise when it is. Also starts the loading.
    MosditLater.when(f) the same, without starting: for code that runs while the page itself is loading, before the first screen.
    MosditLater.done    everything is loaded.
@@ -17,13 +24,15 @@
 (function(){
 "use strict";
 const FOR={shared:()=>!!window.MosditShared&&MosditShared.live().length>0,admin:()=>!!window.MosditAuth&&MosditAuth.isAdmin()};
-const files=[...document.querySelectorAll('script[type="later"]')].map(s=>({src:s.dataset.src,who:s.dataset.for||''})),TRIES=3,OLD=30*6e4,opened=Date.now();
+const files=[...document.querySelectorAll('script[type="later"]')].map(s=>({src:s.dataset.src,who:s.dataset.for||'',screens:(s.dataset.screen||'').split(' ').filter(Boolean)})),TRIES=3,OLD=30*6e4,opened=Date.now();
 /* what is still missing for this user, the files of everyone first */
-const left=()=>files.filter(f=>!f.ran&&(!f.who||FOR[f.who]())).sort((a,b)=>!!a.who-!!b.who);
+const left=()=>files.filter(f=>!f.ran&&(f.who?FOR[f.who]():!f.screens.length)).sort((a,b)=>!!a.who-!!b.who);
 let busy=false,failed=false,waiting=[],onfail=[];
 const add=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();lost(src);no(new Error(src))};document.head.append(s)});
 /* A file that the server does not have is a fault of the site, and is reported. A lost connection is not. */
 function lost(src){try{const r=performance.getEntriesByName(new URL(src,document.baseURI).href).pop();if(r&&r.responseStatus>=400)window.MosditErrors.missing(src)}catch(e){}}
+/* one download of a file at a time, whoever asked for it */
+const load=f=>f.ran?null:f.wait||(f.wait=(async()=>{try{for(let i=1;;i++)try{await add(f.src+(i>1?'&try='+i:''));break}catch(e){if(i===TRIES)throw e;await pause((i-1)*1000)}f.ran=true}finally{f.wait=null}})());
 const pause=ms=>new Promise(ok=>setTimeout(ok,ms));
 /* A download that failed: the browser repeats the failure to whoever asks for the same address, so a new try adds to it. */
 /* the download of all of them starts together; the running is one after the other */
@@ -32,8 +41,8 @@ const old=()=>(failed||files.some(f=>f.ran))&&Date.now()-opened>OLD;
 async function start(){
   if(busy||!left().length)return;
   if(old())return tellFailed();
-  busy=true;failed=false;if(!files.some(f=>f.ran))files.forEach(f=>{f.hinted=false});hint();
-  try{for(let f;f=left()[0];f.ran=true)for(let i=1;;i++)try{await add(f.src+(i>1?'&try='+i:''));break}catch(e){if(i===TRIES)throw e;await pause((i-1)*1000)}}
+  busy=true;failed=false;await sure;if(!files.some(f=>f.ran))files.forEach(f=>{f.hinted=false});hint();
+  try{for(let f;f=left()[0];)await load(f)}
   catch(e){busy=false;failed=true;return tellFailed()}
   busy=false;const w=waiting;waiting=[];onfail=[];
   for(const f of w)try{f()}catch(e){setTimeout(()=>{throw e})} // one that fails does not stop the others, and is still reported
@@ -42,6 +51,21 @@ function tellFailed(){const f=onfail;onfail=[];f.forEach(g=>g())}
 const ready=()=>!busy&&!left().length,when=f=>{if(ready())f();else waiting.push(f)};
 /* fail: called when the files could not be loaded. The next run() or start() tries again from the file that failed */
 function run(f,fail){if(ready())return f();waiting.push(f);if(fail)onfail.push(fail);start()}
+/* The address of a file gives its newest content. errors.js knows its version, and says it when it is asked for again */
+const MINE=+(/\?v=(\d+)/.exec((document.querySelector('script[src*="assets/errors.js"]')||{}).src)||[])[1],FRESH=6e4,WAIT=5000;
+const ask=async()=>{window.MOSDIT_BUILD=0;await add(`assets/errors.js?v=${MINE}&now=${Date.now()}`);return window.MOSDIT_BUILD};
+const current=async()=>Date.now()-opened<FRESH||await ask()===MINE;
+/* A page that the browser took from its cache (a tab that was put to sleep and returns, or a visit some minutes after the last)
+   comes with the first files of its own version, and may be older than the files that still have to arrive. So it asks before
+   them, and is loaded again, once. Without an answer (no network, or a slow one) the site goes on as usual. */
+const cached=()=>{const n=performance.getEntriesByType('navigation')[0];return !n||!n.transferSize};
+const sure=cached()?Promise.race([ask(),pause(WAIT).then(()=>MINE)]).then(b=>{
+  if(!(b>MINE))return;try{const s=sessionStorage;if(+s.fresh===b)return;s.fresh=b}catch(e){return}
+  location.reload();return new Promise(()=>{})},()=>{}):null;
+const missing=id=>files.filter(f=>!f.ran&&f.screens.includes(id));
+function open(id,f,fail){run(async()=>{
+  try{if(missing(id).length&&!await current())return fail(true);for(const x of missing(id))await load(x)}catch(e){return fail()}
+  f()},fail)}
 addEventListener('online',()=>{if(failed)start()});
-window.MosditLater=Object.freeze({run,when,start,get old(){return old()},get done(){return ready()},get failed(){return failed}});
+window.MosditLater=Object.freeze({run,open,has:id=>!missing(id).length,when,start,get old(){return old()},get done(){return ready()},get failed(){return failed}});
 })();

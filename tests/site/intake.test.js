@@ -142,7 +142,8 @@ test('payees: known ones are not doubled, and another bank account waits for ver
   assert.match(await load(other), /ייכנסו: 0 כרטיסים חדשים ו-0 תשלומים/); await p.click('#in'); assert.equal(await p.locator('#pbody [data-se]').count(), 3); assert.ok(await list() >= 3);
   /* now the payee has two accounts. A row that names none must not be paid to the first card, which holds the old account */
   const none = await load([['שם', 'ח.פ', 'סכום', 'אסמכתה'], ['ספק א', '123456782', '80', '7'], ['ספק ב', '', '60', '8']]);
-  assert.match(none, /ייכנסו: 0 כרטיסים חדשים ו-1 תשלומים/); assert.match(none, /ספק א: יש ברשימה כמה כרטיסים מתאימים עם חשבונות שונים/); await p.click('#in');
+  /* the second payee has a payment this month without a reference, so another amount waits for the user's choice */
+  assert.match(none, /ייכנסו: 0 כרטיסים חדשים ו-0 תשלומים/); assert.match(none, /שונה ממה שכבר רשום בחודש הזה: 1/); assert.match(none, /ספק א: יש ברשימה כמה כרטיסים מתאימים עם חשבונות שונים/); await p.click('#in');
   await p.close();
 });
 

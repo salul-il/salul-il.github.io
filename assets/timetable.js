@@ -291,7 +291,10 @@ function board(m,t,H,X){
   file(){B().innerHTML=`<div class="panel"><h2>גיבוי והעברה למחשב אחר</h2><p>המערכת, כולל שמות העובדים, נשמרת רק בדפדפן הזה. במחשב אחר, או אחרי ניקוי הדפדפן, היא לא תופיע. לכן כדאי להוריד גיבוי ולשמור אותו במקום מאובטח.</p><div class="row"><button class="btn" id="fd" type="button">הורדת גיבוי</button></div>
      <label class="f">טעינת גיבוי<input id="fu" type="file" accept=".json,application/json"></label><p class="note" id="fm" role="status">הקובץ כולל את כל המוסדות, וטעינה מחליפה את כל מה שיש כאן עכשיו, של כל המוסדות.</p></div><div class="sec panel"><h2>מחיקת המערכת מהדפדפן</h2>${where()?`<p class="note">תימחק רק המערכת שמוצגת כאן: ${esc(where())}.</p>`:''}<div class="row"><button class="btn g" id="fx" type="button" data-ask="${where()?`מערכת השעות שמוצגת כאן, כל הגרסאות: ${esc(where())}`:'כל מערכת השעות מהדפדפן'}">מחיקה</button></div></div>`;
     $('#fd').onclick=async()=>{await window.MosditExport.file({what:'גיבוי מערכת שעות',count:D.versions.reduce((n,v)=>n+v.staff.length,0),name:'מערכת שעות '+iso(new Date())+'.json',type:'application/json',body:JSON.stringify(D)})};
-    $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d=null,big='';try{d=clean(JSON.parse(await MosditReaders.textOf(f)))}catch(er){big=er.user}if(!d){$('#fm').textContent=big||'זה לא קובץ גיבוי של מערכת שעות. דבר לא השתנה.';return}D=d;who=null;start();save();draw();toast('הגיבוי נטען')};
+    $('#fu').onchange=async e=>{const f=e.target.files[0];if(!f)return;let d=null,big='';try{d=clean(JSON.parse(await MosditReaders.textOf(f)))}catch(er){big=er.user}if(!d){$('#fm').textContent=big||'זה לא קובץ גיבוי של מערכת שעות. דבר לא השתנה.';return}
+      const n=x=>x.versions.reduce((s,v)=>s+v.staff.length,0),same=JSON.stringify(d)===JSON.stringify(D);e.target.value='';if(same){$('#fm').textContent='הגיבוי זהה למה שכבר יש כאן. דבר לא השתנה.';return}
+      if(D.versions.some(v=>v.staff.length||v.classes.length)&&!await MosditBookCheck.replace('להחליף את מערכת השעות בגיבוי?',`מספר הגרסאות שיש כאן: ${D.versions.length}, ובגיבוי: ${d.versions.length}. מספר העובדים בכל הגרסאות יחד: ${n(D)} כאן, ${n(d)} בגיבוי. כל מה שיש כאן יימחק, של כל המוסדות.`)){if(m.isConnected&&$('#fm'))$('#fm').textContent='הטעינה בוטלה. דבר לא השתנה.';return}
+      if(!m.isConnected)return;D=d;who=null;start();save();draw();toast('הגיבוי נטען')};
     $('#fx').onclick=()=>{who=null;tab='setup';const rest=D.versions.filter(x=>!MosditScope.mine(x)&&x.id!==bare);
       if(rest.length){D.versions=rest;D.cur=rest[0].id;X.store(D);start()}else{D={v:1,cur:'',versions:[]};X.clear();start()}draw()}}
   };
@@ -323,11 +326,11 @@ function board(m,t,H,X){
 
 /* ---------- screen: the timetable that is kept in this browser ---------- */
 function timetable(m,t,H){const L=window.LocalFiles;m.innerHTML=H.topicHead(t)+'<div id="ttb"></div>';
-  (async()=>{let user=null,D=null;try{if(!L||!L.available())throw 0;user=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
+  (async()=>{let user=null,uid='',D=null;try{if(!L||!L.available())throw 0;user=uid=await window.Backend.uid();const d=await L.getNote(user,NOTE);D=d&&clean(d)}catch(e){user=null}
     if(!m.isConnected||!m.querySelector('#ttb'))return;
     /* saves are queued, so an older one never lands after a newer one */
     let q=Promise.resolve();
-    const b=board(m.querySelector('#ttb'),t,H,{D:D||{v:1,cur:'',versions:[]},foot:H.topicHist(t),note:user?'שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.':'הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.',
+    const b=board(m.querySelector('#ttb'),t,H,{D:D||{v:1,cur:'',versions:[]},foot:H.topicHist(t),note:user?'שמות העובדים והמערכת נשמרים בדפדפן הזה בלבד, ולא נשלחים לשרת.':L&&L.unread(uid,NOTE)?L.off():'הדפדפן הזה לא מאפשר לשמור. אפשר לעבוד, ולהוריד גיבוי לפני שיוצאים.',
       store(x){if(!user)return;const o=JSON.parse(JSON.stringify(x));q=q.then(()=>L.setNote(user,NOTE,o)).catch(()=>H.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.'))},
       clear(){q=q.then(()=>user&&L.delNote(user,NOTE)).catch(()=>H.toast('המחיקה נכשלה. נסו שוב'))}});
     /* only the version's id is saved: the timetable itself, with the names, is in this browser */

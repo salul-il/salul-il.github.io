@@ -94,19 +94,25 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'modules', (select coalesce(jsonb_agg(m), '[]') from unnest(array['expenses','upkeep']) m
                  where exists (select 1 from public.req_access(m))),
-    'need_2fa', coalesce(auth.jwt()->>'aal', '') <> 'aal2' and exists (
-       select 1 from public.org_members m
-         join public.profiles u on u.id = m.user_id and u.status = 'approved'
-         join public.orgs o on o.id = m.org_id and o.active
-        where m.user_id = auth.uid() and (m.role = 'manager' or (m.role = 'external' and m.perms ?| array['expenses','upkeep']))
-          and o.modules && array['expenses','upkeep']),
+    'need_2fa', cardinality(w.f) > 0, 'need_for', to_jsonb(w.f),   -- which of the two it would open
     -- how many requests this user can decide on now, for the dashboard
     'waiting', (select coalesce(jsonb_object_agg(z.m, z.n), '{}') from (
        select q.module as m, count(*) as n from unnest(array['expenses','upkeep']) w(m)
          cross join lateral public.req_access(w.m) a join public.org_requests q on q.org_id = a.org_id and q.module = w.m
         where q.status = 'submitted' and a.can_write
           and (a.top or (w.m = 'upkeep' and a.manages and auth.uid() not in (q.created_by, q.changed_by)))
-        group by q.module) z));
+        group by q.module) z))
+  from (select coalesce(array_agg(distinct k.m order by k.m), '{}') as f   -- as org_access() after the second step
+          from public.org_members m
+          join public.profiles u on u.id = m.user_id and u.status = 'approved'
+          join public.orgs o on (o.id = m.org_id or o.parent = m.org_id) and o.active
+          left join public.orgs p on p.id = o.parent
+         cross join lateral unnest(o.modules) k(m)
+         where public.mfa_ok() and coalesce(auth.jwt()->>'aal', '') <> 'aal2'
+           and m.user_id = auth.uid() and (m.valid_until is null or m.valid_until >= public.today_il())
+           and k.m in ('expenses','upkeep') and (m.role = 'manager' or (m.role = 'external' and m.perms ? k.m))
+           and coalesce(p.active, true) and coalesce(p.license_until, o.license_until) >= public.today_il()
+           and (p.id is null or k.m = any (p.modules))) w;
 $$;
 
 -------------------------------------------------------------------------------

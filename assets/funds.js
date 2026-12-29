@@ -22,7 +22,7 @@ const shift=(m,n)=>{const [y,x]=m.split('-').map(Number);return iso(Date.UTC(y,x
 const monthName=(m,o)=>new Date(m+'-01T00:00:00Z').toLocaleDateString('he-IL',{month:'long',year:'numeric',timeZone:'UTC',...o});
 const norm=s=>String(s??'').replace(/["'״׳`]/g,'').replace(/[\s\-–]+/g,' ').trim();
 const fresh=()=>({funds:[],rows:{},pay:{}});
-let D=null,gen=0,mo='',tab='mon',open='';
+let D=null,unsure=false,gen=0,mo='',tab='mon',open='';
 
 /* ---------- dates ---------- */
 /* Sunday to Thursday, without rest holidays. The regulation takes "business day" from another law, so the user can change the date */
@@ -88,7 +88,7 @@ async function funds(m,t,H){
   const dt=d=>`<bdi>${show(d)}</bdi>`,num=v=>v==null?'':String(v/100),cell=v=>v==null?'—':money(v);
   mo=mo||shift(today.slice(0,7),-1);   // the salary of the month that has ended
   m.innerHTML=topicHead(t)+'<div id="fb"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;D=load(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;if(!D||unsure&&d)D=load(d);unsure=false}else if(L)await L.again(id,'fundtrack');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
   const d=D,box=m.querySelector('#fb'),$=s=>box.querySelector(s),all=s=>box.querySelectorAll(s);
   const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===d)L.setNote(id,'fundtrack',d).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
@@ -101,7 +101,7 @@ async function funds(m,t,H){
       <details class="sec noprint"><summary>לפי אילו כללים</summary><p class="note">המועד האחרון להפקדה הוא המוקדם מבין שניים: ${PAY} ימי עסקים מיום תשלום המשכורת, או ${END} ימים מסוף החודש שעבורו משלמים (${link('circ')}). הדיווח לקופה נמסר יחד עם ההפקדה.</p>
       <p class="note">הקופה צריכה להחזיר תשובה מסכמת לכל היותר ${FEED} ימי עסקים אחרי הדיווח לפי ${link('regs')}, ובחוזר נקבע זמן קצר יותר. על איחור בהפקדה חלה ריבית, והיא לא מחושבת כאן.</p>
       <p class="note">הכללים נבדקו ב-${CHECKED}. ימי עסקים נספרים כאן מראשון עד חמישי, בלי ימי חג. ההגדרה בחוק לא נבדקה, ולכן אפשר לשנות את המועד בכל שורה. לא נמצא נוסח רשמי שאומר במפורש שאותו מועד חל גם על קרן השתלמות, והמסך משתמש בו גם לה.</p></details>
-      <p class="note noprint">מעקב בלבד: המסך לא מדווח לקופות ולא מעביר כסף. ${id?'הסיכומים נשמרים רק בדפדפן הזה במכשיר הזה.':'הדפדפן לא מאפשר שמירה, והנתונים יימחקו בסגירת הדף.'} לא מזינים כאן שמות, מספרי זהות או פרטים של עובדים.</p>`;
+      <p class="note noprint">מעקב בלבד: המסך לא מדווח לקופות ולא מעביר כסף. ${id?'הסיכומים נשמרים רק בדפדפן הזה במכשיר הזה.':L.off()} לא מזינים כאן שמות, מספרי זהות או פרטים של עובדים.</p>`;
     all('[data-ft]').forEach(b=>b.onclick=()=>{tab=b.dataset.ft;open='';edit=null;file=null;draw();$(`[data-ft=${tab}]`).focus({preventScroll:true})});
     ({mon,year,list})[tab]($('#fv'))}
   const none=()=>`<div class="empty sec">${d.funds.length?'אין קופות של המוסד או העמותה שנבחרו בראש המסך.':'עוד אין קופות. מוסיפים אותן בלשונית „הקופות”.'}</div>`;
@@ -146,7 +146,7 @@ async function funds(m,t,H){
     $('#fe').onsubmit=ev=>{ev.preventDefault();const o={},bad=x=>{$('#fem').textContent=x};
       if($('#fsk').checked)o.skip=true;
       else{const val=k=>$(`[data-r=${k}]`).value.trim();
-        for(const k of ['rep','dep','acc','ret','base']){const a=amount(val(k));if(Number.isNaN(a))return bad('יש סכום לא תקין. כותבים מספר חיובי, עד שתי ספרות אחרי הנקודה.');if(a!=null)o[k]=a}
+        for(const k of ['rep','dep','acc','ret','base']){const a=amount(val(k));if(Number.isNaN(a)){bad('יש סכום לא תקין. כותבים מספר חיובי, עד שתי ספרות אחרי הנקודה.');return $(`[data-r=${k}]`).focus()}if(a!=null)o[k]=a}
         for(const k of ['repD','depD','accD','fixD','dl'])if(val(k)){if(!isDate(val(k)))return bad('יש תאריך לא תקין.');if(k!=='dl'&&val(k)>today)return bad('תאריך של פעולה שכבר נעשתה לא יכול להיות בעתיד.');if(val(k)<mo+'-01')return bad('יש תאריך לפני החודש שעבורו משלמים.');o[k]=val(k)}
         if((o.acc||0)+(o.ret||0)>0&&o.dep==null)return bad('נרשם סכום שנקלט או חזר, ולכן צריך גם את הסכום שהופקד.');
         if(o.fixD&&!o.ret)return bad('נרשם תאריך תיקון בלי סכום שחזר לתיקון.');
@@ -185,22 +185,22 @@ async function funds(m,t,H){
        <div class="fl"><label class="f">מעקב ממשכורת של<input id="lf" type="month" value="${esc(e.from)}"></label><label class="f">עד (לא חובה)<input id="lt" type="month" value="${esc(e.to||'')}"></label></div>
        <p class="note">${body?`הקופה של ${esc(body)}.${edit?'':' כדי להוסיף קופה לגוף אחר, בוחרים אותו בראש המסך.'}`:'הקופה תופיע לכל המוסדות. כדי לשייך אותה למוסד או לעמותה, בוחרים אותם קודם בראש המסך.'}</p>
        <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה'}</button>${edit?'<button class="btn g" type="button" id="lx">ביטול</button>':''}</div><p id="lm" role="alert"></p></form>
-      <div class="sec"><h2>הקופות <small class="note">${S.length}</small></h2>${S.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th>סוג</th><th>מוסד או עמותה</th><th>מעקב</th><th aria-label="פעולות"></th></tr></thead><tbody>${S.map(f=>`<tr><td>${esc(f.name)}</td><td>${KINDS[f.kind]}</td><td>${esc(bodyName(f))||'כולם'}</td><td>מ${esc(monthName(f.from))}${f.to?' עד '+esc(monthName(f.to)):''}</td><td><button class="btn g" type="button" data-e="${esc(f.id)}" aria-label="עריכת ${esc(f.name)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(f.id)}" data-ask="${esc('הקופה '+f.name+' וכל החודשים שלה')}" aria-label="מחיקת ${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:none()}</div>`;
+      <div class="sec"><h2>הקופות <small class="note">${S.length}</small></h2>${S.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th>סוג</th><th>מוסד או עמותה</th><th>מעקב</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${S.map(f=>`<tr><td>${esc(f.name)}</td><td>${KINDS[f.kind]}</td><td>${esc(bodyName(f))||'כולם'}</td><td>מ${esc(monthName(f.from))}${f.to?' עד '+esc(monthName(f.to)):''}</td><td><button class="btn g" type="button" data-e="${esc(f.id)}" aria-label="עריכת ${esc(f.name)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(f.id)}" data-ask="${esc('הקופה '+f.name+' וכל החודשים שלה')}" aria-label="מחיקת ${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:none()}</div>`;
     const kind=()=>{const s=$('#lk').value==='study';$('#lr1').hidden=s;$('#lr2').hidden=!s};$('#lk').onchange=kind;kind();
-    $('#ln').onsubmit=ev=>{ev.preventDefault();const bad=x=>{$('#lm').textContent=x},k=$('#lk').value,own=edit?{...(edit.inst?{inst:edit.inst}:{}),...(edit.amuta?{amuta:edit.amuta}:{})}:{...(tag.inst?{inst:tag.inst}:{}),...(tag.amuta?{amuta:tag.amuta}:{})};
+    $('#ln').onsubmit=ev=>{ev.preventDefault();const bad=(x,i)=>{$('#lm').textContent=x;$(i).focus()},k=$('#lk').value,own=edit?{...(edit.inst?{inst:edit.inst}:{}),...(edit.amuta?{amuta:edit.amuta}:{})}:{...(tag.inst?{inst:tag.inst}:{}),...(tag.amuta?{amuta:tag.amuta}:{})};
       const f={id:edit?edit.id:uid(),name:str($('#lname').value),kind:k,rate:k==='study'?'':$('#lr').value,rate2:k==='study'?$('#ls').value:'',from:$('#lf').value,to:$('#lt').value,...own};
-      if(!f.name)return bad('צריך שם לקופה.');if(!isMonth(f.from)||f.to&&!isMonth(f.to))return bad('חודש לא תקין. כותבים שנה וחודש, למשל 2026-11.');if(f.from<'2015-01'||f.from>shift(today.slice(0,7),12))return bad('חודש ההתחלה לא סביר.');if(f.to&&f.to<f.from)return bad('חודש הסיום לפני חודש ההתחלה.');
-      if(d.funds.some(x=>x.id!==f.id&&bodyKey(x)===bodyKey(f)&&norm(x.name)===norm(f.name)))return bad('כבר יש קופה בשם הזה.');
+      if(!f.name)return bad('צריך שם לקופה.','#lname');if(!isMonth(f.from)||f.to&&!isMonth(f.to))return bad('חודש לא תקין. כותבים שנה וחודש, למשל 2026-11.',isMonth(f.from)?'#lt':'#lf');if(f.from<'2015-01'||f.from>shift(today.slice(0,7),12))return bad('חודש ההתחלה לא סביר.','#lf');if(f.to&&f.to<f.from)return bad('חודש הסיום לפני חודש ההתחלה.','#lt');
+      if(d.funds.some(x=>x.id!==f.id&&bodyKey(x)===bodyKey(f)&&norm(x.name)===norm(f.name)))return bad('כבר יש קופה בשם הזה.','#lname');
       if(edit)d.funds[d.funds.findIndex(x=>x.id===f.id)]=f;else d.funds.push(f);edit=null;store();draw();toast('נשמר');$('#lname').focus()};
     if($('#lx'))$('#lx').onclick=()=>{edit=null;draw()};
     all('[data-e]').forEach(b=>b.onclick=()=>{edit=d.funds.find(f=>f.id===b.dataset.e);draw();$('#lname').focus()});
     all('[data-x]').forEach(b=>b.onclick=()=>{const q=b.dataset.x;d.funds=d.funds.filter(f=>f.id!==q);Object.keys(d.rows).forEach(k=>{if(k.startsWith(q+'|'))delete d.rows[k]});edit=null;store();draw()})}
   draw()}
 /* for a line outside this screen: how many deposits, in any month until now, are late or came back and were not corrected */
-async function attention(uid){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
+async function attention(uid){const g=gen,d=!unsure&&D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
   return g!==gen?0:older(d,d.funds,shift(today.slice(0,7),1),today,String).length}
 /* how the funds of the chosen body stand in one month: {all, late, fix, wait}. For the closing of the month (monthclose.js) */
-async function month(uid,m){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
+async function month(uid,m){const g=gen,d=!unsure&&D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
   shown(d).filter(f=>active(f,m)).forEach(f=>{const s=check(row(d,f,m),m,payOf(d,f,m),today,String).state;o.all++;if(s in o&&s!=='all')o[s]++});return o}
 window.MosditFunds={attention,month,reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.funds=funds;

@@ -17,7 +17,7 @@ of(){ awk -v k="$1" '$1 == k { print $2 }' $LIST; }
 diff <(ls supabase/*.sql | xargs -n1 basename | sed 's/\.sql$//' | LC_ALL=C sort) <(awk '/^(install|check|setup|upgrade|later) / { print $2 }' $LIST | LC_ALL=C sort) \
   || fail "supabase/*.sql and $LIST do not match (< a file that is not in the list, > a line without a file)"
 
-DB=mosdit_test
+DB="${MOSDIT_DB:-mosdit_test}"   # another name: a test that needs a database of its own
 fresh(){ # an empty database that looks like a new Supabase project, where new objects are open to the site until a file closes them
   psql -qX -d postgres -v ON_ERROR_STOP=1 -c "drop database if exists $DB" -c "create database $DB"
   run -f supabase/tests/stub.sql -c "alter default privileges in schema public grant all on tables to anon, authenticated, service_role" \

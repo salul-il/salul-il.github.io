@@ -27,9 +27,9 @@ language plpgsql security definer set search_path = '' as $$
 declare p record; api_key text; sender text; site text; d date := public.today_il(); sent integer := 0;
 begin
   if extract(dow from d) <> 0 then return 0; end if;   -- Sunday, the first working day
-  select decrypted_secret into api_key from vault.decrypted_secrets where name in ('mosdit_brevo_api_key','cnet_brevo_api_key') order by name desc limit 1;
-  select decrypted_secret into sender  from vault.decrypted_secrets where name in ('mosdit_notify_sender','cnet_notify_sender') order by name desc limit 1;
-  select decrypted_secret into site    from vault.decrypted_secrets where name in ('mosdit_site_url','cnet_site_url') order by name desc limit 1;
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key, '') = '' or coalesce(sender, '') = '' then return 0; end if;
   for p in
     select u.id, a.email, count(*) as open_n,   -- the address of the account today, not the one it was opened with

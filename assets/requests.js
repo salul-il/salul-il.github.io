@@ -287,21 +287,22 @@ async function screen(mod,m,t,H){
       for(const i of ['#ff','#fq'])if(q(i))q(i).onchange=ev=>{const f=ev.target.files[0];if(f)readInto(f,i==='#fq');else{pick(null);fh=d.file_hash||'';fhShow()}};
       let auto={};   // what the last file filled in, by field, with what was there before it
       const FILL=[['#fk','doc_kind'],['#fx','doc_no'],['#fd','date'],['#fv','amount']];
+      const hand=new Set();FILL.forEach(([i])=>q(i).addEventListener('input',()=>{hand.add(i)}));   // typed by the user, and stays when a file says something else
       /* one file at a time: the other button is emptied, and what an earlier file filled in is taken back */
       pick=(f,cam)=>{chosen=f;for(const i of ['#ff','#fq'])if(q(i)&&(!f||(i==='#fq')!==cam))q(i).value='';
         for(const i in auto)if(q(i).value===auto[i].now)q(i).value=auto[i].was;if(Object.keys(auto).length)scanShow(false);auto={};q('#fpv').innerHTML=''};
       const readInto=async(f,cam)=>{pick(f,cam);const live=()=>form.isConnected&&chosen===f;
-        say(isPhoto(f)?'קורא את התמונה. זה יכול לקחת עד דקה, ואפשר בינתיים למלא ביד…':'קורא את הקובץ…');fh='';fhShow();const was=Object.fromEntries(FILL.map(([i])=>[i,q(i).value]));
+        say(isPhoto(f)?'קורא את התמונה. זה יכול לקחת עד דקה, ואפשר בינתיים למלא ביד…':'קורא את הקובץ…');fh='';fhShow();const was=Object.fromEntries(FILL.map(([i])=>[i,q(i).value])),mine=new Set(hand);
         try{
           if(isPhoto(f)){const src=await small(f).catch(()=>'');if(!live())return;
             if(src)q('#fpv').innerHTML=`<details class="sec" open><summary>התמונה, להשוואה</summary><img class="rqph" src="${src}" alt="המסמך שנבחר"></details>${cam?'<p class="note">הצילום לא נשמר באתר, וייתכן שגם לא בטלפון. שמרו אותו עכשיו. למאשר שולחים אותו כקובץ ולא כתמונה בהודעה, כי תוכנות הודעות משנות תמונות ואז הטביעה לא מתאימה.</p><div class="row"><button class="btn g" type="button" id="fsv">שמירת הצילום</button></div>':''}`;
             if(q('#fsv'))q('#fsv').onclick=()=>keep(f)}
           await take(f);const r=await readFileDoc(f,(n,of)=>{if(live())say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`)});if(!live())return;
           /* reading a picture takes a while: what the user typed meanwhile stays */
-          let kept=false;for(const [i,k] of FILL)if(r[k]){if(q(i).value===was[i]){auto[i]={was:was[i],now:r[k]};q(i).value=r[k]}else if(q(i).value!==r[k])kept=true}
+          const kept=[];for(const [i,k] of FILL)if(r[k]){if(q(i).value===was[i]&&!(mine.has(i)&&was[i].trim())){auto[i]={was:was[i],now:r[k]};q(i).value=r[k]}else if(k==='amount'?money(q(i).value)!==money(r[k]):q(i).value!==r[k])kept.push({doc_kind:DOC[r.doc_kind],doc_no:'מספר '+r.doc_no,date:day(r.date),amount:ils(r.amount)}[k])}
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
           if(got.length&&r.scanned)scanShow(true);
-          say(got.length?'זוהה: '+got.join(', ')+'. '+(kept?'מה שהקלדתם בינתיים לא הוחלף. ':'')+(r.scanned?'הטקסט נקרא מתמונה, וספרה יכולה להיקרא לא נכון. השוו כל פרט למסמך וסמנו שבדקתם, בסוף הטופס. ':'בדקו מול המסמך לפני השליחה. ')+'הקובץ לא נשלח ולא נשמר.'
+          say(got.length?'זוהה: '+got.join(', ')+'. '+(kept.length?`מה שהקלדתם לא הוחלף, ובמסמך כתוב אחרת: ${kept.join(', ')}. `:'')+(r.scanned?'הטקסט נקרא מתמונה, וספרה יכולה להיקרא לא נכון. השוו כל פרט למסמך וסמנו שבדקתם, בסוף הטופס. ':'בדקו מול המסמך לפני השליחה. ')+'הקובץ לא נשלח ולא נשמר.'
             :isPhoto(f)?'לא זוהו פרטים בתמונה. אפשר לצלם שוב מלמעלה, באור טוב ובלי צל, כשהמסמך ממלא את התמונה, או למלא ביד.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
         catch(er){if(live())say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
     /* a new request waits here with its items until it is sent (drafts.js). The change of an existing one is not kept: it may
@@ -333,18 +334,21 @@ async function screen(mod,m,t,H){
 
     /* Saving. The same request is never saved twice: when an answer was lost, the list is read before anything is sent again.
        When somebody else changed the request meanwhile, what was typed stays here, and the list under the form shows the new version. */
-    async function store(o_,o,send){const key='new '+mod+' '+k,say=x=>{throw Object.assign(new Error('told'),{user:x})};
+    async function store(o_,o,send){const key='new '+mod+' '+k,EARLIER='הבקשה ששלחת קודם כן נשמרה, והיא ברשימה שמתחת. כדי לתקן אותה לוחצים שם על „עריכה”. לחיצה נוספת כאן תשמור בקשה חדשה.',say=x=>{throw Object.assign(new Error('told'),{user:x})};
       const relist=()=>{rs=mineOnly().filter(r=>r.kind===k);who()};
       const found=(h,l)=>l.find(r=>!h.known.includes(r.id)&&r.by===D.me&&r.org===h.org&&r.kind===k&&holds(r,h.o));
       const before=!e&&unsure[key];
       if(before){let l;try{l=await read()}catch(er){say(LOST)}
         const was=found(before,l.rows);delete unsure[key];adopt(l);
-        if(was){if(before.org===o_&&holds(was,o)&&before.send===send)return;relist();say('הבקשה ששלחת קודם כן נשמרה, והיא ברשימה שמתחת. כדי לתקן אותה לוחצים שם על „עריכה”. לחיצה נוספת כאן תשמור בקשה חדשה.')}}
+        if(was){await Backend.savedBefore('request '+k);if(before.org===o_&&holds(was,o)&&before.send===send)return;relist();say(EARLIER)}}
       const h={org:o_,o,send,known:D.rows.map(r=>r.id)};
       try{await Backend.reqSave(e&&e.id,e&&e.rev,o_,k,o,send)}
-      catch(er){const cut=lost(er);if(!cut&&!(e&&/changed meanwhile|locked/.test(er.message)))throw er;
+      catch(er){const cut=lost(er);
+        /* the server knew the id of an earlier try, which had arrived with other details (save-once.sql) */
+        if(er.code==='SAVED'){try{adopt(await read())}catch(x){throw er}relist();say(EARLIER)}
+        if(!cut&&!(e&&/changed meanwhile|locked/.test(er.message)))throw er;
         let l;try{l=await read()}catch(x){if(!e)unsure[key]=h;say(LOST)}
-        if(!e){if(found(h,l.rows))return;throw er}
+        if(!e){if(found(h,l.rows))return Backend.savedBefore('request '+k);throw er}
         const n=l.rows.find(r=>r.id===e.id),sent=k==='expense'?send?'submitted':'recorded':k==='repair'?'open':'submitted';
         if(n&&n.rev>e.rev&&n.status===sent&&holds(n,o))return;   // it is already there as typed
         if(cut&&n&&n.rev===e.rev)throw er;
@@ -366,6 +370,13 @@ async function screen(mod,m,t,H){
     return `<div class="scroll"><table><thead><tr><th>מי רשם</th><th class="n">הוצאות</th><th class="n">סה״כ</th><th class="n">עוד לא שולם</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.name)}</td><td class="n">${x.n}</td><td class="n">${esc(ils(x.all))}</td><td class="n">${esc(ils(x.wait))}</td></tr>`).join('')}</tbody></table></div>`
       +(l.length>1?`<label class="f sec">הצגת הוצאות של<select id="ru"><option value="">כולם</option>${l.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`:'')+'<div class="sec"></div>'}
 
+  /* The open list of payments belongs to one body, so what other institutions have to pay stays out of it. An empty list
+     takes the body that is chosen at the top. Institutions are known here by name, as in the monthly report */
+  const listBody=()=>{const o=MosditPayments.owner();return o.empty?MosditScope.mark():o.x};
+  function ofList(l){const b=listBody();if(!MosditScope.bodyOf(b))return l;const key=s=>String(s||'').replace(/["'׳״„”“’‘`\s]/g,''),own=i=>b.inst?i.code===b.inst:i.amuta===b.amuta;
+    const names=f=>MosditScope.insts().filter(f).map(i=>key(i.name)).filter(Boolean),mine=names(own),rest=names(i=>!own(i)),known=D.orgs.some(o=>mine.includes(key(o.name)));
+    return l.filter(r=>{const n=key(org(r.org).name);return known?mine.includes(n)||!b.inst&&!rest.includes(n):!rest.includes(n)})}
+
   /* ---------- transfers: what to pay now, and the history, by institution ---------- */
   function transfers(b,rs){const pay=rs.filter(r=>r.kind==='expense'&&r.status==='approved'),paid=rs.filter(r=>r.kind==='expense'&&r.status==='paid').sort((a,c)=>a.paid_on<c.paid_on?1:-1),sum=l=>l.reduce((s,r)=>s+r.amount,0);
     const by=D.orgs.map(o=>({o,a:sum(pay.filter(r=>r.org===o.id)),p:sum(paid.filter(r=>r.org===o.id))})).filter(x=>x.a||x.p),canAdd=window.MosditPayments&&MosditPayments.add&&D.orgs.some(o=>o.pays);
@@ -378,8 +389,8 @@ async function screen(mod,m,t,H){
       /* the approval may have been taken back since the list was opened, so only what is still approved is copied */
       try{await fetchAll()}catch(e){a.disabled=false;return tell(heb(e)+' שום תשלום לא הועתק.')}if(!box.isConnected)return;
       const go=D.rows.filter(r=>seen.includes(r.id)&&r.status==='approved'&&org(r.org).pays),gone=seen.length-go.length;draw(true);
-      const n=MosditPayments.add(go.map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
-      tell((n?n===1?'הועתק תשלום אחד':`הועתקו ${n} תשלומים`:go.length?'כל התשלומים כבר הועתקו':'לא הועתקו תשלומים')+(gone?`. ${gone===1?'תשלום אחד לא הועתק, כי הוא כבר לא מחכה':gone+' לא הועתקו, כי הם כבר לא מחכים'} לתשלום`:''))}}
+      const some=ofList(go),other=go.length-some.length,n=MosditPayments.add(some.map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
+      tell((n?n===1?'הועתק תשלום אחד':`הועתקו ${n} תשלומים`:some.length?'כל התשלומים כבר הועתקו':'לא הועתקו תשלומים')+(other?`. ${other===1?'תשלום אחד שייך':other+' שייכים'} למוסד אחר ולא ${other===1?'הועתק':'הועתקו'}, כי רשימת התשלומים היא של ${MosditScope.label(listBody())}`:'')+(gone?`. ${gone===1?'תשלום אחד לא הועתק, כי הוא כבר לא מחכה':gone+' לא הועתקו, כי הם כבר לא מחכים'} לתשלום`:''))}}
 
   /* ---------- how upkeep is doing, for the manager ---------- */
   function overview(b,rs){const live=r=>!CLOSED.includes(r.status),end=r=>{const s=r.steps.filter(x=>x.action==='done').pop();return s?new Date(s.at):null},days=r=>(end(r)-new Date(r.created_at))/864e5;

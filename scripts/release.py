@@ -19,6 +19,10 @@ TESTS = 'tests/site'                                 # belongs to the screens, s
 LOG = 'assets/changelog.js'
 START = 'window.MOSDIT_VERSIONS=[\n'
 BUILD, NUMBER = 'assets/errors.js', re.compile(r'\bBUILD=(\d+)')     # the page compares it with its own ?v=. Versions up to 1.45 do not have it
+FRESH = '''/* the ?v= of these files. An older page from the cache is loaded again, once */
+const BUILD=0,asked=+(/\\?v=(\\d+)/.exec((document.currentScript||{}).src)||[])[1];
+if(asked<BUILD)try{const s=sessionStorage;if(+s.fresh!==BUILD){s.fresh=BUILD;location.reload()}}catch(e){}
+'''   # put into the files of a version from before it, when going back
 REF = re.compile(r'<(script|link)\b[^>]*?\b(?:src|href)="((?:assets/|config\.js)[^"?]*)(?:\?v=(\d+))?"[^>]*>')
 
 def git(*a, ok=False):
@@ -124,6 +128,10 @@ def back(version):
     git('rm', '-r', '-q', '--', *[x for x in folders if git('ls-files', '--', x).strip()])
     git('checkout', found, '--', *folders)
     write(LOG, log)
+    errors, first = read(BUILD) if os.path.isfile(os.path.join(ROOT, BUILD)) else '', '"use strict";\n'
+    if not NUMBER.search(errors):
+        if errors.count(first) == 1: write(BUILD, errors.replace(first, first + FRESH))
+        else: print(f'NOTICE: {BUILD} of {version} cannot reload an old page. Until the cache expires, people may have to refresh the page.')
     a, b, c = key(top)
     publish(f'{a}.{b}.{c + 1}', [f'חזרה זמנית לגרסה {version}, עד לתיקון תקלה. הנתונים השמורים לא נמחקו'], n)
     print(f'The site is back at {version} ({found[:7]}). Database and workers: not changed.')

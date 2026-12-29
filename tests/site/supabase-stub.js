@@ -21,13 +21,14 @@ async function start() {
   const host = process.env.PGHOST || 'localhost';
   if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
   const connect = async () => {
-    const c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: 'mosdit_test' });
+    const c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
     await c.connect(); return c;
   };
   const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights
   /* what this test file says the database does not have yet: a function, or 'table.column'. Never rename or drop it in the
      database itself: other test files run at the same moment on the same database */
-  const absent = new Set();
+  const absent = new Set((process.env.ABSENT || '').split(',').filter(Boolean));   // ABSENT=save_once: a database that did not get this function yet
+  if (!(await root.query("select to_regclass('public.save_keys') t")).rows[0].t) absent.add('save_once');   // a database that really did not: a test then cuts the save itself and not the question before it
   const users = new Map(), refresh = new Map(), started = new Map(), links = new Map();
 
   /* a user whose request to join was already handled. profile: values for public.profiles */

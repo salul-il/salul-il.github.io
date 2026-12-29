@@ -29,7 +29,7 @@ function evalRow(x,ahead,num){
   const sc=w?S.counted(num(x.here),num(x.all),num(x.max))*x.mon:0;
   return {now,w,p:p==null?w:p,sc,gap:rep&&now&&Math.abs(rep-now)>.002}}
 function profile(m,t,H){
-  const {esc,num,nf,saveCalc,topicHist,toast,readFile}=H,$=s=>m.querySelector(s);let rows=[blank()],out={},fromFile=false,want=null;
+  const {esc,num,nf,saveCalc,topicHist,toast,readFile}=H,$=s=>m.querySelector(s);let rows=[blank()],out={},fromFile=false,want=null,touched=false,turn=0;
   const f3=v=>v==null?'—':v.toLocaleString('he-IL',{minimumFractionDigits:3,maximumFractionDigits:3});
   m.innerHTML=`<div class="calc"><div class="panel"><label class="f">דוח פירוט חישוב פרופיל (אקסל או CSV), לא חובה<input id="of" type="file" accept=".xlsx,.csv,.xls"></label>
    <p class="note" id="om" role="status">אפשר לטעון את הדוח או להוסיף מורים ידנית. הנתונים נשארים בדף הזה בלבד ונמחקים ביציאה מהמערכת או בסגירת הדף.</p>
@@ -49,15 +49,19 @@ function profile(m,t,H){
     $('#ob').textContent=sc?f3(out.b):'—';const near=v=>{const n=S.nearest(v);return `דרגה ${n.grade}, ותק ${n.sen}`};
     $('#od').innerHTML=sc?`<dt>משקל ממוצע היום</dt><dd>${f3(out.a)}</dd><dt>שינוי</dt><dd>${nf.format(r2((out.b/out.a-1)*100))}%</dd><dt>היקף משרה לחישוב</dt><dd>${f3(sc)}</dd><dt>היקף משוקלל מתוכנן</dt><dd>${f3(b)}</dd><dt>הדרגה והוותק הקרובים היום</dt><dd dir="rtl">${near(out.a)}</dd><dt>הקרובים לפי התכנון</dt><dd dir="rtl">${near(out.b)}</dd>`:'<dt>ממתין לנתונים</dt><dd dir="rtl">ותק, דרגה והיקף במוסד</dd>';
     $('#ow').innerHTML=[miss?`שורות עם היקף משרה שלא נכללות בממוצע, כי חסרים בהן דרגה, ותק, השכלה או מורכבות: ${miss}.`:'',gaps.length?`המשקל בדוח שונה מהטבלה בשורות ${gaps.join(', ')}. החישוב משתמש במשקל שבדוח.`:''].filter(Boolean).map(x=>`<p class="note warnline">${x}</p>`).join('')};
-  const set=e=>{const i=e.target.dataset.i,k=e.target.dataset.k;if(i==null)return;const x=rows[i],same=x.plan===x.grade;x[k]=e.target.value;
+  const set=e=>{const i=e.target.dataset.i,k=e.target.dataset.k;if(i==null)return;const x=rows[i],same=x.plan===x.grade;x[k]=e.target.value;if(k!=='plan')touched=true;
     if(k==='role'){x.grade=x.plan=gradesOf(x.role)[0];x.rep='';draw()}
     else if(k==='grade'){if(same)x.plan=x.grade;draw();$(`[data-i="${i}"][data-k="grade"]`).focus()}else calc()};
   $('#ot').addEventListener('input',e=>{if(e.target.tagName==='INPUT')set(e)});$('#ot').addEventListener('change',e=>{if(e.target.tagName==='SELECT')set(e)});
   $('#ot').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){rows.splice(+d,1);if(!rows.length)rows=[blank()];draw()}});
-  $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];fromFile=false;want=null;$('#of').value='';draw()};
-  $('#of').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=reportRows(await readFile(f,2000),H);
+  $('#oy').onchange=calc;$('#oa').onclick=()=>{rows.push(blank());draw()};$('#oc').onclick=()=>{rows=[blank()];fromFile=touched=false;want=null;$('#of').value='';draw()};
+  $('#of').onchange=async e=>{const f=e.target.files[0],my=++turn;if(!f)return;try{const r=reportRows(await readFile(f,2000),H);if(my!==turn||!m.isConnected)return;
       if(!r||!r.length){$('#om').textContent='לא נמצאו בקובץ העמודות „ותק לחישוב פרופיל” ו„היקף משרה במוסד”. צריך את דוח פירוט חישוב הפרופיל.';return}
-      rows=r;fromFile=true;let back='';
+      /* the planned grades go over to the same teachers in the new report. Other typing is lost, so the user is asked */
+      const plans=rows.filter(x=>x.name&&x.plan!==x.grade),typed=fromFile?touched:JSON.stringify(rows)!==JSON.stringify([blank()]);
+      if(typed&&!await MosditBookCheck.replace('להחליף את השורות שבטבלה?',`יש בטבלה שורות שהוקלדו או תוקנו כאן. מספר השורות בטבלה: ${rows.length}, ובקובץ: ${r.length}. השורות יוחלפו, והדרגות המתוכננות יעברו למורים עם אותו שם.`)){e.target.value='';return}
+      if(my!==turn||!m.isConnected)return;let moved=0;plans.forEach(x=>{const L=r.filter(y=>y.name===x.name&&y.grade===x.grade);if(L.length===1&&gradesOf(L[0].role).includes(x.plan)){L[0].plan=x.plan;moved++}});
+      rows=r;fromFile=true;touched=false;let back=plans.length&&!want?moved===plans.length?' הדרגות המתוכננות נשארו.':` ${moved} מתוך ${plans.length} דרגות מתוכננות נשארו. לשאר אין בקובץ מורה עם אותו שם ודרגה.`:'';
       if(want){const ok=want.n===r.length;if(ok)want.plan.forEach(([i,g])=>{if(r[i]&&gradesOf(r[i].role).includes(g))r[i].plan=g});back=ok?' הדרגות המתוכננות של החישוב השמור הוחזרו. כדאי לוודא שזה אותו דוח.':' מספר השורות שונה מהחישוב השמור, ולכן הדרגות המתוכננות לא הוחזרו.';want=null}
       $('#om').textContent=`נטענו ${r.length} שורות. הנתונים בדף הזה בלבד.`+back;draw()}catch(er){$('#om').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   /* no names in what is saved, and no rows of a file: only the planned grades, to put back when the file is chosen again */

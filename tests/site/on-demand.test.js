@@ -1,0 +1,61 @@
+/* A large file that only one screen uses is downloaded when the screen is opened (data-screen in index.html, assets/later.js).
+   The connection may be lost in the middle, and a new version may be published while the page is open. */
+'use strict';
+const { test, before, after } = require('node:test'), assert = require('assert/strict'), fs = require('fs'), path = require('path'), H = require('./harness.js');
+
+let S, user;
+before(async () => { S = await H.open(); const mods = await H.modules(S.server); user = await S.server.addUser({ modules: mods, max_institutions: 3, institutions: [{ code: '1', name: 'מוסד לדוגמה' }] }, { full_name: 'משתמש לדוגמה' }); await H.organisation(S.server, user, mods); });
+after(async () => { if (S) await S.stop(); });
+
+const lines = () => [...fs.readFileSync(path.join(S.files.root, 'index.html'), 'utf8').matchAll(/<script type="later" defer (?:data-for="(\w+)" )?data-screen="([^"]+)" data-src="assets\/([\w-]+)\.js/g)].map(m => ({ who: m[1] || '', screens: m[2].split(' '), name: m[3] }));
+const code = f => fs.readFileSync(path.join(S.files.root, 'assets', f), 'utf8');
+const here = (p, name) => p.evaluate(n => document.querySelectorAll(`head script[src*="assets/${n}.js"]`).length, name);
+const go = (p, id) => p.evaluate(id => { location.hash = id; }, id);
+const quiet = () => S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/Failed to load resource|preload/.test(x)));
+
+test('no other file uses what such a file gives, except to empty it at the sign-out', () => {
+  const L = lines(), all = fs.readdirSync(path.join(S.files.root, 'assets')).filter(f => f.endsWith('.js')), shared = f => /^org-/.test(f); assert.ok(L.length >= 5);
+  for (const x of L) for (const m of code(x.name + '.js').matchAll(/window\.(\w+)\s*=(?!=)/g)) if (m[1] !== 'MosditCalcs') for (const f of all) {
+    if (f === x.name + '.js' || x.who === 'shared' && shared(f)) continue;
+    const uses = code(f).split('\n').filter(l => new RegExp(`\\b${m[1]}\\b`).test(l) && !/forEach\(n=>\{if\(window\[n\]\)window\[n\]\.reset\(\)\}\)/.test(l));
+    assert.deepEqual(uses, [], `${f} uses ${m[1]}, which may not be there: ${x.name}.js loads only with its screen`);
+  }
+});
+
+test('each such screen opens, and its file is downloaded then, once', async () => {
+  const c = await S.context(), p = await S.signIn(c, user);
+  for (const x of lines()) assert.equal(await here(p, x.name), 0, x.name);
+  assert.equal(await p.evaluate(() => window.MosditLater.done), true);
+  for (const x of lines()) for (const id of x.screens) { await S.show(p, id); await p.waitForFunction(() => !document.querySelector('#main > [role=status]')); assert.equal(await here(p, x.name), 1, id); assert.ok((await p.locator('#main').innerText()).length > 60, id); }
+  /* a direct link, and signing out from the screen */
+  await go(p, 'ofek'); await p.reload(); await p.waitForFunction(() => /אופק/.test((document.querySelector('#main h1') || {}).textContent)); assert.equal(await here(p, 'scenarios'), 0);
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); await c.close(); S.clean();
+});
+
+test('the connection is lost while the file is on its way: only that screen says so, and the button tries again without a refresh', async () => {
+  const c = await S.context(), p = await S.signIn(c, user); await S.loaded(p); let blocked = true, free; const held = new Promise(ok => { free = ok; });
+  await c.route(S.HOME + 'assets/ofek.js**', r => blocked ? r.abort() : r.fallback()); await p.evaluate(() => { window.same_ = true; });
+  await go(p, 'ofek'); await p.waitForSelector('#main .empty[role=alert] button', { timeout: 20000 }); assert.match(await p.locator('#main').innerText(), /המסך לא נטען/);
+  assert.equal(await p.evaluate(() => window.MosditLater.done), true); await S.show(p, 'loan'); assert.equal(await p.locator('#main h1').innerText(), 'הלוואה');
+  await go(p, 'ofek'); await p.waitForSelector('#main .empty[role=alert] button', { timeout: 20000 }); blocked = false; await p.click('#main .empty button');
+  await p.waitForFunction(() => /אופק/.test((document.querySelector('#main h1') || {}).textContent)); assert.equal(await p.evaluate(() => window.same_), true);
+  /* a download that hangs does not hold up another screen, and does not come back over it when it ends */
+  await c.route(S.HOME + 'assets/bank-trial.js**', async r => { await held; return r.fallback(); }); await go(p, 'banktrial'); await p.waitForSelector('#main > [role=status]');
+  await S.show(p, 'loan'); free(); await p.waitForFunction(() => window.MosditBankTrial); await S.settle(p); assert.equal(await p.locator('#main h1').innerText(), 'הלוואה');
+  assert.equal(await here(p, 'bank-trial'), 1); await S.show(p, 'banktrial'); quiet(); await c.close(); S.clean();
+});
+
+test('a page that was open while a new version was published does not take a file of that version, and says what to do', async () => {
+  const c = await S.context(), p = await S.signIn(c, user); await S.loaded(p); let next = false; const asked = [];
+  c.on('request', r => { if (/assets\/ofek/.test(r.url())) asked.push(r.url()); });
+  await c.route(S.HOME + 'assets/errors.js**', r => next ? r.fulfill({ contentType: 'text/javascript', body: code('errors.js').replace(/BUILD=(\d+)/, (_, n) => 'BUILD=' + (+n + 1)) }) : r.fallback());
+  await p.evaluate(() => { window.same_ = true; }); await c.clock.setFixedTime(new Date('2026-12-24T10:20:00+02:00'));
+  /* the same version: the file is taken as usual, and errors.js, which was only asked, did not run again */
+  const own = await p.evaluate(() => { window.own_ = window.MosditErrors; return !!window.own_; }); assert.equal(own, true);
+  await S.show(p, 'institution'); await p.waitForFunction(() => window.MosditInstitution); assert.equal(await p.evaluate(() => window.own_ === window.MosditErrors), true);
+  next = true; await go(p, 'ofek'); await p.waitForSelector('#main .empty[role=alert] button'); assert.match(await p.locator('#main').innerText(), /יש גרסה חדשה/); assert.deepEqual(asked, []);
+  /* what is already open goes on, and nothing refreshes the page by itself */
+  await S.show(p, 'loan'); assert.equal(await p.evaluate(() => window.same_), true);
+  next = false; await go(p, 'ofek'); await p.waitForFunction(() => /אופק/.test((document.querySelector('#main h1') || {}).textContent)); assert.equal(asked.length, 1);
+  await c.close(); S.clean();
+});

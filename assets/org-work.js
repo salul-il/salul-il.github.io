@@ -90,7 +90,7 @@ const U={
     board(el,w,X,H){MosditAbsence.board(el,{T:X.T,D:w.S,hidden:new Set(),org:true,store:X.store},H)},
     file(S,{T}){const n=new Map(T.versions.flatMap(v=>v.staff.map(p=>[p.id,p.name]))),who=i=>n.get(i)||'עובד שהוסר מהמערכת',x=new Map(S.ext.map(p=>['x:'+p.id,p.name+' (מבחוץ)'])),r=new Map(S.rows.map(a=>[a.id,a]));
       return ['היעדרויות ומילוי מקום',[['רישום','עובד','סוג','מתאריך','עד תאריך','משעה','עד שעה','מחליף'],...S.rows.map(a=>['היעדרות',who(a.who),MosditAbsence.TYN[a.type],show(a.from),show(a.to),a.h1||'',a.h2||'','']),
-        ...Object.entries(S.covers).map(([k,c])=>{const [a,d,h]=k.split('|');return ['מילוי מקום',who(r.get(a).who),'',show(d),show(d),h,h,c.by==='-'?'בלי מחליף':x.get(c.by)||who(c.by)]}),...S.off.map(o=>['יום בלי לימודים','',o.name,show(o.from),show(o.to),'','',''])]]},
+        ...Object.entries(S.covers).map(([k,c])=>{const [a,d,h]=k.split('|');return ['מילוי מקום',who(r.get(a).who),'',show(d),show(d),+h,+h,c.by==='-'?'בלי מחליף':x.get(c.by)||who(c.by)]}),...S.off.map(o=>['יום בלי לימודים','',o.name,show(o.from),show(o.to),'','',''])]]},
     part:k=>k==='set'?'הגדרות':'היעדרויות '+show(k)},
   forecasts:{lead:'התרחישים לשלוש שנים נשמרים מוצפנים בשרת ומשותפים למי שמנהל המוסד הרשה. תוכנית אחת לכל מוסד.',holds:'ויש בו את כל ההנחות',from:['scenarios','תרחישים לשלוש שנים'],
     cut:'#sa,#sc,#sx,details',off:'[data-s],#sy',

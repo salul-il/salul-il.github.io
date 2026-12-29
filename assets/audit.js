@@ -39,6 +39,9 @@ function recalc(c){
   const to={cost:c.docs.cost3&&!box(c,'cost').length?'cost3':'cost',employees:box(c,'employees').length?'employees':'planned'};
   Object.keys(READERS).forEach(id=>{if(!box(c,id).length)return;rec(c,id).calc=[...parsed(c,id).flatMap(d=>d.issues),...Object.entries(X.by).filter(([k])=>(to[k]||k)===id).flatMap(([,v])=>v)]});
   box(c).x=X;return X}
+/* the same file is already under this document: its amounts would be counted twice */
+async function here(c,id,file){for(const x of box(c,id))if(x.file&&x.file.size===file.size){const [a,b]=(await Promise.all([x.file.arrayBuffer(),file.arrayBuffer()])).map(v=>new Uint8Array(v));if(a.every((v,i)=>v===b[i]))return true}
+  const L=window.LocalFiles;try{return !!(uid&&L&&L.available()&&await L.twin(uid,{month:'',type:FT+c.id+':'+id},file))}catch(e){return false}}
 async function put(c,id,f,name,file,how){
   const d=D[id],r=rec(c,id),key=newId(),issues=K.checkFile(id,f,name,c.no);
   if(how==='text')issues.push({l:'warn',t:'סוג המסמך זוהה לפי התוכן ולא לפי שם הקובץ. לוודא שהוא נכון.'});
@@ -52,14 +55,14 @@ async function put(c,id,f,name,file,how){
   r.files.push(row);r.signed=false;r.seen=false;r.na=false;
   box(c,id).push({key,name,file,sheets:f.sheets,text:''})}
 async function take(c,files,H,forced,say){
-  const at=epoch,loose=[];let done=0;busy++;
+  const at=epoch,loose=[];let done=0,dup=0;busy++;
   try{for(const file of files){say(`קורא קובץ ${done+1} מתוך ${files.length}…`);
       const f=await K.read(file,H.readBook);if(at!==epoch)return null;
       const g=forced?{docs:[forced],how:''}:A.identify(c.type,file.name,f.text);
-      if(g.docs.length)for(const id of g.docs)await put(c,id,f,file.name,file,g.how);
+      if(g.docs.length){let nw=0;for(const id of g.docs)if(!await here(c,id,file)){await put(c,id,f,file.name,file,g.how);nw++}if(!nw)dup++}
       else{const x={key:newId(),name:file.name,file,f};box(c).loose.push(x);loose.push(x)}
       if(at!==epoch)return null;done++}
-    recalc(c);await store();return {done,loose:loose.length}}
+    recalc(c);await store();return {done,dup,loose:loose.length}}
   finally{if(at===epoch)busy--}}
 async function dropFile(c,id,key){const r=rec(c,id),x=r.files.find(f=>f.key===key);if(x&&x.lf&&uid)await window.LocalFiles.del(uid,x.lf);
   r.files=r.files.filter(f=>f.key!==key);const b=box(c),i=(b.docs[id]||[]).findIndex(f=>f.key===key);if(i>=0)b.docs[id].splice(i,1);
@@ -135,12 +138,12 @@ async function audit(m,t,H){
      <div class="sec panel"><h2>כללי ההגשה</h2><ul class="vlist">${A.RULES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul><p class="note">״תקין״ אומר שהבדיקות כאן עברו ושאישרתם את החתימות. הקביעה הסופית היא של משרד החינוך. מסמכי הרישוי עצמם נמצאים ב<a href="#docs">מסמכים, רישוי ומוכנות</a>.</p></div>`;
     const go=async(files,forced)=>{if(!files.length)return;if(busy){toast('עוד קורא את הקבצים הקודמים');return}
       const r=await take(c,[...files],H,forced,say);if(!r||!m.isConnected)return;if(cur()===c&&tab==='board')draw(forced?`[data-fa="${forced}"]`:'#aufs');
-      say(`${r.done===1?'נקרא קובץ אחד':'נקראו '+r.done+' קבצים'}.${r.loose?` ${r.loose===1?'קובץ אחד לא זוהה':r.loose+' קבצים לא זוהו'}. בחרו למטה לאיזה מסמך הוא שייך.`:''}`)};
+      say(`${r.done===1?'נקרא קובץ אחד':'נקראו '+r.done+' קבצים'}.${r.dup?` ${r.dup===1?'קובץ אחד כבר היה מצורף, ולא נוסף':r.dup+' קבצים כבר היו מצורפים, ולא נוספו'} שוב.`:''}${r.loose?` ${r.loose===1?'קובץ אחד לא זוהה':r.loose+' קבצים לא זוהו'}. בחרו למטה לאיזה מסמך הוא שייך.`:''}`)};
     const $=s=>b.querySelector(s),each=(s,f)=>b.querySelectorAll(s).forEach(f);
     $('#aufs').onchange=e=>go([...e.target.files]);each('[data-fa]',x=>x.onchange=()=>go([...x.files],x.dataset.fa));
     const z=$('#audz');z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');z.ondrop=e=>{e.preventDefault();z.classList.remove('over');go([...e.dataTransfer.files])};
     each('[data-ls]',x=>x.onchange=async()=>{const i=loose.findIndex(l=>l.key===x.dataset.ls),l=loose[i];if(!l||!x.value||busy)return;busy++;loose.splice(i,1);
-      try{if(x.value!=='-'){await put(c,x.value,l.f,l.name,l.file);recalc(c);await store()}}finally{busy--}if(cur()===c)draw('#aufs')});
+      try{if(x.value!=='-'){if(await here(c,x.value,l.file))toast('הקובץ הזה כבר מצורף למסמך');else{await put(c,x.value,l.f,l.name,l.file);recalc(c);await store()}}}finally{busy--}if(cur()===c)draw('#aufs')});
     each('[data-fo]',x=>x.onclick=()=>window.LocalFiles.download(uid,x.dataset.fo));
     each('[data-fd]',x=>x.onclick=async()=>{const [id,k]=x.dataset.fd.split('|');await dropFile(c,id,k);if(cur()===c)draw(`[data-fa="${id}"]`)});
     const mark=(s,k,f)=>each(`[data-${s}]`,x=>x.onchange=()=>{const id=x.dataset[s],v=x.type==='checkbox'?x.checked:x.value;if(k==='exp'&&v&&!/^20\d\d-/.test(v))return;

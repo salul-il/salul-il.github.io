@@ -63,6 +63,7 @@ insert into public.items(user_id,key,kind,data,ts) values (:GONE,'k1','calc','{"
 insert into public.activity_log(user_id,action,detail) values (:GONE,'open','Person Gone');
 insert into public.support_messages(user_id,topic,body) values (:GONE,'question','Person Gone asks');
 insert into public.deletion_requests(user_id) values (:GONE);
+insert into public.save_keys(user_id,save_id,what,mark) values (:GONE,gen_random_uuid(),'support','x');
 insert into public.setup_requests(user_id,institutions) values (:GONE,'[{"name":"Person Gone school"}]');
 insert into public.mail_boxes(user_id,code,senders) values (:GONE,'99990000999900009999','{gone@test.invalid}');
 insert into public.mail_drafts(user_id,kind,mark,data) values (:GONE,'doc',repeat('9',64),'{"from":"gone@test.invalid"}');

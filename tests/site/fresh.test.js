@@ -12,7 +12,7 @@ async function loads(v, times) {
   await c.route(u => u.href === S.HOME, r => r.fulfill({ contentType: 'text/html', body: n++ < times ? html().replace(/\?v=\d+/g, '?v=' + v) : html() }));
   const p = await c.newPage(); await p.goto(S.HOME).catch(() => {});      // the page may leave while it is still loading
   await p.waitForTimeout(1500); await p.waitForSelector('#li-email', { state: 'visible' });
-  const shown = await p.evaluate(() => document.querySelector('script[src*="errors.js"]').src.split('v=')[1]);
+  const shown = await p.evaluate(() => /v=(\d+)/.exec(document.querySelector('script[src*="errors.js"]').src)[1]);
   await c.close(); return [n, +shown];
 }
 test('an old page with new files is loaded again, once', async () => {

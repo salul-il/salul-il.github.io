@@ -15,7 +15,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const may=()=>{const p=window.MosditAuth&&MosditAuth.profile();return !!p&&(p.role==='admin'||MosditLicense.valid(p))};
 const link=(cls,icon='')=>on||!may()?'':`<a class="${cls}" href="${URL_}" target="_blank" rel="noopener">${icon}מוסד לדוגמה</a>`;
 
-let data=null,ready=null;
+let data=null,ready=null,csv=null;
 if(on){
   const real=window.Backend;
   const PASS=['configured','captchaSiteKey','googleEnabled','allowSignupRequests','onAuth','session','sessionSpan','aal','factors','verifyTotp',
@@ -53,14 +53,18 @@ if(on){
   /* the same functions as localfiles.js, in memory */
   const files=new Map(),bare=({blob,...x})=>x;let n=0;
   const put=(o,blob)=>files.set(o.id,{...o,size:blob.size,ts:Date.now(),blob});
+  csv=rows=>'\uFEFF'+rows.map(r=>r.map(c=>/[",\n]/.test(c)?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\r\n');
+  /* the reports the sample starts with */
+  ready.then(d=>{for(const {rows,...m} of d.kept){const blob=new Blob([csv(rows)],{type:'text/csv'});put({...m,id:'f'+ ++n,uid:'demo',mime:blob.type},blob)}}).catch(()=>{});
   const get=async(uid,id)=>{await ready;return files.get(id)||null};
-  window.LocalFiles={available:()=>true,get,
+  window.LocalFiles={available:()=>true,get,unread:()=>false,again:async()=>{},off:()=>'',
     async add(uid,m,blob){const id='f'+ ++n;put({id,uid,month:m.month,type:m.type,name:m.name,mime:blob.type||''},blob);return id},
     async getNote(uid,name){await ready;return copy(data.notes[name])??null},
     async setNote(uid,name,d){await ready;data.notes[name]=copy(d)},
     async delNote(uid,name){await ready;delete data.notes[name]},
-    async list(){return [...files.values()].map(bare)},
+    async list(){await ready;return [...files.values()].map(bare)},
     async download(){MosditAuth.toast('במוסד לדוגמה אי אפשר להוריד קובץ שצורף.')},
+    twin:window.LocalFiles.twin,   // only reads, through list and get above
     async del(uid,id){files.delete(id)},/* the backup of the real browser has nothing to take from here, and nothing may be restored into it */
     all:async()=>[],putAll:async()=>{throw new Error('not in the sample institution')},
     async delAll(){await ready;files.clear();data.notes={}}};
@@ -83,7 +87,7 @@ async function screen(m,id){if(!on)return;try{await ready}catch(e){return}if(!m.
   p.innerHTML=(F?'<button class="btn g" type="button">טעינת קובץ לדוגמה</button>':'')+`<span class="note" role="status">${esc(say||'')}</span>`;
   const h=m.querySelector('.lead')||m.querySelector('h1');if(h)h.after(p);else m.prepend(p);
   if(F)p.querySelector('button').onclick=()=>{let done=0;
-    for(const f of F){const i=m.querySelector(f.at);if(!i)continue;const t=new DataTransfer();t.items.add(new File(['\uFEFF'+f.rows.map(r=>r.map(c=>/[",\n]/.test(c)?'"'+String(c).replace(/"/g,'""')+'"':c).join(',')).join('\r\n')],f.name,{type:'text/csv'}));
+    for(const f of F){const i=m.querySelector(f.at);if(!i)continue;const t=new DataTransfer();t.items.add(new File([csv(f.rows)],f.name,{type:'text/csv'}));
       i.files=t.files;i.dispatchEvent(new Event('change',{bubbles:true}));done++}
     p.querySelector('span').textContent=done?'נטען קובץ בדוי.':F[0].where||'אין כאן שדה לקובץ.'}}
 

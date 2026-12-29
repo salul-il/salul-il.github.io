@@ -33,7 +33,8 @@ select t.ok((select x->'support'->0->>'body'='hello admin' and jsonb_array_lengt
 reset role;
 select t.ok((select count(*)=0 from pg_attribute a join pg_class c on c.oid=a.attrelid
   where c.relnamespace='public'::regnamespace and c.relkind='r' and a.attname='user_id'
-    and c.relname<>'deletion_requests' and position(c.relname in (select prosrc from pg_proc where proname='export_account'))=0), 'no table is missing from the download');
+    and c.relname not in ('deletion_requests','save_keys') and   -- save_keys: random ids without content, for 30 days
+     position(c.relname in (select prosrc from pg_proc where proname='export_account'))=0), 'no table is missing from the download');
 -- "Delete all my data" is the full version, whichever file ran last
 select t.be(:B); select public.delete_my_data();
 select t.ok(t.n('public.items')=0 and t.n('public.support_messages')=0, 'delete_my_data deletes the messages too');
