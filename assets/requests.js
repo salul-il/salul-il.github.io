@@ -27,7 +27,7 @@ const DAYF=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'nume
 const today=()=>DAYF.format(new Date());
 const day=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const when=v=>{const d=new Date(v||NaN);return isNaN(d)?'—':WHENF.format(d)}; // format() throws on a date that cannot be read
-const money=v=>String(v??'').replace(/[₪,\s]/g,'');
+const money=v=>MosditExport.typed(v);
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
 /* ---------- which of the two screens the user has ---------- */
