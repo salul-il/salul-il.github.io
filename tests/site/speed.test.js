@@ -70,17 +70,18 @@ test('signing out while the files are still loading, and a direct link to a scre
   await c.close();
 });
 
+/* the site opened again by the same user, after files were blocked. After a refresh Safari takes the files from its memory, so there it is another tab */
+const again = async (c, p) => { if (H.BROWSER !== 'webkit') { await p.reload(); return p; } await p.close(); const n = await c.newPage(); await n.goto(S.HOME); return n; };
+
 test('signing out when one of the shared screens of an institution did not arrive', async () => {
-  const c = await S.context(), p = await S.signIn(c, user), errs = []; p.on('pageerror', e => errs.push(e.message));
-  await c.route(S.HOME + 'assets/org-work.js**', r => r.abort()); await p.reload(); await p.waitForSelector('#main h1');
+  const c = await S.context(), errs = []; let p = await S.signIn(c, user);
+  await c.route(S.HOME + 'assets/org-work.js**', r => r.abort()); p = await again(c, p); p.on('pageerror', e => errs.push(e.message)); await p.waitForSelector('#main h1');
   await p.waitForFunction(() => window.MosditVault && MosditLater.failed, null, { timeout: 20000 });
   await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible');
   assert.equal(await p.locator('#main').evaluate(m => m.innerHTML), ''); assert.equal(await p.locator('#nav').evaluate(m => m.innerHTML), ''); assert.deepEqual(errs, []);
   await c.close();
 });
 
-/* the site opened again by the same user, after files were blocked. After a refresh Safari takes the files from its memory, so there it is another tab */
-const again = async (c, p) => { if (H.BROWSER !== 'webkit') { await p.reload(); return p; } await p.close(); const n = await c.newPage(); await n.goto(S.HOME); return n; };
 test('the files that load later are asked for only when the first screen is there, and no part of it is missing in silence', async () => {
   const later = new Set(list().filter(x => x.later).map(x => '/' + x.file)), isLater = u => later.has(new URL(u).pathname);
   const c = await S.context(); let p = await S.signIn(c, user);
