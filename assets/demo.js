@@ -44,6 +44,7 @@ if(on){
     del:async k=>{await ready;data.items=data.items.filter(x=>x.key!==k)},
     orgDocs:async()=>({orgs:[],rows:[]}),orgCalcs:async()=>[],
     reqModules:async()=>{if(!lic)return {};await ready;return data.req.modules()},
+    reqNext:async()=>{if(!lic)return {};await ready;return data.req.next()},
     reqList:async mod=>{await ready;return copy(data.req.list(mod))},
     reqSave:async(...a)=>{await ready;return data.req.save(...copy(a))},
     reqAct:async(...a)=>{await ready;return data.req.act(...copy(a))}};

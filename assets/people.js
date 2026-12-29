@@ -89,15 +89,15 @@ function readStaff(staff,rows,xlDate){const R={add:[],same:0,diff:[],bad:[]},key
     const o={id:p.id,v:Object.fromEntries(K.map(k=>[k,v[k]]))};if(ask.length)R.diff.push({o,show,why:ask.join('. ')});else R.add.push({o,show,why:'השלמה בכרטיס קיים: '+K.map(k=>TITLE[k]).join(', ')})});return R}
 
 /* ---------- encrypted copy in the browser ---------- */
-let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
+let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,saving=0,gen=0;
 const seal=(d,w)=>MosditPayments.seal(d,w,APP),unseal=(t,w)=>MosditPayments.unseal(t,w,APP);
 /* what 1.42 would not save (localfiles.js, heal): sealed too, and put back when the list was saved without it */
 const more=d=>({v:1,emps:d.emps,no:d.no,of:Object.fromEntries(d.staff.map(s=>[s.id,{...MosditScope.kept(s),...Object.fromEntries(['sent','cfrom','cknown'].filter(k=>s[k]).map(k=>[k,s[k]]))}]).filter(x=>Object.keys(x[1]).length))});
 async function whole(o,w){if(!o||o.emps!==undefined)return o;
   const s=await LocalFiles.getNote(user,'people-more'); // not read: the list is not opened without it
   try{const x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&Object.hasOwn(x.of||{},p.id))for(const [k,v] of Object.entries(x.of[p.id]))if(p[k]===undefined)p[k]=v;dirty=true}}catch(e){}return o}
-function flush(){clearTimeout(timer);timer=0;if(!D||!dirty||!user)return q;const d=JSON.parse(JSON.stringify(D)),w=pass,u=user,g=gen;dirty=false;
-  q=q.then(async()=>{const s=await seal(d,w);await LocalFiles.setNote(u,NOTE,s,await seal(more(d),w))}).catch(()=>{if(g===gen)dirty=true;MosditAuth.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.')});return q}
+function flush(){clearTimeout(timer);timer=0;if(!D||!dirty||!user)return q;const d=JSON.parse(JSON.stringify(D)),w=pass,u=user,g=gen;dirty=false;saving++;
+  q=q.then(async()=>{const s=await seal(d,w);await LocalFiles.setNote(u,NOTE,s,await seal(more(d),w))}).catch(()=>{if(g===gen)dirty=true;MosditAuth.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.')}).finally(()=>{saving--});return q}
 const touch=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,900)};
 /* sign-out: what was typed is saved first, and then nothing readable stays in the page */
 function reset(){flush();gen++;D=null;pass='';user=null;MosditOffice.reset()}
@@ -278,7 +278,8 @@ function people(m,t,H){
   (async()=>{let s=null;const g0=gen;try{if(!window.LocalFiles||!LocalFiles.available()||!window.crypto||!crypto.subtle)throw 0;user=await Backend.uid();await q;s=await LocalFiles.getNote(user,NOTE)}catch(e){if(m.isConnected&&B())B().innerHTML='<div class="empty">הדפדפן הזה לא מאפשר שמירה מוצפנת, ולכן המסך לא נפתח בו.</div>';return}
     if(g0===gen&&m.isConnected&&B())gate(s)})();
 }
-addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
+/* saving: the encryption takes a second or more, and a page that closes in the middle of it loses the last change */
+addEventListener('beforeunload',e=>{if(dirty)flush();if(saving)e.preventDefault()});
 Object.assign(window.MosditCalcs,{people});
 /* roster(): the names in the list, for a screen that offers them, or null while the list is locked */
 const roster=()=>D?D.staff.map(c=>({id:c.id,name:c.name,...MosditScope.kept(c)})):null;

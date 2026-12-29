@@ -51,7 +51,8 @@ test('pay opens and is never saved', async () => {
   await S.show(p, 'salary'); assert.match(await text(p, '[data-orgcalc]'), /לא נשמר/); await p.fill('#gr', '9000'); await p.click('#nsv'); await S.settle(p);
   assert.match(await text(p, '#toast'), /שכר לא נשמר/); assert.equal((await q("select count(*)::int n from public.org_items where module='salary' and org_id=$1", school))[0].n, 0); assert.equal(await personal(u), 0);
   /* a row that came some other way is not shown */
-  await q("insert into public.org_items(org_id,key,module,data) values($1,'s1','salary',$2)", school, JSON.stringify({ label: 'שכר סודי', value: '1' }));
+  await q('set session_replication_role=replica');   // a row from before the database refused pay (org-items-limits.sql)
+  await q("insert into public.org_items(org_id,key,module,data) values($1,'s1','salary',$2)", school, JSON.stringify({ label: 'שכר סודי', value: '1' })); await q('set session_replication_role=default');
   await p.reload(); await S.settle(p); assert.doesNotMatch(await text(p), /שכר סודי/); await q("delete from public.org_items where key='s1' and org_id=$1", school); await p.context().close(); S.clean();
 });
 

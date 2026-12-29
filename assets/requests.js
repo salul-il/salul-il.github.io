@@ -87,7 +87,7 @@ async function screen(mod,m,t,H){
   let D=null,edit=null,picked={};   // picked: request id to the fingerprint of the file the approver chose
   const box=m.querySelector('#rq'),org=id=>D.orgs.find(o=>o.id===id)||{},row=id=>D.rows.find(r=>r.id===id);
   const read=()=>Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));
-  const adopt=x=>{D=x;picked={};MosditRequests.count(mod,D.rows.filter(askable).length)},fetchAll=async()=>adopt(await read());
+  const adopt=x=>{D=x;picked={};MosditRequests.count(mod,D.rows.filter(askable).length,D.rows.filter(back).length,D.rows.filter(ahead).length)},fetchAll=async()=>adopt(await read());
   /* without a connection the list stays on the screen, and says that it is not up to date */
   const refresh=async keep=>{try{await fetchAll()}catch(e){if(!box.isConnected)return;
       const old=D&&lost(e),x=`${old?'הרשימה לא עודכנה, ומה שמוצג כאן אולי כבר השתנה.':esc(heb(e))} <button class="link" type="button" data-again>ניסיון נוסף</button>`;
@@ -102,6 +102,8 @@ async function screen(mod,m,t,H){
       delete unsure[key];const s=n&&n.steps.find(y=>n.steps.length-n.steps.indexOf(y)===n.rev-r.rev);
       if(s&&s.action===a&&(s.by||'')===me&&flat(s.note)===flat(note))return;
       throw n&&n.rev===r.rev?e:new Error('changed meanwhile')}}
+  /* as in requests-next.sql: came back to the user to correct, or approved and waits for the user to pay or to order */
+  const back=r=>r.status==='returned'&&r.by===D.me&&org(r.org).write,ahead=r=>r.status==='approved'&&org(r.org).write&&(r.kind==='expense'?org(r.org).pays:r.kind==='order'&&r.by===D.me);
   const askable=r=>acts(r).some(x=>x[0]==='approve');
   const writable=()=>D.orgs.filter(o=>o.write),many=()=>D.orgs.length>1;
   const mineOnly=()=>D.rows.filter(r=>!v.org||r.org===v.org);
@@ -191,6 +193,7 @@ async function screen(mod,m,t,H){
     box.querySelector('#kb').onclick=()=>draw(true);box.querySelector('#kp').onclick=()=>MosditExport.print('אישור פנימי',1);box.querySelector('#kr').focus()}
 
   function draw(keep){
+    if(v.tab==='returned')v.tab=(D.rows.find(back)||{kind:''}).kind;
     const tabs=TABS();if(!tabs.some(x=>x[0]===v.tab)){v.tab=tabs[0][0]==='wait'&&!D.rows.some(waiting)?tabs[1][0]:tabs[0][0]}
     if(v.org&&!D.orgs.some(o=>o.id===v.org))v.org='';
     box.innerHTML=`<div class="seg btabs" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="${k===v.tab}">${esc(n)}</button>`).join('')}</div>

@@ -75,8 +75,11 @@ for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
     await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('#lfl .empty');
     await p.setInputFiles('#lff', { name: 'דוח.csv', mimeType: 'text/csv', buffer: Buffer.from('א,1') }); await p.click('#lfs'); await p.waitForSelector('[data-lfo]');
     await openPeople(p, true); await p.fill('#pn', 'עובד לדוגמה'); await p.click('#pa');
-    /* until the list is in the browser. The time depends on the computer: it is encrypted first */
-    for (let i = 0, kept = false; !kept; i++) { assert.ok(i < 150, 'the list was not saved'); await p.waitForTimeout(200); kept = await p.evaluate(async () => !!await window.LocalFiles.getNote(await window.Backend.uid(), 'people')); }
+    /* until it is in the browser, the page warns whoever leaves. The time depends on the computer: the list is encrypted first */
+    const kept = await p.evaluate(async () => { const u = await window.Backend.uid(), end = Date.now() + 30000;
+      for (;;) { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); if (!e.defaultPrevented) return !!await window.LocalFiles.getNote(u, 'people');
+        if (Date.now() > end) return 'still saving'; await new Promise(r => setTimeout(r, 100)); } });
+    assert.equal(kept, true);
     await c.close();
     c = await S.context(o); p = c.pages()[0] || await c.newPage(); await p.goto(S.HOME);
     await S.loaded(p);     // starts only after the site found whether someone is signed in; the form is seen until then

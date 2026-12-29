@@ -5,7 +5,7 @@
 "use strict";
 const KINDS={supplier:'ספק',grant:'מלגה',other:'אחר'},MANY={supplier:'ספקים',grant:'מקבלי מלגות',other:'אחר'};
 const fresh=()=>({suppliers:[],pays:[],set:{inst:'',sender:'',name:'',enc:'cp862',order:'visual'},month:'',dirty:false,imp:null});
-let P=fresh();
+let P=fresh(),turn=0;   // turn: a number for every change, so that a file being made knows what came after it
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const shift=(mo,n)=>{const [y,m]=mo.split('-').map(Number);return iso(new Date(y,m-1+n,1)).slice(0,7)};
@@ -115,7 +115,7 @@ function payments(m,t,H){
   m.innerHTML=topicHead(t)+`<p class="note">פרטי הבנק והזהות נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>
    <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.map(([k,n])=>`<button type="button" data-pt="${k}">${esc(n)}</button>`).join('')}</div><div id="pbody"></div>`;
   let edit=null,ver='',only='';   // ver: the card whose change is being verified. only: the kind of cards on show
-  const body=()=>m.querySelector('#pbody'),sup=k=>P.suppliers.find(s=>s.key===k),touch=()=>{P.dirty=true};
+  const body=()=>m.querySelector('#pbody'),sup=k=>P.suppliers.find(s=>s.key===k),touch=()=>{P.dirty=++turn};
   /* the list of branches comes after the screen is drawn. The tab then redraws only what depends on it, so nothing that was typed is lost */
   let redraw=null;
   const BR={ok:'הסניפים נבדקו מול רשימת הסניפים של בנק ישראל (<span dir="ltr">data.gov.il</span>). הרשימה לא כוללת כל סניף שנסגר, ולכן זו אזהרה בלבד.',no:'קיום הסניפים לא נבדק: רשימת הסניפים של בנק ישראל לא נטענה. אפשר להמשיך כרגיל.'};
@@ -151,8 +151,8 @@ function payments(m,t,H){
     $('#sxs').onclick=()=>MosditIntake.sample({what:'ספקים ומוטבים',file:'ספקים לדוגמה',cols:COLS.filter(c=>c[0]).map(([k,name])=>({k,name,text:['id','bank','branch','account','iban','phone','ref'].includes(k)})),sample:[['דוגמה: חברת ניקיון']]});
     $('#sx').onchange=async ev=>{const fl=ev.target.files[0];if(!fl)return;try{const rows=await readFile(fl,1e4,{fits:r=>detect(r).at>=0});if(!m.isConnected)return;const d=detect(rows);P.imp={rows,...d,kind:rows.slice(0,d.at+1).flat().some(x=>/מלג/.test(x??''))?'grant':'supplier'};preview($('#sxr'))}catch(er){$('#sxr').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
     $('#es').onclick=async()=>{const p=$('#ep').value,em=$('#em');if(!P.suppliers.length){em.textContent='אין עדיין מה לשמור.';return}if(p.length<10){em.textContent='הסיסמה צריכה לפחות 10 תווים.';return}if(p!==$('#ep2').value){em.textContent='הסיסמאות לא זהות.';return}
-      const {suppliers,pays,set,skip}=P;em.textContent='מצפין…';
-      try{const s=await seal({suppliers,pays,set,skip,...MosditScope.kept(P)},p);if(!await MosditExport.file({what:'ספקים ומוטבים, קובץ מוצפן',count:suppliers.length,name:'mosdit-payments-'+iso(new Date())+'.mosdit',body:s})){em.textContent='הקובץ לא ירד.';return}P.dirty=false;em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.'}catch(er){em.textContent='הקובץ לא נשמר. נסו שוב.'}};
+      const X=P,was=X.dirty,{suppliers,pays,set,skip}=X;em.textContent='מצפין…';
+      try{const s=await seal({suppliers,pays,set,skip,...MosditScope.kept(P)},p);if(!await MosditExport.file({what:'ספקים ומוטבים, קובץ מוצפן',count:suppliers.length,name:'mosdit-payments-'+iso(new Date())+'.mosdit',body:s})){em.textContent='הקובץ לא ירד.';return}em.textContent='הקובץ ירד. בלי הסיסמה אי אפשר לשחזר אותו.';if(X.dirty===was)X.dirty=false;else toast('היו שינויים בזמן ההצפנה, וייתכן שהם לא בקובץ. צריך לשמור שוב.')}catch(er){em.textContent='הקובץ לא נשמר. נסו שוב.'}};
     $('#eo').onclick=async()=>{const fl=$('#ef').files[0],em=$('#em');if(!fl){em.textContent='בחרו קובץ לפתיחה.';return}
       if(P.dirty&&!$('#eo').dataset.ok){$('#eo').dataset.ok=1;em.textContent='יש שינויים שלא נשמרו, והפתיחה תחליף אותם. ללחוץ שוב כדי להמשיך.';return}
       em.textContent='פותח…';try{const p=load(await unseal(await MosditReaders.textOf(fl),$('#ep').value));if(!m.isConnected)return;p.month=P.month;P=p;edit=null;toast('הקובץ נפתח');go('list');MosditScope.watch(m,'payments')}catch(er){em.textContent=er.user||'הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום.'}};
@@ -260,7 +260,7 @@ function add(list){if(!P.month)P.month=iso(new Date()).slice(0,7);let n=0;
   for(const x of list){if(!x.name||P.pays.some(p=>p.req===x.id))continue;
     let s=P.suppliers.find(s=>s.name===x.name);if(!s){s={key:uid(),kind:x.kind,name:x.name,id:'',address:'',bank:'',branch:'',account:'',iban:''};P.suppliers.push(s)}
     P.pays.push({key:uid(),sid:s.key,month:P.month,amount:String(x.amount),ref:/^\d{1,20}$/.test(x.ref||'')?x.ref:'',on:true,filed:'',req:x.id});n++}
-  if(n)P.dirty=true;return n}
+  if(n)P.dirty=++turn;return n}
 
 addEventListener('beforeunload',e=>{if(P.dirty)e.preventDefault()});
 /* what is marked for payment, by month, in agorot: {'2027-01': 125000} */
@@ -275,12 +275,12 @@ const place=s=>{const b=MosditBanks.check(s);return (idOk(s.id)||s.id||s.name)+'
 function take(list){const have=new Map(P.suppliers.map(s=>[place(s),s])),now=iso(new Date());let n=0;
   for(const x of list){const s={key:uid(),kind:KINDS[x.kind]?x.kind:'other'};for(const k of ['name','id','address','bank','branch','account','iban'])s[k]=str(x[k]);Object.assign(s,G.load(x));
     const at=place(s),old=have.get(at);
-    if(old){if(s.chg&&!old.chg&&!(old.log||[]).some(l=>l.t==='ok'&&G.acc(l.to)===G.acc(old))){old.chg=s.chg;P.dirty=true}continue}
+    if(old){if(s.chg&&!old.chg&&!(old.log||[]).some(l=>l.t==='ok'&&G.acc(l.to)===G.acc(old))){old.chg=s.chg;P.dirty=++turn}continue}
     G.arrive(s,P.suppliers,now);have.set(at,s);P.suppliers.push(s);n++}
-  if(n)P.dirty=true;return n}
+  if(n)P.dirty=++turn;return n}
 /* the payments of the chosen month that are marked and have a good amount, each with its card: for the shared list of transfers */
 const month=()=>P.month||iso(new Date()).slice(0,7);
 const pays=()=>P.pays.filter(p=>p.on&&p.month===month()&&agorot(p.amount)).map(p=>{const s=P.suppliers.find(x=>x.key===p.sid);return {...s,src:p.key,month:p.month,amount:String(agorot(p.amount)/100),ref:p.ref,filed:p.filed,...MosditSuppliersBank.kept(p)}});
-window.MosditPayments={cards,plan,take,pays,month,verifyBox,bindVer,reset(){P=fresh();MosditSuppliersBank.reset()},owner:()=>({x:P,empty:!P.suppliers.length&&!P.pays.length,touch(){P.dirty=true}}),names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
+window.MosditPayments={cards,plan,take,pays,month,verifyBox,bindVer,reset(){P=fresh();MosditSuppliersBank.reset()},owner:()=>({x:P,empty:!P.suppliers.length&&!P.pays.length,touch(){P.dirty=++turn}}),names:()=>P.suppliers.map(s=>s.name),byMonth,agorot,detect,readRows,seal,unseal,load,checkSupplier,add};
 Object.assign(window.MosditCalcs,{payments});
 })();

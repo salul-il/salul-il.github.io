@@ -64,6 +64,9 @@ async function once(form,what,args,direct){const w=await waiting(),old=w.k[form]
    refuses cards that it already has. Only a fingerprint of what was sent is kept, in the memory of the page. */
 const cards=new Map(),printOf=async q=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(q))))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const keyed=(mark,rows)=>{if(!cards.has(mark))cards.set(mark,rows.map(()=>crypto.randomUUID()));const l=cards.get(mark);return rows.map((r,i)=>r.id==null?{...r,key:l[i]}:r)};
+/* a change of the encrypted records that the server did not answer yet. The form was sent, so nothing else warns whoever closes the page */
+let writing=0;const during=async fn=>{writing++;try{return await fn()}finally{writing--}};
+addEventListener('beforeunload',e=>{if(writing)e.preventDefault()});
 
 /* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
    A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
@@ -172,6 +175,7 @@ window.Backend=Object.freeze({
 
   /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
   async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
+  async reqNext(){const {data,error}=await sb.rpc('my_requests_next');chk(error);return data||{}},   // requests-next.sql
   async reqList(mod,since){const {data,error}=await sb.rpc('req_list',{mod,since:since||null});chk(error);return data},
   async reqSave(id,rev,org,kind,d,send){const save=async()=>{const {data,error}=await sb.rpc('req_save',{target:id||null,seen_rev:rev||null,org,req_kind:kind,d,send:!!send});chk(error);return data};
     return id?save():once('request '+kind,'request',{org,req_kind:kind,d,send:!!send},save)},
@@ -232,13 +236,14 @@ window.Backend=Object.freeze({
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
   /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
      harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
-  async vaultCall(q){let mark='';if(q.action==='save'){mark=await printOf(q);q={...q,rows:keyed(mark,q.rows)}}
+  vaultCall(q){const ask=()=>this.vaultAsk(q);return ['save','restore'].includes(q.action)?during(ask):ask()},
+  async vaultAsk(q){let mark='';if(q.action==='save'){mark=await printOf(q);q={...q,rows:keyed(mark,q.rows)}}
    for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
     const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error){cards.delete(mark);return data}
     let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
     if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
     await new Promise(r=>setTimeout(r,400+Math.random()*1200))}},
-  async vaultDelete(org,mod,ids,revs){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids,...(revs?{revs}:{})});chk(error)},
+  async vaultDelete(org,mod,ids,revs){const {error}=await during(()=>sb.rpc('vault_delete',{target:org,mod,ids,...(revs?{revs}:{})}));chk(error)},
   /* erasing takes two people. mod: one kind, whose cards move to the recycle bin; without it, everything of the institution, for good */
   async vaultEraseState(org,mod=''){const {data,error}=await sb.rpc('vault_erase_state',{target:org,mod});chk(error);return data},
   async vaultEraseAsk(org,name,mod=''){const {error}=await sb.rpc('vault_erase_ask',{target:org,confirm_name:name,mod});chk(error)},

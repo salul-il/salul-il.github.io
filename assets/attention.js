@@ -12,7 +12,9 @@ const today=()=>MosditLicense.todayIL(),days=(a,b)=>Math.round((Date.parse(b)-Da
 const first=l=>l.filter(Boolean).sort()[0]||'';
 
 /* Each check returns lines {level, why, due, of}: due is the nearest date, of is the institution or non-profit */
-const waiting=id=>{const k=MosditRequests.waiting(id);return k>0?[{level:'wait',why:n(k,'בקשה אחת לאישור שלך','בקשות לאישור שלך')}]:[]};
+const waiting=async id=>{const L=(k,tab,one,many)=>k>0?[{level:'wait',tab,why:n(k,one,many)}]:[],x=await MosditRequests.after(id);
+  return [...L(MosditRequests.waiting(id),'wait','בקשה אחת לאישור שלך','בקשות לאישור שלך'),...L(x.returned,'returned','בקשה אחת הוחזרה אליך לתיקון','בקשות הוחזרו אליך לתיקון'),
+    ...(id==='expenses'?L(x.approved,'pay','תשלום אחד אושר ומחכה לביצוע','תשלומים אושרו ומחכים לביצוע'):L(x.approved,'order','הזמנה אחת אושרה, ואפשר להזמין מהספק','הזמנות אושרו, ואפשר להזמין מהספק'))]};
 const CHECKS={
   docs:(u,items)=>items.filter(x=>x.kind==='docs').flatMap(r=>{const t=today();
     if(r.amuta&&!r.inst){const v=MosditAmuta.evaluate(r,t),of=r.name||r.amuta,L=(l,level,many)=>l.length?[{level,of,why:l.length===1?l[0].title:l.length+' '+many,due:first(l.map(x=>x.due))}]:[];
@@ -61,7 +63,7 @@ async function show(box,o){
     if(open&&box.querySelector('details'))box.querySelector('details').open=true;
     if(had&&box.firstElementChild)box.firstElementChild.focus({preventScroll:true});
     box.querySelectorAll('[data-attn]').forEach(b=>b.onclick=()=>{const t=document.querySelector(`#main [data-tk="${CSS.escape(b.dataset.attn)}"]`);if(t){MosditTasks.reveal(t);t.focus();t.scrollIntoView({block:'center'})}});
-    box.querySelectorAll('[data-tab]').forEach(a=>a.onclick=()=>({cash:MosditCash,monthly:MosditMonthly})[a.hash.slice(1)].openAt(a.dataset.tab));
+    box.querySelectorAll('[data-tab]').forEach(a=>a.onclick=()=>{const go=a.hash.slice(1),own={cash:MosditCash,monthly:MosditMonthly}[go];own?own.openAt(a.dataset.tab):MosditRequests.openAt(go,a.dataset.tab)});
     const l=box.querySelector('[data-later]');if(l)l.onclick=()=>{late();last=last.filter(x=>!x.later);draw([...base,...last])}};
   if(last.length||base.length)draw([...base,...last]);
   let uid=null;try{uid=LocalFiles.available()?await Backend.uid():null}catch(e){}
