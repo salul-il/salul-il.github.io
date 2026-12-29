@@ -305,7 +305,9 @@ const TABS = {
     await shows(p, '#main', /נובמבר 2025 4 ₪1,600\.00/); },
   async timetable(p) {                                    // the default week of a kindergarten with one free day
     await p.click('[data-tt=gan]'); await p.fill('#gn', 'גן לדוגמה'); await p.selectOption('#go', '3'); await p.click('#ga');
-    await shows(p, '#main', /קבועה 28\.5, משלימה 16, נוספת 2\.5/); await p.reload(); await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
+    await shows(p, '#main', /קבועה 28\.5, משלימה 16, נוספת 2\.5/);
+    await p.waitForFunction(async () => JSON.stringify(await LocalFiles.getNote(await Backend.uid(), 'timetable') || '').includes('גן לדוגמה')); await p.reload();   // saved, also on a slow computer
+    await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
   },
   async ofek(p) {
     await p.click('[data-ot=jobs]');
