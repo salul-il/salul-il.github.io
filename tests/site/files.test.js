@@ -74,7 +74,9 @@ for (const [size, options] of Object.entries({ computer: {}, phone: PHONE })) {
     let c = await S.context(o), p = await S.signIn(c, user);
     await S.show(p, 'budget'); await p.click('[data-bt=files]'); await p.waitForSelector('#lfl .empty');
     await p.setInputFiles('#lff', { name: 'דוח.csv', mimeType: 'text/csv', buffer: Buffer.from('א,1') }); await p.click('#lfs'); await p.waitForSelector('[data-lfo]');
-    await openPeople(p, true); await p.fill('#pn', 'עובד לדוגמה'); await p.click('#pa'); await p.waitForTimeout(2500);
+    await openPeople(p, true); await p.fill('#pn', 'עובד לדוגמה'); await p.click('#pa');
+    /* until the list is in the browser. The time depends on the computer: it is encrypted first */
+    for (let i = 0, kept = false; !kept; i++) { assert.ok(i < 150, 'the list was not saved'); await p.waitForTimeout(200); kept = await p.evaluate(async () => !!await window.LocalFiles.getNote(await window.Backend.uid(), 'people')); }
     await c.close();
     c = await S.context(o); p = c.pages()[0] || await c.newPage(); await p.goto(S.HOME);
     await S.loaded(p);     // starts only after the site found whether someone is signed in; the form is seen until then
