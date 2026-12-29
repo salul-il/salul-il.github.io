@@ -4,6 +4,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const playwright = require('playwright'), stub = require('./supabase-stub.js'), { pages } = require('./pages.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
+const SLOW = +process.env.SLOW || 1;                        // SLOW=4: a computer four times slower, as the one of GitHub can be. Run it before a push (Chromium only; speed.test.js measures time and is left out)
 const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or webkit (the engine of Safari and of every browser on an iPhone)
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
@@ -22,7 +23,7 @@ process.env.LC_ALL = 'C.UTF-8';                          // otherwise a browser 
 
 async function open() {
   const server = await stub.start(), browser = await playwright[BROWSER].launch({ proxy: NOWHERE });
-  const profiles = [], problems = [];                    // everything that went wrong in any page
+  const profiles = [], opened = [], problems = [];                   // everything that went wrong in any page
   const files = { root: SITE };                          // rollback.js replaces the site under an open browser
 
   /* realClock: for a test that goes back and forth with dates of the database, whose clock cannot be stopped.
@@ -51,7 +52,7 @@ async function open() {
     /* the list of bank branches does not answer here. A test that needs it routes data.gov.il by itself (bank-branches.test.js) */
     await c.route(u => u.hostname === 'data.gov.il' && u.search.includes('2202bada'), r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"success":false}' }));
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
-    c.asked = 0; c.answered = 0;                         // what the server was asked and has not answered yet, for settle()
+    c.asked = 0; c.answered = 0; opened.push(c);                  // what the server was asked and has not answered yet, for settle()
     await c.route(SUPABASE + '/**', async r => {
       const q = r.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
@@ -61,6 +62,7 @@ async function open() {
     });
     c.setDefaultTimeout(15000);
     c.on('page', p => {
+      if (SLOW > 1 && BROWSER === 'chromium') c.newCDPSession(p).then(d => d.send('Emulation.setCPUThrottlingRate', { rate: SLOW })).catch(() => {});
       const where = () => new URL(p.url()).hash || 'sign-in';
       p.on('pageerror', e => { if (!NOISE.test(e.message)) problems.push(`${where()}: ${e.message}`); });
       p.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
@@ -82,6 +84,7 @@ async function open() {
   const loaded = p => p.waitForFunction(() => document.readyState === 'complete' && (!window.MosditLater || window.MosditLater.done)); // also right after a reload that only began
   /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
   async function show(p, id) {
+    await loaded(p);
     await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);
     await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
     await settle(p);
@@ -97,7 +100,7 @@ async function open() {
   /* the institution or association at the top: opens the list and chooses. v as in scope.js: 'i:<code>', 'a:<number>', '-' or '' */
   const body = async (p, v) => { await p.click('#ctxBody'); await p.click(`dialog.bodies [data-v="${v}"]`); await p.waitForSelector('dialog.bodies', { state: 'detached' }); };
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, files, context, signIn, loaded, show, settle, body, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
+  return { server, files, context, signIn, loaded, show, settle, body, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); for (let n = 0; n < 100 && opened.some(c => c.asked); n++) await new Promise(r => setTimeout(r, 50)); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */
