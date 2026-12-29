@@ -1,0 +1,1 @@
+{ "name": "mosdit-minify", "private": true, "description": "Makes the built site smaller. Used only by scripts/build-site.sh with MOSDIT_MINIFY=1.", "dependencies": { "esbuild": "0.28.2" } }

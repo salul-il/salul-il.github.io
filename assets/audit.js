@@ -99,7 +99,7 @@ async function audit(m,t,H){
     m.querySelectorAll('[data-au]').forEach(x=>x.onclick=()=>{tab=x.dataset.au;draw(`[data-au="${tab}"]`)})}
   const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
   function due(c){const y=A.TYPES[c.type],n=y.due?days(today(),y.due):0;
-    const src=`הרשימה לפי <a href="${esc(y.url)}" target="_blank" rel="noopener">${y.due?'ההנחיות של משרד החינוך לשנת הלימודים תשפ״ח':'נוהל קביעת איתנות פיננסית, סעיף '+esc(y.sec)}</a>, נבדק ${A.CHECKED}.`;
+    const src=`הרשימה לפי <a href="${esc(y.url)}" target="_blank" rel="noopener">${y.due?'ההנחיות של משרד החינוך לשנת הלימודים תשפ״ח':'נוהל קביעת איתנות פיננסית, סעיף '+esc(y.sec)}</a>, נבדק ${A.CHECKED}.${y.note?' '+esc(y.note):''}`;
     if(!y.due)return `<p class="note">${src} המועד להגשה נקבע בפנייה של משרד החינוך.</p>`;
     return `<p><span class="pill ${n<0||n<=14?'st-blocked':n<=45?'st-pending':'on'}">${n<0?'המועד עבר':n===0?'היום':n===1?'נשאר יום אחד':'נשארו '+n+' ימים'}</span> המועד האחרון להגשה: <b>${esc(show(y.due))}</b>${y.early?`. מי שמגיש עד ${esc(show(y.early))} מקבל בדיקה ראשונה ואפשרות לתקן`:''}.</p><p class="note">${src}</p>`}
   const newForm=()=>`<form class="panel" id="aunew" novalidate><h2>${N.list.length?'בעלות נוספת':'של איזו בעלות הבדיקה?'}</h2><div class="fl"><label class="f">שם הבעלות<input id="aun" maxlength="120" autocomplete="off"></label><label class="f">מספר עמותה או חברה<input id="auno" inputmode="numeric" maxlength="12" dir="ltr" data-check="corp" autocomplete="off"></label>
@@ -115,16 +115,16 @@ async function audit(m,t,H){
 
   /* ---------- documents ---------- */
   function board(b,c){const y=A.TYPES[c.type],e=K.evaluate(c,today()),loose=box(c).loose,aux=['cost','scope','tb'].filter(id=>!y.docs.includes(id)&&!(id==='tb'&&TB.some(x=>y.docs.includes(x))));
-    const all=[...y.docs,...aux,...y.opt],pick=v=>opt([['','לבחירה'],...all.map(id=>[id,(y.docs.includes(id)?y.docs.indexOf(id)+1+'. ':'')+D[id].name]),['-','לא להשתמש בקובץ']],v||'');
+    const all=[...y.docs,...aux,...y.opt],pick=v=>opt([['','לבחירה'],...all.map(id=>[id,(A.no(y,id)?A.no(y,id)+'. ':'')+D[id].name]),['-','לא להשתמש בקובץ']],v||'');
     const fileRow=(id,f)=>{const live=box(c,id).some(x=>x.key===f.key),nm=f.name||(live?box(c,id).find(x=>x.key===f.key).name:'');
       return `<li>${f.lf?`<button class="link" type="button" data-fo="${esc(f.lf)}"><bdi>${esc(nm)}</bdi></button>`:`<bdi>${esc(nm||K.FMT[f.fmt])}</bdi>`} <span class="note">${nm?esc(K.FMT[f.fmt])+', ':''}${D[id].mem||f.mem?(live?'בזיכרון הדף בלבד':'נבדק ב-'+esc(show(f.at))+', הקובץ לא נשמר'):f.lost?'לא נשמר בדפדפן':'שמור בדפדפן'}</span> <button class="x" type="button" data-fd="${esc(id)}|${esc(f.key)}" data-ask="${esc(nm||'הקובץ')}" aria-label="הסרת ${esc(nm||'הקובץ')}">×</button></li>`};
     const row=(r,opted)=>{const id=r.id,d=D[id],x=c.docs[id]||{files:[]},an=A.annex(y,id),off=d.only&&!d.only.includes(c.kind);
-      return `<tr id="r-${id}"><td class="n">${opted?'':r.no}</td><td><b>${esc(d.name)}</b>${an?` <span class="note">נספח ${esc(an.length>1?an[0]+'״'+an[1]:an+'׳')}</span>`:''}<div class="note">${A.rule(y,id)?esc(A.rule(y,id))+' ':''}מכין: ${BY[d.by]}.${d.both?' מגישים Excel וגם PDF.':''}</div>
+      return `${y.heads&&y.heads[id]?`<tr class="hd"><th colspan="4">${esc(y.heads[id])}</th></tr>`:''}<tr id="r-${id}"><td class="n">${r.no}</td><td><b>${esc(d.name)}</b>${an?` <span class="note">נספח ${esc(an.length>1?an[0]+'״'+an[1]:an+'׳')}</span>`:''}<div class="note">${A.rule(y,id)?esc(A.rule(y,id))+' ':''}מכין: ${BY[d.by]}.${d.both?' מגישים Excel וגם PDF.':d.excel?' מגישים Excel.':''}</div>
         ${x.files.length?`<ul class="vlist aufl">${x.files.map(f=>fileRow(id,f)).join('')}</ul>`:''}${off?'':`<label class="link">${x.files.length?'הוספת קובץ':'בחירת קובץ'}<input class="vh" type="file" data-fa="${id}" aria-label="קובץ: ${esc(d.name)}"></label>`}</td>
        <td>${off?'':`${d.exp?`<label class="f">בתוקף עד<input type="date" data-ex="${id}" value="${esc(x.exp||'')}" min="2000-01-01" max="2099-12-31" aria-label="בתוקף עד: ${esc(d.name)}"></label>`:''}
         ${d.sign&&x.files.length?`<label class="check"><input type="checkbox" data-sg="${id}" ${x.signed?'checked':''}><span>חתום: ${esc(d.sign.join(', '))}</span></label>`:''}
         ${r.notes&&x.files.length?`<label class="check"><input type="checkbox" data-sn="${id}" ${x.seen?'checked':''}><span>בדקתי את ההערות</span></label>`:''}
-        ${x.files.length?'':`<label class="check"><input type="checkbox" data-na="${id}" ${x.na?'checked':''}><span>לא נדרש, או הוגשה הצהרה במקומו</span></label>`}`}</td>
+        ${x.files.length||y.held&&y.held.includes(id)?'':`<label class="check"><input type="checkbox" data-na="${id}" ${x.na?'checked':''}><span>לא נדרש, או הוגשה הצהרה במקומו</span></label>`}`}</td>
        <td>${opted&&r.s==='missing'?'<span class="pill">רשות</span>':pill(r.s)}${r.why.length||r.ask.length?`<ul class="vlist aufl">${r.why.map(w=>`<li>${esc(w)}</li>`).join('')}${r.ask.map(w=>`<li class="note">${esc(w)}</li>`).join('')}</ul>`:''}</td></tr>`};
     const auxRow=id=>{const d=D[id],x=c.docs[id]||{files:[],calc:[]},s=!x.files.length?'':K.state(id,c,today()).s;
       return `<tr><td></td><td><b>${esc(d.name)}</b><div class="note">${esc(d.rule)}</div>${x.files.length?`<ul class="vlist aufl">${x.files.map(f=>fileRow(id,f)).join('')}</ul>`:''}<label class="link">${x.files.length?'הוספת קובץ':'בחירת קובץ'}<input class="vh" type="file" data-fa="${id}" aria-label="קובץ: ${esc(d.name)}"></label></td><td></td><td>${s?pill(s):'<span class="pill">לא הועלה</span>'}${x.files.length?`<div class="note">הפירוט בלשונית ״עובדים ושכר״.</div>`:''}</td></tr>`};
@@ -151,7 +151,7 @@ async function audit(m,t,H){
     mark('sg','signed');mark('sn','seen');mark('na','na');mark('ex','exp',r=>r.files.forEach(f=>{f.issues=f.issues.filter(i=>!i.t.startsWith('תאריך התוקף נקרא'))}));
     const lack=who=>{const L=e.rows.filter(r=>['missing','bad'].includes(r.s)&&(D[r.id].by==='cpa')===(who==='cpa'));
       if(!L.length){toast('לא חסר דבר');return}
-      window.MosditExport.copy([`בדיקת איתנות פיננסית, ${c.name}${c.no?' ('+c.no+')':''}`,y.due?`מועד אחרון להגשה: ${show(y.due)}`:'','',...L.map(r=>`${r.no}. ${D[r.id].name}${A.annex(y,r.id)?` (נספח ${A.annex(y,r.id)})`:''}: ${r.s==='missing'?'חסר'+(D[r.id].both?', Excel ו-PDF':''):r.why.join(' ')}`)].filter((x,i)=>x||i===2).join('\n'),'הרשימה הועתקה')};
+      window.MosditExport.copy([`בדיקת איתנות פיננסית, ${c.name}${c.no?' ('+c.no+')':''}`,y.due?`מועד אחרון להגשה: ${show(y.due)}`:'','',...L.map(r=>`${r.no?r.no+'. ':''}${D[r.id].name}${A.annex(y,r.id)?` (נספח ${A.annex(y,r.id)})`:''}: ${r.s==='missing'?'חסר'+(D[r.id].both?', Excel ו-PDF':D[r.id].excel?', Excel':''):r.why.join(' ')}`)].filter((x,i)=>x||i===2).join('\n'),'הרשימה הועתקה')};
     $('#aucp').onclick=()=>lack('cpa');$('#auco').onclick=()=>lack('org');
     $('#audl').onclick=()=>window.MosditExport.file({what:'לוח בקרה לביקורת איתנות',name:'לוח-בקרה-ביקורת-איתנות.csv',table:[['מס׳','מסמך','נספח','מכין','מצב','לתקן','לבדוק','בתוקף עד'],...e.rows.map(r=>[r.no,D[r.id].name,A.annex(y,r.id),BY[D[r.id].by],K.STATE[r.s][0],r.why.join(' '),r.s==='ok'?'':r.ask.join(' '),(c.docs[r.id]||{}).exp?show(c.docs[r.id].exp):''])]})}
 

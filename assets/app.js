@@ -287,6 +287,14 @@ function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))h
     self:()=>win('משימות שקבעתי לעצמי','',L.self,'self','משימה חדשה'),ext:()=>win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',L.ext,'ext','משימה מול גוף אחר'),
     attn:b=>more(b,'<div id="attn"></div>'),calcs:b=>more(b,histList(calcs(),true,12)),dates:b=>more(b,'<div data-dates><p class="note">אין מועדים קרובים.</p><a href="#calendar">לכל המועדים</a></div>'),support:b=>more(b,'<div data-support><p class="note" role="status">טוען…</p></div>')};
   return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins"><div class="tabrow"><div class="ttabs${B.length>3?' many':''}" role="tablist" aria-label="הכרטיסיות במסך הבית">${B.map((b,i)=>`<button type="button" role="tab" id="wt-${i}" data-box="${b.id}" aria-controls="win-${b.id}">${b.name} <span class="n"${L[b.id]?'':' hidden'}>${L[b.id]?open(L[b.id])+'<span class="vh"> פתוחות</span>':''}</span></button>`).join('')}</div><button type="button" class="tedit" id="tabsEdit" aria-label="עריכה: הוספה וסידור של כרטיסיות" aria-expanded="${tabsOpen}" aria-controls="tabsBox">${icon(ICONS.rows.menu)}<span aria-hidden="true">עריכה</span></button></div><div id="tabsBox"${tabsOpen?'':' hidden'}></div><div class="wswipe">${B.map(b=>of[b.id](b)).join('')}</div></div>`}
+/* the fields of work and the last calculations, under the tasks. On a phone each is one line that opens with a tap, and what is open stays open
+   when the page is drawn again: openTasks */
+const PHONE=matchMedia('(max-width:640px)');
+function areas(){const cs=calcs().filter(Scope.fits),n=Math.min(cs.length,12),
+  part=(id,name,head,count,inner,open)=>PHONE.matches?`<details class="fold" data-tmore="fold-${esc(id)}"${open||openTasks.has('fold-'+id)?' open':''}><summary><h2>${id==='calcs'?'':icon(ICONS[id])}${esc(name)}</h2><small>${count}</small></summary>${inner}</details>`:`<div class="sec"><h2>${head}</h2>${inner}</div>`;
+  return seenCats().map(k=>{const l=seenTopics(k.id);return part(k.id,k.name,`<a class="catlink" href="#cat-${esc(k.id)}">${icon(ICONS[k.id])}${esc(k.name)}</a>`,l.length?l.length===1?'מסך אחד':l.length+' מסכים':'',`<div class="grid">${drawers(l,cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div>`)}).join('')+View.foot()
+    +(boxed('calcs')?'':part('calcs','חישובים אחרונים','חישובים אחרונים',n?n===1?'חישוב אחד':n+' חישובים':'אין חישובים',histList(calcs(),true,12),MosditShared.calc.missing()))}
+PHONE.addEventListener('change',()=>{const b=$('#areas');if(b)b.innerHTML=areas()});
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
@@ -294,8 +302,7 @@ function dashboard(m){
   <div class="strip">${[[tp.length,'נושאים'],[cs.length,'חישובים<i> שמורים</i>'],[wk,'<i>נשמרו </i>השבוע'],[cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL',{day:'numeric',month:'numeric',year:'2-digit'})):'—','שמירה<i> אחרונה</i>']].map(([v,n])=>`<div><b>${v}</b> <span>${n}</span></div>`).join('')}</div>
   ${boxed('attn')?'':'<div id="attn"></div>'}<div id="steps"></div>
   <div class="dtop">${taskWin()}</div><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שכאן.</p>
-  ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${icon(ICONS[k.id])}${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
-  ${boxed('calcs')?'':`<div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`}`;
+  <div id="areas">${areas()}</div>`;
   const w=m.querySelector('.wins'),ids=View.tabs(BOX).map(b=>b.id);
   if(boxed('calcs'))boxCount('calcs',cs.length,'שמורים');
   Tasks.tabs(w,ids.indexOf(taskTab),i=>{taskTab=ids[i];if(taskTab==='support')MosditLater.run(()=>{const b=w.isConnected&&w.querySelector('[data-support]');if(b)MosditSupport.brief(b,k=>boxCount('support',k,'פתוחות'))},()=>{})});dashWait(m);

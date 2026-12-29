@@ -854,3 +854,12 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 #tout-list{position:absolute;top:calc(100% + 6px);left:0;z-index:4;width:min(270px,calc(100vw - 40px));display:grid;gap:8px;padding:14px;background:var(--surface);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--shadow)}
 #tout-list[hidden]{display:none}
 #tout-list .note{margin:4px 0 0}
+/* the fields and the last calculations on the first screen of a phone (areas in app.js) */
+.fold{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.fold summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold h2{margin:0;font-size:17px}.fold h2 svg{color:var(--acc);vertical-align:-3px;margin-inline-end:8px}
+.fold summary small{margin-inline-start:auto;font-weight:400;color:var(--mut);white-space:nowrap}
+.fold summary::after{content:"";flex:none;width:8px;height:8px;margin-bottom:4px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fold[open] summary::after{margin-bottom:-4px;transform:rotate(-135deg)}
+.fold>:not(summary){margin:0 12px 14px}

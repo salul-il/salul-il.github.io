@@ -10,7 +10,7 @@ const SRC={
   association:{id:'be5b7935-3922-45d4-9638-08871b17ec95',key:'מספר עמותה',name:['שם עמותה בעברית','שם עמותה'],city:['כתובת - ישוב','עיר'],state:['סטטוס עמותה']},
   company:{id:'f004176c-b85f-4542-8901-7b3176f9a054',key:'מספר חברה',name:['שם חברה'],city:['שם עיר'],state:['סטטוס חברה']},
   /* Ministry of Education, active schools, kindergartens and day care. Not the older "mosdot" file there: it ends in 2015. */
-  school:{id:'2055063b-93e8-4d6a-b2c5-c253d18c0cf6',key:'SEMEL_MOSAD',name:['SHEM_MOSAD'],city:['ISV_SHEM_ISHUV','SHEM_RASHUT'],type:['TEUR_TAT_SUG_MISGERET'],state:['TEUR_MAMAD']}
+  school:{id:'2055063b-93e8-4d6a-b2c5-c253d18c0cf6',key:'SEMEL_MOSAD',name:['SHEM_MOSAD'],city:['ISV_SHEM_ISHUV','SHEM_RASHUT'],type:['TEUR_TAT_SUG_MISGERET'],stage:['TEUR_SHLAV_HINUH'],special:['TEUR_SUG_CHINUCH'],state:['TEUR_MAMAD']}
 };
 const pick=(r,names)=>{for(const n of names||[])if(r[n]!==undefined&&r[n]!==null&&!/^\s*(NULL)?\s*$/.test(r[n]))return tidy(r[n]);return ''};
 /* The registry writes ~ instead of quotation marks: בע~מ */
@@ -32,7 +32,7 @@ async function find(kind,nos){
   for(let i=0;i<todo.length;i+=BATCH){const part=todo.slice(i,i+BATCH);
     try{const rows=await ask(kind,part);
       for(const n of part){const r=rows.find(x=>Number(x[s.key])===Number(n)),name=r&&pick(r,s.name);
-        const v=name?{status:'found',name,city:pick(r,s.city),type:pick(r,s.type),state:pick(r,s.state)}:{status:'none'};
+        const v=name?{status:'found',name,city:pick(r,s.city),type:pick(r,s.type),...(s.stage?{stage:pick(r,s.stage),special:pick(r,s.special)}:{}),state:pick(r,s.state)}:{status:'none'};
         cache.set(kind+n,v);out.set(n,v)}}
     catch(e){for(const n of part)out.set(n,{status:'error'})}}
   return out}
@@ -64,5 +64,9 @@ function branches(){return list||(list=(async()=>{
     if(!at.size)throw new Error('registry answer');
     return {banks,at}}
   finally{clearTimeout(t)}})().catch(e=>{list=null;throw e}))}
-window.MosditRegistry=Object.freeze({owners,schools:nos=>find('school',nos),branches});
+/* The kinds of the calendar (TYPES in info.js) that a school of the registry belongs to. A school of special education has its stages
+   too, because dates of the stage apply to it. Nothing that is recognized: an empty list, and the user chooses.
+   Checked 28.12.2026 on all 34,898 rows: type, stage and special have a fixed list of values. */
+const kinds=v=>!v||v.status!=='found'?[]:[['maon',/^מעון יום/.test(v.type)],['gan',/^גן ילדים/.test(v.stage)||/^אשכול גנים/.test(v.type)],['yesodi',/יסודי/.test(v.stage)],['high',/חט"ב|עליונה/.test(v.stage)],['special',v.special==='מיוחד']].filter(k=>k[1]).map(k=>k[0]);
+window.MosditRegistry=Object.freeze({owners,schools:nos=>find('school',nos),kinds,branches});
 })();

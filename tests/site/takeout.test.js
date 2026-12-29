@@ -34,7 +34,7 @@ test('a calculator: Word, Excel and a page hold what was typed and the result, w
   const p = await open('vat'); await p.fill('#va', '1000').catch(async () => p.locator('#main input').first().fill('1000')); await p.waitForFunction(() => /1,180/.test(document.querySelector('#main .big').textContent));
   const seen = clean(await p.locator('#main .big').first().textContent()).trim(), what = [];
   for (const kind of ['docx', 'xlsx', 'html']) {
-    const f = await out(p, kind); assert.match(f.name, new RegExp(`^אחוזים ומע״מ .*\\.${kind}$`)); assert.equal(f.marks.length, 1, kind + ' has the hidden number');
+    const f = await out(p, kind); assert.match(f.name, new RegExp(`^אחוזים[ _]ומע״מ[ _].*\\.${kind}$`)); assert.equal(f.marks.length, 1, kind + ' has the hidden number');
     assert.match(clean(f.text), new RegExp('הופק ממוסדית.*' + f.marks[0])); assert.doesNotMatch(f.text, /שמורים בנושא/);
     if (kind === 'xlsx') { const r = f.sheets[0].rows.find(x => /סכום כולל/.test(x[0])); assert.equal(Number(r[1]), 1180, 'a number, not text: ' + r); } else assert.ok(clean(f.text).includes(seen), kind);
     if (kind === 'html') { assert.doesNotMatch(f.raw, /<script|https?:|src=/); assert.match(f.raw, /dir="rtl"/); assert.match(f.raw, /default-src 'none'/); }

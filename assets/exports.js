@@ -37,7 +37,6 @@ const comma=v=>{const s=String(v??'').replace(/[₪%\s\u200e\u200f\u202a-\u202e\
 /* What a person typed, as signed(). Agorot are typed with a point only (decided 28.12.2026): 1234,50 is not a number here, and validate.js says so
    next to the field. It is never changed to 1234.50, and never read as 123450 */
 const typed=v=>comma(v)?'NaN':signed(v);
-
 /* true: a whole amount whose agorot come after a comma, as 1234,50 or (1.234,50). A list such as 1,2 is not one */
 const point=v=>!thousands(v)&&/^[()]?-?\d[\d.,]*,\d\d-?[()]?$/.test(signed(String(v??'').replace(/,/g,'~')).replace(/~/g,','));
 /* the one sentence for a file that has such amounts. n: how many */

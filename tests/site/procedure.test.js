@@ -114,3 +114,16 @@ test('nothing was published: the page says so', async () => {
   await S.server.root.query("update public.site_content set visible=false where key='info:x-steps'"); const c = await S.context(), p = await S.signIn(c, user);
   await S.show(p, 'procedure'); assert.match(await text(p), /עוד אין כאן תהליכים/); S.clean(); await c.close(); await S.server.root.query("update public.site_content set visible=true where key='info:x-steps'");
 });
+
+test('a date of day-care centres is shown only to who marked that kind, in the calendar, the search and the home screen', async () => {
+  const at = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);   // the nearest one, whenever this runs
+  await put('date:x-daycare', 'date', { title: 'מועד של מעונות', from: at(1), types: ['maon'] }); await put('date:x-both', 'date', { title: 'מועד משותף', from: at(5), types: ['maon', 'gan'] });
+  const c = await S.context(), p = await S.signIn(c, single), n = t => p.getByText(t, { exact: true }).count(), pick = async (k, on) => { await p.locator(`[data-cp="types"][value="${k}"]`).setChecked(on); await S.settle(p); };
+  const found = () => p.evaluate(() => MosditInfo.search()[0].entries.filter(x => x.title === 'מועד של מעונות').length), due = () => p.evaluate(async () => +((await MosditInfo.nearest()).next.title === 'מועד של מעונות')), all = async () => [await n('מועד של מעונות'), await found(), await due()];
+  await S.show(p, 'calendar'); assert.deepEqual(await all(), [0, 0, 0]); assert.equal(await n('מועד משותף'), 1); assert.match(await text(p), /חוץ ממועדים של מעונות יום/);
+  await p.locator('[data-cp="roles"]').first().setChecked(true); await S.settle(p); assert.deepEqual(await all(), [0, 0, 0]); await p.locator('[data-cp="roles"]').first().setChecked(false); await S.settle(p);
+  await pick('gan', true); assert.deepEqual(await all(), [0, 0, 0]); assert.equal(await n('מועד משותף'), 1);
+  await pick('maon', true); assert.deepEqual(await all(), [1, 1, 1]);
+  await pick('maon', false); await pick('gan', false); assert.deepEqual(await all(), [0, 0, 0]); S.clean(); await c.close();
+  const k = await S.context(), q = await S.signIn(k, Object.assign(await S.server.addUser({ role: 'admin' }), { admin: true })); await S.show(q, 'calendar'); assert.equal(await q.getByText('מועד של מעונות', { exact: true }).count(), 1); S.clean(); await k.close();   // who edits it sees it
+});

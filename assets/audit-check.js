@@ -35,15 +35,17 @@ function validUntil(text){const out=[];
   String(text).split('\n').forEach((l,i,a)=>{if(!/תוקף|תקף|עד ליום|עד יום|עד לתאריך/.test(l))return;
     for(const m of (l+' '+(a[i+1]||'')).matchAll(/(?<!\d)(\d{1,2})[./](\d{1,2})[./](20\d\d)(?!\d)/g)){const d=+m[1],mo=+m[2];if(d>=1&&d<=31&&mo>=1&&mo<=12)out.push(`${m[3]}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`)}});
   return out.sort().pop()||''}
-/* a list of people, whatever document the file was taken for: three different valid id numbers, apart from the ownership's own */
+/* a list of people, whatever document the file was taken for: three different valid id numbers, apart from the ownership's own.
+   Excel drops the zero at the beginning of an id number, so in a table a whole number of eight digits is tried with it too */
 const people=(f,no)=>{const own=String(no||'').replace(/\D/g,''),s=new Set();
-  for(const m of String(f.text).matchAll(/(?<!\d)\d{8}-?\d(?!\d)/g)){const v=m[0].replace('-','');if(v!==own&&window.MosditValidate.check('id',v).ok&&s.add(v).size>2)return true}return false};
+  for(const m of String(f.text).matchAll(/(?<!\d)\d{8}-?\d(?!\d)/g)){const v=m[0].replace('-','');if(v!==own&&window.MosditValidate.check('id',v).ok&&s.add(v).size>2)return true}
+  if(f.fmt==='xlsx')for(const m of String(f.text).matchAll(/(?<![\d.,])\d{8}(?![\d.,]|-\d)/g)){const v='0'+m[0];if(window.MosditValidate.check('id',v).ok&&s.add(v).size>2)return true}return false};
 /* issues of one file by itself. no: number of the ownership */
 function checkFile(id,f,name,no){
   const d=A.DOCS[id],out=[];if(f.error){out.push(bad(f.error));return out}
   if(f.big){out.push(warn('הקובץ גדול מ-20 MB ולא נקרא. צריך לבדוק אותו ידנית.'));return out}
-  if(f.fmt==='other')out.push(bad('סוג הקובץ לא מתאים. צריך PDF'+(d.both||d.aux?' או Excel.':'.')));
-  if(f.fmt==='word')out.push(bad('קובץ Word אינו מסמך חתום. מדפיסים, חותמים וסורקים ל-PDF.'));
+  if(f.fmt==='other')out.push(bad('סוג הקובץ לא מתאים. צריך '+(d.excel?'Excel.':d.both||d.aux?'PDF או Excel.':'PDF.')));
+  if(f.fmt==='word'&&!d.excel)out.push(bad('קובץ Word אינו מסמך חתום. מדפיסים, חותמים וסורקים ל-PDF.'));
   if(f.fmt==='img')out.push(warn('תמונה ולא PDF. התוכן לא נבדק.'));
   if(f.fmt==='pdf'&&d.aux&&!d.pdf)out.push(bad('לחישוב צריך את הדוח באקסל או CSV. מ-PDF לא קוראים את הטבלה.'));
   if(f.fmt==='pdf'&&f.blank)out.push(warn(f.text?`${f.blank===1?'עמוד אחד סרוק':f.blank+' עמודים סרוקים'} והתוכן שלהם לא נבדק.`:'הקובץ סרוק ולכן התוכן שלו לא נבדק. צריך לעבור עליו בעין.'));
@@ -51,6 +53,7 @@ function checkFile(id,f,name,no){
     if(n&&!d.aux&&f.fmt==='pdf'&&!digits.includes(n)&&!f.blank)out.push(warn('מספר הבעלות לא נמצא במסמך. לוודא שהוא שייך לגוף הזה.'));
     if((f.text.match(/X{3,}|X12345X/g)||[]).length>=3)out.push(bad('נראה שזה טופס הדוגמה, ולא מולאו בו נתונים.'));
     else if((f.text.match(/_{4,}/g)||[]).length>=6)out.push(warn('נשארו במסמך שורות ריקות למילוי.'));
+    if(id==='f126x'&&f.fmt==='xlsx'&&!A.LEAVE.test(flat(f.text)))out.push(warn('לא נמצא בקובץ פירוט של חל״ת. לוודא שזה הקובץ הנכון.'));
     if(d.years&&d.years.length===1&&!A.years(f.text).includes(d.years[0]))out.push(warn(`השנה ${d.years[0]} לא מופיעה במסמך.`));
   }
   return out}
@@ -221,11 +224,11 @@ function balance(d){const T=window.TrialBalance,S=k=>sum(d.accounts.flatMap(a=>a
 /* c: {type, kind, docs:{id:{files:[{fmt, issues, years, name?}], calc, exp, signed, seen, na}}} */
 const STATE={ok:['תקין','on'],check:['לבדיקה','st-pending'],bad:['לא תקין','st-blocked'],missing:['חסר','st-blocked'],na:['לא נדרש','']};
 function state(id,c,today){const d=A.DOCS[id],r=(c.docs||{})[id]||{},fs=r.files||[],t=A.TYPES[c.type],why=[],ask=[];
-  if(r.na||d.only&&!d.only.includes(c.kind))return {id,s:'na',why:r.na?['סומן שלא נדרש. לוודא שמוגשת הצהרה במקום המסמך.']:['לא נדרש לסוג ההתאגדות הזה.'],ask};
-  if(!fs.length)return {id,s:'missing',why,ask};
+  if(r.na&&!(t.held&&t.held.includes(id))||d.only&&!d.only.includes(c.kind))return {id,s:'na',why:r.na?['סומן שלא נדרש. לוודא שמוגשת הצהרה במקום המסמך.']:['לא נדרש לסוג ההתאגדות הזה.'],ask};
+  if(!fs.length)return t.held&&t.held.includes(id)?{id,s:'na',why:['מגישים רק אם חל שינוי.'],ask}:{id,s:'missing',why,ask};
   const all=fs.flatMap(f=>f.issues||[]).concat(r.calc||[]);
   all.forEach(i=>{const L=i.l==='bad'?why:ask;if(!L.includes(i.t))L.push(i.t)});
-  if(d.both&&!fs.some(f=>f.fmt==='xlsx'))why.push('חסרה גרסת Excel.');
+  if((d.both||d.excel)&&!fs.some(f=>f.fmt==='xlsx'))why.push('חסרה גרסת Excel.');
   if((d.both||d.sign)&&!fs.some(f=>f.fmt==='pdf'||f.fmt==='img')&&!fs.some(f=>f.fmt==='word'))why.push('חסרה גרסת PDF חתומה.');
   if(d.years&&d.years.length>1){const got=new Set(fs.flatMap(f=>f.years||[])),no=d.years.filter(y=>!got.has(y));if(got.size&&no.length)ask.push(`לא נמצאה התייחסות לשנת ${no.join(', ')}.`)}
   if(d.exp){if(!r.exp)ask.push('לא הוזן תאריך תוקף.');else if(r.exp<today)why.push('פג תוקף.');else if(t.due&&today<=t.due&&r.exp<t.due)ask.push('התוקף מסתיים לפני המועד האחרון להגשה.')}
@@ -233,7 +236,7 @@ function state(id,c,today){const d=A.DOCS[id],r=(c.docs||{})[id]||{},fs=r.files|
   const must=d.exp&&!r.exp,sign=d.sign&&!r.signed;if(sign)ask.push('לאשר שהחתימות קיימות.');
   /* notes: something to look at that the user can confirm */
   return {id,s:why.length?'bad':must||sign||ask.length&&!r.seen?'check':'ok',why,ask,notes:ask.length-(must?1:0)-(sign?1:0)>0}}
-function evaluate(c,today){const t=A.TYPES[c.type],rows=t.docs.map((id,i)=>({...state(id,c,today),no:i+1})),opt=t.opt.map(id=>state(id,c,today)),n=k=>rows.filter(r=>r.s===k).length,need=rows.length-n('na');
+function evaluate(c,today){const t=A.TYPES[c.type],rows=t.docs.map(id=>({...state(id,c,today),no:A.no(t,id)})),opt=t.opt.map(id=>({...state(id,c,today),no:A.no(t,id)})),n=k=>rows.filter(r=>r.s===k).length,need=rows.length-n('na');
   return {rows,opt,need,ok:n('ok'),bad:n('bad'),check:n('check'),missing:n('missing'),na:n('na'),found:need-n('missing'),score:need?Math.floor(n('ok')/need*100):0}}
 window.MosditAuditCheck={FMT,STATE,read,format,checkFile,people,covers,validUntil,staffList,costReport,form126,fundsReport,cross,balance,state,evaluate,period,misplaced};
 })();

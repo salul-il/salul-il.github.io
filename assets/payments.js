@@ -205,7 +205,7 @@ function payments(m,t,H){
     $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=MosditExport.typed($('#pa').value),ref=$('#pr').value.trim();const bad=(x,f)=>{toast(x);$(f).focus()};if(!sid)return bad('קודם מוסיפים כרטיס','#ps');if(Number.isNaN(agorot(amount)))return bad('סכום לא תקין','#pa');if(ref&&!/^\d+$/.test(ref))return bad('אסמכתה: ספרות בלבד','#pr');
       P.pays.push({key:uid(),sid,month:P.month,amount,ref,on:true,filed:''});touch();go('pay')};
     $('#pc').onclick=()=>{for(const p of prev)P.pays.push(MosditSuppliersBank.unlink({...p,key:uid(),month:P.month,ref:'',filed:'',req:''}));touch();go('pay')};
-    b.oninput=e=>{const k=e.target.dataset.pf;if(!k)return;const p=P.pays.find(x=>x.key===e.target.closest('tr').dataset.pk);p[k]=k==='on'?e.target.checked:e.target.value.trim();touch();upd()};
+    b.oninput=e=>{const k=e.target.dataset.pf;if(!k)return;const p=P.pays.find(x=>x.key===e.target.closest('tr').dataset.pk);p[k]=k==='on'?e.target.checked:k==='amount'&&!Number.isNaN(agorot(e.target.value))?MosditExport.signed(e.target.value):e.target.value.trim();touch();upd()};
     b.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{P.pays=P.pays.filter(p=>p.key!==x.dataset.px);touch();go('pay')});
     upd();if(rows.length)places(upd)}
   /* errors keep a payment out of the file; warnings are only shown */

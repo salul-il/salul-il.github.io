@@ -51,9 +51,12 @@ function check(r,m,pay,today,money){
     else if(left<0)add('wait',`הסכום שנקלט ושחזר גדול מההפקדה ב-${money(-left)}`)}
   const state=['late','fix','wait'].find(k=>out.some(x=>x[0]===k))||'ok';if(state==='ok')out.unshift(['ok',dep?'נקלט במלואו':'אין סכום להפקדה']);
   return {dl,state,list:out,miss,open:ret}}
-/* What the contribution rates give for the wage of the month. The rates are only in contrib.js. Null without a wage or a kind */
+/* What the contribution rates give for the wage of the month. The rates are only in contrib.js. low: a teacher may choose a lower deduction, and that is
+   the rule when nothing was chosen, so the sum of many teachers is between the two. Null without a wage or a kind */
 function expected(f,r){const C=MosditContrib,p=C.PENSION[f.rate],s=C.STUDY[f.rate2],w=r&&r.base;if(!w||!(f.kind==='study'?s:p))return null;
-  const L=f.kind==='study'?[s.edu,s.redu]:[p.pen,p.rpen,p.sev],pct=L.reduce((a,b)=>a+b,0);return {pct,ag:Math.round(w*pct/100),x:f.kind==='study'?s:p}}
+  const L=f.kind==='study'?[s.edu,s.redu]:[p.pen,p.rpen,p.sev],pct=L.reduce((a,b)=>a+b,0),ag=x=>Math.round(w*x/100),
+    less=f.kind!=='study'&&f.rate==='teach'?pct-p.pen+C.rates('teach').pen:pct;
+  return {pct,ag:ag(pct),low:{pct:less,ag:ag(less)},x:f.kind==='study'?s:p}}
 
 /* ---------- funds ---------- */
 const bodyKey=f=>f.inst?'i'+f.inst:f.amuta?'a'+f.amuta:'';
@@ -138,7 +141,7 @@ async function funds(m,t,H){
       <div id="fin"><div class="fl">${I('rep','סכום שדווח (₪)')}${T('repD','תאריך הדיווח')}</div><div class="fl">${I('dep','סכום שהופקד (₪)')}${T('depD','תאריך ההפקדה')}</div><div class="fl">${I('acc','סכום שהקופה קלטה (₪)')}${T('accD','תאריך התשובה של הקופה')}</div>
       <div class="fl">${I('ret','סכום שחזר לתיקון (₪)')}<label class="f">כמה עובדים<input data-r="cnt" type="number" min="1" max="9999" value="${r.cnt||''}"></label></div><div class="fl"><label class="f">סיבה<select data-r="why"><option value="">לא נבחרה</option>${Object.entries(WHY).map(([k,n])=>`<option value="${k}" ${k===r.why?'selected':''}>${n}</option>`).join('')}</select></label>${T('fixD','תוקן בתאריך')}</div>
       <div class="fl">${I('base','סך השכר הקובע של העובדים בקופה (₪, לא חובה)')}<label class="f">מועד אחרון אחר (לא חובה)<input data-r="dl" type="date" value="${esc(r.dl||'')}"></label></div></div>
-      ${e?`<p class="note">לפי שיעור כולל של ${H.nf.format(e.pct)}% (${esc(e.x.name)}), הסכום הצפוי הוא ${money(e.ag)}.${r.rep!=null&&e.ag!==r.rep?` דווח ${money(Math.abs(e.ag-r.rep))} ${r.rep<e.ag?'פחות':'יותר'}.`:''} זו בדיקת סבירות בלבד: ניכוי בשיעור אחר, תקרה או פיצויים בקופה אחרת משנים את הסכום. ${esc(e.x.note||'')} ${esc(MosditContrib.sevNote(e.x))} מקור: ${e.x.src.map(MosditContrib.cite).join(', ')}.</p>`:`<p class="note">${(f.kind==='study'?f.rate2:f.rate)?'כשממלאים את השכר הקובע, מוצג גם הסכום הצפוי לפי שיעורי ההפרשות.':'כדי לראות גם סכום צפוי, בוחרים לקופה סוג תנאים בלשונית „הקופות”, וממלאים את השכר הקובע.'}</p>`}
+      ${e?`<p class="note">לפי שיעור כולל של ${e.low.pct<e.pct?H.nf.format(e.low.pct)+'% עד ':''}${H.nf.format(e.pct)}% (${esc(e.x.name)}), הסכום הצפוי הוא ${e.low.pct<e.pct?money(e.low.ag)+' עד ':''}${money(e.ag)}.${r.rep!=null&&r.rep<e.low.ag?` דווח ${money(e.low.ag-r.rep)} פחות.`:''}${r.rep>e.ag?` דווח ${money(r.rep-e.ag)} יותר.`:''} זו בדיקת סבירות בלבד: ניכוי בשיעור אחר, תקרה או פיצויים בקופה אחרת משנים את הסכום. ${esc(e.x.note||'')} ${esc(MosditContrib.sevNote(e.x))} מקור: ${e.x.src.map(MosditContrib.cite).join(', ')}.</p>`:`<p class="note">${(f.kind==='study'?f.rate2:f.rate)?'כשממלאים את השכר הקובע, מוצג גם הסכום הצפוי לפי שיעורי ההפרשות.':'כדי לראות גם סכום צפוי, בוחרים לקופה סוג תנאים בלשונית „הקופות”, וממלאים את השכר הקובע.'}</p>`}
       <p class="note">המועד האחרון: ${dt(c.dl)}. אחרי שהקופה קלטה גם את מה שתוקן, מעדכנים את הסכום שנקלט.</p>
       <div class="row"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="fcl">סגירה</button>${c.state!=='ok'&&c.state!=='none'&&c.dl>=today?MosditReminders.button({id:'fund-'+f.id+'-'+mo,title:'מועד אחרון להפקדה: '+f.name,from:c.dl,note:'משכורת '+monthName(mo)}):''}</div><p id="fem" role="alert"></p></form>`;
     const off=()=>{$('#fin').hidden=$('#fsk').checked};$('#fsk').onchange=off;off();
