@@ -1,10 +1,10 @@
-/* node run.mjs --pages <dir>   read saved pages (Default.html, Chozer-141.html, Horaa-610.html...)
-   node run.mjs --live          read the ministry's site. Only after what README.md lists is done.
+/* node run.mjs --pages <dir>   read saved pages (Default.html, Chozer-141.html, Horaa-610.html, and Baaluyot.html for the list for owners)
+   node run.mjs --live          read the ministry's sites. Only after what README.md lists is done.
    Prints the proposal. --save also writes known.json, after a person has read the proposal. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, proposal } from './watch.mjs';
+import { check, proposal, OWNERS } from './watch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '../..'), args = process.argv.slice(2);
 const dir = args.includes('--pages') ? args[args.indexOf('--pages') + 1] : '', live = args.includes('--live');
@@ -22,7 +22,7 @@ async function fromSite(url) {
     return Buffer.concat(parts).toString('utf8');
   } finally { last = Date.now() }
 }
-const fromFolder = async url => { const m = /(\w+)\.aspx(?:\?siduri=(\d+))?$/.exec(url), f = m[1] + (m[2] ? '-' + m[2] : '') + '.html';
+const fromFolder = async url => { const m = url === OWNERS ? ['', 'Baaluyot'] : /(\w+)\.aspx(?:\?siduri=(\d+))?$/.exec(url), f = m[1] + (m[2] ? '-' + m[2] : '') + '.html';
   if (!fs.existsSync(path.join(dir, f))) throw new Error('אין דף שמור ' + f);
   return fs.readFileSync(path.join(dir, f), 'utf8') };
 

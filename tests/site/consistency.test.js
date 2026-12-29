@@ -237,7 +237,7 @@ test('a paid expense enters the yearly budget once, with one sum on every screen
   /* maintenance: 30,500.35 + 640.30 = 31,140.65 of 30,000. All: 59,701.40 + 640.30, and 480,578.60 - 640.30 are left */
   await body('i:' + CA); await S.show(p, 'orgbudget'); await p.waitForSelector('[data-pr]'); await has('#opd', '₪640.30'); assert.doesNotMatch(await text('#opd'), /800\.10|1,200\.40/);
   await p.selectOption('[data-pt]', 'p.2'); await p.check('[data-pc]'); await p.click('[data-pb]'); await has('#ol', '₪479,938.30'); assert.equal(await text('[data-p="2.actual"]'), '₪31,140.65'); await p.waitForTimeout(500);
-  await report(); assert.deepEqual((await row('#mr table', 'אחזקה')).slice(1, 5), ['₪30,000.00', '₪31,140.65', '₪0.00', '₪-1,140.65']);
+  await report(); assert.deepEqual((await row('#mr table', 'אחזקה')).slice(1, 5), ['₪30,000.00', '₪31,140.65', '₪0.00', '-₪1,140.65']);
   assert.deepEqual((await row('#mr table', 'סה״כ')).slice(1, 5), ['₪550,000.00', '₪60,341.70', '₪9,720.00', '₪479,938.30']); assert.deepEqual((await row('#mr table', 'הוצאות ששולמו בנובמבר 2026')).slice(1), ['1', '₪640.30']);
   await S.show(p, 'institution'); await p.click('[data-it=bud]'); await has('#ib', '₪479,938.30', '₪60,341.70'); await body('');
   await report(); assert.equal((await row('#mr table', A))[4], '₪479,938.30'); assert.equal((await row('#mr table', B))[4], '₪100,000.00');

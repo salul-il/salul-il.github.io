@@ -9,7 +9,7 @@
 const APP='mosdit-students';
 /* the school year chosen in the top bar, when it is one of the years this screen offers */
 const startYear=()=>{const n=MosditCohort.schoolYear(new Date()),w=MosditScope.schoolYear();return w&&Math.abs(w-n)<=2?w:n};
-const fresh=()=>({list:[],theirs:[],theirName:'',sacal:[],month:'',day:5,level:'',man:{},done:new Set(),year:startYear(),draft:false,next:null,dirty:false,imp:null,need:MosditStudentCard.cleanNeed(),tab:'list'});
+const fresh=()=>({list:[],theirs:[],theirName:'',sacal:[],sinst:'',month:'',day:5,level:'',man:{},done:new Set(),year:startYear(),draft:false,next:null,dirty:false,imp:null,need:MosditStudentCard.cleanNeed(),tab:'list'});
 const OWN={S:null};   // the list of this screen. The shared list of an institution has one of its own (org-school.js)
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -228,11 +228,15 @@ function board(m,t,H,X){
   const cards=b=>MosditStudentCard.tab(b,{S,H,today:iso(new Date()),label,inOn,touch,redraw:()=>go('cards')});
   const office=b=>MosditOffice.pupils(b,{S,H,today:iso(new Date()),label,inOn,redraw:()=>go('office')});
 
-  function fund(b){const $=s=>b.querySelector(s),file=S.sacal.length>0,months=[...new Set(S.sacal.map(r=>r.m))].sort((x,y)=>x.slice(3)+x.slice(0,2)<y.slice(3)+y.slice(0,2)?-1:1);
+  function fund(b){const $=s=>b.querySelector(s),file=S.sacal.length>0,insts=[...new Map(S.sacal.map(r=>[r.inst,r.iname])).entries()];
+    /* a file of an owner has several institutions, and the list of pupils is of one */
+    if(!insts.some(([i])=>i===S.sinst))S.sinst=(insts.find(([i])=>i&&i===(S.inst||MosditScope.inst()))||insts[0]||[''])[0];
+    const mine=S.sacal.filter(r=>r.inst===S.sinst),months=[...new Set(mine.map(r=>r.m))].sort((x,y)=>x.slice(3)+x.slice(0,2)<y.slice(3)+y.slice(0,2)?-1:1);
     if(file&&!months.includes(S.month))S.month=months[months.length-1];if(!/^\d{2}\/\d{4}$/.test(S.month)){const d=iso(new Date());S.month=d.slice(5,7)+'/'+d.slice(0,4)}
-    const rowsOf=mo=>S.sacal.filter(r=>r.m===mo),lv=S.level||autoLevel(S.list,rowsOf(S.month)),D=gaps(S.list,rowsOf(S.month),dayOf(S.month,S.day),lv,S.man);
+    const rowsOf=mo=>mine.filter(r=>r.m===mo),lv=S.level||autoLevel(S.list,rowsOf(S.month)),D=gaps(S.list,rowsOf(S.month),dayOf(S.month,S.day),lv,S.man);
     b.innerHTML=`<div class="calc"><div class="panel"><div class="fl"><label class="f">קובץ SACAL (שכר לימוד) ממשרד החינוך<input id="gf" type="file" accept=".csv,.xlsx,.xls,text/csv"></label>
        <label class="f">חודש${file?`<select id="gm">${months.map(x=>`<option ${x===S.month?'selected':''}>${esc(x)}</option>`).join('')}</select>`:`<input id="gm" type="month" placeholder="למשל 09/2026" value="${S.month.slice(3)+'-'+S.month.slice(0,2)}">`}</label>
+       ${insts.length>1?`<label class="f">מוסד<select id="gi">${insts.map(([i,n])=>`<option value="${esc(i)}" ${i===S.sinst?'selected':''}>${esc((n+' '+i).trim())}</option>`).join('')}</select></label>`:''}
        <label class="f">המצבת לפי היום בחודש<input id="gd" type="number" min="1" max="31" value="${S.day}"></label>
        <label class="f">השוואה לפי<select id="gl">${LEVELS.map(([k,n])=>`<option value="${k}" ${k===lv?'selected':''}>${n}</option>`).join('')}</select></label></div>
        <p class="note" role="status">${file?'מספר התלמידים והסכום לתלמיד נלקחו מהקובץ.':'בלי קובץ אפשר להקליד בטבלה כמה תלמידים המשרד מתקצב בכל כיתה, ומה הסכום החודשי לתלמיד. מוסד שלא מקבל קובץ SACAL ימלא כך.'} הקבצים נקראים בדפדפן בלבד.</p>
@@ -245,7 +249,8 @@ function board(m,t,H,X){
      <div class="sec" id="gw"></div>`;
     const day=dayOf(S.month,S.day),C=check(S.list,S.year),W=S.list.filter(s=>inOn(s,day)&&(C[s.key].errors.length||C[s.key].warns.length));
     $('#gw').innerHTML=S.list.length?`<h2>תלמידים שכדאי לבדוק קודם <small class="note">${nf0.format(W.length)}</small></h2><p class="note">לפי אתר משרד החינוך (נקרא ב-24.12.2026): בחטיבה העליונה, על תלמיד ששובץ לשכבה שלא מתאימה לגילו המוסד לא מתוקצב עד שהחריגה מאושרת. תלמיד כפול או בלי מספר זהות הוא שגיאה קריטית במצבת.</p>${W.length?`<div class="scroll"><table><thead><tr><th>שם</th><th>כיתה</th><th>מה לבדוק</th></tr></thead>${MosditExport.cut('tbody',W,SHOW,s=>`<tr><td>${esc(s.name||s.id)}</td><td>${esc(label(s.g,s.p)||s.raw)}</td><td>${notes(C[s.key])}</td></tr>`)}</table></div>${W.length>SHOW?`<p class="note" data-short>מוצגים ${SHOW}. את כולם אפשר לראות במצבת, בסינון „רק מי שיש אצלו מה לתקן או לבדוק”.</p>`:''}`:'<div class="empty">לא נמצאה בעיה ברישום.</div>'}`:'';
-    $('#gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const R=sacalRows(await readFile(f)).filter(r=>/^\d{2}\/\d{4}$/.test(r.m)&&r.cls);if(!b.isConnected)return;if(!R.length||!R.some(r=>r.st>0))return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד');S.sacal=R;S.month='';S.level='';S.man={};toast('הקובץ נטען');go('fund')}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
+    $('#gf').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const R=sacalRows(await readFile(f)).filter(r=>/^\d{2}\/\d{4}$/.test(r.m)&&r.cls);if(!b.isConnected)return;if(!R.length||!R.some(r=>r.st>0))return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד');S.sacal=R;S.sinst='';S.month='';S.level='';S.man={};toast('הקובץ נטען');go('fund')}catch(er){toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
+    if($('#gi'))$('#gi').onchange=e=>{S.sinst=e.target.value;S.level='';S.man={};go('fund')};
     $('#gm').onchange=e=>{const v=e.target.value;if(file)S.month=v;else if(/^\d{4}-\d{2}$/.test(v))S.month=v.slice(5)+'/'+v.slice(0,4);go('fund')};
     $('#gd').onchange=e=>{S.day=Math.min(31,Math.max(1,Math.round(num(e.target.value))||1));go('fund')};
     $('#gl').onchange=e=>{S.level=e.target.value;S.man={};go('fund')};

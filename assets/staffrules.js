@@ -7,6 +7,7 @@ const SRC={
   sheet:{t:'הגיליון „תכנון פרופיל”, לשונית מקרא',d:'06.2026'},
   promo:{t:'משרד החינוך, דרגת אופק חדש',u:'https://poh.education.gov.il/administrative/salary-agreements/new-ofek/new-ofek-degree/',d:'נבדק 24.12.2026'},
   ofek:{t:'משרד החינוך, הצטרפות לאופק חדש',u:'https://poh.education.gov.il/administrative/salary-agreements/new-ofek/joining-ofek-hadash/',d:'נבדק 24.12.2026'},
+  conv:{t:'משרד החינוך, חוזר המרות לאופק חדש תשפ״ד',u:'https://meyda.education.gov.il/files/Sherut/xozerhamarotofektashpad.pdf',d:'18.07.2023, נבדק 25.12.2026'},
   oz:{t:'משרד החינוך, רפורמת עוז לתמורה',u:'https://poh.education.gov.il/administrative/salary-agreements/oz-letmura/oz-litmura-reform/',d:'נבדק 24.12.2026'},
   scope:{t:'משרד החינוך, נוהל חריגות העסקה תשפ״ז',u:'https://meyda.education.gov.il/files/PortalOvdeyHoraa/POH/deviation-employment-tashpaz.pdf',d:'24.05.2026'},
   oztab:{t:'משרד החינוך, נספח א׳ להסכם 23.9.2024',u:'https://meyda.education.gov.il/files/Sherut/table-a.pdf',d:'נבדק 24.12.2026'},

@@ -26,6 +26,11 @@ let last=null,key='',touch=0,typed=0;
 const mark=e=>{const m=main();if(!m||!m.contains(e)||e===m){last=null;return}
   last={e,m,id:e.id,kind:kind(e),vals:vals(e),name:e.getAttribute('aria-label')||'',n:[...m.querySelectorAll(e.tagName)].filter(x=>kind(x)===kind(e)).indexOf(e),at:reach(m).indexOf(e)}};
 document.addEventListener('focusin',e=>{if(!e.target.closest('.ask'))mark(e.target)});
+/* a field of a wide table that got the focus comes out from behind the column of actions, which stays at the side. Not for a list opened with the mouse: moving it would close it.
+   With focus and not focusin: Safari does not send focusin for a date. */
+document.addEventListener('focus',e=>{const f=e.target,c=f.closest&&f.closest('td'),l=c&&c.parentNode.lastElementChild,s=c&&c.closest('.scroll');
+  if(!s||l===c||!f.matches('input,select,textarea')||f.matches('select')&&touch>typed||getComputedStyle(l).position!=='sticky')return;
+  requestAnimationFrame(()=>{const by=l.getBoundingClientRect().right+4-f.getBoundingClientRect().left;if(by>0)s.scrollLeft-=by})},true);
 document.addEventListener('keydown',e=>{key=e.key==='Tab'?(e.shiftKey?'back':'on'):'';typed=Date.now()},true);
 document.addEventListener('pointerdown',()=>{touch=Date.now()},true);
 /* what had the focus when a key or the mouse was pressed. null after a scroll by hand: the window stays where it was put */

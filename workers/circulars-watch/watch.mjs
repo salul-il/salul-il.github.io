@@ -2,6 +2,8 @@
    a rate or the database. Not scheduled anywhere: README.md says what has to happen first.
    Four signs: a circular that was not seen, a correction on the notice board of the home page, a published item our calculators
    rely on that ended or was replaced, and one whose text changed without a new number.
+   A second list is read too: the circulars and procedures for the owners of schools ("חוזר לבעלויות"), which are not in the
+   Director General's site at all.
    A page that does not look as expected is an error, never "nothing new". */
 import { createHash } from 'node:crypto';
 
@@ -69,6 +71,32 @@ export function item(h) {
   };
 }
 
+/* The circulars for the owners of schools: one page with a link to a file for each, under a title of the year and a title of the kind.
+   Only titles and links are read, so a change of the page's look does no harm. A file is known by its address, in small letters,
+   because the page writes the same folder in both ways. The same file under two years is one file. */
+export const OWNERS = 'https://terms-service.education.gov.il/repeating-procedures-for-costs/';
+export function owners(h) {
+  const out = new Map(); let year = '', kind = '';
+  for (const m of h.replace(/<!--[\s\S]*?-->/g, ' ').matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>|<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (m[1]) { const t = text(m[2]), y = /^(?:שנת הלימודים )?(תש[א-ת"׳״']{1,4})$/.exec(t); if (y) { year = y[1]; kind = '' } else if (/^(חוזרים|נהלים)$/.test(t)) kind = t; continue }
+    let u; try { u = new URL(text(m[3] ?? m[4]).replace(/^ttps:/, 'https:'), OWNERS) } catch { continue }
+    if (!year || !/^https?:$/.test(u.protocol) || !/(^|\.)education\.gov\.il$/.test(u.hostname) || !/\.(pdf|docx?|xlsx?)$/i.test(u.pathname)) continue;
+    const key = (u.hostname + u.pathname).toLowerCase(), was = out.get(key), title = text(m[5]);
+    if (!was) out.set(key, { key, url: 'https://' + u.hostname + u.pathname, title, year, kind }); else if (!was.title) was.title = title;
+  }
+  const list = [...out.values()];
+  if (new Set(list.map(x => x.year)).size < 2 || !list.some(x => x.kind === 'חוזרים')) throw new Error('הרשימה לא נמצאה בדף');
+  return list;
+}
+/* known: {address: a short mark of its title}. The first time everything is recorded, and only the newest year is shown. */
+const sign = s => createHash('sha256').update(s).digest('hex').slice(0, 8);
+export function ownersNews(list, known) {
+  const had = Object.keys(known || {}), now = new Set(list.map(x => x.key)), gone = had.filter(k => !now.has(k)).length;
+  if (gone > had.length / 10) throw new Error(`${gone} מתוך ${had.length} הקבצים שכבר ראינו חסרים ברשימה. לבדוק שהדף נקרא במלואו.`);
+  const items = had.length ? list.filter(x => known[x.key] !== sign(x.title)).map(x => ({ ...x, state: known[x.key] ? 'renamed' : 'new' })) : list.filter(x => x.year === list[0].year).map(x => ({ ...x, state: 'first' }));
+  return { items: items.map(x => ({ ...x, hints: hints(x.title) })), next: Object.fromEntries(list.map(x => [x.key, sign(x.title)]).sort((a, b) => a[0] < b[0] ? -1 : 1)) };
+}
+
 /* which of our files rely on which item. files: {name: content}. The links in the code are the list, so there is no second list to keep. */
 export function used(files) {
   const out = {};
@@ -82,6 +110,7 @@ export const HINTS = [
   [/תשלומי ה?הורים|תשלומי הורים|מלגות|השאלת ספרי/, 'תשלומי הורים', ['assets/feecaps.js']],
   [/שכר לימוד|תקצוב|תקציב|שעות תקן/, 'תקציב ושכר לימוד', ['assets/validity.js']],
   [/עובדי הוראה|עובד הוראה|מורים|גננות|פרישה|גמול|היקף משרה|אופק חדש|עוז לתמורה/, 'כוח אדם', ['assets/staffrules.js']],
+  [/קרן ה?השתלמות|קרנות ה?השתלמות|קופות? גמל|הפרשות/, 'הפרשות', ['assets/contrib.js']],
   [/רישיון ל?מוסד|רישוי|חוק פיקוח/, 'רישוי', ['assets/licensing-docs.js']],
   [/חופשות|לוח ה?מועדים|לוח ה?זמנים|עדכון מועדים/, 'מועדים', ['assets/info.js']],
   [/אבטחת מידע|פרטיות|מאגרי מידע/, 'פרטיות', ['privacy.html']],
@@ -116,7 +145,10 @@ export async function check({ get, known, files, today }) {
   }
   for (const k of Object.keys(next.sources)) if (!uses[k]) delete next.sources[k];
   next.circulars.sort((a, b) => a - b);
-  return { ...out, next };
+  let more = { items: [], next: known.owners };   // not read: what was known stays, and it is offered next time
+  try { more = ownersNews(owners(await get(OWNERS)), known.owners) } catch (e) { errors.push('חוזרים ונהלים לבעלויות: ' + e.message) }
+  if (more.next) next.owners = more.next;
+  return { ...out, owners: more.items, next };
 }
 
 /* the proposal, in Hebrew. The words come from the ministry's pages, so they are written as plain text and every link is built here. */
@@ -138,6 +170,9 @@ export function proposal(r, today) {
     ...(i.files.length ? [`  - **מבטלת הוראה שהמערכת נשענת עליה.** לבדוק: ${i.files.join(', ')}.`] : []),
     i.hints.length ? `  - אולי נוגע ל: ${i.hints.map(x => `${x[1]} (${x[2].join(', ')})`).join('; ')}. לפי מילים בלבד.` : '  - לא נמצאה מילה שקשורה למחשבון. זה לא אומר שאין השפעה.'
   ]));
-  if (!r.errors.length && !r.circulars.length && !r.notices.length && !r.sources.length) L.push('לא נמצא חוזר חדש, תיקון, או שינוי במקור שהמערכת נשענת עליו.', '');
+  add('חוזרים ונהלים לבעלויות', r.owners.length ? [`הרשימה המלאה: ${OWNERS}`, ...(r.owners[0].state === 'first' ? ['', `קריאה ראשונה של הרשימה: כל הקבצים נרשמו, ומוצגים רק אלה של ${plain(r.owners[0].year)}. מכאן והלאה יוצג רק מה שנוסף או שונה.`] : []), '',
+    ...r.owners.flatMap(x => [`- [${plain(short(x.title) || 'קובץ בלי שם')}](${x.url.replace(/\(/g, '%28').replace(/\)/g, '%29')}) (${plain([x.kind, x.year].filter(Boolean).join(', '))})${x.state === 'renamed' ? ': **השם ברשימה השתנה**, אולי גם הקובץ.' : ''}`,
+      ...(x.hints.length ? [`  - אולי נוגע ל: ${x.hints.map(y => `${y[1]} (${y[2].join(', ')})`).join('; ')}. לפי מילים בשם בלבד.`] : [])])] : []);
+  if (!r.errors.length && !r.circulars.length && !r.notices.length && !r.sources.length && !r.owners.length) L.push('לא נמצא חוזר חדש, תיקון, או שינוי במקור שהמערכת נשענת עליו.', '');
   return L.join('\n');
 }

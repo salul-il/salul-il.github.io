@@ -1,6 +1,6 @@
 /* node test/test.mjs. Invented circulars in the structure of the ministry's pages. No request to any site. */
 import fs from 'node:fs';
-import { home, circular, item, used, check, proposal, address, text, HINTS, BASE } from '../watch.mjs';
+import { home, circular, item, used, check, proposal, address, text, owners, ownersNews, HINTS, BASE, OWNERS } from '../watch.mjs';
 let n = 0, bad = 0; const ok = (name, c, x) => { n++; if (!c) { bad++; console.log('FAIL', name, x === undefined ? '' : JSON.stringify(x)) } };
 const fails = async f => { try { await f(); return '' } catch (e) { return e.message } };
 
@@ -12,6 +12,11 @@ const page = ({ no = 900, title = 'הוראה לדוגמה', to = '', now = 0, b
  <h2 id="ctl00_Main_KoteretUC_Siduri"> הוראת קבע מס' 0${no} - החלפה</h2><span id="ctl00_Main_KoteretUC_lblTaarich"><strong>תאריך פרסום: </strong>1 בפברואר 2027 | <strong> הוראה תקפה מתאריך:</strong> 1.2.2027${to ? ` | <strong>תקף ההוראה עד לתאריך:</strong> ${to}` : ''}</span></div>
  <div id="ctl00_Main_KoteretUC_LoBetokef" class="LoBetokef">${now ? `<a href="horaa.aspx?siduri=${now}">מעבר</a>` : ''}</div><div id="divicons"></div></div>${to ? '<img id="ctl00_Main_notValidImg" />' : ''}
  <div id="divShinuyim">עודכנו התעריפים</div><div id="divHoraotKodmot" class="x"><ul>${old}</ul></div>${body}<div id="footer"></div>`;
+
+/* years: [[year, [[kind, [[title, address]...]]...]]...] */
+const F = 'https://meyda.education.gov.il/files/';
+const ownersPage = years => `<nav><a href="/">ראשי</a><a href="${F}menu.pdf">מפה</a></nav><h1>חוזרים ונהלים לבעלויות</h1>${years.map(([y, k]) => `<h2 class="acc"><span>${y}</span></h2>${k.map(([n, l]) => `<h3>${n}</h3><ul>${l.map(([t, u]) => `<li><a target="_blank" href="${u}"><span>${t}</span></a></li>`).join('')}</ul>`).join('')}`).join('')}<a href="https://x.example/a.pdf">זר</a><a href="javascript:void(0)">שיתוף</a>`;
+const Y7 = ['תשפ&quot;ז', [['חוזרים', [['חוזר לבעלויות תשפ&quot;ז/2: קרן השתלמות', F + 'Sherut/b.pdf'], ['חוזר לבעלויות תשפ&quot;ז/1', F + 'Sherut/a.pdf']]], ['נהלים', [['נוהל אישורי העסקה', F + 'CoachAdam/n.pdf']]]]], Y6 = ['תשפ״ו', [['חוזרים', [['חוזר לבעלויות תשפ״ו/1', F + 'sherut/a.pdf'], ['חוזר לבעלויות תשפ״ו/2', 'ttps://meyda.education.gov.il/files/Sherut/c.pdf']]]]];
 
 // reading one page
 let h = home(homePage([12, 11], [[5, 'תיקון', 700]]));
@@ -31,15 +36,21 @@ ok('the hidden state of the page does not change the mark, the words do', item(p
 ok('a page that was cut is an error', /במלואו/.test(await fails(() => item(page({}).split('<div id="footer"')[0]))));
 ok('characters', text('א&#1488;&#x5d1;&nbsp;&amp;lt;<script>x</script>\u202eג&#99999999;') === 'אאב &lt; ג', text('א&#1488;&#x5d1;&nbsp;&amp;lt;<script>x</script>\u202eג&#99999999;'));
 
+let o = owners(ownersPage([Y7, Y6]));
+ok('the list for owners: year, kind, title, a broken address, and one file under two years once', o.length === 4 && o[0].year === 'תשפ"ז' && o[0].kind === 'חוזרים' && o[2].kind === 'נהלים' && o[1].title === 'חוזר לבעלויות תשפ"ז/1' && o[3].year === 'תשפ״ו' && o[3].url === F + 'Sherut/c.pdf', o);
+ok('a list for owners that changed, or was cut, is an error', /לא נמצאה/.test(await fails(() => owners('<html>חדש</html>'))) && /לא נמצאה/.test(await fails(() => owners(ownersPage([Y7])))));
+ok('files that disappeared from the list are an error', /חסרים/.test(await fails(() => ownersNews(o.slice(0, 2), ownersNews(o).next))));
+
 // the whole check
 const files = { 'assets/a.js': `u:'${address('horaa', 700)}'`, 'assets/b.js': 'https://apps.education.gov.il/mankal/horaa.aspx?siduri=700 https://apps.education.gov.il/Mankal/Hodaa.aspx?siduri=30' };
 ok('files that rely on an item, in both spellings', used(files)['horaa/700'].join() === 'assets/a.js,assets/b.js' && used(files)['hodaa/30'].join() === 'assets/b.js');
 const run = async (pages, known) => { const asked = []; const r = await check({ get: async u => { asked.push(u); if (!(u in pages)) throw new Error('no page'); return pages[u] }, known, files, today: '2027-02-02' }); return { ...r, asked, md: proposal(r, '2027-02-02') } };
-const quiet = { [BASE + 'Default.aspx']: homePage([11, 10], [[5, 'תיקון', 1]]), [address('horaa', 700)]: page({ no: 700 }), [address('hodaa', 30)]: page({ no: 30 }) };
+const quiet = { [BASE + 'Default.aspx']: homePage([11, 10], [[5, 'תיקון', 1]]), [address('horaa', 700)]: page({ no: 700 }), [address('hodaa', 30)]: page({ no: 30 }), [OWNERS]: ownersPage([Y7, Y6]) };
 let r = await run(quiet, { circulars: [10, 11], notices: [5], sources: {} });
 ok('first time: the sources are only recorded', r.sources.length === 2 && r.sources.every(s => s.state === 'first'), r.sources);
+ok('first time: the list for owners is recorded, and only the newest year is shown', r.owners.length === 3 && Object.keys(r.next.owners).length === 4 && /קריאה ראשונה/.test(r.md) && !r.md.includes('תשפ״ו/2'), r.md);
 const known = r.next; r = await run(quiet, known);
-ok('nothing new', /לא נמצא חוזר חדש/.test(r.md) && !r.errors.length && r.asked.length === 3 && JSON.stringify(r.next) === JSON.stringify(known), r.md);
+ok('nothing new', /לא נמצא חוזר חדש/.test(r.md) && !r.errors.length && r.asked.length === 4 && JSON.stringify(r.next) === JSON.stringify(known), r.md);
 r = await run({ ...quiet, [address('horaa', 700)]: page({ no: 700, body: 'תעריף אחר' }) }, known);
 ok('changed without a new number', r.sources.length === 1 && r.sources[0].state === 'changed' && /הנוסח השתנה/.test(r.md) && /assets\/a\.js, assets\/b\.js/.test(r.md), r.md);
 r = await run({ ...quiet, [address('horaa', 700)]: page({ no: 700, to: '1.2.2027', now: 800 }) }, known);
@@ -49,6 +60,10 @@ r = await run(fresh, known);
 ok('a new circular that replaces a source', r.circulars.length === 1 && r.circulars[0].items[0].files.join() === 'assets/a.js,assets/b.js' && /מבטלת הוראה שהמערכת נשענת עליה/.test(r.md) && r.next.circulars.join() === '10,11,12', r.md);
 ok('a correction of a source', r.notices.length === 1 && r.notices[0].id === 6 && /\*\*המערכת נשענת על ההוראה הזו/.test(r.md) && r.next.notices.join() === '5,6');
 ok('hints', r.circulars[0].items[0].hints.length === 2 && r.circulars[0].items[1].hints.length === 0 && /זה לא אומר שאין השפעה/.test(r.md));
+r = await run({ ...quiet, [OWNERS]: ownersPage([[Y7[0], [['חוזרים', [['חוזר לבעלויות תשפ&quot;ז/3 [לחץ](https://x.example) &lt;img&gt;', F + 'Sherut/d(1).pdf'], ['חוזר לבעלויות תשפ&quot;ז/2 מעודכן: קרן השתלמות', F + 'sherut/b.pdf'], Y7[1][0][1][1]]], Y7[1][1]]], Y6]) }, known);
+ok('a new file for owners, and one whose title changed', r.owners.map(x => x.state).join() === 'new,renamed' && r.md.includes(F + 'Sherut/d%281%29.pdf') && /השם ברשימה השתנה/.test(r.md) && /הפרשות \(assets\/contrib\.js\)/.test(r.md) && !/[^\\]\]\(https:\/\/x\.example/.test(r.md) && !/[^\\]<img/.test(r.md) && !r.errors.length, r.md);
+r = await run({ ...quiet, [OWNERS]: '<html>תקלה</html>' }, known);
+ok('a list for owners that was not read: said, and what was known stays', r.errors.length === 1 && !/לא נמצא חוזר חדש/.test(r.md) && JSON.stringify(r.next.owners) === JSON.stringify(known.owners), r.md);
 const { [address('hodaa', 40)]: gone, ...part } = fresh; r = await run(part, known);
 ok('an item that did not open: said, and offered again', r.errors.length === 1 && /הרשימה חלקית/.test(r.md) && !r.next.circulars.includes(12) && r.circulars[0].items.length === 2, r.md);
 const { [address('chozer', 12)]: g2, ...none } = fresh; r = await run(none, known);

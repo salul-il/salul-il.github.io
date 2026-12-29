@@ -39,7 +39,7 @@ async function page(m,back){
   let turn=0;
   const list=async()=>{const my=++turn;last=null;box.innerHTML='<p class="note">טוען…</p>';
     let rows;try{rows=await load()}catch(e){if(my===turn)box.innerHTML='<div class="empty">אי אפשר לטעון את היומן. רעננו את הדף. אם זה חוזר, ייתכן שהיומן עוד לא הופעל במסד הנתונים.</div>';return}
-    if(my!==turn)return;
+    if(my!==turn||!box.isConnected)return; // another filter, or back to the users
     if(!rows.length){box.innerHTML=`<div class="empty">${only?'אין כניסות חריגות.':'עוד אין כניסות ביומן.'}</div>`;return}
     box.innerHTML=`<div class="scroll"><table><thead><tr><th>תאריך ושעה</th><th>חשבון</th><th>מה קרה</th><th>מכשיר וכתובת</th><th>סימון</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div><p><button id="smore" class="btn g">הצגת כניסות ישנות יותר</button></p>`;
     const more=q('#smore');more.hidden=rows.length<200;

@@ -128,6 +128,7 @@ let queue=Promise.resolve();
 /* no connection while someone works: the screen stays. The database refuses whoever may not enter */
 const evaluate=()=>{queue=queue.then(doEvaluate).catch(e=>{if(!(started&&offline(e)))lock('login')});return queue};
 async function doEvaluate(){
+  if(expiring)return;   // the session that is ending does not open the system again. expire() asks once more when it is over
   const s=await Backend.session();
   /* the 8 hours or the quiet time ended: also when another tab was the one that signed out */
   if(!s){if(started?idle(IDLE_MIN)||capLeft()<=0:kept)kept=true;else MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login',kept);return}
@@ -307,12 +308,17 @@ $('#en-start').addEventListener('click',async()=>{
   try{await enrollInto($('#en-box'),msg,async()=>{toast('אימות דו-שלבי הופעל');await evaluate()});b.hidden=true}
   catch(e){msg(heb(e))}finally{b.disabled=false}
 });
-$('#en-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
-$('#se-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+/* The library forgets the session at once, and the sign-in form is there before the server answered. Who signed in again
+   by then stays in. False: that happened */
+let came=0;
+async function out(timedOut){const n=came;try{await Backend.signOut()}catch(e){}
+  if(n!==came&&await Backend.session())return false;lock('login',timedOut===true);return true}
+$('#en-out').addEventListener('click',out);
+$('#se-out').addEventListener('click',out);
 $('#pe-check').addEventListener('click',()=>evaluate());
-$('#pe-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
-$('#su-out').addEventListener('click',async()=>{await Backend.signOut();$('#v-signup').reset();lock('login')});
-$('#mf-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+$('#pe-out').addEventListener('click',out);
+$('#su-out').addEventListener('click',async()=>{if(await out())$('#v-signup').reset()});
+$('#mf-out').addEventListener('click',out);
 
 for(const b of document.querySelectorAll('#tabs button'))b.addEventListener('click',()=>show(b.dataset.v));
 for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>show(b.dataset.go));
@@ -322,7 +328,7 @@ $('#tabs').addEventListener('keydown',e=>{const d=e.key==='ArrowLeft'?1:e.key===
   e.preventDefault();show(n.dataset.v);setTimeout(()=>n.focus(),0)});
 $('#skip').addEventListener('click',()=>$('#main').focus());
 $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch(e){msg(heb(e))}});
-$('#logout').addEventListener('click',async()=>{kept=false;MosditDrafts.reset();await Backend.signOut();lock('login')});
+$('#logout').addEventListener('click',()=>{kept=false;MosditDrafts.reset();return out()});
 
 /* ---------- idle logout ---------- */
 /* The time of the last activity is kept in localStorage, so all tabs share it and it survives closing the browser. */
@@ -337,8 +343,9 @@ let expiring=false,kept=false; // kept: see reset() in drafts.js
 async function expire(why){
   if(expiring)return;expiring=true;
   const min=IDLE_MIN;kept=started||kept;
-  try{await Backend.signOut()}catch(e){}finally{expiring=false}
-  lock('login',true);kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים את הדף.':''),true);
+  lock('login',true);   // at once: without a network the library tries for half a minute before it gives up
+  const left=await out(true);expiring=false;evaluate();
+  if(left){kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים או מרעננים את הדף.':''),true)}
 }
 // The first click after a long break locks the system; it does not extend the session.
 const touch=()=>{if(entered()&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
@@ -455,6 +462,7 @@ initCaptcha();eyes();show(recovery?'newpass':'login');
 queue=endStaleSession().catch(()=>{});
 Backend.onAuth(ev=>{
   if(ev==='PASSWORD_RECOVERY')recovery=true;
+  if(ev==='SIGNED_IN')came++;
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');
   evaluate();
 });

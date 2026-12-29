@@ -149,7 +149,7 @@ function board(m,X,H){
   const NM=names(),name=id=>NM[id]||'עובד שהוסר מהמערכת',ext=id=>(D.ext.find(x=>x.id===id)||{}).name||'ממלא מקום שהוסר';
   const who=by=>by===NONE?'בלי מחליף':by.startsWith('x:')?ext(by.slice(2)):name(by);
   const B=()=>$('#ab0'),n2=n=>H.nf.format(n),hrs=r=>r.h1?r.h1===r.h2?`שעה ${r.h1}`:`שעות ${r.h1} עד ${r.h2}`:'יום מלא';
-  const dayName=d=>{const i=new Date(parse(d)).getUTCDay();return i===6?'שבת':'יום '+DAYS[i]},cap=(n,one,many)=>n===1?one:n+' '+many;
+  const dayName=d=>{const i=new Date(parse(d)).getUTCDay();return i===6?'שבת':'יום '+DAYS[i]},cap=(n,one,many)=>n===1?one:n+' '+many,inHours=v=>n2(v)===n2(1)?'שעה אחת':n2(v)+' שעות';
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');
 
   const P={
@@ -191,7 +191,7 @@ function board(m,X,H){
   month(){const K=book(T,shown()),R=K.month(mo),ids=Object.keys(R.staff).sort((a,b)=>name(a)<name(b)?-1:1).filter(i=>{const r=R.staff[i];return r.full+r.part+r.noslots+r.free+r.onstay+r.onother});
     const first=mo+'-01',last=iso(Date.UTC(+mo.slice(0,4),+mo.slice(5),0)),rows=shown().rows.filter(r=>r.from<=last&&r.to>=first),lost=r=>r.front+r.ind+r.stay+r.role,did=r=>r.free+r.onstay+r.onother,ty=r=>Object.entries(r.types).filter(x=>x[1].days).map(([k,x])=>`${TYN[k]}: ${cap(x.days,'יום אחד','ימים')}${x.hours?', '+cap(x.hours,'שעה אחת','שעות'):''}`);
     const C=[['full','ימים מלאים'],['part','ימים חלקיים'],['front','פרונטלי'],['ind','פרטני'],['stay','שהייה'],['role','תפקיד']],S=[['free','בשעה פנויה'],['onstay','בשעת שהייה'],['onother','בשעה פרטנית או תפקיד']],v=(r,k)=>k==='full'?r.full+r.noslots:r[k],sum=f=>ids.reduce((s,i)=>s+f(R.staff[i]),0),ex=Object.keys(R.ext);
-    B().innerHTML=`<div class="panel"><div class="row abd"><label class="f">חודש<input type="month" id="mm" placeholder="למשל 09/2026" value="${mo}"></label></div><p role="status">${ids.length||ex.length?`נעדרו ${n2(sum(lost))} שעות. מילאו מקום ${n2(sum(did)+ex.reduce((s,i)=>s+R.ext[i],0))} שעות.`:'אין היעדרויות בחודש הזה.'}</p>
+    B().innerHTML=`<div class="panel"><div class="row abd"><label class="f">חודש<input type="month" id="mm" placeholder="למשל 09/2026" value="${mo}"></label></div><p role="status">${ids.length||ex.length?`נעדרו ${inHours(sum(lost))}. מילאו מקום ${inHours(sum(did)+ex.reduce((s,i)=>s+R.ext[i],0))}.`:'אין היעדרויות בחודש הזה.'}</p>
       ${R.open?`<p class="warnline">${cap(R.open,'שעה אחת עוד בלי מחליף','שעות עוד בלי מחליף')}.</p>`:''}${R.lost.length?`<p class="warnline">${cap(R.lost.length,'מילוי מקום אחד לא נספר','מילויי מקום לא נספרו')}, כי השעה כבר לא במערכת השעות או שהיום סומן בלי לימודים: ${[...new Set(R.lost.map(k=>show(k.split('|')[1])))].join(', ')}.</p>`:''}</div>
      ${ids.length||ex.length?`<div class="sec"><h2>סיכום לכל עובד</h2><div class="scroll"><table class="stt abm"><thead><tr><th rowspan="2">עובד</th><th colspan="7">היעדרות</th><th colspan="4">מילוי מקום, בשעות</th></tr><tr>${C.map(c=>`<th class="n">${c[1]}</th>`).join('')}<th>לפי סוג</th><th class="n">סה״כ</th>${S.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr></thead><tbody>
        ${ids.map(i=>{const r=R.staff[i];return `<tr><td>${esc(name(i))}${r.noslots?'<br><small class="note">'+(r.clock?'עובד לפי שעון. נספרו ימי העבודה שלו':'בלי שעות במערכת. נספרו ימי לימוד')+'</small>':''}</td>${C.map(c=>`<td class="n">${v(r,c[0])||'—'}</td>`).join('')}<td>${ty(r).join('<br>')||'—'}</td><td class="n"><b>${did(r)||'—'}</b></td>${S.map(c=>`<td class="n">${r[c[0]]||'—'}</td>`).join('')}</tr>`}).join('')}
