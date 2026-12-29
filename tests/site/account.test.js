@@ -65,7 +65,7 @@ test('admin: the last device cannot be removed, and a removal needs a code from 
   await connect.call(null, p, { factors: [], password: '222222' }); const keep = u.factors[0].id;
   u.factors = u.factors.slice(0, 1); await p.click(`[data-rm="${keep}"]`); await until(p, 'השתנתה'); assert.equal(u.factors.length, 1);
   /* and signs in again with it */
-  await p.click('#logout'); await p.waitForFunction(() => window.turnstile.o); await p.fill('#li-email', u.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]');
+  await p.click('#logout'); await p.waitForSelector('#v-login:not([hidden])'); await S.settle(p); await p.waitForFunction(() => window.turnstile.o); await p.fill('#li-email', u.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]');
   await p.waitForSelector('#v-mfa:not([hidden])'); await p.fill('#mf-code', '222222'); await p.click('#v-mfa button[type=submit]'); await p.waitForSelector('#app:not([hidden])');
 });
 
