@@ -51,8 +51,8 @@ test('after how many years buying costs less than renting', async () => {
   await p.fill('[data-by=price]', '5000'); assert.match(await text('#oyr'), /משתלמת אחרי 3 שנים/); assert.deepEqual((await rows('#oyr')).slice(1), [['שנה אחת', '2000', '5000', '-3000'], ['שנתיים', '4000', '5000', '-1000'], ['3 שנים', '6000', '5000', '1000']]);
   await p.fill('[data-by=keep]', '750'); assert.match(await text('#oyr'), /משתלמת אחרי 4 שנים/, '5000 / 1250'); await p.fill('[data-by=life]', '3'); assert.match(await text('#oyr'), /לא משתלמת: היא מחזירה את עצמה רק אחרי 4 שנים, והפריט יחזיק 3 שנים/);
   await p.fill('[data-by=life]', '6'); assert.match(await text('#oyr'), /חוסכים ₪2,500/, '6 * 1250 - 5000'); await shot('orgbudget-buy');
-  await p.fill('[data-by=rent]', '700'); assert.match(await text('#oyr'), /לא משתלמת: התחזוקה/); await p.fill('[data-by=rent]', '1.250,50'); assert.match(await text('#oyr'), /אחרי 10 שנים, והפריט יחזיק 6/, '5000 / 500.50');
-  assert.deepEqual((await kept('a')).buy, [{ name: 'הגברה', rent: '1.250,50', price: '5000', keep: '750', life: '6' }]);
+  await p.fill('[data-by=rent]', '700'); assert.match(await text('#oyr'), /לא משתלמת: התחזוקה/); await p.fill('[data-by=rent]', '1,250.50'); assert.match(await text('#oyr'), /אחרי 10 שנים, והפריט יחזיק 6/, '5000 / 500.50');
+  assert.deepEqual((await kept('a')).buy, [{ name: 'הגברה', rent: '1,250.50', price: '5000', keep: '750', life: '6' }]);
   await p.selectOption('#oyi', 'אולם'); assert.equal(await p.inputValue('[data-by=price]'), ''); await S.show(p, 'dashboard'); await p.evaluate(() => OrgBudget.reset()); await S.show(p, 'orgbudget'); await pick('a'); assert.equal(await p.inputValue('[data-by=price]'), '5000');
   for (const k of ['rent', 'price', 'keep', 'life']) await p.fill(`[data-by=${k}]`, ''); assert.equal((await kept('a')).buy, undefined);
   await p.fill('[data-o="acts.0.items.1.name"]', 'מקרן'); await p.locator('[data-o="acts.0.items.1.name"]').blur(); assert.match(await p.locator('#oyi').textContent(), /מקרן/);
