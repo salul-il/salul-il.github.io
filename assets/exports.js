@@ -117,6 +117,7 @@ const marked=(d,k)=>JSON.stringify({...d,file_mark:{text:line(k),...(k.code?{num
    Resolves to true when the file was handed over. */
 async function file(o){
   if(!MosditDemo.canExport(o)){toast('במוסד לדוגמה אפשר להוריד רק טבלאות. קובץ לגיבוי או למערכת אחרת לא יורד ממנו.');return false}
+  if((o.sheets||o.table&&!o.csv)&&!window.MosditSheet){toast('הדף לא נטען עד הסוף. רעננו אותו ונסו שוב.');return false}   // sheet.js loads later. Before the server is asked, so nothing is recorded
   const k=await start(o.what,o.count??(o.table?Math.max(0,o.table.length-1):0),'download');if(!k)return false;
   if(o.table&&o.csv)save(o.name,csv(o.table,k),'text/csv;charset=utf-8');
   else if(o.sheets)save(o.name,MosditSheet.pages(o.sheets.map(s=>page(s.rows,k,s))));

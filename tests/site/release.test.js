@@ -53,6 +53,19 @@ test('back to a version from the middle of a group: refused with the way to do i
   const r = S.tool('back', '1.47', '--line', merge + '^2'); assert.ok(r.ok, r.text); isBack(S, '1.47', '1.48.1', 15); assert.equal(S.read('supabase/a.sql'), '-- 1.48\n');
   S.commit('Back'); assert.ok(S.tool('check', '--base', 'origin/main').ok); S.merge('back', 'Back'); isBack(S, '1.47', '1.48.1', 15);
 });
+test('back with a --line that is not a part of this branch, or does not exist: refused, and nothing changes', { skip }, () => {
+  const S = site(), merge = group(S); S.git('switch', '-q', '-c', 'apart', merge + '^2'); S.release('1.49'); S.git('switch', '-q', '-c', 'back', 'main');
+  for (const [line, why] of [['apart', /--line apart is not a part of this branch/], ['nothing^2', /--line nothing\^2 was not found/]]) {
+    const r = S.tool('back', '1.47', '--line', line); assert.ok(!r.ok); assert.match(r.text, why); assert.equal(S.git('status', '--porcelain'), ''); assert.equal(S.top(), '1.48'); }
+  /* a merge that is a part of it is still taken, also under the name of a branch */
+  S.git('branch', 'inside', merge + '^2'); const r = S.tool('back', '1.47', '--line', 'inside'); assert.ok(r.ok, r.text); isBack(S, '1.47', '1.48.1', 15);
+});
+test('back from 1.50 or later to 1.47, 1.48 or 1.49: says which changes to the tests are needed', { skip }, () => {
+  const S = site(); for (const v of ['1.46', '1.47', '1.48', '1.49', '1.50']) { S.release(v); S.published(); }
+  const said = v => { const r = S.tool('back', v); assert.ok(r.ok, r.text); S.git('reset', '-q', '--hard'); return (/NOTICE: before the commit.*after-back.*/.exec(r.text) || [''])[0]; };
+  assert.match(said('1.49'), /separation\.patch and calc-shared\.patch/); for (const v of ['1.48', '1.47']) { const t = said(v); assert.match(t, /separation\.patch/); assert.doesNotMatch(t, /calc-shared/); }
+  assert.equal(said('1.46'), ''); S.git('reset', '-q', '--hard', 'HEAD~1'); assert.equal(said('1.48'), '', 'from 1.49 there is nothing to add');
+});
 test('back to the middle of a group after a fix went up over it', { skip }, () => {
   const S = site(), merge = group(S); S.git('switch', '-q', '-c', 'fix'); S.release('1.48.1'); S.merge('fix', 'Fix'); S.git('switch', '-q', '-c', 'back');
   const r = S.tool('back', '1.46', '--line', merge + '^2'); assert.ok(r.ok, r.text); isBack(S, '1.46', '1.48.2', 16); S.commit('Back'); assert.ok(S.tool('check', '--base', 'origin/main').ok); S.merge('back', 'Back'); isBack(S, '1.46', '1.48.2', 16);

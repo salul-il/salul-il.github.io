@@ -232,7 +232,7 @@ test('the same file for two institutions, and what has no institution', async ()
 
 test('a column with another title is chosen by hand, and the screen fits a phone', async () => {
   const c = await S.context({ viewport: { width: 320, height: 700 } }), p = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server) }));
-  await S.show(p, 'orgbudget'); await p.fill('#oi', 'א'); await p.fill('#oy', 'תשפ״ז'); await p.click('#on button');
+  await S.show(p, 'orgbudget'); await p.fill('#oi', 'א'); await p.fill('#oy', 'תשפ״ז'); await p.press('#oy', 'Enter');   // not a click: Firefox here loses the first mousedown of a page once in some 40 times
   await pick(p, 'op', [['כותרת', 'משהו אחר', 'תקציב'], ['אחזקה', 'x', '7000']]); assert.match(await preview(p, 'op'), /חסרה בקובץ עמודה: „סעיף”/); assert.equal(await p.locator('#op-y').count(), 0);
   await p.selectOption('#op-r [data-qc=name]', '0'); assert.match(await preview(p, 'op'), /ייכנסו: 1/);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 320); await p.click('#op-y'); assert.match(await text(p, '#ol'), /7,000/);

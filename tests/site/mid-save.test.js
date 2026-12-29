@@ -58,7 +58,7 @@ test('deleting is not followed by a save that was still waiting, and what waits 
 const hide = () => p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; });
 /* the staff: sealed with a password, so what is kept is read through it */
 test('the staff: a page that goes to the background saves what was typed at once, sealed', async () => {
-  const note = () => p.evaluate(async w => { const u = await Backend.uid(), t = await LocalFiles.getNote(u, 'people'); return t ? { open: /NEW|LAST/.test(JSON.stringify(t)), data: JSON.stringify(await MosditPayments.unseal(t, w, 'mosdit-people')) } : { data: '' }; }, PASS);
+  const note = () => p.evaluate(async w => { const u = await Backend.uid(), t = await LocalFiles.getNote(u, 'people'); return t ? { open: /"(NEW|LAST)/.test(JSON.stringify(t)), data: JSON.stringify(await MosditPayments.unseal(t, w, 'mosdit-people')) } : { data: '' }; }, PASS);
   const has = async t => { const end = Date.now() + 20000; for (;;) { const r = await note(); if (r.data.includes(t) || Date.now() > end) { assert.ok(!r.open, 'nothing readable'); return r.data.includes(t); } await p.waitForTimeout(50); } };
   const done = async () => { const end = Date.now() + 20000; while (await warns() && Date.now() < end) await p.waitForTimeout(50); };
   await still(); await S.show(p, 'people'); await p.fill('#g1', PASS); await p.fill('#g2', PASS); await p.click('#pg [type=submit]'); await p.fill('#pn', 'NEW'); await p.click('#pa');
