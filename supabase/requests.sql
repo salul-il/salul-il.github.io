@@ -122,6 +122,13 @@ begin
   for x in select a.org_id from public.req_access(mod) a where not a.direct loop   -- external users: every opening is logged
     perform public.audit_write('org_view', auth.uid(), null, jsonb_build_object('org', x.org_id, 'module', mod));
   end loop;
+  -- the system admin, where they are not a member: once an hour for each organization, because one opening shows them all
+  for x in select a.org_id from public.req_access(mod) a
+            where a.direct and not exists (select 1 from public.org_access() m where m.org_id = a.org_id and m.module = mod)
+              and not exists (select 1 from public.audit_log l where l.actor = auth.uid() and l.at > now() - interval '1 hour'
+                                 and l.action = 'org_view' and l.detail->>'org' = a.org_id::text and l.detail->>'module' = mod) loop
+    perform public.audit_write('org_view', auth.uid(), null, jsonb_build_object('org', x.org_id, 'module', mod));
+  end loop;
   with a as materialized (select * from public.req_access(mod)),
   r as materialized (
     select q.*, a.can_write and (q.created_by = auth.uid() or a.manages) as mine, a.top

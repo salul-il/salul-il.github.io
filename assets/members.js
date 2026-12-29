@@ -7,7 +7,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ROLE={manager:'מנהל',staff:'איש צוות',external:'גורם חיצוני'},KIND={owner:'בעלות',institution:'מוסד'},PERM={read:'צפייה',write:'עריכה'};
 /* The modules that already have a screen shared by the people of an institution. The database knows the others too, but
    permission for them would open nothing, so they are not offered here. A new shared screen is added to this list. */
-const LIVE=['expenses','upkeep'];
+const LIVE=()=>['expenses','upkeep',...MosditShared.live()];
 const name=id=>window.MosditApp&&MosditApp.topicName(id)||id;
 const L=()=>window.MosditLicense,toast=t=>MosditAuth.toast(t);
 const day=v=>v?L().show(v):'';
@@ -23,16 +23,16 @@ const heb=e=>{const m=e&&e.message||'';for(const [r,t] of ERR)if(r.test(m))retur
 const NONE={member:false,need_2fa:false,invites:[],orgs:[]};
 let S=NONE,on=false,run=0,later=false,view='';   // on: orgs.sql is installed. view: the organization open on the screen
 async function load(){const me=++run;let r=null;try{r=await Backend.orgState()}catch(e){}
-  if(me===run){on=!!r;S=Object.assign({},NONE,r||{})}return has()}
+  if(me===run){on=!!r;S=Object.assign({},NONE,r||{});if(S.orgs.length)await MosditOrgLeave.load();else MosditOrgLeave.reset()}return has()}
 const has=()=>on&&(MosditAuth.isAdmin()||S.orgs.length>0||S.need_2fa||S.invites.length>0);
 const inside=()=>on&&(S.orgs.length>0||S.need_2fa);   // may enter the site without a personal license
-const reset=()=>{run++;S=NONE;on=false;view=''};
+const reset=()=>{run++;MosditOrgLeave.reset();S=NONE;on=false;view=''};
 const signedOut=()=>{reset();later=false};
 const org=id=>S.orgs.find(o=>o.id===id),orgName=id=>(org(id)||{}).name||'';
 
 /* ---------- small pieces ---------- */
 const perms=(role,p)=>role==='manager'?'כל התחומים':Object.keys(p||{}).map(k=>name(k)+': '+(PERM[p[k]]||p[k])).join(' · ')||'בלי הרשאות';
-const live=o=>LIVE.filter(m=>(o.modules||[]).includes(m)&&(!org(o.parent)||org(o.parent).modules.includes(m)));
+const live=o=>LIVE().filter(m=>(o.modules||[]).includes(m)&&(!org(o.parent)||org(o.parent).modules.includes(m)));
 const boxes=(all,chosen,key)=>`<div class="fl" role="group" aria-label="תחומים">${all.map(x=>`<label class="check"><input type="checkbox" data-${key}="${esc(x)}" ${chosen.includes(x)?'checked':''}><span>${esc(name(x))}</span></label>`).join('')||'<p class="note">עוד לא נפתחו תחומים.</p>'}</div>`;
 const checked=(b,key)=>[...b.querySelectorAll(`[data-${key}]`)].filter(x=>x.checked).map(x=>x.dataset[key]);
 const need2fa='<div class="empty">מנהל וגורם חיצוני נכנסים רק עם אימות דו-שלבי.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';
@@ -46,7 +46,7 @@ function fields(o,x={}){const role=x.role||'staff',roles=['staff','external',...
   return `<div class="fl" style="margin-top:14px"><label class="f">סוג המשתמש<select data-k="role">${roles.map(r=>`<option value="${r}" ${r===role?'selected':''}>${ROLE[r]}${r==='manager'?' של '+(o.kind==='owner'?'הבעלות':'המוסד'):''}</option>`).join('')}</select></label>
     <label class="f">תפקיד, לתצוגה בלבד (לא חובה)<input data-k="title" maxlength="80" value="${esc(x.title)}" placeholder="למשל: מזכירות"></label>
     <label class="f">בתוקף עד (לא חובה)<input data-k="until" type="date" min="${L().todayIL()}" value="${esc(x.valid_until)}"></label></div>
-   <div data-perms><div class="fl" style="margin-top:14px">${live(o).map(m=>`<label class="f">${esc(name(m))}<select data-p="${m}"><option value="">בלי גישה</option>${['read','write'].map(p=>`<option value="${p}" ${(x.perms||{})[m]===p?'selected':''}>${PERM[p]}</option>`).join('')}</select></label>`).join('')||'<p class="note">עוד לא נפתחו כאן תחומים, ולכן אפשר להזמין רק מנהל.</p>'}</div></div>
+   <div data-perms><div class="fl" style="margin-top:14px">${live(o).map(m=>`<label class="f">${esc(name(m))}<select data-p="${m}"><option value="">בלי גישה</option>${(m==='myschedule'?['read']:['read','write']).map(p=>`<option value="${p}" ${(x.perms||{})[m]===p?'selected':''}>${PERM[p]}</option>`).join('')}</select></label>`).join('')||'<p class="note">עוד לא נפתחו כאן תחומים, ולכן אפשר להזמין רק מנהל.</p>'}</div></div>
    <p class="note" data-hint></p>`}
 function wireFields(b,o,x={}){const role=b.querySelector('[data-k=role]'),upd=()=>{const r=role.value;
     b.querySelector('[data-perms]').hidden=r==='manager';
@@ -55,7 +55,7 @@ function wireFields(b,o,x={}){const role=b.querySelector('[data-k=role]'),upd=()
   role.onchange=upd;upd();
   return ()=>{const g=k=>b.querySelector(`[data-k=${k}]`).value.trim(),r=g('role'),p={};
     /* permissions for modules without a screen here stay as they were */
-    if(r!=='manager'){for(const [k,v] of Object.entries(x.perms||{}))if(!LIVE.includes(k)&&o.modules.includes(k))p[k]=r==='external'?'read':v;b.querySelectorAll('[data-p]').forEach(s=>{if(s.value)p[s.dataset.p]=s.value})}
+    if(r!=='manager'){for(const [k,v] of Object.entries(x.perms||{}))if(!LIVE().includes(k)&&o.modules.includes(k))p[k]=r==='external'?'read':v;b.querySelectorAll('[data-p]').forEach(s=>{if(s.value)p[s.dataset.p]=s.value})}
     if(r!=='manager'&&!Object.keys(p).length)return {error:'בחרו הרשאה לפחות לתחום אחד.'};
     const u=g('until');if(u&&u<L().todayIL())return {error:'בחרו תאריך מהיום והלאה, או השאירו ריק.'};
     return {role:r,title:g('title'),perms:p,until:u||null}}}
@@ -87,17 +87,17 @@ async function one(b,o,admin,again){
     <p><span class="pill ${o.active&&!ended?'on':'st-blocked'}">${!o.active?'סגור':ended?'הרישיון הסתיים '+esc(day(o.until)):'רישיון עד '+esc(day(o.until))}</span> <span class="pill">${o.used} מתוך ${o.max_members} משתמשים${o.parent||kids.length?' בכל הבעלות':''}</span></p>
     <p class="note">${o.code?'סמל מוסד '+esc(o.code)+' · ':''}${o.reg_no?'מספר עמותה או חברה '+esc(o.reg_no)+' · ':''}תחומים פתוחים: ${mods.length?mods.map(x=>esc(name(x))).join(', '):'עוד לא נפתחו'}</p>
     <div class="row">${admin?'<button class="btn g" type="button" data-edit>שינוי פרטים ורישיון</button>':''}${!admin&&o.parent&&o.top?'<button class="btn g" type="button" data-mods>שינוי התחומים של המוסד</button>':''}</div><div data-box></div></section>
-   ${o.kind==='owner'?`<section class="sec"><h2>המוסדות של הבעלות (${kids.length} מתוך ${o.max_institutions})</h2>${kids.length?`<ul class="ulist">${kids.map(k=>`<li class="urow"><div class="uinfo"><div><b>${esc(k.name)}</b>${k.active?'':' <span class="pill st-blocked">סגור</span>'}</div><small>${k.code?'סמל '+esc(k.code)+' · ':''}${live(k).map(x=>esc(name(x))).join(', ')||'בלי תחומים'}</small></div><div class="uact"><button class="btn g" type="button" data-go="${esc(k.id)}" aria-label="ניהול ${esc(k.name)}">ניהול</button></div></li>`).join('')}</ul>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}
-     ${kids.length<o.max_institutions?`<form class="panel sec" data-kid novalidate><h3>הוספת מוסד</h3><div class="fl"><label class="f">שם המוסד<input data-k="name" maxlength="120"></label><label class="f">סמל מוסד (לא חובה)<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr"></label></div>${boxes(mods,mods,'m')}<p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`:'<p class="note">להוספת מוסדות מעבר למספר הזה פונים למנהל המערכת.</p>'}</section>`:''}
+   ${o.kind==='owner'?`<section class="sec"><h2>המוסדות של הבעלות (${kids.length<=o.max_institutions?kids.length+' מתוך '+o.max_institutions:kids.length})</h2>${kids.length?`<ul class="ulist">${kids.map(k=>`<li class="urow"><div class="uinfo"><div><b>${esc(k.name)}</b>${k.active?'':' <span class="pill st-blocked">סגור</span>'}</div><small>${k.code?'סמל '+esc(k.code)+' · ':''}${live(k).map(x=>esc(name(x))).join(', ')||'בלי תחומים'}</small></div><div class="uact"><button class="btn g" type="button" data-go="${esc(k.id)}" aria-label="ניהול ${esc(k.name)}">ניהול</button></div></li>`).join('')}</ul>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}
+     ${kids.length<o.max_institutions?`<form class="panel sec" data-kid novalidate><h3>הוספת מוסד</h3><div class="fl"><label class="f">שם המוסד<input data-k="name" maxlength="120"></label><label class="f">סמל מוסד (לא חובה)<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr"></label></div>${boxes(mods,mods,'m')}<p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`:'<p class="note">להוספת מוסד נוסף פונים למנהל המערכת.</p>'}</section>`:''}
    <section class="sec"><h2>משתמשים</h2><div data-people><p class="note">טוען…</p></div></section>
    <section class="sec" data-open hidden><h2>הזמנות שמחכות לתשובה</h2><div></div></section>
    <form class="panel sec" data-inv novalidate><h2>הזמנת משתמש</h2>${o.active&&!ended?`<label class="f">כתובת המייל<input data-k="email" type="email" dir="ltr" maxlength="254" autocomplete="off"></label>${fields(o)}
-     <p class="note">ההזמנה בתוקף לשבעה ימים, ואפשר לאשר אותה רק בחשבון עם אותה כתובת מייל. ${left>0?(left===1?'נשאר מקום למשתמש אחד.':`נשאר מקום ל-${left} משתמשים.`):'לא נשאר מקום ברישיון.'}</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שליחת הזמנה</button></div>`:'<p class="note">אפשר להזמין רק למוסד פעיל עם רישיון בתוקף.</p>'}</form>`;
-  const q=s=>b.querySelector(s);
+     <p class="note">ההזמנה בתוקף לשבעה ימים, ואפשר לאשר אותה רק בחשבון עם אותה כתובת מייל. ${left>0?(left===1?'נשאר מקום למשתמש אחד.':`נשאר מקום ל-${left} משתמשים.`):'לא נשאר מקום ברישיון.'}</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שליחת הזמנה</button></div>`:'<p class="note">אפשר להזמין רק למוסד פעיל עם רישיון בתוקף.</p>'}</form><div data-leaving></div>`;
+  const q=s=>b.querySelector(s);MosditOrgLeave.section(q('[data-leaving]'),o,again);
   b.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>{view=x.dataset.go;again();scrollTo(0,0)});
   if(q('[data-edit]'))q('[data-edit]').onclick=()=>orgForm(q('[data-box]'),o,again);
   if(q('[data-mods]'))q('[data-mods]').onclick=()=>{const p=org(o.parent),bx=q('[data-box]');
-    bx.innerHTML=`<form class="udata" novalidate>${boxes(LIVE.filter(x=>p&&p.modules.includes(x)),mods,'m')}<p class="note">תחום שמסירים נסגר מיד לכל המשתמשים במוסד. הנתונים לא נמחקים.</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שמירה</button></div></form>`;
+    bx.innerHTML=`<form class="udata" novalidate>${boxes(LIVE().filter(x=>p&&p.modules.includes(x)),mods,'m')}<p class="note">תחום שמסירים נסגר מיד לכל המשתמשים במוסד. הנתונים לא נמחקים.</p><p class="msg" role="alert"></p><div class="row"><button class="btn" type="submit">שמירה</button></div></form>`;
     bx.firstChild.onsubmit=async e=>{e.preventDefault();if(await act(bx,()=>Backend.orgSetModules(o.id,keep(o,checked(bx,'m'),p)),'התחומים נשמרו'))again()}};
   if(q('[data-kid]'))q('[data-kid]').onsubmit=async e=>{e.preventDefault();const f=q('[data-kid]'),n=f.querySelector('[data-k=name]').value.trim(),c=f.querySelector('[data-k=code]').value.trim(),z=f.querySelector('[role=alert]');
     if(n.length<2){z.textContent='מלאו את שם המוסד.';return}if(c&&!/^\d*[1-9]\d*$/.test(c)){z.textContent='סמל המוסד צריך להיות מספר.';return}
@@ -128,7 +128,7 @@ async function one(b,o,admin,again){
     if(rm)rm.onclick=async()=>{if(await act(li,()=>Backend.orgCancelInvite(x.id),'ההזמנה בוטלה'))again()}})}
 const sent=r=>r&&r.emailed?'ההזמנה נשלחה במייל':'ההזמנה נשמרה, אבל המייל לא נשלח. בקשו מהמוזמן להיכנס לאתר עם הכתובת הזו';
 /* modules without a screen here stay as they were, as long as the owner has them */
-const keep=(o,chosen,p)=>(o.modules||[]).filter(x=>!LIVE.includes(x)&&(!p||p.modules.includes(x))).concat(chosen);
+const keep=(o,chosen,p)=>(o.modules||[]).filter(x=>!LIVE().includes(x)&&(!p||p.modules.includes(x))).concat(chosen);
 
 /* ---------- system admin: open or change an owner or an institution, with its license ---------- */
 function orgForm(box,o,done){
@@ -139,7 +139,7 @@ function orgForm(box,o,done){
     <label class="f">שם<input data-k="name" maxlength="120" value="${esc(o&&o.name)}"></label>
     <label class="f">מספר עמותה או חברה (לא חובה)<input data-k="reg" data-check="amuta" inputmode="numeric" maxlength="12" dir="ltr" value="${esc(o&&o.reg_no)}"></label>
     <label class="f" data-only="institution">סמל מוסד<input data-k="code" inputmode="numeric" maxlength="9" dir="ltr" value="${esc(o&&o.code)}"></label></div>
-    <h3>תחומים</h3>${boxes(LIVE,o?o.modules:LIVE,'m')}
+    <h3>תחומים</h3>${boxes(LIVE(),o?o.modules:LIVE().filter(x=>!MosditShared.live().includes(x)),'m')}
     <div data-top><h3>רישיון</h3><div class="fl"><label class="f">בתוקף עד<input data-k="until" type="date" max="${L().addDays(t0,3650)}" value="${esc(o&&o.until||L().addDays(t0,365))}"></label>
      <label class="f">כמה משתמשים מותר<input data-k="memb" type="number" min="1" max="1000" value="${o&&!own?o.max_members:10}"></label>
      <label class="f" data-only="owner">כמה מוסדות מותר<input data-k="inst" type="number" min="0" max="200" value="${o?o.max_institutions:1}"></label></div></div>
@@ -173,14 +173,16 @@ function invites(b,done){
 const invited=async()=>{if(later)return false;await load();return S.invites.length>0};
 function gate(box,again){box.innerHTML='<h1>קיבלת הזמנה</h1><div data-l></div><button class="link" type="button" data-later>לא עכשיו</button>';
   invites(box.querySelector('[data-l]'),()=>{box.innerHTML='';again()});box.querySelector('[data-later]').onclick=()=>{later=true;box.innerHTML='';again()}}
-/* on the dashboard, for someone who is already in */
-const notice=()=>S.invites.length?`<div class="unote"><a href="#members">${S.invites.length===1?'קיבלת הזמנה להצטרף אל '+esc(S.invites[0].org_name):S.invites.length+' הזמנות להצטרף למוסדות מחכות לך'}</a></div>`:S.need_2fa?'<div class="unote"><a href="#account">כדי לפתוח את הנתונים של המוסד צריך להפעיל אימות דו-שלבי</a></div>':'';
+/* for the list on the first screen: lines {go, title, level, why, due}. The last 30 days of an owner's or an institution's
+   license, for whoever manages it (the mail reminder covers personal licenses only), and what waits for the user */
+const ending=()=>MosditAuth.isAdmin()?[]:S.orgs.filter(o=>o.active&&!org(o.parent)&&o.until>=L().todayIL()&&o.until<=L().addDays(L().todayIL(),30)).map(o=>({go:'members',title:'הרישיון של '+o.name,level:'soon',why:'מסתיים בקרוב',due:o.until}));
+const pending=()=>[...ending(),...MosditOrgLeave.pending(orgName),...(S.invites.length?[{go:'members',title:'הזמנה למוסד',level:'wait',why:S.invites.length===1?'להצטרף אל '+S.invites[0].org_name:S.invites.length+' הזמנות'}]:S.need_2fa?[{go:'account',title:'אימות דו-שלבי',level:'wait',why:'בלעדיו נתוני המוסד לא נפתחים'}]:[])];
 
 /* one row of the audit log (admin.js): roles, permissions and dates. Names are never in the log itself. */
-const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה'};
+const F={role:'תפקיד',perms:'הרשאות',valid_until:'עד',modules:'תחומים',license_until:'רישיון עד',max_members:'משתמשים',max_institutions:'מוסדות',active:'פעיל',kind:'סוג',accepted_at:'אושרה',cancelled_at:'בוטלה',until:'נסגר ב',rows:'שורות'};
 const say=(k,v)=>v===null||v===undefined||v===''?'ריק':k==='role'?ROLE[v]||v:k==='kind'?KIND[v]||v:k==='perms'?Object.keys(v).map(x=>name(x)+' '+(PERM[v[x]]||v[x])).join(', ')||'ריק':k==='modules'?v.map(name).join(', ')||'ריק':v===true?'כן':v===false?'לא':/_at$/.test(k)?new Date(v).toLocaleDateString('he-IL'):/until$/.test(k)?day(v):String(v);
 function logText(action,d){const ch=/_change$/.test(action);
   return [orgName(d.org),d.module?name(d.module):'',...Object.keys(F).filter(k=>k in d&&(ch||d[k]!==null)).map(k=>F[k]+': '+(ch?say(k,d[k][0])+' ← '+say(k,d[k][1]):say(k,d[k])))].filter(Boolean).join(' · ')}
 
-window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,notice,page,logText});
+window.MosditMembers=Object.freeze({load,has,inside,member:()=>on&&S.member,reset,signedOut,invited,gate,pending,page,logText});
 })();

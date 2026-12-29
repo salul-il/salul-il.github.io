@@ -57,7 +57,7 @@ function point(el,typing){const bad=MosditExport.comma(el.value)&&!(typing&&PART
   if(s.textContent!==msg)s.textContent=msg;el.setCustomValidity(msg);return false}
 const toText=(el,v)=>{el.type='text';el.dataset.num=el.inputMode||'-';el.inputMode='decimal';el.value=v};
 /* 1,234 goes back to a number field as 1234 */
-const back=el=>{if(!el.dataset.num||MosditExport.comma(el.value))return;const v=el.value.replace(/[,\s₪]/g,'');if(el.dataset.num==='-')el.removeAttribute('inputmode');delete el.dataset.num;el.type='number';el.value=v;fire(el,'input')};
+const back=el=>{if(!el.dataset.num||MosditExport.comma(el.value))return;const v=MosditExport.typed(el.value);if(el.dataset.num==='-')el.removeAttribute('inputmode');delete el.dataset.num;el.type='number';el.value=v;fire(el,'input')};
 /* the comma enters a number field by a key, by pasting, or by a phone keyboard that does not name its keys (Safari then says only that something was refused) */
 const put=(e,t)=>{const el=e.target,v=el.value,all=t.length>1||v&&String(getSelection())===v;e.preventDefault();   // what is pasted is a whole number
   toText(el,(all?'':v)+t.trim());el.setSelectionRange(el.value.length,el.value.length);fire(el,'input')};

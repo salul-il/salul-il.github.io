@@ -75,7 +75,7 @@ async function attach(box,u){
     const want=addMonths(from?from.value:t0,p.months);until.value=want>until.max?until.max:want;max.value=p.max_institutions;
     box.querySelectorAll('[data-mod]').forEach(c=>{c.checked=p.modules.includes(c.dataset.mod)});
     const have=box.querySelectorAll('#lf-inst [data-inst]').length;
-    note.textContent=`הטופס מולא לפי „${p.name}”. עוד לא נשמר: בודקים, משנים אם צריך ושומרים למטה.${want>until.max?' התוקף קוצר ל-10 שנים מהיום, המקסימום המותר.':''}${have>p.max_institutions?` שימו לב: רשומים ${have} מוסדות, יותר ממה שהחבילה כוללת.`:''}`};
+    note.textContent=`הטופס מולא לפי „${p.name}”. עוד לא נשמר: בודקים, משנים אם צריך ושומרים למטה.${want>until.max?' התוקף קוצר ל-10 שנים מהיום, התוקף המרבי.':''}${have>p.max_institutions?` שימו לב: רשומים ${have} מוסדות, יותר ממה שהחבילה כוללת.`:''}`};
   pick.onchange=fill;if(from)from.onchange=fill;
 }
 

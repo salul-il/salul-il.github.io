@@ -10,14 +10,14 @@ const PAIR={ex_dep:['fixed','הפחת מקטין גם את הרכוש הקבוע
 
 /* groups: the sections of the form. filled(y): a trial balance was taken in for this year */
 function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done}){
-  const {esc,num,ils,toast,readBook,xlDate}=H,$=s=>m.querySelector(s),live=()=>m.isConnected,r2=n=>Math.round(n*100)/100;
+  const {esc,num,ils,toast,readBook,xlDate}=H,$=s=>m.querySelector(s),live=()=>m.isConnected||!!m.dataset.keep,r2=n=>Math.round(n*100)/100;
   const labels=groups.flatMap(g=>g[1]),form=(y,k)=>num(field(y,k).value),SRC='מהדוח הכספי';
   let rep=null,load=0,only='',sent={cur:{},prev:{}},moved=false,dirty=false; // dirty: approved lines changed after the last transfer
   /* which year of the report goes to which column of the form: [[y,year]…] */
   const map=()=>{const f=y=>+field(y,'year').value||0,cur=f('cur')||(f('prev')?f('prev')+1:rep.years[0]),prev=f('prev')||cur-1;
     return [['cur',cur],['prev',prev]].filter(x=>rep.years.includes(x[1]))};
   const use=()=>map().filter(x=>!only||x[0]===only),amount=(r,yr)=>r.vals[yr]||0;
-  const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&use().some(([,yr])=>amount(r,yr)));
+  const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&(r.pts||use().some(([,yr])=>amount(r,yr))));
   const pairs=()=>{const ks=new Set(rep.rows.filter(r=>r.ok).map(r=>r.k)),U=use();
     return Object.keys(PAIR).filter(k=>ks.has(k)&&!ks.has(PAIR[k][0])&&U.some(([y])=>filled(y)&&form(y,PAIR[k][0]))).map(k=>`${PAIR[k][1]}. כדי שלא ייספר פעמיים, בדקו גם את „${label(PAIR[k][0])}”.`)};
   const UNIT={ask:'בקובץ מוזכרים אלפי שקלים, אבל לא ברור אם כל הדוח באלפים, ולכן הסכומים לא הוכפלו. בדקו בדוח לפני האישור.',none:'לא נמצא בקובץ אם הסכומים בשקלים או באלפי שקלים. בדקו בדוח לפני האישור.'};
@@ -73,7 +73,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
       const to=await window.SectionPicker.open({root:m,esc,title:'לאיזה סעיף שייכת השורה?',sub:`${r.name} · ${use().map(([,yr])=>ils(amount(r,yr))).join(' · ')}`,groups,skip,cats:()=>[],cur:{k:r.k},hint:HINT[r.grp]||'',plain:true});
       if(!to||rep!==R||!live())return;r.k=to.k;r.why='';r.ok=to.k!=='skip';dirty=true;show();const b=$('#rr tr.ch [data-rs]')||$(`[data-rs="${t.dataset.rs}"]`);if(b)b.focus({preventScroll:true})}});
   $('#rt').onclick=()=>{const y=num(field('cur','year').value)||new Date().getFullYear()-1;
-    window.MosditExport.file({what:'תבנית לדוח כספי',name:'תבנית-דוח-כספי.csv',count:0,table:[['סעיף',String(y),String(y-1)],...labels.map(l=>[l[1],'',''])]})};
+    window.MosditExport.file({what:'תבנית לדוח כספי',name:'תבנית-דוח-כספי.csv',csv:true,count:0,table:[['סעיף',String(y),String(y-1)],...labels.map(l=>[l[1],'',''])]})};
   return{
     /* a trial balance replaced the amounts of this year */
     replaced(y){sent[y]={};if(rep)show()},

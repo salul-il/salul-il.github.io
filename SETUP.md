@@ -51,9 +51,10 @@
    - סיסמת מסד נתונים חזקה. שומרים אותה במקום בטוח.
    - אזור: **Central EU (Frankfurt)**, הקרוב לישראל.
 3. אחרי שהפרויקט מוכן: **SQL Editor → New query**.
-   - מדביקים את כל התוכן של `supabase/schema.sql` ולוחצים **Run**.
-   - צריכה להופיע ההודעה „Success”.
-   - באותה דרך מריצים, לפי הסדר: `supabase/activity-log.sql`, `supabase/audit-log.sql` (יומן פעולות שאי אפשר למחוק), `supabase/privacy.sql` (מחיקת כל הנתונים של משתמש, ובלי תמונת פרופיל מ-Google), `supabase/account-data.sql` (הורדת כל הנתונים ומחיקת חשבון לפי בקשה), `supabase/support.sql` (פניות למנהל המערכת), `supabase/client-errors.sql` (רישום תקלות טכניות, בלי פרטי משתמש), `supabase/docs-vault.sql` (מסמכים וסיכום במייל), `supabase/setup-request.sql` (אשף הכניסה הראשונה), `supabase/export-control.sql` (מספר לכל קובץ שמורד, והרשאות הורדה והדפסה) ו-`supabase/site-content.sql` (הסברים, מרכז מידע ומועדים, בלי התוכן עצמו).
+   - במחשב, בתיקיית המאגר, מריצים `scripts/install-sql.sh new-database.sql`. נוצר קובץ אחד עם כל המסד, לפי הסדר.
+   - מדביקים את כל התוכן של הקובץ ולוחצים **Run**.
+   - בסוף מופיעה שורה אחת, ובכל העמודות צריך להיות true.
+   - מה שמשלימים אחר כך, ומה לא מריצים: `supabase/INSTALL.md`.
 4. בתפריט **Project Settings → API** (או בכפתור **Connect**) מעתיקים שני ערכים:
    - **Project URL**, למשל `https://REF.supabase.co`
    - המפתח **anon** / **publishable**

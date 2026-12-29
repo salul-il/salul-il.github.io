@@ -8,11 +8,12 @@ const FREE=0xFFFFFFFA; // sector numbers from here up are markers, not sectors
 /* the workbook stream out of the compound file */
 function stream(buf){
   const d=new DataView(buf),u=new Uint8Array(buf),size=1<<d.getUint16(30,true),mini=1<<d.getUint16(32,true),at=n=>(n+1)*size;
+  if(size!==512&&size!==4096||mini!==64)throw fail(BAD);
   const nums=(n)=>Array.from({length:size/4},(_,i)=>d.getUint32(at(n)+i*4,true));
   let difat=Array.from({length:109},(_,i)=>d.getUint32(76+i*4,true)),next=d.getUint32(68,true),guard=0;
   while(next<FREE&&guard++<1000){const s=nums(next);next=s.pop();difat=difat.concat(s)}
-  const fat=[];difat.filter(n=>n<FREE).forEach(n=>{for(const x of nums(n))fat.push(x)});
-  const chain=(n,table)=>{const o=[];while(n<FREE){if(o.length>table.length)throw fail(BAD);o.push(n);n=table[n]}return o};
+  const fat=[];[...new Set(difat)].filter(n=>n<FREE).forEach(n=>{for(const x of nums(n))fat.push(x)});
+  const chain=(n,table)=>{const o=[];while(n<FREE){if(o.length>table.length||o.length*mini>buf.byteLength)throw fail(BAD);o.push(n);n=table[n]}return o};
   const join=(ns,start,len,src)=>{const o=new Uint8Array(ns.length*len);ns.forEach((n,i)=>o.set(src.subarray(start(n),start(n)+len),i*len));return o};
   const big=n=>join(chain(n,fat),at,size,u);
   const dir=big(d.getUint32(48,true)),dd=new DataView(dir.buffer),files={};let root=null;
@@ -40,7 +41,7 @@ function strings(parts,count){
 const rk=v=>{let n;if(v&2)n=v>>2;else{const d=new DataView(new ArrayBuffer(8));d.setInt32(0,v&~3);n=d.getFloat64(0)}return v&1?n/100:n};
 
 function read(buf){
-  let b;try{b=stream(buf)}catch(e){throw e.user?e:fail(BAD)}
+  const G=window.MosditReaders.gauge();let b;try{b=stream(buf)}catch(e){throw e.user?e:fail(BAD)}
   const d=new DataView(b.buffer,b.byteOffset,b.byteLength),recs=[];
   for(let p=0;p+4<=b.length;){const t=d.getUint16(p,true),n=d.getUint16(p+2,true);if(p+4+n>b.length)break;recs.push({t,p:p+4,n,at:p});p+=4+n}
   const ver=recs.length&&recs[0].t===0x809?d.getUint16(recs[0].p,true):0,old=ver===0x500;
@@ -54,9 +55,10 @@ function read(buf){
     recs.forEach((r,i)=>{
       if(r.t===0x85&&!b[r.p+5]){const l=b[r.p+6],w=b[r.p+7]&1;names.push({at:d.getUint32(r.p,true),name:old?bytes(r.p+7,l):new TextDecoder(w?'utf-16le':'latin1').decode(b.subarray(r.p+8,r.p+8+l*(w?2:1)))})}
       if(r.t===0xFC){const parts=[b.subarray(r.p+8,r.p+r.n)];for(let j=i+1;recs[j]&&recs[j].t===0x3C;j++)parts.push(b.subarray(recs[j].p,recs[j].p+recs[j].n));sst=strings(parts,d.getUint32(r.p+4,true))}});
-    return names.map(s=>{
-      const rows=[];let i=recs.findIndex(r=>r.at===s.at),depth=0,wait=null;
-      const put=(r,c,v)=>{if(c>255)return;const row=rows[r]=rows[r]||[];while(row.length<c)row.push('');row[c]=typeof v==='number'?String(v):v};
+    const start=new Map();recs.forEach((r,i)=>{if(r.t===0x809)start.set(r.at,i)});
+    return names.map(s=>{G.sheet();
+      const rows=[];let i=start.has(s.at)?start.get(s.at):-1,depth=0,wait=null;
+      const put=(r,c,v)=>{if(c>255)return;if(!rows[r]){G.row();rows[r]=[]}const row=rows[r];G.cells(Math.max(1,c+1-row.length));while(row.length<c)row.push('');row[c]=G.text(typeof v==='number'?String(v):v)};
       if(i<0)return{name:s.name,rows};
       for(;i<recs.length;i++){const r=recs[i],p=r.p;
         if(r.t===0x809){depth++;continue}

@@ -29,6 +29,7 @@ async function open(){
     const put=(s,b,conf)=>out.push({s,x0:b.x0,x1:b.x1,y:b.y1,h:b.y1-b.y0,conf});
     const nums=[];
     words(e).forEach(w=>{let s=w.text.trim().replace(/[—–]/g,'-'),b=w.bbox;if(!/\d/.test(s))return;
+      if(/^IL\d{2,}$/i.test(s))return put(s.toUpperCase(),b,w.confidence); // the start of an IBAN
       if(!/^[\d.,()\-\/:%*]+$/.test(s)){ /* a number stuck to letters that are really Hebrew */
         const m=/[\d][\d.,\/\-]{2,}\d/.exec(s);if(!m)return;const cw=(b.x1-b.x0)/s.length;b={x0:b.x0+m.index*cw,x1:b.x0+(m.index+m[0].length)*cw,y0:b.y0,y1:b.y1};s=m[0]}
       s=fix(s);const over=hw.filter(x=>hit(x.bbox,b)&&(x.text.match(/[א-ת]/g)||[]).length>1);

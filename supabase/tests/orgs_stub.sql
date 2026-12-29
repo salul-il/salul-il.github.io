@@ -15,7 +15,7 @@ create schema extensions authorization postgres;
 set role postgres;
 grant usage on schema auth to anon, authenticated;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, email_confirmed_at timestamptz,
-  raw_user_meta_data jsonb default '{}', last_sign_in_at timestamptz);
+  raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz, created_at timestamptz default now());
 create table auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid, identity_data jsonb default '{}');
 create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users on delete cascade, status text);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;

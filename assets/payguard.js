@@ -14,7 +14,9 @@ const bankOf=s=>({bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.acco
 /* the account as one comparable value, or '' when the details are not a valid account */
 const acc=s=>{const c=MosditBanks.check(s);return c.errors.length?'':[c.bank,c.branch,c.account].join('-')};
 const show=s=>{const c=MosditBanks.check(s);return `${c.name||'בנק '+s.bank}, סניף ${c.branch||s.branch}, חשבון ${c.account.replace(/^0+/,'')||s.account}`};
-const idKey=s=>String(s.id||'').replace(/\D/g,'').replace(/^0+/,''),nameKey=s=>String(s.name||'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
+const idKey=s=>String(s.id||'').replace(/\D/g,'').replace(/^0+/,''),
+  /* two spellings of one name are equal: quotes, hidden direction marks, vowel points, and any other sign in place of a space */
+  nameKey=s=>String(s.name||'').normalize('NFKC').replace(/["'״׳”“’‘`\p{Cf}\p{M}]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase();
 /* the same identity number, or the same name when one of the cards has no number */
 const samePerson=(a,b)=>{const x=idKey(a),y=idKey(b);return x&&y?x===y:!!nameKey(a)&&nameKey(a)===nameKey(b)};
 /* what an account is compared with: the last one that was not in doubt */
@@ -45,6 +47,12 @@ function verify(s,v,by,at){
 function undo(s,by,at){if(!s.chg||s.chg.other)return false;
   s.log=(s.log||[]).concat({t:'no',at,from:s.chg.from,to:bankOf(s),by:str(by,60)}).slice(-MAXLOG);Object.assign(s,s.chg.from);delete s.chg;return true}
 
+/* a card that arrives from another place with its own history (the browser, or the shared cards of an institution).
+   s holds phone, chg and log. It waits if it was already waiting there, or if this place pays the same person to another
+   account and nobody has verified this one. */
+function arrive(s,list,at){const g=load(s),held=track(s,null,list,at);s.log=g.log;
+  if(g.chg)s.chg=g.chg;else if(held&&g.log.some(x=>x.t==='ok'&&acc(x.to)===acc(s)))delete s.chg;return !!s.chg}
+
 const day=v=>String(v||'').split('-').reverse().join('/');
 const line=x=>x.t==='phone'?!x.from?`${day(x.at)}: נוסף טלפון ${x.to}`:`${day(x.at)}: הטלפון הוחלף מ-${x.from} ל-${x.to||'ריק'}`
   :x.t==='no'?`${day(x.at)}: השינוי לא אושר, והפרטים הקודמים הוחזרו. החשבון שנדחה: ${show(x.to)}${x.by?'. רשם: '+x.by:''}`
@@ -73,5 +81,5 @@ function twins(rows,all,cards,agorot){
       else if(q.month===p.month&&a&&a===agorot(q.amount)&&!(ref(p)&&ref(q)))t.add('תשלום נוסף באותו סכום לאותו מוטב בחודש הזה')}
     if(t.size)out[p.key]=[...t]}
   return out}
-window.MosditPayGuard={SRC,nameKey,acc,show,track,verify,undo,line,load,twins};
+window.MosditPayGuard={SRC,acc,nameKey,show,track,arrive,verify,undo,line,load,twins};
 })();

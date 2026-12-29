@@ -23,6 +23,8 @@ confirm(){ curl -fsS --max-time 20 "$URL/auth/v1/settings" -H "apikey: $KEY" | g
 captcha(){ curl -sS --max-time 20 -X POST "$URL/auth/v1/token?grant_type=password" -H "apikey: $KEY" -H 'Content-Type: application/json' \
   -d '{"email":"monitor@example.invalid","password":"not-a-real-password-1"}' | grep -i captcha >/dev/null; }
 headers(){ local h; h=$(curl -fsSI --max-time 20 "$SITE/" | tr 'A-Z' 'a-z'); for x in strict-transport-security x-frame-options x-content-type-options 'content-security-policy:.*frame-ancestors'; do grep -q "^$x" <<<"$h" || return 1; done; }
+# without 404.html Cloudflare answers any address with the home page, and a file that is missing goes unnoticed
+missing(){ [ "$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$SITE/no-such-page")" = 404 ]; }
 try "the home page opens" has "$SITE/" 'id="v-login"'
 try "the code of the site opens" has "$SITE/assets/app.js" MosditApp
 try "the privacy page opens" has "$SITE/privacy.html" 'מדיניות פרטיות'
@@ -32,5 +34,6 @@ try "the sign-in service answers" signin
 for t in items profiles activity_log; do try "visitors cannot read $t" closed "$t"; done
 try "a new account must confirm its email" confirm
 try "the bot check is enforced at sign-in" captcha
+try "an address that does not exist is refused" missing
 [ "${HEADERS:-}" = 1 ] && try "the security headers are present" headers
 exit $bad

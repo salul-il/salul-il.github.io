@@ -81,7 +81,7 @@ begin
     'items', (select coalesce(jsonb_agg(jsonb_build_object('key', i.key, 'kind', i.kind, 'ts', i.ts,
                 'updated_at', i.updated_at, 'data', i.data) order by i.ts), '[]') from public.items i where i.user_id = t),
     'activity', (select coalesce(jsonb_agg(jsonb_build_object('at', a.at, 'source', a.source, 'action', a.action,
-                'detail', a.detail) order by a.at), '[]') from public.activity_log a where a.user_id = t),
+                'detail', a.detail, 'topic', to_jsonb(a)->'topic') order by a.at), '[]') from public.activity_log a where a.user_id = t),
     'audit', (select coalesce(jsonb_agg(jsonb_build_object('at', g.at, 'action', g.action, 'detail', g.detail,
                 'by', case when g.actor = t then 'user' when g.actor is not null then 'admin' else 'system' end)
                 order by g.id), '[]') from public.audit_log g where g.target = t))
@@ -119,6 +119,14 @@ begin
       'data', r.data, 'paid_on', r.paid_on, 'created_at', r.created_at) order by r.created_at)
       from public.org_requests r join public.orgs o on o.id = r.org_id where r.created_by = $1$q$ into runs using t;
     res := res || jsonb_build_object('requests', coalesce(runs, '[]'));
+  end if;
+  if to_regclass('public.vault_log') is not null then   -- installed by org-vault.sql: what this user did there. The cards belong to the institution
+    execute $q$select jsonb_agg(jsonb_build_object('at', l.at, 'org', o.name, 'module', l.module, 'action', l.action, 'cards', l.n) order by l.id)
+      from public.vault_log l left join public.orgs o on o.id = l.org_id where l.actor = $1$q$ into runs using t;
+    res := res || jsonb_build_object('institution_records_log', coalesce(runs, '[]'));
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'at', v.set_at) order by v.set_at)
+      from public.vault_people v join public.orgs o on o.id = v.org_id where v.user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('linked_to_timetable', coalesce(runs, '[]'));
   end if;
   if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
     execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)

@@ -142,6 +142,23 @@ $$;
 revoke all on function public.mfa_ok() from public, anon;
 grant execute on function public.mfa_ok() to authenticated;
 
+-- A valid license: the user's own, or that of an institution or owner where they work now (orgs.sql, if installed).
+-- Opens only what belongs to the user alone and to no module: tasks, messages to the admin, the user's own journal and
+-- the exposed explanations. Calculations, topics and documents need the personal license, is_approved().
+create or replace function public.has_access() returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if public.is_approved() then return true; end if;
+  -- an admin never enters this way: without two-factor they reach only their own profile row
+  if to_regprocedure('public.org_access()') is null
+     or not exists (select 1 from public.profiles where id = auth.uid() and status = 'approved' and role <> 'admin') then
+    return false;
+  end if;
+  return exists (select 1 from public.org_access());
+end $$;
+revoke all on function public.has_access() from public, anon;
+grant execute on function public.has_access() to authenticated;
+
 drop policy if exists "profiles: require 2FA when enabled" on public.profiles;
 create policy "profiles: require 2FA when enabled" on public.profiles as restrictive for select to authenticated
   using ((select public.mfa_ok()));
@@ -170,15 +187,16 @@ drop policy if exists "items: delete own" on public.items;
 drop policy if exists "items: read own or admin" on public.items;
 drop policy if exists "items: require 2FA when enabled" on public.items;
 
+-- A person who works only through an institution keeps tasks here, and nothing else (has_access, section 2).
 create policy "items: read own or admin" on public.items for select to authenticated
-  using (((select auth.uid()) = user_id and (select public.is_approved())) or (select public.is_admin()));
+  using (((select auth.uid()) = user_id and (select public.has_access()) and (kind = 'task' or (select public.is_approved()))) or (select public.is_admin()));
 create policy "items: insert own" on public.items for insert to authenticated
-  with check ((select auth.uid()) = user_id and (select public.is_approved()));
+  with check ((select auth.uid()) = user_id and (select public.has_access()) and (kind = 'task' or (select public.is_approved())));
 create policy "items: update own" on public.items for update to authenticated
-  using ((select auth.uid()) = user_id and (select public.is_approved()))
-  with check ((select auth.uid()) = user_id and (select public.is_approved()));
+  using ((select auth.uid()) = user_id and (select public.has_access()) and (kind = 'task' or (select public.is_approved())))
+  with check ((select auth.uid()) = user_id and (select public.has_access()) and (kind = 'task' or (select public.is_approved())));
 create policy "items: delete own" on public.items for delete to authenticated
-  using ((select auth.uid()) = user_id and (select public.is_approved()));
+  using ((select auth.uid()) = user_id and (select public.has_access()) and (kind = 'task' or (select public.is_approved())));
 
 -- Same two-factor rule as profiles (mfa_ok, section 2).
 create policy "items: require 2FA when enabled" on public.items as restrictive to authenticated

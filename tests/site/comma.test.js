@@ -34,14 +34,15 @@ test('payments: a new one, an amount that is changed in the table, and a file', 
   await S.show(p, 'payments'); const file = (name, rows) => ({ name, mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + rows.map(r => r.map(x => `"${x}"`).join(',')).join('\r\n')) });
   await p.click('[data-pt=list]'); await p.setInputFiles('#pbody input[type=file][accept*=csv]', file('suppliers.csv', [['שם מוטב', 'מספר זהות', 'בנק', 'סניף', 'חשבון', 'סכום'], ['ספק ראשון', '580000008', '12', '600', '123456', '1234,50'], ['ספק שני', '123456782', '12', '600', '654321', '1,234.50']]));
   await p.waitForSelector('#iy'); assert.match(await p.innerText('#pbody'), /ספק ראשון: .*סכום לא תקין/); await p.click('#iy'); await p.waitForSelector('#pf');
-  const total = () => p.innerText('#pt'); assert.match(await total(), /₪1,234\.50/, 'only the clear amount'); assert.deepEqual(await p.locator('[data-pf=amount]').evaluateAll(l => l.map(e => e.value)), ['1234,50', '1234.50']); assert.match(await p.locator('.vmsg').first().innerText(), /1234\.50$/, 'the message stands next to what came from the file');
-  await write(p, '#pa', '100,25'); await p.keyboard.press('Enter'); assert.match((await field(p)).told, /100\.25$/); assert.equal(await p.locator('[data-pk]').count(), 2);
-  await write(p, '#pa', '100.25'); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelectorAll('[data-pk]').length === 3); assert.match(await total(), /₪1,334\.75/);
+  const total = () => p.innerText('#pt'); assert.match(await total(), /₪1,234\.50/, 'only the clear amount'); assert.deepEqual(await p.locator('[data-pf=amount]').evaluateAll(l => l.map(e => e.value)), ['1234.50'], 'the other row stays out of the list until the file is corrected');
+  await write(p, '#pa', '100,25'); await p.keyboard.press('Enter'); assert.match((await field(p)).told, /100\.25$/); assert.equal(await p.locator('[data-pk]').count(), 1);
+  await write(p, '#pa', '100.25'); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelectorAll('[data-pk]').length === 2); assert.match(await total(), /₪1,334\.75/);
   await p.locator('[data-pf=amount]').last().fill('7,5'); assert.match(await total(), /₪1,234\.50/); await p.locator('[data-pf=amount]').last().fill('7.5'); assert.match(await total(), /₪1,242\.00/);
 });
 
 test('parents: a charge and a payment', async () => {
-  await S.show(p, 'parents'); await p.fill('#pi', 'מוסד לדוגמה'); await p.fill('#py', 'תשפ״ז'); await p.click('#pn button[type=submit]');
+  await p.evaluate(async () => { const u = await Backend.uid(); await LocalFiles.setNote(u, 'parents', [{ id: 's', name: 'דוגמה', year: 'תשפ״ז', kids: [{ id: 'k', name: 'תלמיד לדוגמה', cls: 'א', parent: '' }], over: {}, pays: [], charges: [] }]); });
+  await S.show(p, 'dashboard'); await p.evaluate(() => MosditParents.reset()); await S.show(p, 'parents');
   await p.click('#main .btabs button:has-text("חיובים")'); await p.fill('#cn', 'חיוב לדוגמה'); await p.fill('#cd', '2026-12-30'); await write(p, '#ca', '1234,50'); await p.keyboard.press('Enter');
   let f = await field(p); assert.equal(f.told, 'לא נקלט. אגורות מקלידים עם נקודה: 1234.50'); assert.equal(f.value, '1234,50'); assert.doesNotMatch(await p.innerText('#main'), /חיוב לדוגמה/);
   await write(p, '#ca', '1,234.50'); assert.equal((await field(p)).told, ''); await p.keyboard.press('Enter');
