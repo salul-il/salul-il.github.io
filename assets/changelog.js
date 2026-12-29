@@ -1,6 +1,8 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.53',date:'30.12.2026',items:[
+  'האתר נפתח מהר יותר: פחות קבצים יורדים לפני המסך הראשון']},
  {v:'1.52',date:'30.12.2026',items:[
   'תהליך מודרך במרכז המידע: צעדים לפי הסדר, מועדים ומסמכים, וסימון של מה שכבר בוצע',
   'כשמשתמש אחד יוצא ואחר נכנס באותו דף, התפריט מתאים תמיד למי שנכנס',
