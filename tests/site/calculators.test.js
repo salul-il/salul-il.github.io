@@ -366,7 +366,7 @@ const TABS = {
   async timetable(p) {                                    // the default week of a kindergarten with one free day
     await p.click('[data-tt=gan]'); await p.fill('#gn', 'גן לדוגמה'); await p.selectOption('#go', '3'); await p.click('#ga');
     await shows(p, '#main', /קבועה 28\.5, משלימה 16, נוספת 2\.5/);
-    /* it is written at once, but a page that is reloaded in the same moment cuts the writing off */
+    /* it is written at once, but a page that is reloaded in the same moment cuts the writing off. waitForFunction does not wait for an async function */
     for (let i = 0; !await p.evaluate(async () => (JSON.stringify(await LocalFiles.getNote(await Backend.uid(), 'timetable')) || '').includes('גן לדוגמה')); i++) { assert.ok(i < 100, 'the timetable was not kept'); await p.waitForTimeout(50); } await p.reload(); await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
   },
   async ofek(p) {
