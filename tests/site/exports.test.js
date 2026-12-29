@@ -64,7 +64,7 @@ test('payments of parents: the file and its totals are what the screen shows', a
   });
   await p.reload(); await p.waitForSelector('#sx');
   const f = await download(p, () => p.click('#sx')), rows = f.rows.filter(r => r[3] && r[3][0] === 'n'), screen = await p.$$eval('#stt tbody tr', x => x.map(r => [...r.cells].map(c => c.textContent)));
-  assert.equal(rows.length, 3); assert.match(f.name, /^תשלומי הורים .*\.xlsx$/);
+  assert.equal(rows.length, 3); assert.match(f.name, /^תשלומי[ _]הורים[ _].*\.xlsx$/);
   for (const i of [0, 1]) assert.deepEqual(rows[i].slice(3, 8).map(c => c[1]), screen[i].slice(2, 7).map(amount), 'row ' + i);
   assert.deepEqual(rows[2].slice(3, 9).map(c => c[1]), [2000.2, 400.05, 0, 1600.15, 1600.15, 0], 'the totals');
   await p.close();

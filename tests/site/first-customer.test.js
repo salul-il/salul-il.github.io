@@ -49,6 +49,7 @@ const looked = async (p, name) => {
 
 async function join(p, u) {
   await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.click('#tabs [data-v=signup]');
+  await p.waitForFunction(() => document.activeElement.closest('#v-signup')); // the site moves to the first field a moment later, and would take the words typed before it
   for (const k of ['first', 'last', 'org', 'role', 'phone', 'email']) await p.fill('#su-' + k, u[k]);
   await p.fill('#su-pass', PASS); await p.fill('#su-pass2', PASS); await p.check('#su-ok'); await p.click('#v-signup button[type=submit]');
   await shows(p, '#amsg', /הבקשה נשלחה\. שלחנו מייל/);
