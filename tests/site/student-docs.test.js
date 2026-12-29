@@ -21,6 +21,12 @@ test('every document says who asks for it, and only the health declaration and i
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'not wider than the phone');
 });
 
+test('the list also answers for middle and high schools, with the standing order of the ministry', async () => {
+  const of = async d => p.evaluate(d => { const n = document.getElementById(document.querySelector(`[data-kr=${d}]`).getAttribute('aria-describedby')); return { text: n.textContent, links: [...n.querySelectorAll('a')].map(a => a.href) }; }, d);
+  for (const d of ['reg', 'own', 'mov', 'idc']) { const x = await of(d); assert.match(x.text, /על־יסודי/, d); assert.ok(x.links.some(u => u.endsWith('siduri=485')), d); }
+  assert.match((await of('con')).text, /רק לשנת הלימודים שבה ניתן/); assert.match((await of('prev')).text, /רק עם הסכמת ההורים/);
+});
+
 test('the letter asks the parents only for what they bring, not for what the institution does', async () => {
   for (const d of ['own', 'reg', 'con']) await p.check(`[data-kr=${d}]`);
   await p.locator('[data-ko]').first().click(); await p.waitForSelector('#kc'); await p.click('#kp');

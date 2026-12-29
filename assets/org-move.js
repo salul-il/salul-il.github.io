@@ -12,7 +12,7 @@ const txt=v=>String(v??''),show=d=>txt(d).split('-').reverse().join('/');
 const W=()=>window.MosditOrgWork,TT=()=>window.MosditTimetable,L=()=>window.LocalFiles;
 /* writes back what is left of a list, or removes it when nothing is left. reset() of the screen drops its copy in memory */
 const keep=async(clear,write)=>{clear();await write();clear()};   // the screen's own copy is dropped before and after
-const blank=v=>!v.staff.length&&!v.classes.length&&!v.acts.length&&!(v.gan&&v.gan.gans.length);
+const blank=v=>!v.staff.length&&!v.classes.length&&!v.acts.length&&!v.std&&!(v.gan&&v.gan.gans.length);
 const staffOf=D=>new Set(D?D.versions.flatMap(v=>v.staff.map(p=>p.id)):[]);
 
 /* ---------- the kinds, in the order in which they go up ----------

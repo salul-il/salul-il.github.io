@@ -153,19 +153,21 @@ async function start() {
     const where = [], values = [], page = ` limit ${Math.min(+q.get('limit') || ROWS, ROWS)} offset ${+q.get('offset') || 0}`;
     for (const [k, v] of q) {
       if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
-      const x = /^(eq|lt|gt|is)\.(.*)$/.exec(v);
+      const x = /^(eq|lt|gt|is|in)\.(.*)$/.exec(v);
       if (!x || x[1] === 'is' && x[2] !== 'null') return [400, { message: 'filter not supported by the stand-in: ' + k + '=' + v }];
       if (x[1] === 'is') where.push(name(k) + ' is null');
+      else if (x[1] === 'in') { values.push(x[2].slice(1, -1).split(',')); where.push(name(k) + '=any($' + values.length + ')'); }
       else { values.push(x[2]); where.push(name(k) + { eq: '=', lt: '<', gt: '>' }[x[1]] + '$' + values.length); }
     }
     const asked = [...q.keys(), ...(q.get('select') || '').split(','), ...Object.keys(body || {})], none = asked.find(x => absent.has(path + '.' + x));
     if (none) return [400, method === 'GET' ? { code: '42703', message: `column ${path}.${none} does not exist` } : { code: 'PGRST204', message: `Could not find the '${none}' column` }];
     const table = 'public.' + name(path), filter = where.length ? ' where ' + where.join(' and ') : '';
     if (method === 'GET') {
-      const o = q.get('order'), order = o ? ` order by ${name(o.split('.')[0])}${/desc/.test(o) ? ' desc' : ''}` : '';
+      const o = q.get('order'), order = o ? ' order by ' + o.split(',').map(x => name(x.split('.')[0]) + (/desc/.test(x) ? ' desc' : '')).join(',') : '';
       return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order}${page}`, values)).rows];
     }
-    if (method === 'DELETE') { await asCaller(claims, `delete from ${table}${filter}`, values); return [204, null]; }
+    if (method === 'PATCH') { const k = Object.keys(body); return [200, (await asCaller(claims, `update ${table} set ${k.map((x, i) => `${name(x)}=$${values.length + i + 1}`)}${filter} returning ${(q.get('select') || 'org_id').split(',').map(name)}`, [...values, ...k.map(x => json(body[x]))])).rows]; }
+    if (method === 'DELETE') { const back = q.get('select'), r = await asCaller(claims, `delete from ${table}${filter}${back ? ' returning ' + back.split(',').map(name) : ''}`, values); return back ? [200, r.rows] : [204, null]; }
     if (method === 'POST') {
       const k = Object.keys(body), on = q.get('on_conflict');
       const back = q.get('select');

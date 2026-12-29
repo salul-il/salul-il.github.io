@@ -20,10 +20,10 @@ const bar=(id,extra='')=>`<div class="panel vgap noprint" id="${id}"><div class=
 const barState=(b,dirty)=>{if(!b)return;b.querySelector('[data-b=save]').disabled=b.querySelector('[data-b=undo]').disabled=!dirty;b.querySelector('[data-b=say]').textContent=dirty?'יש שינויים שעוד לא נשמרו בשרת.':'הכול שמור בשרת.'};
 
 /* ---------- the timetable ---------- */
-const toRow=v=>({data:filled({name:v.from,to:v.to,lock:v.lock,pub:v.pub?'1':''}),hidden:{vid:v.id,hours:v.hours,...(v.gan?{gan:v.gan}:{}),classes:v.classes,staff:v.staff,slots:v.slots,acts:v.acts}});
+const toRow=v=>({data:filled({name:v.from,to:v.to,lock:v.lock,pub:v.pub?'1':''}),hidden:{vid:v.id,hours:v.hours,...(v.gan?{gan:v.gan}:{}),...(v.std?{std:v.std}:{}),classes:v.classes,staff:v.staff,slots:v.slots,acts:v.acts}});
 const toVersion=x=>({...x.hidden,id:x.hidden.vid,from:x.data.name,to:x.data.to,lock:x.data.lock,pub:x.data.pub==='1'});
 const json=v=>JSON.stringify(toRow(v));
-const blank=v=>!v.staff.length&&!v.classes.length&&!v.acts.length&&!(v.gan&&v.gan.gans.length);
+const blank=v=>!v.staff.length&&!v.classes.length&&!v.acts.length&&!v.std&&!(v.gan&&v.gan.gans.length);
 const changed=w=>w.D.versions.filter(v=>{const b=w.base.get(v.id);return b?b.json!==json(v):!blank(v)}),gone=w=>[...w.base.keys()].filter(k=>!w.D.versions.some(v=>v.id===k));
 
 /* the saved timetable of an institution, for the absences (org-work.js). Null when there is none */

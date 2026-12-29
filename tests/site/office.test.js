@@ -80,6 +80,26 @@ test('a pile of forms is typed without the mouse', async () => {
   assert.deepEqual(await p.evaluate(() => ['5.3.2014', '5/3/14', '050314', '5-3-2014', '29.2.2015', '1.1.2099', '2014', ''].map(MosditStudents.typedDay)), ['2014-03-05', '2014-03-05', '2014-03-05', '2014-03-05', '', '', '', '']);
 });
 
+test('forms for the next year go into the list of this year, and keep their class when the year changes', async () => {
+  const r = await p.evaluate(() => { const M = MosditStudents, s = (key, o) => ({ key, id: '', name: key, g: 1, p: '1', raw: '', track: '', birth: '', from: '', to: '', docs: {}, ...o });
+    const L = [s('a', { g: 5, birth: '2016-03-01' }), s('b', { from: '2027-09-01', birth: '2021-03-01' }), s('c', { from: '2026-09-01' }), s('d', { g: 6 }), s('e', { from: '2027-09-01', g: 7 }), s('f', { from: '2027-09-05', g: 0 })];
+    const R = M.promote(L, 2027, 6), left = M.promote(L, 2027, 6, { b: { act: 'left' } }), C = M.check(L, 2027);
+    return { rows: R.rows.map(x => [x.s.key, x.act, x.g]), list: R.list.map(x => [x.name, x.g, x.from]), n: R.n, left: left.list.map(x => x.name), warns: C.b.warns, now: M.inOn(L[1], '2026-12-24') }; });
+  assert.deepEqual(r.rows, [['a', 'up', 6], ['b', 'new', 1], ['c', 'up', 2], ['d', 'done', 6], ['e', 'new', 7], ['f', 'fix', 0]]);
+  assert.deepEqual(r.list, [['a', 6, '2027-09-01'], ['b', 1, '2027-09-01'], ['c', 2, '2027-09-01'], ['e', 7, '2027-09-01']]);
+  assert.deepEqual(r.n, { new: 2, up: 2, stay: 0, done: 1, left: 0, fix: 1 }); assert.deepEqual(r.left, ['a', 'c', 'e']);
+  assert.deepEqual(r.warns, [], 'the year of birth is checked against the year that the pupil starts'); assert.equal(r.now, false, 'not a pupil yet');
+  /* the way there: the note under the form, the note above the pile, and the tab of the next year */
+  await p.click('[data-st=office]'); await opt('kind', 'form'); await p.selectOption('[data-o=fy]', { index: 0 }); assert.ok(!(await p.textContent('#sbody')).includes('1.9.2027')); await p.selectOption('[data-o=fy]', { index: 1 }); assert.match(await p.textContent('#sbody'), /לטופס של תשפ״ח.*1\.9\.2027/); await opt('kind', 'cert');
+  await p.click('[data-st=list]'); await p.check('#sq'); assert.match(await p.textContent('#sf'), /הרשימה היא של תשפ״ז\. טופס של תשפ״ח/); await wide();
+  await p.selectOption('[data-s=g]', '1'); await p.fill('[data-s=from]', '2027-09-01'); const n = await p.evaluate(() => MosditStudents.list().length);
+  for (const again of [false, true]) { await p.focus('[data-s=id]'); await p.keyboard.press('Enter'); await p.keyboard.type('ילד חדש'); await p.keyboard.press('Enter'); await p.keyboard.type('01032021'); await p.keyboard.press('Enter');
+    const x = await p.textContent('#sfm'); assert.match(x, /נוסף: ילד חדש/); assert.equal(x.includes('יש כבר תלמיד בשם הזה'), again, x); assert.ok(!x.includes('שנתון'), x); }
+  await p.click('[data-st=next]'); const t = await p.textContent('#sbody'); assert.match(t, /נרשמו לשנה הבאה2/); await wide();
+  const row = p.locator('#sbody tr', { hasText: 'ילד חדש' }).first(); assert.equal(await row.locator('select').inputValue(), 'new'); assert.deepEqual(await row.locator('option').allTextContents(), ['נרשם לשנה הבאה', 'עזב']); assert.equal(await row.locator('td').nth(3).textContent(), 'א');
+  await p.click('[data-st=list]'); await p.uncheck('#sq'); await p.evaluate(k => MosditStudents.list().splice(k), n); await p.click('[data-st=list]');
+});
+
 test('staff: a certificate of employment without salary, and what is missing stops it', async () => {
   const seal = c => p.evaluate(async ([c, w]) => { const uid = await Backend.uid(); MosditPeople.reset(); await LocalFiles.setNote(uid, 'people', await MosditPayments.seal(MosditPeople.clean({ v: 1, emp: { name: 'עמותה לדוגמה', num: '580000008' }, staff: [{ ...MosditPeople.blank(), ...c }] }), w, 'mosdit-people')); }, [c, PASS]);
   const at = async c => { await seal(c); await S.show(p, 'people'); await p.fill('#g1', PASS); await p.click('#pg button[type=submit]'); await p.click('[data-pt=cert]'); await p.waitForSelector('#ogo'); };

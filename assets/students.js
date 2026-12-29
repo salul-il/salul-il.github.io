@@ -56,7 +56,8 @@ const overlap=(a,b)=>(!a.to||!b.from||a.to>b.from)&&(!b.to||!a.from||b.to>a.from
    period is known by the number, and by the name and grade when one of the two has no number. An empty field is filled from the
    file; a field that says something else changes only when the user marks the row. o: the pupil in the list, v: the new values */
 const WHAT={id:'מספר זהות',name:'שם',track:'מסלול',birth:'תאריך לידה',from:'כניסה',to:'עזיבה'},ltr=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v.split('-').reverse().join('.'):v;
-function merge(list,add){const R={add:[],fill:[],diff:[],same:0},nm=s=>s.name.replace(/\s+/g,' ').trim(),ids=new Map(),names=new Map(),put=(m,k,s)=>{if(k)m.set(k,[...(m.get(k)||[]),s])};
+const nm=s=>s.name.replace(/\s+/g,' ').trim();
+function merge(list,add){const R={add:[],fill:[],diff:[],same:0},ids=new Map(),names=new Map(),put=(m,k,s)=>{if(k)m.set(k,[...(m.get(k)||[]),s])};
   list.forEach(s=>{put(ids,s.id,s);put(names,nm(s),s)});
   for(const s of add){const like=(names.get(nm(s))||[]).filter(x=>(!s.id||!x.id)&&overlap(x,s)),near=like.filter(x=>!s.g||!x.g||x.g===s.g);
     const o=s.id&&(ids.get(s.id)||[]).find(x=>overlap(x,s))||(near.length===1?near[0]:null);
@@ -68,6 +69,8 @@ function merge(list,add){const R={add:[],fill:[],diff:[],same:0},nm=s=>s.name.re
 /* marked: the rows of R.diff that the user chose */
 function bring(list,R,marked){const L=[...R.fill,...marked.filter(x=>x.o)],nw=[...R.add,...marked.filter(x=>!x.o).map(x=>x.s)];
   L.forEach(x=>Object.assign(x.o,x.v));nw.forEach(s=>list.push({...s,key:uid()}));return {nw:nw.length,up:L.length}}
+/* signed up for the school year after `year`: the class that is written is already the class of that year */
+const coming=(s,year)=>!!s.from&&s.from>=year+'-09-01';
 /* what may stop the Ministry from accepting or funding each pupil: {key:{errors,warns}} */
 function check(list,year){const by={},out={};list.forEach(s=>{if(s.id)(by[s.id]=by[s.id]||[]).push(s)});
   for(const s of list){const e=[],w=[],i=ident(s.id);
@@ -76,7 +79,7 @@ function check(list,year){const by={},out={};list.forEach(s=>{if(s.id)(by[s.id]=
     if(!s.g)e.push(s.raw?'הכיתה לא מזוהה: '+s.raw:'חסרה כיתה');
     if(!s.name)w.push('חסר שם');
     if(s.from&&s.to&&s.to<s.from)e.push('תאריך העזיבה לפני הכניסה');
-    if(s.g&&s.birth){const d=MosditCohort.birthYear(year,s.g+2)-s.birth.slice(0,4);if(d)w.push(`${d>0?'מבוגר':'צעיר'} ב${Math.abs(d)===1?'שנה':'-'+Math.abs(d)+' שנים'} מהשנתון של השכבה`)}
+    if(s.g&&s.birth){const d=MosditCohort.birthYear(coming(s,year)?+year+1:year,s.g+2)-s.birth.slice(0,4);if(d)w.push(`${d>0?'מבוגר':'צעיר'} ב${Math.abs(d)===1?'שנה':'-'+Math.abs(d)+' שנים'} מהשנתון של השכבה`)}
     out[s.key]={errors:e,warns:w}}
   return out}
 
@@ -115,14 +118,15 @@ function diff(mine,theirs,day){const o={add:[],leave:[],move:[],nomatch:[],same:
   return o}
 
 /* ---------- the next school year (M-157) ---------- */
-const ACTS=[['up','עולה כיתה'],['stay','נשאר בשכבה'],['done','סיים'],['left','עזב']];
+const ACTS=[['new','נרשם לשנה הבאה'],['up','עולה כיתה'],['stay','נשאר בשכבה'],['done','סיים'],['left','עזב']];
+const IN2=new Set(['new','up','stay']);   // who is on the next year's list
 /* list: the pupils of the school year that ends in `year`; top: the highest grade of the school; by: {key:{act,p}} what the
    user decided. The list itself is not changed. A pupil who left before 15 June has left; a later date is the normal end of the
-   placement, as the Ministry's files have it. The track is not copied: it is checked against the new year's funding file */
-function promote(list,year,top,by={}){const o={rows:[],list:[],n:{up:0,stay:0,done:0,left:0,fix:0}},cut=year+'-06-15',from=year+'-09-01';
-  for(const s of list){const d=by[s.key]||{},auto=s.to&&s.to<cut?'left':!s.g?'fix':s.g>=top?'done':'up';let act=d.act||auto;if((act==='up'||act==='stay')&&!s.g)act='fix';
+   placement, as the Ministry's files have it. Who signed up for the next year keeps the class and the day that were written. The track is not copied: it is checked against the new year's funding file */
+function promote(list,year,top,by={}){const o={rows:[],list:[],n:{new:0,up:0,stay:0,done:0,left:0,fix:0}},cut=year+'-06-15',from=year+'-09-01';
+  for(const s of list){const d=by[s.key]||{},auto=s.to&&s.to<cut?'left':!s.g?'fix':coming(s,year)?'new':s.g>=top?'done':'up';let act=d.act||auto;if(IN2.has(act)&&!s.g)act='fix';
     const g=act==='up'?Math.min(14,s.g+1):s.g,p=d.p??s.p;o.n[act]++;o.rows.push({s,act,g,p});
-    if(act==='up'||act==='stay')o.list.push({key:uid(),id:s.id,name:s.name,g,p,raw:'',track:'',birth:s.birth,from,to:'',docs:MosditStudentCard.lasting(s.docs)})}
+    if(IN2.has(act))o.list.push({key:uid(),id:s.id,name:s.name,g,p,raw:'',track:'',birth:s.birth,from:act==='new'?s.from:from,to:'',docs:MosditStudentCard.lasting(s.docs)})}
   return o}
 
 /* ---------- files out ---------- */
@@ -176,7 +180,7 @@ function board(m,t,H,X){
       from:`<label class="f">תאריך כניסה (לא חובה)<input data-s="from" type="date" value="${esc(e.from)}"></label>`,
       to:`<label class="f">תאריך עזיבה<input data-s="to" type="date" value="${esc(e.to)}"></label>`};
     b.innerHTML=(S.draft?`<div class="panel"><p><span class="pill st-pending">טיוטה ל${MosditCohort.HEB[S.year]}</span> המסלול לא הועתק. חסר מסלול ל-${nf0.format(S.list.filter(s=>!s.track).length)} תלמידים, וצריך לבדוק אותו מול קובץ SACAL של השנה החדשה.</p>${MosditNewYear.licensed(S.year)?'':`<p>הרישיון שלך לא מגיע ל-${dt(MosditNewYear.starts(S.year))}, ולכן אי אפשר עדיין להפעיל את השנה.</p>`}<div class="row"><button class="btn g" type="button" id="sdo" ${MosditNewYear.licensed(S.year)?'':'disabled'}>הפעלת ${MosditCohort.HEB[S.year]}</button></div></div>`:'')+`<div class="calc${S.draft?' sec':''}"><div class="panel"><form id="sf" novalidate><h2>${edit?'עריכת תלמיד':'הוספת תלמיד'}</h2>${edit?'':`<label class="check"><input type="checkbox" id="sq" ${fast?'checked':''}> הקלדה מטפסים שההורים מילאו</label>`}
-       ${fast&&!edit?`<div role="group" aria-label="פרטים שנשארים לכל הטפסים"><p class="note">נשאר לכל הטפסים, עד שמשנים:</p><div class="fl">${F.g+F.p+F.track+F.from}</div></div><div class="fl sec">${F.id+F.name}<label class="f">תאריך לידה (לא חובה)<input data-s="birth" inputmode="numeric" dir="ltr" maxlength="12" autocomplete="off" placeholder="למשל 05.03.2014"></label></div>
+       ${fast&&!edit?`<div role="group" aria-label="פרטים שנשארים לכל הטפסים"><p class="note">הרשימה היא של ${MosditCohort.HEB[S.year]}.${!S.draft&&MosditCohort.HEB[S.year+1]?` טופס של ${MosditCohort.HEB[S.year+1]}: בוחרים את הכיתה של ${MosditCohort.HEB[S.year+1]} וכותבים תאריך כניסה מ-1.9.${S.year}. בלשונית „השנה הבאה” התלמיד יישאר בכיתה הזו.`:''}</p><p class="note">נשאר לכל הטפסים, עד שמשנים:</p><div class="fl">${F.g+F.p+F.track+F.from}</div></div><div class="fl sec">${F.id+F.name}<label class="f">תאריך לידה (לא חובה)<input data-s="birth" inputmode="numeric" dir="ltr" maxlength="12" autocomplete="off" placeholder="למשל 05.03.2014"></label></div>
        <p class="note">Enter עובר לשדה הבא, ואחרי תאריך הלידה מוסיף את התלמיד. את התאריך אפשר לכתוב גם בלי נקודות: 05032014.</p>`
        :'<div class="fl">'+F.id+F.name+F.g+F.p+F.track+F.birth+F.from+F.to+`</div>
        <p class="note">אחרי הוספה, השכבה, המקבילה, המסלול ותאריך הכניסה נשארים לתלמיד הבא.</p>`}<p id="sfm" role="status"></p>
@@ -209,7 +213,7 @@ function board(m,t,H,X){
       if(twice(i,s.key,s))return say(TWICE,'id');
       if(edit)S.list[S.list.findIndex(x=>x.key===edit.key)]=s;else{S.list.push(s);last={g:s.g,p:s.p,track:s.track,from:s.from}}
       edit=null;touch();if(!pile)toast('נשמר ברשימה');go('list');m.querySelector('#sbody [data-s=id]').focus();
-      if(pile){const c=check(S.list,S.year)[s.key],n=S.list.filter(x=>x.g===s.g&&x.p===s.p).length;m.querySelector('#sfm').textContent=`נוסף: ${s.name||s.id}. בכיתה ${label(s.g,s.p)} ${n===1?'יש תלמיד אחד':`יש ${n} תלמידים`}.${[...c.errors,...c.warns].map(x=>` לבדוק: ${x}.`).join('')}`}};
+      if(pile){const c=check(S.list,S.year)[s.key],like=!s.id&&s.name&&S.list.some(x=>x!==s&&x.g===s.g&&nm(x)===nm(s))?['יש כבר תלמיד בשם הזה בשכבה']:[],n=S.list.filter(x=>x.g===s.g&&x.p===s.p).length;m.querySelector('#sfm').textContent=`נוסף: ${s.name||s.id}. בכיתה ${label(s.g,s.p)} ${n===1?'יש תלמיד אחד':`יש ${n} תלמידים`}.${[...like,...c.errors,...c.warns].map(x=>` לבדוק: ${x}.`).join('')}`}};
     if($('#sfp'))$('#sfp').onclick=()=>{MosditOffice.ask('form');go('office');m.querySelector('#sbody [data-o=kind]').focus()};
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     choose($('#sx'),$('#sxr'),(P,R,L)=>{const r=bring(S.list,R,L);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה',true);
@@ -282,14 +286,14 @@ function board(m,t,H,X){
   function next(b){const $=s=>b.querySelector(s),h=MosditCohort.HEB,y2=S.year+1;
     if(!S.list.length||!h[y2]||S.draft){b.innerHTML=`<div class="empty">${S.draft?'הרשימה שבדף היא כבר טיוטה של שנה חדשה. קודם מפעילים אותה בלשונית הראשונה.':!S.list.length?'קודם קולטים את המצבת של השנה, או פותחים את הקובץ המוצפן, בלשונית הראשונה.':'אין שנה הבאה ברשימת השנים.'}</div>`;return}
     if(!S.next)S.next={top:0,by:{},f:''};
-    const N=S.next,top=N.top||Math.max(1,...S.list.map(s=>s.g)),R=promote(S.list,S.year,top,N.by),early=iso(new Date())<S.year+'-05-01',GF=G.slice(1).map((g,i)=>[i+1,g]);
+    const N=S.next,top=N.top||Math.max(1,...S.list.filter(s=>!coming(s,S.year)).map(s=>s.g)),R=promote(S.list,S.year,top,N.by),early=iso(new Date())<S.year+'-05-01',GF=G.slice(1).map((g,i)=>[i+1,g]);
     const L=R.rows.filter(r=>!N.f||(N.f==='c'?N.by[r.s.key]||r.act==='fix':String(r.s.g)===N.f));
     b.innerHTML=`<div class="calc"><div class="panel"><h2>העלאת כיתה ל${h[y2]}</h2><p>כל תלמיד עולה שכבה ונשאר באותה מקבילה. מתקנים רק את מי שלא, ושומרים את ${X.org?'המצבת החדשה בשרת, כשנה נפרדת':'הטיוטה בקובץ מוצפן נפרד'}. הרשימה של ${h[S.year]} לא משתנה.</p>
        <div class="fl"><label class="f">השכבה הגבוהה במוסד<select id="nt">${GF.map(([v,n])=>`<option value="${v}" ${v===top?'selected':''}>${n}</option>`).join('')}</select></label></div>
-       <p class="note">תלמידי השכבה הגבוהה מסומנים „סיים”. מי שתאריך העזיבה שלו לפני 15.6 מסומן „עזב”. המסלול לא מועתק, כי בודקים אותו מול הקובץ החדש של משרד החינוך. תלמידים חדשים מוסיפים אחר כך, אחרי שפותחים את ${X.org?'השנה החדשה':'קובץ הטיוטה'}.</p></div>
-      <div class="res"><div class="lab">תלמידים בטיוטה ל${h[y2]}</div><div class="big">${nf0.format(R.list.length)}</div><dl><dt>עולים כיתה</dt><dd>${nf0.format(R.n.up)}</dd><dt>נשארים בשכבה</dt><dd>${nf0.format(R.n.stay)}</dd><dt>סיימו</dt><dd>${nf0.format(R.n.done)}</dd><dt>עזבו</dt><dd>${nf0.format(R.n.left)}</dd>${R.n.fix?`<dt>בלי כיתה, לתקן קודם</dt><dd>${nf0.format(R.n.fix)}</dd>`:''}<dt>סה״כ ברשימה של ${h[S.year]}</dt><dd>${nf0.format(S.list.length)}</dd></dl></div></div>
+       <p class="note">תלמידי השכבה הגבוהה מסומנים „סיים”. מי שתאריך העזיבה שלו לפני 15.6 מסומן „עזב”. המסלול לא מועתק, כי בודקים אותו מול הקובץ החדש של משרד החינוך. תלמיד חדש שתאריך הכניסה שלו הוא מ-1.9 נשאר בכיתה שנרשמה. אפשר להוסיף תלמידים חדשים גם אחר כך, אחרי שפותחים את ${X.org?'השנה החדשה':'קובץ הטיוטה'}.</p></div>
+      <div class="res"><div class="lab">תלמידים בטיוטה ל${h[y2]}</div><div class="big">${nf0.format(R.list.length)}</div><dl>${R.n.new?`<dt>נרשמו לשנה הבאה</dt><dd>${nf0.format(R.n.new)}</dd>`:''}<dt>עולים כיתה</dt><dd>${nf0.format(R.n.up)}</dd><dt>נשארים בשכבה</dt><dd>${nf0.format(R.n.stay)}</dd><dt>סיימו</dt><dd>${nf0.format(R.n.done)}</dd><dt>עזבו</dt><dd>${nf0.format(R.n.left)}</dd>${R.n.fix?`<dt>בלי כיתה, לתקן קודם</dt><dd>${nf0.format(R.n.fix)}</dd>`:''}<dt>סה״כ ברשימה של ${h[S.year]}</dt><dd>${nf0.format(S.list.length)}</dd></dl></div></div>
      <div class="sec"><h2>מה קורה עם כל תלמיד</h2><div class="fl"><label class="f">הצגה<select id="nf"><option value="">כל התלמידים</option><option value="c" ${N.f==='c'?'selected':''}>רק מה ששיניתי או שצריך תיקון</option>${GF.filter(([v])=>S.list.some(s=>s.g===v)).map(([v,n])=>`<option value="${v}" ${N.f===String(v)?'selected':''}>שכבה ${n}</option>`).join('')}</select></label></div>
-      ${L.length?`<div class="scroll sec"><table class="rt"><thead><tr><th>שם</th><th>כיתה ב${h[S.year]}</th><th>מה קורה</th><th>שכבה חדשה</th><th>מקבילה</th></tr></thead>${MosditExport.cut('tbody',L,SHOW,r=>{const n=esc(r.s.name||r.s.id),in2=r.act==='up'||r.act==='stay';return `<tr class="${N.by[r.s.key]||r.act==='fix'?'ch':''}"><td>${n}</td><td>${esc(label(r.s.g,r.s.p)||r.s.raw||'—')}</td><td><select data-na="${r.s.key}" aria-label="מה קורה: ${n}">${r.act==='fix'?'<option value="" selected>חסרה כיתה</option>':''}${ACTS.filter(([k])=>r.s.g||k==='left'||k==='done').map(([k,x])=>`<option value="${k}" ${k===r.act?'selected':''}>${x}</option>`).join('')}</select></td><td>${in2?G[r.g]:'—'}</td><td>${in2?`<input data-np="${r.s.key}" inputmode="numeric" dir="ltr" maxlength="2" value="${esc(r.p)}" aria-label="מקבילה: ${n}">`:'—'}</td></tr>`})}</table></div>${L.length>SHOW?`<p class="note" data-short>מוצגים ${SHOW} מתוך ${nf0.format(L.length)}. אפשר לבחור שכבה.</p>`:''}`:'<div class="empty sec">אין תלמידים להצגה.</div>'}</div>
+      ${L.length?`<div class="scroll sec"><table class="rt"><thead><tr><th>שם</th><th>כיתה ב${h[S.year]}</th><th>מה קורה</th><th>שכבה חדשה</th><th>מקבילה</th></tr></thead>${MosditExport.cut('tbody',L,SHOW,r=>{const n=esc(r.s.name||r.s.id),in2=IN2.has(r.act);return `<tr class="${N.by[r.s.key]||r.act==='fix'?'ch':''}"><td>${n}</td><td>${esc(label(r.s.g,r.s.p)||r.s.raw||'—')}</td><td><select data-na="${r.s.key}" aria-label="מה קורה: ${n}">${r.act==='fix'?'<option value="" selected>חסרה כיתה</option>':''}${ACTS.filter(([k])=>coming(r.s,S.year)?k==='new'||k==='left':k!=='new'&&(r.s.g||k==='left'||k==='done')).map(([k,x])=>`<option value="${k}" ${k===r.act?'selected':''}>${x}</option>`).join('')}</select></td><td>${in2?G[r.g]:'—'}</td><td>${in2?`<input data-np="${r.s.key}" inputmode="numeric" dir="ltr" maxlength="2" value="${esc(r.p)}" aria-label="מקבילה: ${n}">`:'—'}</td></tr>`})}</table></div>${L.length>SHOW?`<p class="note" data-short>מוצגים ${SHOW} מתוך ${nf0.format(L.length)}. אפשר לבחור שכבה.</p>`:''}`:'<div class="empty sec">אין תלמידים להצגה.</div>'}</div>
      <div class="sec panel"><h2>${X.org?'שמירת המצבת החדשה בשרת':'שמירת הטיוטה בקובץ מוצפן'}</h2>${early?`<p>טיוטה ל${h[y2]} אפשר לשמור מ-${dt(S.year+'-05-01')}. עד אז אפשר לראות כאן מה יקרה.</p>`:X.org?`<div class="row"><button class="btn" type="button" id="ns" ${X.next?'':'disabled'}>יצירת המצבת של ${h[y2]}</button></div>`:`<div class="fl"><label class="f">סיסמה לקובץ (לפחות 10 תווים)<input id="np1" type="password" autocomplete="new-password" dir="ltr"></label><label class="f">הסיסמה שוב<input id="np2" type="password" autocomplete="new-password" dir="ltr"></label></div><div class="row"><button class="btn" type="button" id="ns">שמירת טיוטה ל${h[y2]}</button></div>`}<p id="nm" role="status"></p></div>`;
     const back=s=>{go('next');const x=m.querySelector('#sbody '+s);if(x)x.focus()};
     $('#nt').onchange=e=>{N.top=+e.target.value;back('#nt')};$('#nf').onchange=e=>{N.f=e.target.value;back('#nf')};

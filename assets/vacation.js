@@ -210,7 +210,7 @@ function vacation(m,t,H){
   show('plan');
   H.reopen(m,t,o=>{const p=o._plan;
     if(p&&Array.isArray(p.types)&&Array.isArray(p.vacs)&&p.vacs.length){S.rate=p.rate;S.types=p.types;S.vacs=p.vacs;S.rv=p.vacs[o._rv]?o._rv:0}
-    if(o._cal&&Array.isArray(o._cal.off))S.cal=o._cal;
+    if(o._cal&&Array.isArray(o._cal.off)&&o._cal.y>2000&&o._cal.y<2100)S.cal=o._cal; // the list of years is built from it
     show(TABS.some(x=>x[0]===o._tab)?o._tab:'plan');
     if(o._tab==='report')return 'התכנון הוחזר. שמות העובדים, מספרי הזהות והשעות שלהם לא נשמרים, וצריך להזין או לטעון אותם שוב.'},
     ()=>({_tab:S.tab,...typed(),_rv:S.rv,_cal:S.cal}),()=>S.people);

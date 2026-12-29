@@ -107,7 +107,7 @@ function what(r){const d=r.detail||{};
   if(/^package_/.test(r.action))return String(d.package||'');
   if(/^content_/.test(r.action))return String(d.content||'');
   if(/^request_/.test(r.action)){const s=[].concat(d.status||[]).map(x=>MosditRequests.statusName(x,d.kind));return MosditRequests.kindName(d.kind)+' · '+s.reverse().join(' ← ')}
-  if(/^(org|member|invite|leave)_/.test(r.action))return MosditMembers.logText(r.action,d);
+  if(/^(org|member|invite|leave)_/.test(r.action))return MosditOrgPeople.logText(r.action,d);
   if(/^mail_/.test(r.action))return d.inst?'סמל מוסד '+d.inst:'';
   if(/^support_/.test(r.action))return MosditSupport.topicName(d.support);
   if(/^account_/.test(r.action))return `${val(d.status)} · ${val(d.role)}`;

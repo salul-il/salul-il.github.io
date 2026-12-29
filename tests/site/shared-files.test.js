@@ -90,3 +90,9 @@ test('the absences: names come from the shared timetable, with the stand-ins and
 });
 
 test('nothing went wrong in the browser', () => S.clean());
+
+test('a school year that the license does not cover is not opened, and the screen says why', async () => {
+  const said = await p.evaluate(async ([org, row]) => Backend.vaultCall({ action: 'save', module: 'schedule', org, rows: [row] }).then(() => 'saved', e => MosditVault.heb(e)), [school, version('v9', '2099-09-01', '', 1)]);
+  assert.match(said, /הרישיון של המוסד לא מכסה את תחילת השנה הזו/);
+  assert.equal((await q("select count(*)::int n from public.vault_records where module='schedule'"))[0].n, 2, 'only the two versions of before');
+});

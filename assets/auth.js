@@ -76,6 +76,8 @@ function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.tur
 
 /* ---------- views ---------- */
 const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','invite','pending'];
+/* shown only to who signed in. Without a session they give way to the sign-in form, as 'details' does */
+const SIGNED=['mfa','enroll','setup','invite','pending'],signed=()=>details||SIGNED.some(v=>!$('#v-'+v).hidden);
 /* 'details' is the join form without email and password, for someone who first came in with Google. */
 let details=false;
 const JOIN={h:$('#v-signup h1').textContent,p:$('#v-signup .note').textContent};
@@ -126,12 +128,12 @@ let offNow='';
 /* one evaluation at a time */
 let queue=Promise.resolve();
 /* no connection while someone works: the screen stays. The database refuses whoever may not enter */
-const evaluate=()=>{queue=queue.then(doEvaluate).catch(e=>{if(!(started&&offline(e)))lock('login')});return queue};
+const evaluate=()=>{queue=queue.then(doEvaluate).catch(e=>{if(!((started||signed())&&offline(e)&&!(entered()&&(idle(IDLE_MIN)||capLeft()<=0))))lock('login')});return queue};
 async function doEvaluate(){
   if(expiring)return;   // the session that is ending does not open the system again. expire() asks once more when it is over
-  const s=await Backend.session();
+  const s=await Backend.session(true);
   /* the 8 hours or the quiet time ended: also when another tab was the one that signed out */
-  if(!s){if(started?idle(IDLE_MIN)||capLeft()<=0:kept)kept=true;else MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||!$('#v-setup').hidden)lock('login',kept);return}
+  if(!s){if(started?idle(IDLE_MIN)||capLeft()<=0:kept)kept=true;else MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||signed()){recovery=false;lock('login',kept)}return}
   kept=false;
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
   if(entered()&&idle(IDLE_MIN))return expire();
@@ -180,7 +182,7 @@ async function doEvaluate(){
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
   // Someone who works in an organization needs no personal license: its license opens the organization's screens.
-  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load()]),MosditRequests.any()||MosditShared.any()||MosditMembers.inside())){
+  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load(),MosditShared.docs.load().catch(()=>{}),MosditShared.calc.load().catch(()=>{})]),MosditRequests.any()||MosditShared.any()||MosditMembers.inside())){
     const mem=MosditMembers.member();
     lock('pending');$('#pe-setup').hidden=true;
     $('#pe-title').textContent=mem?'אין כרגע גישה דרך המוסד':pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';

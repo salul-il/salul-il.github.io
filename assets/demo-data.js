@@ -38,7 +38,7 @@ for(let d=0;d<5;d++)for(let h=1;h<=8;h++)SUBJ.forEach((s,i)=>{const k=`t${i}|${d
   if(h<=5)slots[k]={t:'front',c:'cl'+(i+d+h)%6,b:s};else if(h===6+(i+d)%2&&left[i].ind){left[i].ind--;slots[k]={t:'ind',c:'',b:''}}else if(left[i].stay&&h>=6){left[i].stay--;slots[k]={t:'stay',c:'',b:''}}});
 /* a teacher of small groups, whose mornings have free and staying hours: the one who is offered as a substitute */
 for(let d=0;d<5;d++)for(let h=1;h<=5;h++)if((d+h)%5!==4)slots[`t6|${d}|${h}`]={t:(d+h)%5===2?'stay':'ind',c:'',b:''};
-const timetable={v:1,cur:'demover',versions:[{id:'demover',...OA,from:(Y-1)+'-09-01',to:Y+'-06-30',hours:[8,8,8,8,8,0],classes,staff,slots,acts:[{name:'אסיפת הורים',date:day(12),hours:'3',who:''}],gan:{gans:['א','ב','ג'].map((n,i)=>({id:'gan'+i,name:'גן לדוגמה '+n,off:i}))}}]};
+const timetable={v:1,cur:'demover',versions:[{id:'demover',...OA,from:(Y-1)+'-09-01',to:Y+'-06-30',hours:[8,8,8,8,8,0],std:{h:String(Object.keys(slots).length+6),t:['front','ind','stay','role']},classes,staff,slots,acts:[{name:'אסיפת הורים',date:day(12),hours:'3',who:''}],gan:{gans:['א','ב','ג'].map((n,i)=>({id:'gan'+i,name:'גן לדוגמה '+n,off:i}))}}]};
 
 /* who is away: one teacher last week, with an outside substitute, and one on the coming school day, still open */
 const school=(n,by)=>{let i=n;while(new Date(now.getFullYear(),now.getMonth(),now.getDate()+i).getDay()>4)i+=by;return day(i)};

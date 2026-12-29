@@ -1,5 +1,5 @@
 /* orgleave.js: when an institution or an owner leaves (M-112): a copy of everything the institution keeps in the database,
-   and an orderly closing. A section at the end of #members, and a line in the list on the first screen while a closing is open.
+   and an orderly closing. A section at the end of #members, loaded with the screen. What is closing, and the line in the list on the first screen, are in members.js.
    Who may do what, the second person and the waiting days are decided in the database (supabase/org-leave.sql); this only
    follows it. Until that file is installed nothing of this appears. There is no button that erases, by design. */
 (function(){
@@ -10,11 +10,6 @@ const ERR=[[/name does not match/,'השם שהוקלד לא זהה לשם שמו
   [/nothing to/,'המצב השתנה בינתיים. רעננו את הדף.'],[/still waiting/,'תקופת ההמתנה עוד לא הסתיימה.'],[/export blocked/,'ההורדה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.'],[/limit reached/,'הורדו היום 20 העתקים. אפשר להמשיך מחר.'],[/not allowed|two-factor/,'אין לך הרשאה לפעולה הזו.']];
 const heb=e=>{for(const [r,t] of ERR)if(r.test(e&&e.message||''))return t;return MosditAuth.heb(e)};
 const say=fn=>async()=>{try{return await fn()}catch(e){e.user=heb(e);throw e}};
-
-let S=[],run=0;
-async function load(){const me=++run;let r=[];try{r=await Backend.leaveState()||[]}catch(e){}if(me===run)S=r}
-const reset=()=>{run++;S=[]};
-const of=id=>S.find(x=>x.org===id);
 
 /* ---------- the copy as a table that people read ---------- */
 const ROLE={manager:'מנהל',staff:'איש צוות',external:'גורם חיצוני'},KIND={owner:'בעלות',institution:'מוסד'};
@@ -44,7 +39,7 @@ const NOT='בקובץ אין: מה ששמור רק בדפדפן של כל משת
 
 /* ---------- the section on the screen ---------- */
 function section(b,o,again){
-  const x=of(o.id),c=x&&x.close;if(!x||!x.top&&!c)return;
+  const x=MosditMembers.leaving(o.id),c=x&&x.close;if(!x||!x.top&&!c)return;
   const admin=MosditAuth.isAdmin(),mine=c&&c.of===o.id,whole=o.kind==='owner'?'הבעלות וכל המוסדות שלה':'המוסד';
   const other=admin?'מנהל הבעלות, או מנהל מערכת אחר':'מנהל נוסף של הבעלות, או מנהל המערכת';
   const typed='<label class="f">להמשך מקלידים את השם המלא: '+esc(o.name)+'<input data-k="sure" maxlength="120" autocomplete="off"></label><p class="msg" role="alert"></p>';
@@ -74,9 +69,5 @@ function section(b,o,again){
   if(q('[data-confirm]'))q('[data-confirm]').onclick=e=>sure(e.currentTarget,'לאשר את הסגירה של '+o.name+'?',['הסגירה היא של '+whole,'מהיום מתחילות 30 ימי המתנה','אחריהן מנהל המערכת סוגר את הגישה'],'עד הסגירה הכול עובד, ואפשר לבטל.','אישור הסגירה',()=>Backend.leaveConfirm(o.id),'אושר. ימי ההמתנה התחילו');
   if(q('[data-cancel]'))q('[data-cancel]').onclick=async e=>{const k=e.currentTarget;k.disabled=true;try{await Backend.leaveCancel(o.id);await after(c.status==='closed'?'נפתח מחדש':'הסגירה בוטלה')()}catch(x){k.disabled=false;toast(heb(x))}}}
 
-/* for the list on the first screen: a line for each open closing. nameOf: the name of an organization, from members.js */
-const pending=nameOf=>S.filter(x=>x.close&&x.close.of===x.org&&x.close.status!=='closed').map(x=>{const c=x.close,wait=c.status==='waiting'&&!c.due;
-  return {go:'members',title:'סגירת '+nameOf(x.org),level:wait?'soon':'wait',why:c.status==='asked'?(x.top&&!c.mine?'הבקשה מחכה לאישור שלך':'הבקשה מחכה לאישור של אדם נוסף'):c.due?'תקופת ההמתנה הסתיימה':'בתהליך סגירה',due:wait?c.closes_on:''}});
-
-window.MosditOrgLeave=Object.freeze({load,reset,section,pending,toRows});
+window.MosditOrgLeave=Object.freeze({section,toRows});
 })();

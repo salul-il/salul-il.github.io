@@ -3,7 +3,8 @@
    shows the budgets that an institution shares on the server (org-vault.js). */
 (function(){
 "use strict";
-const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'];
+const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'],
+  ITEMS_OF={'כנס פתיחת שנה':['אולם','מרצה','כיבוד','הגברה','הסעות']};   // the items that open a new activity, and of a kind that has its own
 const BUY=['rent','price','keep','life']; // b.buy: [{name: the item, and these as typed}]
 let D=null,unsure=false,cur='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -222,7 +223,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
       $('#oqa').onclick=()=>{const p=now();if(!b.parts.some(x=>x.name===p.part))b.parts.push({name:p.part,amount:''});addPay(b,p);store(b);draw();toast('השכר נוסף לתקציב')}};
     $('#ox').onchange=totals;
     $('#opa').onclick=()=>{const n=$('#opn').value.trim();if(!n||b.parts.some(p=>p.name===n))return toast('צריך שם שעוד לא קיים');b.parts.push({name:n,amount:''});store(b);draw()};
-    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:ITEMS.map(n=>({name:n,supplier:'',plan:'',actual:''}))});store(b);draw();toast('הפעילות נוספה')};
+    $('#oa').onsubmit=e=>{e.preventDefault();const cat=$('#oat').value;b.acts.push({id:uid(),cat,name:$('#oan').value.trim()||cat,part:$('#oap').value,items:(ITEMS_OF[cat]||ITEMS).map(n=>({name:n,supplier:'',plan:'',actual:''}))});store(b);draw();toast('הפעילות נוספה')};
     box.querySelectorAll('[data-ia]').forEach(x=>x.onclick=()=>{act(x.dataset.ia).items.push({name:'',supplier:'',plan:'',actual:''});store(b);draw()});
     box.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{const [i,j]=x.dataset.ix.split('.');b.acts[i].items.splice(+j,1);store(b);draw()});
     box.querySelectorAll('[data-ad]').forEach(x=>x.onclick=()=>{b.acts=b.acts.filter(a=>a.id!==x.dataset.ad);store(b);draw()});

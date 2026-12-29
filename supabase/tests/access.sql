@@ -163,6 +163,7 @@ insert into t.calls (fn, about, q) values
   ('org_known_modules', '', 'left(array_to_string(public.org_known_modules(),'',''), 0)'),
   ('org_reach', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_reach())'),
   ('org_access', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_access())'),
+  ('org_covers', 'A1 today', 'nullif(public.org_covers({A1}, public.today_il()), false)::text'), ('org_covers', 'B today', 'nullif(public.org_covers({B}, public.today_il()), false)::text'),
   ('org_managed', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_managed())'),
   ('org_state', 'organizations it manages', '(select string_agg(t.org((o->>''id'')::uuid), '','' order by t.org((o->>''id'')::uuid) collate "C") from jsonb_array_elements(public.org_state()->''orgs'') o)'),
   ('org_my_invites', '', '(select count(*)||'' invitation'' from public.org_my_invites() having count(*) > 0)'),

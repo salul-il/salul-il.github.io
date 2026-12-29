@@ -24,7 +24,7 @@ const many=(n,one,more)=>n===1?one:n+' '+more;
 
 /* the body chosen at the top of the screen: its name, and the names of its institutions. names is null when all are shown */
 function body(){
-  const t=MosditScope.tag(),p=MosditAuth.profile()||{},l=(p.institutions||[]).map(i=>({code:String(i.code),name:i.name||'מוסד '+i.code,amuta:String(i.amuta||'')}));
+  const t=MosditScope.tag(),p=MosditAuth.profile()||{},l=(MosditAuth.isAdmin()?p.institutions||[]:MosditScope.insts()).map(i=>({code:String(i.code),name:i.name||'מוסד '+i.code,amuta:String(i.amuta||'')}));
   const on=t.inst?l.filter(i=>i.code===t.inst):t.amuta?l.filter(i=>i.amuta===t.amuta):l,title=MosditScope.label({inst:t.inst,amuta:t.amuta});
   return {key:t.inst?'i'+t.inst:t.amuta?'a'+t.amuta:'all',title:title||'כל המוסדות',insts:on,one:!!t.inst,codes:t.inst?[t.inst]:t.amuta?on.map(i=>i.code):null,names:t.inst?[title]:t.amuta?on.map(i=>i.name).concat(title):null}}
 const inBody=(b,name)=>!b.names||b.names.some(n=>same(n,name));

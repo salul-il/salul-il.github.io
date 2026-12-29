@@ -24,8 +24,11 @@ async function outside(p, says) {
   for (const id of ['vat', 'budget', 'expenses', 'payees', 'cash', 'people', 'members', 'account', 'backup']) { await p.evaluate(h => { location.hash = h; }, id); await p.waitForTimeout(60); assert.ok(await p.locator('#app').isHidden(), id + ' stays closed'); }
 }
 const enter = async (c, u) => { const p = await c.newPage(); await p.goto(S.HOME); await p.waitForFunction(() => window.turnstile && window.turnstile.o); await p.fill('#li-email', u.email); await p.fill('#li-pass', require('./supabase-stub.js').PASSWORD); await p.click('#v-login button[type=submit]'); return p; };
+/* what a body opens besides its shared screens: the documents list and the calculators. Not the strength model, and not topics that a user makes */
+const BODY = ['docs', 'budget', 'mitar', 'staff', 'timetable', 'ofek', 'vacation', 'tln', 'loan', 'vat', 'dates', 'salary'];
 /* the topics that should be open, from the catalog of the site: own modules, modules of the body, and what is known to be open to all */
-const should = (own, org) => T.filter(t => t.org ? org.includes(t.id) : OPEN.includes(t.id) || own.includes(t.needs || t.id) || T.some(x => x.inside === t.id && own.includes(x.id))).map(t => t.id).sort();
+const should = (own, org) => { const has = m => own.includes(m) || BODY.includes(m) && org.includes(m);
+  return T.filter(t => t.org ? org.includes(t.id) : OPEN.includes(t.id) || has(t.needs || t.id) || T.some(x => x.inside === t.id && has(x.id))).map(t => t.id).sort(); };
 /* the menu, the search and the address agree with each other and with the license */
 async function inside(p, own, org, name) {
   const want = should(own, org), offered = (await H.topics(p)).map(h => h.replace(/^#/, '')).filter(id => T.some(t => t.id === id)).sort();

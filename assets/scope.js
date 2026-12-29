@@ -11,9 +11,10 @@ const NOTE='scope',NONE='-',C=()=>window.MosditCohort;
 const SHARED=['ofek','vacation'];
 let S={body:'',year:''},uid=null,app=null,gen=0,drawn='',eye=null,live=null;
 
-/* the institutions of the license. The admin has no license, so: those that have a documents list */
+/* the institutions of the license, and those that opened a calculator or their documents list to the user. The admin has no license, so: those that have a documents list */
 function insts(){const p=window.MosditAuth&&MosditAuth.profile()||{},l=(p.institutions||[]).map(i=>({code:String(i.code),name:i.name||'',amuta:String(i.amuta||''),amuta_name:i.amuta_name||''}));
-  if(MosditAuth.isAdmin())(app?app.items():[]).forEach(x=>{if(x.kind==='docs'&&x.inst&&!l.some(i=>i.code===x.inst))l.push({code:x.inst,name:x.name||'',amuta:'',amuta_name:''})});return l}
+  if(MosditAuth.isAdmin())(app?app.items():[]).forEach(x=>{if(x.kind==='docs'&&x.inst&&!l.some(i=>i.code===x.inst))l.push({code:x.inst,name:x.name||'',amuta:'',amuta_name:''})});
+  MosditShared.bodies().forEach(o=>{if(!l.some(i=>i.code===o.code))l.push({...o,amuta:'',amuta_name:''})});return l}
 const owners=()=>{const o=new Map();insts().forEach(i=>{if(i.amuta&&!(o.get(i.amuta)))o.set(i.amuta,i.amuta_name)});return [...o]};
 const instName=c=>(insts().find(i=>i.code===c)||{}).name||'מוסד '+c;
 const ownerName=a=>(owners().find(o=>o[0]===a)||[])[1]||'עמותה או חברה '+a;

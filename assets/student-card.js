@@ -13,17 +13,17 @@ const SPECIAL=false;
 const SEEN='25.12.2026',M='https://meyda.education.gov.il/files/',C='https://apps.education.gov.il/mankal/horaa.aspx?siduri=';
 const SRC={health:['הוראת קבע 0382',C+'482'],roster:['מדריך המשרד לדיווח במצבת',M+'minhelet/MatsevetTalmidim/HatzharatBriutShnatit/HatzharatBriutShnatit.pdf'],
   gan:['חוברת הרישום לגנים תשפ״ז',M+'MinhalPedagogy/amchi/hoveretrishumganytashpaz.pdf'],alef:['חוברת הרישום לכיתה א׳ תשפ״ז',M+'MinhalPedagogy/amchi/hoveret_rishum_alef_tashpaz.pdf'],
-  pass:['הוראת קבע 0370',C+'471']};
+  upper:['הוראת קבע 0386, רישום לעל־יסודי',C+'485'],pass:['הוראת קבע 0370',C+'471']};
 /* yearly: a new one is needed every school year. on: counted unless the institution turns it off. ours: the work of the institution,
    so it is not asked of the parents in a letter. why: what the source says, in short; src: the sources */
 const DOCS=[{id:'health',name:'הצהרת בריאות שנתית מההורים',yearly:true,on:true,src:['health'],why:'חובה לכל תלמיד בגן ובבית ספר, לקראת פתיחת כל שנת לימודים. מקבלים רק את הטופס העדכני. חוץ ממנה אין לדרוש מההורים הצהרה נוספת או מסמך רפואי אחר, ולמצב כרוני יש כללים נפרדים בהוראה.'},
   {id:'moe',name:'הצהרת הבריאות דווחה במשרד החינוך',yearly:true,on:true,ours:true,src:['roster'],why:'כל מוסד אחראי לוודא שההצהרה דווחה ומופיעה במצבת התלמידים.'},
-  {id:'reg',name:'טופס רישום חתום',src:['gan','alef'],why:'בגנים: הבעלות נדרשת לשמור את טופסי הרישום לבירור או לבקרה. בכיתה א׳, כשהרישום נעשה בבית ספר מוכר שאינו רשמי: מעבירים את הטופס ואת אישור הקבלה לרשות בתוך 3 ימים.'},
-  {id:'own',name:'אישור הבעלות על קבלת התלמיד',ours:true,src:['gan','alef'],why:'למוסד מוכר שאינו רשמי: נספח ד׳ בגנים, נספח 3 בכיתה א׳. הבעלות ממלאת אותו, והוא נדרש לרישום ברשות.'},
-  {id:'mov',name:'אישור העברה מהרשות המקומית',src:['alef','gan'],why:'רק לתלמיד שעבר אחרי שנרשם. תלמיד שגר ברשות אחרת נקלט רק עם אישור של הרשות השולחת ושל הרשות הקולטת.'},
-  {id:'con',name:'הסכמת הורים להעברת מידע מהמוסד הקודם',src:['pass'],why:'רק לתלמיד שעבר ממוסד אחר, כשמבקשים מידע עליו. ככלל, המידע נמסר רק אחרי אישור חתום של ההורים.'},
-  {id:'idc',name:'ספח תעודת זהות של הורה',src:['gan','alef'],why:'נדרש ברישום ברשות דרך האינטרנט. לא מצאנו דרישה שהמוסד ישמור עותק, ולכן עדיף לא לבקש בלי צורך.'},
-  {id:'prev',name:'מסמכי מעבר מהמוסד הקודם',src:[],why:'לבחירת המוסד. לא מצאנו רשימה רשמית של מסמכים.'}];
+  {id:'reg',name:'טופס רישום חתום',src:['gan','alef','upper'],why:'בגנים: הבעלות נדרשת לשמור את טופסי הרישום לבירור או לבקרה. בכיתה א׳ ובעל־יסודי, כשהרישום נעשה בבית ספר מוכר שאינו רשמי: מעבירים את הטופס ואת אישור הקבלה לרשות בתוך 3 ימים.'},
+  {id:'own',name:'אישור הבעלות על קבלת התלמיד',ours:true,src:['gan','alef','upper'],why:'למוסד מוכר שאינו רשמי: נספח ד׳ בגנים, נספח 3 בכיתה א׳. הבעלות ממלאת אותו, והוא נדרש לרישום ברשות. בעל־יסודי אין נספח: האישור עובר לרשות עם טופס הרישום, והמנהל שולח אישור גם להורים.'},
+  {id:'mov',name:'אישור העברה מהרשות המקומית',src:['alef','gan','upper'],why:'לתלמיד שעבר אחרי שנרשם, ולכל תלמיד שגר ברשות אחרת. מי שגר ברשות אחרת נקלט רק עם אישור של הרשות השולחת ושל הרשות הקולטת, גם בעל־יסודי.'},
+  {id:'con',name:'הסכמת הורים להעברת מידע מהמוסד הקודם',src:['pass'],why:'רק לתלמיד שעבר ממוסד אחר, כשמבקשים מידע עליו. ככלל, המידע נמסר רק אחרי אישור חתום של ההורים, והאישור תקף רק לשנת הלימודים שבה ניתן.'},
+  {id:'idc',name:'ספח תעודת זהות של הורה',src:['gan','alef','upper'],why:'נדרש ברישום ברשות דרך האינטרנט. בעל־יסודי ההורה מזדהה ברישום בתעודת זהות או בדרכון. לא מצאנו דרישה שהמוסד ישמור עותק, ולכן עדיף לא לבקש בלי צורך.'},
+  {id:'prev',name:'מסמכי מעבר מהמוסד הקודם',src:['pass'],why:'לבחירת המוסד. לא מצאנו רשימה רשמית של מסמכים, גם לא לעל־יסודי. ציונים ותעודות הם מידע, ולכן מבקשים אותם מהמוסד הקודם רק עם הסכמת ההורים.'}];
 const SPEC=[{id:'com',name:'החלטת ועדה בתיק המוסד',until:true},{id:'acc',name:'המסמך שעליו נשענת ההחלטה בתיק המוסד'}];
 const ST={'':'לא סומן',have:'התקבל',missing:'חסר',na:'לא נדרש'};
 const VIEW={ok:['התקבל','on'],old:['של שנה אחרת','st-pending'],missing:['חסר','st-blocked'],unset:['לא סומן','st-pending'],na:['לא נדרש',''],soon:['מסתיים השנה','st-pending'],expired:['פג','st-blocked'],nodate:['חסר תאריך','st-pending']};
@@ -78,7 +78,7 @@ function tab(b,c){const {S,H,today,label,inOn,touch,redraw}=c,{esc,nf0,toast}=H,
       <label class="check" style="align-self:end"><input type="checkbox" id="km" ${view.miss?'checked':''}> רק מי שחסר לו מסמך</label></div>
       <div id="kl" class="sec"></div><div class="row"><button class="btn" type="button" id="kx">הורדת רשימת החסרים</button><button class="btn g" type="button" id="kpl">מכתבים להורים להדפסה</button></div></div>
    <div class="sec panel" role="group" aria-labelledby="krh"><h2 id="krh">אילו מסמכים נספרים כחסרים</h2>${DOCS.map(d=>`<label class="check"><input type="checkbox" data-kr="${d.id}" aria-describedby="kr-${d.id}" ${S.need.includes(d.id)?'checked':''}> ${d.name}</label><p class="note" id="kr-${d.id}">${d.why}${d.src.length?` מקור: ${d.src.map(k=>`<a href="${SRC[k][1]}" target="_blank" rel="noopener noreferrer">${SRC[k][0]}</a>`).join(', ')}.`:''}</p>`).join('')}
-      <p class="note">המקורות נקראו ב-${SEEN}. חוברות הרישום הן לגנים ולכיתה א׳, ומתחלפות בכל שנה. במסמך שלא נדרש מתלמיד מסוים מסמנים בכרטיס שלו „לא נדרש”.</p></div>`;
+      <p class="note">המקורות נקראו ב-${SEEN}. חוברות הרישום הן לגנים ולכיתה א׳, ומתחלפות בכל שנה. לחטיבות הביניים ולתיכון יש הוראה קבועה אחת. במסמך שלא נדרש מתלמיד מסוים מסמנים בכרטיס שלו „לא נדרש”.</p></div>`;
   const find=()=>{const q=view.q.trim();return on.filter(s=>(!view.cls||cn(s)===view.cls)&&(!q||s.name.includes(q)||s.id.includes(q))&&(!view.miss||lack(s).length)).sort((x,y)=>x.g-y.g||x.p-y.p||x.name.localeCompare(y.name,'he',{numeric:true}))};
   const quick=DOCS.find(d=>d.id===view.quick);
   const draw=()=>{const L=find();$('#kl').innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>תלמיד</th><th>כיתה</th><th>${quick.name}</th><th>מה חסר</th></tr></thead>${MosditExport.cut('tbody',L,SHOW,s=>{const m=lack(s),n=esc(s.name||s.id);return `<tr class="${m.length?'ch':''}"><td><button class="link" type="button" data-ko="${s.key}" aria-label="פתיחת הכרטיס: ${n}">${n}</button></td><td>${esc(cn(s))}</td><td><label class="check"><input type="checkbox" data-kq="${s.key}" ${state(quick,(s.docs||{})[quick.id],year)==='ok'?'checked':''} aria-label="התקבל: ${n}"></label></td><td>${m.map(d=>d.name).join(', ')||'הכול התקבל'}</td></tr>`})}</table></div>${L.length>SHOW?`<p class="note" data-short>מוצגים ${SHOW} מתוך ${nf0.format(L.length)}. אפשר לסנן לפי כיתה או לחפש.</p>`:''}`:'<div class="empty">אין תלמידים שמתאימים לסינון.</div>';
