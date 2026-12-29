@@ -37,7 +37,7 @@ test('a scanned PDF is read, waits, and enters only after it is approved', async
 test('two certificates in one file, one corrected and one refused', async () => {
   assert.match(await give('two.pdf', pdf([await picture(CERT), await picture({ ...CERT, year: '2024', amount: '500.00' })])), /2 אישורים סרוקים מחכים/); assert.equal(await table(), '', 'a new choice replaces the old one');
   await p.fill('[data-w8="1"] [name=supplier]', '777'); await p.fill('[data-w8="0"] [name=amount]', 'abc'); await p.click('[data-w8="0"] [type=submit]'); assert.match(await p.locator('[data-w8="0"] [role=alert]').innerText(), /הסכום לא תקין/); assert.equal(await table(), '');
-  await p.fill('[data-w8="0"] [name=amount]', '1234,50'); await p.click('[data-w8="0"] [type=submit]'); assert.match(await table(), /₪1,234\.50/);
+  await p.fill('[data-w8="0"] [name=amount]', '1234,50'); await p.click('[data-w8="0"] [type=submit]'); assert.match(await p.innerText('[data-w8="0"] .vmsg'), /1234\.50$/); await p.fill('[data-w8="0"] [name=amount]', '1,234.50'); await p.click('[data-w8="0"] [type=submit]'); assert.match(await table(), /₪1,234\.50/);
   assert.equal((await values())[2], '777', 'what was typed in the other one stays'); await p.click('[data-w8x]'); assert.equal(await p.locator('[data-w8]').count(), 0); assert.doesNotMatch(await p.locator('#ry').innerText(), /2024/);
 });
 
