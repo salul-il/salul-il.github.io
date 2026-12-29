@@ -53,7 +53,7 @@ test('on the screen: write a contact, letters for all, undo, delete, Excel, and 
   await p.click('#col'); assert.equal(await p.locator('#ltr article').count(), 2); await p.click('#ltb'); await p.waitForSelector('#com');
   await p.click('#com'); await p.waitForSelector('#cou'); assert.equal(await p.innerText('.res .big'), '0 משפחות'); assert.equal((await note()).calls.length, 3);
   await p.click('#cou'); assert.equal(await p.innerText('.res .big'), '2 משפחות'); assert.equal((await note()).calls.length, 1);
-  const [d] = await Promise.all([p.waitForEvent('download'), p.click('#cox')]); assert.match(d.suggestedFilename(), /מעקב גבייה/);
+  const [d] = await Promise.all([p.waitForEvent('download'), p.click('#cox')]); assert.match(d.suggestedFilename(), /מעקב[ _]גבייה/);   /* WebKit on Ubuntu 26.04 writes _ for a space */
   /* only one class */
   await p.selectOption('#coc', 'ח1'); assert.equal(await p.innerText('.res .big'), 'משפחה אחת'); await p.selectOption('#coc', '');
   await p.locator('#pb details summary').click(); await tr('גפן אורי').locator('[data-cf]').click(); await p.click('[data-cx]'); await p.click('.ask button >> nth=0');
