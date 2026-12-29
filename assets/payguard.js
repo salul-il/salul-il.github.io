@@ -14,7 +14,9 @@ const bankOf=s=>({bank:str(s.bank,40),branch:str(s.branch,10),account:str(s.acco
 /* the account as one comparable value, or '' when the details are not a valid account */
 const acc=s=>{const c=MosditBanks.check(s);return c.errors.length?'':[c.bank,c.branch,c.account].join('-')};
 const show=s=>{const c=MosditBanks.check(s);return `${c.name||'בנק '+s.bank}, סניף ${c.branch||s.branch}, חשבון ${c.account.replace(/^0+/,'')||s.account}`};
-const idKey=s=>String(s.id||'').replace(/\D/g,'').replace(/^0+/,''),nameKey=s=>String(s.name||'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
+const idKey=s=>String(s.id||'').replace(/\D/g,'').replace(/^0+/,''),
+  /* two spellings of one name are equal: quotes, hidden direction marks, vowel points, and any other sign in place of a space */
+  nameKey=s=>String(s.name||'').normalize('NFKC').replace(/["'״׳”“’‘`\p{Cf}\p{M}]/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLowerCase();
 /* the same identity number, or the same name when one of the cards has no number */
 const samePerson=(a,b)=>{const x=idKey(a),y=idKey(b);return x&&y?x===y:!!nameKey(a)&&nameKey(a)===nameKey(b)};
 /* what an account is compared with: the last one that was not in doubt */

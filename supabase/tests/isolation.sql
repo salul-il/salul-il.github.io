@@ -58,6 +58,8 @@ select t.ok(t.changed($$update public.items set ts=9 where user_id='bbbbbbbb-000
 select t.ok(t.changed($$delete from public.items where user_id='bbbbbbbb-0000-0000-0000-000000000002'$$)=0, 'A cannot delete items of B');
 select t.no($$update public.items set user_id='bbbbbbbb-0000-0000-0000-000000000002', key='z' where key='k1'$$, 'A cannot hand an item over to B');
 select t.no($$insert into public.activity_log(user_id,action) values ('bbbbbbbb-0000-0000-0000-000000000002','x')$$, 'A cannot write in the log of B');
+insert into public.activity_log(action,topic) values ('y','loan'); select t.ok((select count(*)=1 from public.activity_log where topic='loan'), 'A writes the screen of an action');
+select t.no($$insert into public.activity_log(user_id,action,topic) values ('bbbbbbbb-0000-0000-0000-000000000002','x','loan')$$, 'A cannot write in the screens of B');
 select t.no($$insert into public.activity_log(action,source) values ('x','system')$$, 'A cannot pose as the system in the log');
 select t.no($$update public.activity_log set action='y'$$, 'A cannot change the log');
 select t.no($$delete from public.activity_log$$, 'A cannot delete from the log');

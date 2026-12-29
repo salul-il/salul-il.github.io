@@ -14,14 +14,14 @@ const YEAR='2027-08-31';   // end of school year 2026-27
 /* id, name, values (text), topics (ids of the screens), src (title, address), checked, until ('' = no end date was published), next: what is known about the
    following period. open: true = not confirmed in an official source. */
 function rules(){
-  const C=window.MosditContrib,S=C.SRC,n=v=>v.toLocaleString('he-IL'),at='2026-12-24';
+  const C=window.MosditContrib,T=C.table(C.period(C.todayIL()))||C.LAST,S=C.SRC,n=v=>v.toLocaleString('he-IL'),at='2026-12-24';
   const r=(id,name,values,topics,src,until,next,open)=>({id,name,values,topics,src,checked:iso(src.d)||at,until:until||'',next:next||'',open:!!open});
   return [
-    r('ni','ביטוח לאומי ומס בריאות',`עובד ${C.NI.reg.ni.join(' / ')}%, מעביד ${C.NI.reg.er.join(' / ')}%, עד ${n(C.LOW)} ₪ ועד ${n(C.TOP)} ₪`,['salary','people'],S.btl,C.UNTIL,
-      'נכון ל-24.12.2026: פורסמה טיוטת צו להארכת השיעור המופחת עד סוף 2027, ולא נמצא אישור של ועדת העבודה והרווחה. הספים ל-2027 לא פורסמו.'),
-    r('avg','השכר הממוצע, תקרת הפנסיה בצו ההרחבה',n(C.AVG)+' ₪',['salary','people'],{...S.btl,t:'ביטוח לאומי, השכר הממוצע 2026'},C.UNTIL,'השכר הממוצע ל-2027 לא פורסם נכון ל-24.12.2026.'),
-    r('pension','פנסיה, עובדי הוראה ועובדי מדינה','עובד 6% עד 7%, מעביד 7.5%, ופיצויים לפי סוג המשרה',['salary','people'],{...S.pform,d:'נבדק 24.12.2026'}),
-    r('order','פנסיה, המינימום לפי צו ההרחבה','עובד 6%, מעביד 6.5%, פיצויים 6%',['salary','people','audit'],S.order,'','נוסח הצו נקרא באתר של חברת שכר, ולא במקור ממשלתי.',true),
+    r('ni','ביטוח לאומי ומס בריאות',`עובד ${T.ni.reg.ni.join(' / ')}%, מעסיק ${T.ni.reg.er.join(' / ')}%, עד ${n(T.low)} ₪ ועד ${n(T.top)} ₪`,['salary','people'],S.btl,C.LAST.until,
+      'נכון ל-24.12.2026: פורסמה טיוטת צו להארכת השיעור המופחת עד סוף 2027, ולא נמצא אישור של ועדת העבודה והרווחה. בלי אישור, השיעור המופחת אמור לרדת. הספים ל-2027 לא פורסמו, והביטוח הלאומי מעדכן אותם בכל ינואר.'),
+    r('avg','השכר הממוצע, תקרת הפנסיה בצו ההרחבה',n(T.avg)+' ₪',['salary','people'],{...S.btl,t:'ביטוח לאומי, השכר הממוצע '+T.year},C.LAST.until,'השכר הממוצע ל-2027 לא פורסם נכון ל-24.12.2026.'),
+    r('pension','פנסיה, עובדי הוראה ועובדי מדינה','עובד 6% עד 7%, מעסיק 7.5%, ופיצויים לפי סוג המשרה',['salary','people'],{...S.pform,d:'נבדק 24.12.2026'}),
+    r('order','פנסיה, המינימום לפי צו ההרחבה','עובד 6%, מעסיק 6.5%, פיצויים 6%',['salary','people','audit'],S.order,'','נוסח הצו נקרא באתר של חברת שכר, ולא במקור ממשלתי.',true),
     r('study','קרן השתלמות','עובדי הוראה 4.2% ו-8.4%, רגילה 2.5% ו-7.5%',['salary','people','audit'],{...S.eform,d:'נבדק 24.12.2026'}),
     r('scope','היקף העסקה מרבי','ללא רפורמה 140%, עוז 131.5%, אופק 42 שעות',['timetable'],{...MosditStaff.SRC.scope,d:'נבדק 24.12.2026'},YEAR,'הנוהל מתפרסם לכל שנת לימודים.'),
     r('staffcap','היקף מרבי במסך „היקף משרה וחריגות”','לפי הגיליון: ללא רפורמה 140%, עוז 125%, אופק 117%',['staff'],{t:'הגיליון של בעל המערכת',d:'24.12.2026'},YEAR,'שונה מנוהל המשרד, ומחכה להחלטה (M-056).',true),
@@ -29,8 +29,10 @@ function rules(){
     r('promo','קידום בדרגת אופק','חודשים ושעות לכל דרגה',['ofek'],MosditStaff.SRC.promo),
     r('weights','משקלי פרופיל באופק','טבלת דרגה וותק',['ofek'],MosditStaff.SRC.sheet,'','לא נמצאה טבלה רשמית פתוחה. משקלי מנהלים וסגנים לא תאמו לדוח המשרד.',true),
     r('roles','גמולי תפקיד','אחוז לכל תפקיד, לפי רפורמה',['timetable'],MosditStaff.SRC.ofek),
+    r('rolelimit','מספר תפקידים מרבי לעובד הוראה','שני תפקידים. שלישי רק באישור',['timetable'],{...MosditStaff.SRC.limit,d:'נבדק 24.12.2026'},YEAR,'באותו נוהל, בנספח של אופק חדש, כתוב עד שלושה גמולים. בחוזר לבעלויות מאוגוסט 2024 כתוב עד שניים.',true),
     r('bagrut','גמול הכנה לבגרות','1 עד 3.5 שעות ו-2%',['timetable'],{...MosditStaff.SRC.bagrut,d:'נבדק 24.12.2026'},'','הסעיף בתקנון עודכן לאחרונה ב-2014.'),
     r('tln','תל״ן: תעריפים, תקרות והפעלה אחר הצהריים','לפי הוראת קבע 0450',['tln'],{t:'משרד החינוך, הוראת קבע 0450',u:'https://apps.education.gov.il/Mankal/horaa.aspx?siduri=560',d:'24.12.2026'},YEAR,'ההוראה חלה גם על תשפ״ז. לתשפ״ח צריך לבדוק שוב.'),
+    r('feecaps','תשלומי הורים: סכומים מרביים לתלמיד','לפי שכבה, לשנת תשפ״ז',['parents'],MosditFeeCaps.SRC,YEAR,'ההודעה מתפרסמת לכל שנת לימודים. ההערות בה על הפחתה בסל התרבות ועל מועד הגבייה של השאלת ספרים לא ברורות.',true),
     r('std','תל״ן: שעות תקן לשכבה','30, 32, 33. יום חינוך ארוך 41 או 39',['tln'],{t:'משרד החינוך, תקן שעות ליסודי תשפ״ו',u:'https://meyda.education.gov.il/files/MinhalPedagogy/amchi/teken_shaot_yesodi_tashpav.pdf',d:'24.12.2026'},YEAR,'מסמך תשפ״ז לא נמצא. 39 שעות באופק חדש לא אומת.',true),
     r('vat','מע״מ','18%',['vat','vacation'],{t:'רשות המסים, מע״מ מ-1.1.2025',d:'24.12.2026'},'','לא נמצא פרסום על שינוי ב-2027.'),
     r('auditdocs','ביקורת איתנות: מסמכים ומועדים','הנחיות לשנת תשפ״ח',['audit'],{t:'משרד החינוך, ביקורת פיננסית',u:'https://pob.education.gov.il/institutions/main-licensing/financial-audit/',d:'24.12.2026'},'2027-05-07','הרשימה מתחלפת כל שנה.'),

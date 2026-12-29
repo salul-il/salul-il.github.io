@@ -8,8 +8,26 @@ const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey
   auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
 }):null;
 const redirect=location.origin+location.pathname;
-const chk=e=>{if(e)throw e};
+const chk=e=>{if(e){if(window.MosditErrors)window.MosditErrors.server(e);throw e}};
+let noTopic=false; // activity_log without the column topic
+const noColumn=e=>!!e&&(e.code==='PGRST204'||e.code==='42703');
 const myId=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.id};
+const myEmail=async()=>{const {data}=await sb.auth.getSession();if(!data.session)throw new Error('not signed in');return data.session.user.email};
+const beside=()=>window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{auth:{flowType:'pkce',persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'mosdit-confirm'}});
+const endBeside=async c=>{try{await c.auth.signOut({scope:'local'})}catch(e){}};
+
+/* Supabase returns at most 1,000 rows for one request, whatever limit is asked for, so a longer list is read in pages.
+   A full page is not recognized by its size, because the project may set a smaller maximum: only a short page ends early. */
+const SHORT=100;
+async function itemsOf(id){
+  let out=[],last='';
+  for(;;){const {data,error}=await sb.from('items').select('key,kind,data,ts,updated_at').eq('user_id',id).gt('key',last).order('key').limit(1000);chk(error);
+    out=out.concat(data);if(data.length<SHORT)break;last=data[data.length-1].key}
+  return out.sort((a,b)=>a.ts-b.ts)}
+const plain=l=>l.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}));
+/* when the server last changed each item, as this page knows it: a later time means another device or tab */
+let known=new Map(),newest='';
+const know=(key,at)=>{if(!at)return;known.set(key,at);if(at>newest)newest=at};
 
 window.Backend=Object.freeze({
   configured,
@@ -41,9 +59,21 @@ window.Backend=Object.freeze({
     const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}});chk(error)},
   async resetPassword(email,captchaToken){
     const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:redirect,captchaToken});chk(error)},
-  async updatePassword(password){const {error}=await sb.auth.updateUser({password});chk(error)},
+  /* current: the password that was just confirmed. Supabase checks it only when "Require current password" is on. */
+  async updatePassword(password,current){const {error}=await sb.auth.updateUser(current?{password,current_password:current}:{password});chk(error)},
   async signOut(){await sb.auth.signOut({scope:'local'})},
+  async signOutOthers(){const {error}=await sb.auth.signOut({scope:'others'});chk(error)},
   async signOutEverywhere(){const {error}=await sb.auth.signOut({scope:'global'});chk(error)},
+
+  /* ---- proving again who sits here (confirm.js). The sign-in happens beside the real one, is kept in memory only, and ends at once,
+     so the session of the page does not change. ---- */
+  async confirmPassword(password,captchaToken){const c=beside(),{error}=await c.auth.signInWithPassword({email:await myEmail(),password,options:{captchaToken}});chk(error);await endBeside(c)},
+  async confirmSend(captchaToken){const {error}=await beside().auth.signInWithOtp({email:await myEmail(),options:{shouldCreateUser:false,emailRedirectTo:redirect,captchaToken}});chk(error)},
+  async confirmCode(token){const c=beside(),{error}=await c.auth.verifyOtp({email:await myEmail(),token,type:'email'});chk(error);await endBeside(c)},
+
+  /* ---- the user's own signed-in devices (supabase/my-devices.sql) ---- */
+  async mySessions(){const {data,error}=await sb.rpc('my_sessions');chk(error);return data||[]},
+  async endSession(id){const {error}=await sb.rpc('end_my_session',{target:id});chk(error)},
 
   /* ---- two-factor (authenticator app, TOTP) ---- */
   async aal(){const {data,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();chk(error);return data},
@@ -77,13 +107,13 @@ window.Backend=Object.freeze({
   async submitSetupRequest(insts){const {error}=await sb.rpc('submit_setup_request',{insts});chk(error)},
 
   /* ---- admin only (the database refuses these for everyone else) ---- */
-  async adminListUsers(){const {data,error}=await sb.rpc('admin_list_users');chk(error);return data||[]},
+  async adminListUsers(){let out=[];
+    for(;;){const {data,error}=await sb.rpc('admin_list_users').range(out.length,out.length+999);chk(error);out=out.concat(data||[]);if((data||[]).length<SHORT)break}
+    const seen=new Set();return out.filter(u=>!seen.has(u.id)&&seen.add(u.id))}, // someone who joined meanwhile moves the pages
   async adminSetStatus(userId,status){const {error}=await sb.rpc('admin_set_status',{target:userId,new_status:status});chk(error)},
   async adminSetLicense(userId,until,mods,insts,maxInst){
     const {error}=await sb.rpc('admin_set_license',{target:userId,until,mods,insts,max_inst:maxInst});chk(error)},
-  async adminUserItems(userId){
-    const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',userId).order('ts').limit(5000);chk(error);
-    return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
+  async adminUserItems(userId){return plain(await itemsOf(userId))},
 
   /* ---- requests inside an organization (supabase/requests.sql). The database decides who sees, approves and pays ---- */
   async reqModules(){const {data,error}=await sb.rpc('req_modules');chk(error);return data||{}},
@@ -93,6 +123,13 @@ window.Backend=Object.freeze({
 
   /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
   async orgState(){const {data,error}=await sb.rpc('org_state');chk(error);return data},
+  /* a copy and an orderly closing of an institution or an owner (supabase/org-leave.sql) */
+  async leaveState(){const {data,error}=await sb.rpc('leave_state');chk(error);return data},
+  async leaveCopy(org){const {data,error}=await sb.rpc('leave_copy',{target:org});chk(error);return data},
+  async leaveAsk(org,name){const {error}=await sb.rpc('leave_ask',{target:org,confirm_name:name});chk(error)},
+  async leaveConfirm(org){const {data,error}=await sb.rpc('leave_confirm',{target:org});chk(error);return data},
+  async leaveCancel(org){const {error}=await sb.rpc('leave_cancel',{target:org});chk(error)},
+  async leaveClose(org,name){const {error}=await sb.rpc('leave_close',{target:org,confirm_name:name});chk(error)},
   async orgMembers(org){const {data,error}=await sb.rpc('org_list_members',{target:org});chk(error);return data||[]},
   async orgInvites(org){const {data,error}=await sb.from('org_invites').select('id,email,role,title,perms,valid_until,expires_at').eq('org_id',org).is('accepted_at',null).is('cancelled_at',null).gt('expires_at',new Date().toISOString()).order('created_at');chk(error);return data||[]},
   async orgInvite(org,email,v){const {data,error}=await sb.rpc('org_invite',{target:org,to_email:email,new_role:v.role,new_title:v.title,new_perms:v.perms,until:v.until});chk(error);return data},
@@ -117,6 +154,8 @@ window.Backend=Object.freeze({
   async errorList(){const {data,error}=await sb.from('client_errors').select('last_at,hits,version,screen,place,message').order('last_at',{ascending:false}).limit(500);chk(error);return data||[]},
   async errorClear(){const {error}=await sb.rpc('admin_clear_errors');chk(error)},
   /* ---- messages to the system admin (supabase/support.sql) ---- */
+  /* false for a person who works only through an institution, until supabase/member-access.sql is installed */
+  async hasAccess(){const {data,error}=await sb.rpc('has_access');if(error&&error.code==='PGRST202')return false;chk(error);return data===true},
   async supportList(){const id=await myId();
     const {data,error}=await sb.from('support_messages').select('id,topic,body,created_at,reply,closed,answered_at').eq('user_id',id).order('id',{ascending:false}).limit(200);chk(error);return data||[]},
   async supportSend(topic,body){const {error}=await sb.from('support_messages').insert({topic,body});chk(error)},
@@ -141,6 +180,12 @@ window.Backend=Object.freeze({
     if(beforeId)q=q.lt('id',beforeId);
     const {data,error}=await q;chk(error);return data||[]},
 
+  /* the exports only, for the unusual downloads screen (export-watch.js) */
+  async exportLog(since,beforeId,limit){
+    let q=sb.from('audit_log').select('id,at,actor,actor_email,detail').eq('action','export').gte('at',since).order('id',{ascending:false}).limit(limit);
+    if(beforeId)q=q.lt('id',beforeId);
+    const {data,error}=await q;chk(error);return data||[]},
+
   /* sign-in log and approved admin browsers (supabase/signins.sql). key: this browser's random key, see signins.js */
   async signinList(beforeId,flagged){const {data,error}=await sb.rpc('admin_list_signins',{before_id:beforeId||null,only_flagged:!!flagged});chk(error);return data||[]},
   async deviceCheckin(key){const {error}=await sb.rpc('admin_device_checkin',{device_key:key});chk(error)},
@@ -149,17 +194,29 @@ window.Backend=Object.freeze({
 
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
-    const id=await myId();
-    const {data,error}=await sb.from('items').select('key,kind,data,ts').eq('user_id',id).order('ts').limit(5000);chk(error);
-    return data.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}))},
+    const l=await itemsOf(await myId());known=new Map();newest='';l.forEach(r=>know(r.key,r.updated_at));return plain(l)},
+  /* was an item added or changed since, not by this page? One small request. A deletion elsewhere is not seen */
+  async changed(){const id=await myId();let q=sb.from('items').select('key,updated_at').eq('user_id',id);if(newest)q=q.gt('updated_at',newest);
+    const {data,error}=await q.order('updated_at',{ascending:false}).limit(50);chk(error);return data.some(r=>known.get(r.key)!==r.updated_at)},
   async put(o){
     const {key,kind,ts,...rest}=o;
-    const {error}=await sb.from('items').upsert({key,kind,ts,data:rest},{onConflict:'user_id,key'});chk(error)},
+    const {data,error}=await sb.from('items').upsert({key,kind,ts,data:rest},{onConflict:'user_id,key'}).select('key,updated_at');chk(error);if(data&&data[0])know(key,data[0].updated_at)},
   async del(key){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id).eq('key',key);chk(error)},
   /* ---- activity log: append-only; the browser writes 'user' rows, the server writes 'system' rows ---- */
   async logList(limit){const id=await myId();
     const {data,error}=await sb.from('activity_log').select('at,source,action,detail').eq('user_id',id).order('at',{ascending:false}).limit(limit||300);chk(error);return data||[]},
-  async log(action,detail){try{const id=await myId();await sb.from('activity_log').insert({user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)})}catch(e){}},
+  /* topic: the screen it was done in. The column comes with supabase/activity-log.sql; until then the row is kept without it */
+  async log(action,detail,topic){try{const id=await myId(),row={user_id:id,action:String(action).slice(0,80),detail:String(detail||'').slice(0,500)};
+    if(topic&&!noTopic){const {error}=await sb.from('activity_log').insert({...row,topic:String(topic).slice(0,60)});if(!noColumn(error))return;noTopic=true}
+    await sb.from('activity_log').insert(row)}catch(e){}},
+  /* own rows of some topics, and older rows that carry the topic's name only. Newest first */
+  async logFor(topics,names,limit){const id=await myId(),own=()=>sb.from('activity_log').select('at,source,action,detail').eq('user_id',id);
+    const get=async(l,f)=>(await Promise.all(l.map(async x=>{const {data,error}=await f(own(),x).order('at',{ascending:false}).limit(limit);chk(error);return data||[]}))).flat();
+    let rows=[];if(!noTopic)try{rows=await get(topics,(q,x)=>q.eq('topic',x))}catch(e){if(!noColumn(e))throw e;noTopic=true}
+    const old=await get(names,(q,x)=>noTopic?q.eq('detail',x):q.eq('topic','').eq('detail',x));
+    return rows.concat(old).sort((a,b)=>a.at<b.at?1:a.at>b.at?-1:0).slice(0,limit)},
+  /* the automatic checks: their state now, and when they ran or did not (admin only, supabase/job-log.sql) */
+  async jobs(){const {data,error}=await sb.rpc('admin_jobs');chk(error);return data},
   /* call before handing over any file with a list of students or employees; on an error, do not export */
   async logExport(what,rows){const {error}=await sb.rpc('log_export',{what,row_count:rows});chk(error)},
   /* a file or a print about to leave the site; returns {at, code}. Called by exports.js, which also marks the file.

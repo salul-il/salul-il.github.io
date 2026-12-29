@@ -99,9 +99,21 @@ nav a[aria-current]{background:var(--acc-soft);color:var(--acc);font-weight:700;
 nav button.sub{display:block;width:100%;text-align:start;background:none;border:0;border-inline-start:4px solid transparent;border-radius:var(--r2);padding-block:8px;padding-inline-end:12px;min-height:36px;font-size:15px;color:var(--ink2);cursor:pointer}
 nav button.sub:hover{background:var(--sunk);color:var(--ink)}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
+/* hidden screens that need attention, and the screen that arranges the menu */
+.navhot{background:var(--warn-soft);border-radius:var(--r2);padding:8px 0 4px;margin-bottom:8px}
+.navhot small{display:block;padding-inline:12px;color:var(--warn);font-size:13px;font-weight:600}
+.navhot .sub{padding-inline-start:12px}
+.mhead,.mlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.mhead{margin-top:8px}
+.mlist{list-style:none;margin:8px 0 0;padding:0}
+.mlist li{border-top:1px solid var(--line);padding:6px 0}
+:is(.mhead,.mlist li)>.check{flex:1 1 130px;align-items:center;min-height:40px}
+.mv{display:inline-flex;gap:6px;margin-inline-start:auto}
+.mv .btn{min-width:44px;min-height:40px;padding:4px 10px}
+.mv .btn[aria-disabled]{opacity:.4;cursor:default}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
-.lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px}
+.lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px;overflow-wrap:anywhere}
 
 /* ---------- sheets, forms ---------- */
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px;box-shadow:var(--shadow)}
@@ -163,6 +175,14 @@ ul.bk small{display:block}
 .capwarn[hidden]{display:none}
 .capwarn span{flex:1 1 220px}
 @media print{.capwarn{display:none}}
+/* the sample institution (demo.js): always in sight, inside the bar at the top */
+.demobar{order:-1;flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:center;margin:0 calc(-1*max(2.5vw,16px));padding:7px 16px;background:var(--warn-soft);color:var(--warn);font-size:15px}
+.demobar i{font-style:normal}
+.demobar .btn{flex:none;min-height:32px;padding:3px 12px}
+.top:has(.demobar){padding-block:0 8px;row-gap:8px}
+body:has(.demobar) .res{top:132px}
+.demorow{margin-block:10px}
+@media(max-width:600px){.demobar{flex-wrap:nowrap;justify-content:space-between;font-size:14px;padding-block:4px}.demobar i{display:none}}
 
 /* ---------- the result: the one navy sheet of a screen ---------- */
 .res{background:var(--frame);color:var(--fink);border-radius:var(--r);padding:24px;position:sticky;top:84px;box-shadow:var(--shadow)}
@@ -192,7 +212,7 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 
 /* ---------- main screen ---------- */
 .dtop{display:grid;margin-top:18px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:18px;margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10em,100%),1fr));gap:18px;margin-bottom:22px}
 .kpis div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px}
 .kpis b{display:block;font-size:26px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--acc)}
 .kpis span{font-size:14px;color:var(--mut)}
@@ -203,6 +223,8 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 .drawer .v{color:var(--acc);font-size:24px;font-weight:800;direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;margin-top:4px}
 .drawer small{font-size:14.5px;color:var(--mut)}
 .drawer small:last-child{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.drawer.inst{font:inherit;text-align:start;cursor:pointer}.drawer.inst b{font-size:16.5px}
+.row+.btabs{margin-top:14px}.ipan h3{margin:22px 0 10px}.ipan .kpis{margin:14px 0}.ipan .kpis div{box-shadow:none;padding:12px 16px}.ipan .kpis b{font-size:21px}.ipan .mdec{margin-bottom:14px}
 .drawer.add{background:transparent;border:1px dashed var(--line2);box-shadow:none;place-content:center;text-align:center;color:var(--mut)}
 .drawer.add h3{color:var(--ink2)}
 .drawer.add small:last-child{border:0;padding:0}
@@ -265,7 +287,7 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
 .acc .panel{display:grid;gap:12px;align-content:start}
 .acc .panel p{margin:0;color:var(--ink2);font-size:14.5px}
-.acc form{display:grid;gap:12px}
+.acc form,#devices:not(:empty){display:grid;gap:12px}
 .pill{display:inline-block;padding:1px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--sunk);color:var(--ink2);border:1px solid var(--line)}
 .pill.on,.pill.st-approved{background:var(--acc-soft);color:var(--acc);border-color:color-mix(in srgb,var(--acc) 30%,transparent)}
 .pill.st-pending{background:var(--warn-soft);color:var(--warn);border-color:light-dark(#f3d98a,#5b4a16)}
@@ -276,6 +298,8 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
 .ulist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 .urow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
 .urow:last-child{border-bottom:0}
+/* a long list: rows far from the view are not laid out until the page is scrolled to them */
+.ulist.long>.urow{content-visibility:auto;contain-intrinsic-size:auto 150px}
 .uinfo{flex:1 1 280px;display:grid;gap:3px}
 .uemail{font-size:13.5px;color:var(--ink2);text-align:right}
 .unote{font-size:13.5px;color:var(--ink2);background:var(--sunk);border-inline-start:2px solid var(--acc);padding:4px 10px;border-radius:4px}
@@ -300,7 +324,7 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
   .res{position:static}
   /* tasks first, then the figures */
   .dtop .kpis{order:1;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:0}
-  .kpis div{padding:12px 14px}
+  .kpis div{padding:12px 14px}.ipan .kpis{grid-template-columns:1fr 1fr;gap:10px}.ipan .kpis b{font-size:18px}
 }
 @media(max-width:600px){
   .panel{padding:16px}
@@ -336,7 +360,7 @@ table.rt td input{width:8.5em}
 .tlist{list-style:none;margin:0 0 10px;padding:0}
 .tlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .tlist li .check{flex:1;min-width:0}
-.tlist li.done span{text-decoration:line-through;color:var(--mut)}
+.tlist li.done :is(label,.t) span,.attn li.done .t{text-decoration:line-through;color:var(--mut)}
 /* a task on its own line, its date under it; without a date only a calendar button */
 .tlist .check{font-size:16px;color:var(--ink)}
 .tlist .due{width:auto;min-height:32px;padding:2px 6px;font-size:14.5px;color:var(--mut);background:transparent;border-color:transparent}
@@ -474,13 +498,39 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
   .noprint-user>*{display:none!important}
   .noprint-user::after{content:"ההדפסה חסומה בחשבון הזה. לשינוי פונים למנהל המערכת.";display:block;padding:40px;font-size:16pt}
 }
+/* Any screen on paper: the content only, dark on white also for whoever works in dark colours. A browser does not print
+   backgrounds, so the light result needs dark letters. Too wide a table gets --pz, or a page on its side (exports.js) */
+@page{margin:12mm}
+@page wide{size:A4 landscape}
+@media print{
+  :root,:root[data-theme]{color-scheme:light!important}
+  :root,body{background:none!important}
+  :is(.top,nav,.toast,.noprint,.info-head,.tbar,.btn,button.x,button.link:not([data-fo],[data-sv],[data-go],[data-ko],[data-attn],[data-net],[data-rd])),.seg button[aria-pressed=false],.sec:has(>#hist),label:has(>input[type=file]),input[type=file]{display:none!important}
+  /* a name that also opens something (a file, a supplier, an employee) is printed as plain text; only actions are left out */
+  button.link{color:inherit;text-decoration:none}
+  .wrap{display:block;min-height:0}
+  main{padding:0;max-width:none;font-size:10.5pt}
+  .pwide main{page:wide}
+  h1{font-size:18pt;margin-top:0}
+  :is(h1,h2,h3){break-after:avoid}
+  :is(tr,.res,.hist li){break-inside:avoid}
+  :is(.panel,.scroll,.res,.hist){box-shadow:none!important}
+  .scroll{overflow:visible;border:0;border-radius:0}
+  .scroll table{zoom:var(--pz,1)}
+  .scroll :is(th,td){position:static;padding:4px 6px}
+  :is(input,select,textarea){appearance:none;background:none;border-color:var(--line2);color:var(--ink);opacity:1}
+  input[type=checkbox],input[type=radio]{appearance:auto}
+  td :is(input,select){min-height:0;padding:2px 6px}
+  .res{position:static;background:none;border:1px solid var(--ink2);--fink:var(--ink);--fmut:var(--ink2);--fline:var(--line2)}
+}
 
 /* ---------- explanations, information center, calendar, help ---------- */
 .info-head{margin:-12px 0 24px}
 .info-head .row{margin-top:0}
 .info-head .btn{min-height:34px;padding:4px 14px;font-size:13.5px}
 .info-head .panel{margin-top:10px}
-.info-soon{margin-bottom:26px}
+.info-soon,.attn{margin-bottom:26px}
+.attn h2 small{font-weight:400;margin-inline-start:6px}.attn .t{flex:1 1 200px;min-width:0}.attn .btn{min-height:40px}.attn .link{font-size:inherit;text-decoration:underline}.attn details{margin-top:12px}h1+#attn .attn,h1+#attn:empty+#steps .attn{margin-top:14px}
 .info-soon .t{flex:1}
 .info-form{display:grid;gap:14px;max-width:760px}
 .faq{border-bottom:1px solid var(--line);padding:8px 0}
@@ -504,6 +554,12 @@ summary{cursor:pointer;font-weight:600}
 .mi-card .uemail,.mi-card p span{overflow-wrap:anywhere}
 #mi-wait:not(:empty)+#mi-in{margin-top:24px}
 #mi-box .uemail{overflow-wrap:anywhere}
+
+/* details found in a bank's account confirmation (bankdoc.js) */
+.bdoc{list-style:none;margin:0;padding:0}
+.bdoc li{padding:10px 0;border-bottom:1px solid var(--line)}
+.bdoc small{display:block;color:var(--mut);overflow-wrap:anywhere}
+.bdoc small span{display:block}
 
 /* on a phone a payment is a small sheet: name and amount first, the bank details under them (payments.js) */
 @media (max-width:640px){
@@ -543,6 +599,16 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 /* lines of an audited report (fin-import.js): two amount columns, one under the other on a phone */
 .fit td input[type=number]{width:130px}
 @media (max-width:640px){.fit td[data-l]{grid-column:2/-1;text-align:start}.fit td[data-l]::before{content:attr(data-l) ": "}}
+/* items of a request (requests.js): on a phone every field is under its own label, so the cost is not hidden at the side */
+@media (max-width:640px){
+  .rqi,.rqi tbody{display:block}
+  .rqi thead{display:none}
+  .rqi tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:end;padding:12px;border-bottom:1px solid var(--line)}
+  .rqi td{border:0;padding:0;min-width:0;background:none!important}
+  .rqi td[data-l]{grid-column:1}
+  .rqi td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--mut)}
+  table.rqi td input{width:100%!important;min-width:0!important}
+}
 /* the top bar while scrolling down on a phone: only its first row (app.js) */
 @media(max-width:900px){.top{transition:clip-path .15s}.top.slim{clip-path:inset(0 0 calc(100% - var(--row1,56px)) 0)}}
 @media(prefers-reduced-motion:reduce){.top{transition:none}}
@@ -564,8 +630,8 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 .mrep h2{margin:0}
 .mrep h3{margin:20px 0 6px;font-size:17px}
 .mrep h3 small{font-weight:500;color:var(--mut)}
-.mrep .mdec{list-style:none;margin:0;padding:0}
-.mrep .mdec li{padding:6px 0;border-bottom:1px solid var(--line)}
+.mdec{list-style:none;margin:0;padding:0}
+.mdec li{padding:6px 0;border-bottom:1px solid var(--line)}
 .mrep td.ch{font-weight:700;color:var(--danger)}
 @media print{
   body:has(.mrep){background:none!important}
@@ -577,4 +643,61 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   .mrep .pill{padding:0 5pt;font-size:8pt;line-height:1.3;min-height:0}
   .mrep :is(th,td){padding:.6pt 5pt;font-size:8.8pt;line-height:1.25}
   .mrep section{break-inside:avoid}
+}
+
+/* letters to parents: one on each page, and nothing else is printed */
+.mlet .lh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.mlet article{max-width:46em}.mlet .scroll{margin:12px 0}
+@media print{
+  body:has(.mlet) main *:not(:has(.mlet),.mlet,.mlet *){display:none!important}
+  html:has(.mlet),body:has(.mlet),body:has(.mlet) main{background:none!important}.mlet .scroll{box-shadow:none!important;border-radius:0!important}
+  .mlet article{break-after:page;border:0;box-shadow:none;background:none;padding:0;margin:0;max-width:none}.mlet article:last-child{break-after:auto}
+}
+
+/* ---------- a task's details, who holds up what, and what was done in a screen ---------- */
+.tlist .tmore{flex:1 1 100%;min-width:0;padding-inline-start:22px}
+.tmore summary{font-weight:400;color:var(--mut);overflow-wrap:anywhere}
+.tmore .fl{padding:8px 0}
+.twho{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-bottom:14px;font-size:14.5px}
+.twho [aria-pressed=true]{font-weight:700;text-decoration:underline}
+@media print{.trail{display:none!important}}
+
+/* ---------- high contrast (Windows contrast themes): the browser replaces every colour, so whatever was shown only by a
+   background or a transparent border needs a line or a system colour. System colours only, never a colour of ours ---------- */
+@media screen and (forced-colors:active){
+  :is(nav a,nav button.sub):not([aria-current]){border-inline-start-color:Canvas}
+  nav a[aria-current],.seg button[aria-pressed=true],.mi-dates .btn[aria-pressed=true],:is(.pk-i,.pk-h)[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
+  nav a[aria-current] svg{color:HighlightText}
+  :is(nav a.field,.logo) svg{color:LinkText}
+  nav a.field[aria-current] svg{color:HighlightText}
+  .logo svg rect{fill:currentColor}
+  .tabs button:not([aria-selected=true]){border-bottom-color:Canvas}
+  .tabs button[aria-selected=true]{border-bottom:4px solid Highlight}
+  .res,.toast,.capwarn{border:2px solid CanvasText}
+  .bar{border:1px solid CanvasText;height:12px}
+  .bar span{forced-color-adjust:none;background:Highlight}
+  :is(button,a,summary,.scroll):focus-visible{outline:3px solid Highlight;outline-offset:2px}
+  :is(input,select,textarea):is(:focus,:focus-within){outline:3px solid Highlight}
+  input.bad{border-width:3px;border-style:dashed}
+}
+/* a large zoom leaves a low window (400% on a computer is 320 by 256): nothing may stay stuck over the content */
+@media screen and (max-height:480px){
+  .top,.res,.tbar{position:static}
+  .top.slim{clip-path:none}
+}
+/* more contrast, as chosen in macOS, iOS or Android: fuller lines, and grey text as dark as the rest */
+@media screen and (prefers-contrast:more) and (forced-colors:none){
+  :root{--line:var(--field);--line2:var(--field);--mut:var(--ink2);--fline:var(--fline2);--fmut:var(--fink)}
+}
+/* ---------- a file in place of typing (intake.js) ---------- */
+.intake h3{margin:18px 0 8px}
+.intake details{margin-top:16px}
+/* under a finger: buttons, tabs and fields are at least 44 pixels high, as Apple and Google recommend. With a mouse nothing changes */
+@media screen and (pointer:coarse){
+  #main button:not(.link),#main td :is(input:not([type=checkbox],[type=radio],.vh),select){min-height:44px}
+  #main .x{min-width:44px}
+  nav :is(.sub,.ver){min-height:44px}
+  #main summary{padding-block:10px}#main .tmore summary{padding-block:4px} /* one in every task: the list stays short */
+  #main label:has(>input:is([type=checkbox],[type=radio])){padding-block:8px}
+  #main .tlist .due{min-height:44px}
+  #main .tlist .due[value=""]{width:44px}
 }

@@ -106,7 +106,7 @@ function mount({m,H,fields,Y,changed}){
     catch(er){if(id===load&&live())$('#ks').textContent=er&&er.user||'לא הצלחתי לקרוא את הקובץ.'}};
 
   /* ---- headings not recognised: the user says what each column is ---- */
-  const columns=(y,sheets)=>{const s=sheets.slice().sort((a,b)=>b.rows.length-a.rows.length)[0],full=s.rows.filter(r=>r.filter(c=>String(c??'').trim()).length>2),n=Math.min(12,Math.max(0,...full.map(r=>r.length)));
+  const columns=(y,sheets)=>{const s=sheets.slice().sort((a,b)=>b.rows.length-a.rows.length)[0],full=s.rows.filter(r=>r.filter(c=>String(c??'').trim()).length>2),n=Math.min(12,full.reduce((a,r)=>Math.max(a,r.length),0));
     if(full.length<2||n<3)return;
     $('#ts').textContent='לא זיהיתי את העמודות בקובץ. סמנו מעל כל עמודה מה יש בה: שם חשבון, ואז חובה וזכות, או יתרה.';
     $('#tr').innerHTML=`<div class="scroll"><table><thead><tr>${Array.from({length:n},(_,i)=>`<th><select data-cm="${i}" aria-label="סוג עמודה ${i+1}">${COLUMNS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('')}</select></th>`).join('')}</tr></thead><tbody>${full.slice(0,8).map(r=>`<tr>${Array.from({length:n},(_,i)=>`<td>${esc(String(r[i]??'').slice(0,40))}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="row"><button class="btn" type="button" id="cmg">קליטה לפי הסימון</button></div>`;
@@ -174,7 +174,7 @@ function mount({m,H,fields,Y,changed}){
   $('#gr').addEventListener('change',e=>{const t=e.target.dataset.gt;if(t!=null&&e.target.value){mit.cls[t]=e.target.value;showMit()}});
   $('#gf').onchange=async e=>{const fs=[...e.target.files],id=++gload;e.target.value='';if(!fs.length)return;mit=null;$('#gr').innerHTML='';$('#gs').textContent='קורא את הקבצים…';
     const D=window.MitarData,o=await D.load(fs,H);o.rows=o.rows.filter(r=>r.cy);o.cls={...D.CLASS};
-    if(id!==gload||!live())return;if(!o.rows.length){$('#gs').textContent='אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV או אקסל.';return}
+    if(id!==gload||!live())return;if(!o.rows.length){$('#gs').textContent=o.big||o.comma?`אף קובץ לא נקרא: ${o.bad.join(', ')}.`:'אף קובץ לא נקרא. צריך קובצי תשלומים ממיתר (CHESHBONIT) בפורמט CSV או אקסל.';return}
     mit=o;showMit();if(o.bad.length)$('#gs').textContent+=` לא נקראו: ${o.bad.join(', ')}.`};
   /* the Mitar section follows the chosen year */
   $('#ty').addEventListener('change',()=>{showMit()});

@@ -20,7 +20,8 @@ create table auth.mfa_factors (
   status text, secret text);
 create table auth.sessions (
   id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade,
-  created_at timestamptz default now(), aal text default 'aal1', user_agent text, ip inet);
+  created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp, not_after timestamptz,
+  aal text default 'aal1', user_agent text, ip inet);
 create table auth.mfa_challenges (
   id uuid primary key default gen_random_uuid(), factor_id uuid references auth.mfa_factors(id) on delete cascade,
   created_at timestamptz default now(), verified_at timestamptz, ip_address inet);
@@ -45,7 +46,10 @@ create function net.http_post(url text, body jsonb default '{}', params jsonb de
   timeout_milliseconds integer default 5000) returns bigint
   language sql as $$ insert into net.sent (url, headers, body) values (url, headers, body) returning id $$;
 
-create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text);
+create table net._http_response (id bigint, status_code integer, content_type text, headers jsonb, content text, timed_out boolean,
+  error_msg text, created timestamptz not null default now());
+
+create table cron.job (jobid bigint generated always as identity primary key, jobname text unique, schedule text, command text, active boolean not null default true);
 create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as $$
   insert into cron.job (jobname, schedule, command) values (job_name, schedule, command)
   on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning jobid $$;

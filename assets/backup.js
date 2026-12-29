@@ -1,7 +1,8 @@
 /* backup.js: one encrypted file with everything this browser keeps for the user, and a restore from it (M-196).
    Nothing is sent to the server. The file is sealed with a password the user chooses (MosditPayments.seal), and is
    handed over by MosditExport. A restore writes what is missing here, and replaces only what the user ticked and then
-   approved in a separate window. What is here and not in the file is never touched. */
+   approved in a separate window. What is here and not in the file is never touched.
+   It also asks the browser not to delete the data, and tells the user when the browser did (M-209). */
 (function(){
 "use strict";
 const APP='mosdit-backup',MIN=10,DAY=864e5,EVERY=14,FIRST=7,SNOOZE=7;
@@ -11,11 +12,11 @@ const list=Array.isArray,obj=x=>!!x&&typeof x==='object'&&!list(x),sealed=x=>typ
 /* what a screen goes over row by row must be rows */
 const rows=(x,...keys)=>list(x)&&x.every(r=>obj(r)&&keys.every(k=>list(r[k])&&r[k].every(obj)));
 const NOTES={timetable:['מערכת שעות ותכנון משרה',obj],orgbudget:['תקציב שנתי ופעילויות',x=>rows(x,'parts','acts')&&x.every(b=>rows(b.acts,'items')&&b.acts.every(a=>a.items.every(i=>typeof i.name==='string')))],cash:['מצב הבנקים ותחזית',x=>obj(x)&&rows(x.accounts||[])&&rows(x.plan||[])&&(x.accounts||[]).every(a=>rows(a.rows||[])&&(a.rows||[]).every(r=>typeof r.date==='string'))],parents:['תשלומי הורים',x=>rows(x,'kids','charges','pays')&&x.every(s=>obj(s.over))],
-  people:['פרטי עובדים',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
-  absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj]};
+  people:['פרטי עובדים',sealed],'people-more':['פרטי עובדים, מעסיקים ושיוך',sealed],'strength-audit':['הכנה לביקורת איתנות',obj],'strength-accounts':['שיוך חשבונות במודל האיתנות',obj],'vacation-plan':['תכנון חופשות',x=>obj(x)&&rows(x.types)&&rows(x.vacs,'hours')&&x.vacs.length>0],
+  absence:['היעדרויות ומילוי מקום',obj],scenarios:['תרחישים לשלוש שנים',obj],monthly:['הערות לדוח החודשי',obj],menu:['התאמת התפריט',obj],fundtrack:['מעקב הפקדות לקופות',obj]};
 const known=n=>Object.hasOwn(NOTES,n),label=n=>known(n)?NOTES[n][0]:'נתונים נוספים ('+n+')';
 const fail=t=>Object.assign(new Error(t),{user:t});
-const SKIP=['scope','backup']; // the choice at the top of the screen, and when the last backup was made
+const SKIP=['scope','backup','steps','timetable-more','absence-more']; // the choice at the top of the screen, when the last backup was made, whether the first steps are hidden, and what the notes themselves already hold (localfiles.js, heal)
 const AUDIT='audit:'; // files of an audit go with its note, which refers to them
 const L=()=>window.LocalFiles,esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=t=>t?new Date(t).toLocaleDateString('he-IL'):'',files=n=>n===1?'קובץ אחד':n+' קבצים',mb=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB';
@@ -69,29 +70,55 @@ async function write(uid,chosen,have){
     for(const {old,...f} of x.files)rows.push(f)}
   await L().putAll(uid,rows,gone)}
 
+/* ---------- a browser that deletes what it keeps (M-209) ---------- */
+/* Safari, and every browser on an iPhone or iPad, deletes the data of a site that was not used for 7 days:
+   webkit.org "Updates to Storage Policy", MDN "Storage quotas and eviction criteria", checked 24.12.2026.
+   Data that the browser agreed to keep (navigator.storage.persist) is left out of that. */
+const UA=navigator.userAgent,FIREFOX=/Firefox\//.test(UA),WEBKIT=/AppleWebKit/.test(UA)&&!/Chrome\/|Chromium\/|Edg\/|Android/.test(UA);
+/* the kind of browser and device, without versions or anything that identifies this one */
+const KIND=(/Edg(A|iOS)?\//.test(UA)?'Edge':/OPR\//.test(UA)?'Opera':/Firefox\/|FxiOS\//.test(UA)?'Firefox':/Chrome\/|CriOS\//.test(UA)?'Chrome':/Safari\//.test(UA)?'Safari':'דפדפן אחר')+', '+
+  (/iPhone|iPad/.test(UA)||/Macintosh/.test(UA)&&navigator.maxTouchPoints>1?'iPhone או iPad':/Android/.test(UA)?'Android':/Windows/.test(UA)?'Windows':/Macintosh/.test(UA)?'Mac':'מחשב');
+const kept=async()=>{try{return await navigator.storage.persisted()}catch(e){return false}};
+/* Chrome, Edge and Safari answer by themselves. Firefox asks the user, so there it is asked only from the button on the backup screen */
+const ask=async()=>{try{return await kept()||await navigator.storage.persist()}catch(e){return false}};
+const MARK=6*DAY,PREF='local_data'; // the user's own details on the server: {kind of browser: the last day data was seen in it}
+const marks=u=>{const v=(u&&u.user_metadata||{})[PREF],o={};if(obj(v))for(const [k,d] of Object.entries(v).slice(0,8))if(k.length<40&&/^\d{4}-\d\d-\d\d$/.test(d))o[k]=d;return o};
+async function setMark(date){const o=marks(await Backend.user());if(!date&&!o[KIND])return;if(date)o[KIND]=date;else delete o[KIND];await Backend.setPrefs({[PREF]:o})}
+/* after the user deleted everything here: it is not a loss */
+const forget=async()=>{looked='';try{await setMark('')}catch(e){}};
+
 /* ---------- the reminder ---------- */
-/* note: {ts: last backup, seen: when data was first noticed, later: do not ask before}. newest: when the data last changed */
-function due(note,newest,now){const n=note||{};if(!newest||n.later>now)return '';
-  if(n.ts)return newest>n.ts&&now-n.ts>=EVERY*DAY?'old':'';
-  return n.seen&&now-n.seen>=FIRST*DAY?'never':''}
+/* note: {ts: last backup, seen: when data was first noticed, later: do not ask before, marked: when the server was last told
+   that there is data here, gone: {at} data was here and is not any more}. newest: when the data last changed.
+   risky: the browser may delete the data after a week, so the reminder comes sooner */
+function due(note,newest,now,risky){const n=note||{};if(!newest||n.later>now)return '';
+  if(n.ts)return newest>n.ts&&now-n.ts>=(risky?FIRST:EVERY)*DAY?'old':'';
+  return n.seen&&now-n.seen>=(risky?1:FIRST)*DAY?'never':''}
 const read=async uid=>{const n=await L().getNote(uid,'backup');return obj(n)?n:null},put=(uid,x)=>L().setNote(uid,'backup',x);
-/* a line on the dashboard, only when there is something to back up and the user may download */
-async function remind(before){
-  try{if(!before||!L()||!L().available()||!MosditExport.free('download'))return;
-    const uid=await Backend.uid(),rows=(await L().list(uid)).filter(r=>r.type!=='note'||!SKIP.includes(r.name));if(!rows.length)return;
-    const now=Date.now();let n=await read(uid);if(!n)await put(uid,n={seen:now});
-    const why=due(n,Math.max(...rows.map(r=>r.ts)),now);if(!why||!before.isConnected||document.querySelector('#bk-rem'))return;
-    const p=document.createElement('p');p.className='sec';p.id='bk-rem';
-    p.innerHTML=`<span class="pill st-pending">גיבוי</span> ${why==='old'?`יש נתונים בדפדפן שהשתנו מאז הגיבוי האחרון, ב-${esc(day(n.ts))}.`:'יש נתונים ששמורים רק בדפדפן הזה, ועוד לא נעשה להם גיבוי.'} <a href="#backup">לגיבוי</a> · <button class="link" type="button">להזכיר בעוד שבוע</button>`;
-    p.querySelector('button').onclick=async()=>{p.remove();try{await put(uid,{...n,later:Date.now()+SNOOZE*DAY})}catch(e){}};
-    before.before(p)}catch(e){}}
+let looked=''; // the user whose empty browser was already compared with the server
+/* for the list on the first screen: {title, why, button, later()}, when the data that was here is gone or it is time for a backup */
+async function reminder(){
+  if(MosditDemo.on||!L()||!L().available())return null;
+  const uid=await Backend.uid(),rows=(await L().list(uid)).filter(r=>r.type!=='note'||!SKIP.includes(r.name)),now=Date.now();let n=await read(uid);
+  const line=(title,why,button,done)=>({title,why,button,later:async()=>{try{await put(uid,done(await read(uid)||{}))}catch(e){}}});
+  if(!rows.length&&!n){if(looked===uid)return null;looked=uid;
+    const at=marks(await Backend.user())[KIND];if(!at)return null;
+    await put(uid,n={gone:{at}})}
+  if(n&&obj(n.gone))return line('שחזור מגיבוי',`נתונים ששמרת בדפדפן מאותו סוג (${KIND}) עד ${day(n.gone.at)} לא נמצאים כאן. אם זה אותו מכשיר, הם נמחקו ממנו, ואפשר להחזיר אותם מקובץ גיבוי.`,'זה מכשיר אחר, או שאין צורך',({gone,...x})=>x);
+  if(!rows.length)return null;
+  if(!n)await put(uid,n={seen:now});else if(!n.ts&&!n.seen)await put(uid,n={...n,seen:now});
+  const safe=FIREFOX?await kept():await ask();
+  if(!(now-n.marked<MARK)){await setMark(MosditLicense.todayIL());await put(uid,n={...(await read(uid)||n),marked:now})}
+  if(!MosditExport.free('download'))return null;
+  const risky=WEBKIT&&!safe,why=due(n,Math.max(...rows.map(r=>r.ts)),now,risky);
+  return why?line('גיבוי הדפדפן',(why==='old'?`יש נתונים שהשתנו מאז הגיבוי האחרון, ב-${day(n.ts)}.`:'יש נתונים ששמורים רק בדפדפן הזה, בלי גיבוי.')+(risky?' הדפדפן הזה מוחק נתונים של אתר שלא השתמשו בו שבוע.':''),'להזכיר בעוד שבוע',x=>({...x,later:Date.now()+SNOOZE*DAY})):null}
 
 /* ---------- the screen (route #backup) ---------- */
 async function page(m){
   m.innerHTML='<h1>גיבוי הדפדפן ושחזור</h1><p class="note">טוען…</p>';const wait=m.firstElementChild;
-  let uid,have,last;
-  try{if(!L()||!L().available()||!window.crypto||!crypto.subtle)throw 0;uid=await Backend.uid();await MosditPeople.flush();have=await collect(uid);last=await read(uid)}
-  catch(e){if(wait.isConnected)m.innerHTML='<h1>גיבוי הדפדפן ושחזור</h1><div class="empty">לא הצלחתי לקרוא את מה ששמור בדפדפן הזה, ולכן אי אפשר לגבות או לשחזר בו.</div>';return}
+  let uid,have,last,safe=false;
+  try{if(!L()||!L().available()||!window.crypto||!crypto.subtle)throw 0;uid=await Backend.uid();await MosditPeople.flush();have=await collect(uid);last=await read(uid);safe=await kept()}
+  catch(e){if(wait.isConnected)m.innerHTML='<h1>גיבוי הדפדפן ושחזור</h1><div class="empty">אי אפשר לקרוא את מה ששמור בדפדפן הזה, ולכן אי אפשר לגבות או לשחזר בו. רעננו את הדף ונסו שוב.</div>';return}
   if(!wait.isConnected)return;
   const size=weight(have.files),fit=size<=MAXFILES,names=have.notes.map(n=>[label(n.name),n.ts]),none=!names.length&&!have.files.length,$=s=>m.querySelector(s);
   m.innerHTML=`<h1>גיבוי הדפדפן ושחזור</h1><p class="lead">חלק מהנתונים שמורים רק בדפדפן הזה. ניקוי הדפדפן או החלפת מחשב מוחקים אותם, והגיבוי הזה מחזיר אותם, גם במכשיר אחר.</p><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
@@ -103,12 +130,16 @@ async function page(m){
     <label class="f">הסיסמה שוב<input id="bk-2" type="password" autocomplete="new-password" dir="ltr"></label>
     <p><b>בלי הסיסמה אי אפשר לשחזר.</b> היא לא נשמרת בשום מקום, ואף אחד לא יכול לאפס אותה, גם לא מנהל המערכת. כדאי לרשום אותה במקום בטוח, לא ליד הקובץ.</p>
     <button class="btn" type="submit">הורדת גיבוי מוצפן</button><p class="note" id="bk-m" role="alert"></p></form>`}
+   ${none?'':`<h3>האם הדפדפן ישמור את הנתונים</h3><p id="bk-k"></p>`}
    <p class="note">לא נכללים: מה ששמור בשרת (מורידים במסך „חשבון ואבטחה”), ורשימות שלא נשמרות בדפדפן, כמו תשלומים ומצבת תלמידים. להן יש קובץ מוצפן במסך שלהן.</p></section>
   <section class="panel"><h2>שחזור מגיבוי</h2><p>קודם מוצג מה יש בקובץ. מה שכבר קיים כאן לא יוחלף בלי אישור שלך.</p>
    <form id="rs" novalidate><label class="f">קובץ הגיבוי<input id="rs-f" type="file" accept=".mosdit"></label><label class="f">סיסמת הגיבוי<input id="rs-p" type="password" autocomplete="off" dir="ltr"></label>
    <button class="btn g" type="submit">פתיחת הגיבוי</button><p class="note" id="rs-m" role="alert"></p></form><div id="rs-l"></div></section></div>`;
   const busy=(f,on)=>f.querySelectorAll('input,button').forEach(x=>{if(on){x.dataset.was=x.disabled?1:'';x.disabled=true}else x.disabled=!!x.dataset.was});
 
+  if(!none){const k=$('#bk-k'),tell=t=>{if(safe){k.textContent='הדפדפן הזה אישר לשמור את הנתונים לאורך זמן. הם עדיין נמחקים כשמנקים את נתוני הגלישה, ולכן הגיבוי נחוץ.';return}
+    k.innerHTML=`${esc(t||'הדפדפן הזה לא התחייב לשמור את הנתונים.')} ${WEBKIT?'הוא מוחק נתונים של אתר שלא השתמשו בו שבוע. כדאי להיכנס למערכת לפחות פעם בשבוע, ולהוריד גיבוי אחרי כל שינוי חשוב.':'הוא עלול למחוק אותם כשהמקום במכשיר נגמר.'} <button class="link" type="button">לבקש מהדפדפן לשמור</button>`;
+    k.querySelector('button').onclick=async e=>{e.target.disabled=true;safe=await ask();if(!k.isConnected)return;tell('הדפדפן לא אישר את הבקשה. אפשר לנסות שוב אחרי כמה ימי שימוש.');k.tabIndex=-1;k.focus()}};tell()}
   if(!none)$('#bk').onsubmit=async e=>{e.preventDefault();const f=e.target,w=$('#bk-1').value,x=$('#bk-m'),all=!!($('#bk-f')||{}).checked;
     const no=(t,id)=>{x.textContent=t;$(id).focus()};
     if([...w].length<MIN)return no(`הסיסמה צריכה לפחות ${MIN} תווים.`,'#bk-1');if(w!==$('#bk-2').value)return no('הסיסמאות לא זהות.','#bk-2');
@@ -118,7 +149,7 @@ async function page(m){
       const ok=await MosditExport.file({what:'גיבוי הדפדפן, קובץ מוצפן',count:d.notes.length+d.files.length,name:'mosdit-backup-'+MosditLicense.todayIL()+'.mosdit',body});
       if(!ok){x.textContent='הגיבוי לא ירד.';return}
       /* without the files it is not a full backup, so the reminder goes on */
-      if(!d.left){last={ts:d.at};await put(uid,last)}
+      if(!d.left){const {later,seen,...x}=await read(uid)||{};last={...x,ts:d.at};await put(uid,last)}
       $('#bk-1').value=$('#bk-2').value='';x.textContent=`הגיבוי ירד${d.left?', בלי הקבצים':''}. כדאי לבדוק שהקובץ נמצא בהורדות, ולהעביר אותו למקום בטוח מחוץ למכשיר הזה.`;
     }catch(er){x.textContent='הגיבוי נכשל. ייתכן שאין מספיק זיכרון במכשיר. אפשר לנסות בלי הקבצים.'}
     finally{busy(f,false)}};
@@ -133,7 +164,7 @@ async function page(m){
       if(!f.isConnected)return;
       if(!bk){x.textContent='הקובץ לא נפתח: הסיסמה שגויה או שהקובץ פגום. דבר לא השתנה.';return}
       $('#rs-p').value='';x.textContent='';await show(bk)
-    }catch(er){x.textContent='הקריאה נכשלה. דבר לא השתנה.'}finally{busy(f,false)}};
+    }catch(er){x.textContent='הקריאה נכשלה, ודבר לא השתנה. נסו שוב.'}finally{busy(f,false)}};
 
   async function show(bk){
     await MosditPeople.flush();const cur=await collect(uid),plan=compare(bk,cur),box=$('#rs-l');if(!box)return;
@@ -150,7 +181,8 @@ async function page(m){
       /* changed since it was shown, for example in another tab: nothing is written, and it is shown again */
       if(mark(compare(bk,now))!==mark(plan)){await show(bk);throw fail('הנתונים כאן השתנו בינתיים, ודבר לא שוחזר. סגרו את החלון ובדקו שוב את הרשימה.')}
       try{await write(uid,chosen,now)}catch(e){throw fail('השחזור נכשל, ודבר לא השתנה. ייתכן שאין מספיק מקום במכשיר.')}
-      if(!bk.left&&!cur.notes.length&&!cur.files.length&&chosen.length===plan.length)try{await put(uid,{ts:bk.at})}catch(e){}
+      const full=!bk.left&&!cur.notes.length&&!cur.files.length&&chosen.length===plan.length;
+      try{const {gone,...x}=await read(uid)||{};if(full||gone)await put(uid,full?{ts:bk.at,...(x.marked?{marked:x.marked}:{})}:x)}catch(e){}
       MosditAuth.toast('השחזור הושלם');await MosditAuth.restart()};
     go.onclick=async()=>{
       const chosen=[...box.querySelectorAll('[data-i]:checked')].map(c=>plan[c.dataset.i]),over=chosen.filter(p=>p.state==='differs');
@@ -159,5 +191,6 @@ async function page(m){
         gone:over.map(p=>`${p.name}: מה שכאן, מ-${day(p.here)}, יוחלף במה שבגיבוי${p.ts?', מ-'+day(p.ts):''}`),stays:'את מה שיוחלף אי אפשר להחזיר. אם הוא עוד נחוץ, קודם מורידים גיבוי של מה שיש כאן.'},go);
       go.disabled=true;try{await run(chosen)}catch(e){go.disabled=false;MosditAuth.toast(e.user||MosditAuth.heb(e))}}}
 }
-window.MosditBackup=Object.freeze({page,remind,collect,pack,clean,compare,write,due,APP});
+/* NAMES, SKIP: for the test that every note is listed (tests/site/backup.test.js) */
+window.MosditBackup=Object.freeze({NAMES:Object.freeze(Object.keys(NOTES)),SKIP:Object.freeze(SKIP),page,reminder,forget,collect,pack,clean,compare,write,due,APP});
 })();

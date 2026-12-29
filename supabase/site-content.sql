@@ -24,7 +24,7 @@ grant select (key, kind, data, status, sort) on public.site_content to authentic
 -- Everyone, the admin included, reads only exposed items here. The admin reads the rest through admin_list_content().
 drop policy if exists "content: approved users read exposed items" on public.site_content;
 create policy "content: approved users read exposed items" on public.site_content for select to authenticated
-  using (visible and (select public.is_approved()));
+  using (visible and (select public.has_access()));
 drop policy if exists "content: require 2FA when enabled" on public.site_content;
 create policy "content: require 2FA when enabled" on public.site_content as restrictive for select to authenticated
   using ((select public.mfa_ok()));

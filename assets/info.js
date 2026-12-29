@@ -94,7 +94,7 @@ function edit(m,x,back){
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
-const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים'};
+const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
   ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
@@ -200,10 +200,9 @@ function head(m){
       l.after(box)}}
   if(id==='dashboard'&&!m.querySelector('[data-soon]')&&of('date').length){const day=today();
     const up=upcoming(day,SOON).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
-    const T=mine().filter(t=>!t.done&&!/^d-/.test(t.key)&&days(day,t.due)<=WEEK).sort((a,b)=>a.due<b.due?-1:1);
     const s=document.createElement('section');s.className='panel info-soon';s.dataset.soon='1';
     const li=(name,at,hot,note)=>`<li><span class="t">${esc(name)}${note?` <span class="pill st-pending">${esc(note)}</span>`:''}</span><span class="${hot?'pill st-blocked':'note'}">${esc(at)}</span></li>`;
-    const R=T.map(t=>{const n=days(day,t.due);return li(t.name,n<0?'באיחור':left({from:t.due,to:t.due},day),true)}).concat(up.map(({x,n})=>li(x.data.title,left(n,day),days(day,n.from)<=WEEK,x.status==='unverified'?STATUS.unverified:'')));
+    const R=up.map(({x,n})=>li(x.data.title,left(n,day),days(day,n.from)<=WEEK,x.status==='unverified'?STATUS.unverified:''));
     s.innerHTML=`<h2>מועדים קרובים</h2>${R.length?`<ul class="tlist">${R.slice(0,8).join('')}</ul>`:'<p class="note">אין מועדים ב-30 הימים הקרובים.</p>'}<a href="#calendar">${R.length>8?`לכל המועדים (עוד ${R.length-8} בקרוב)`:'לכל המועדים'}</a>`;
     const w=m.querySelector('.wins');if(w)w.before(s)}}
 let eye=null;

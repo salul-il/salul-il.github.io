@@ -33,11 +33,19 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   m := regexp_replace(m, '\S+@\S+', '@', 'g');            -- email addresses
-  m := regexp_replace(m, '"[^"]*("|$)', '""', 'g');       -- quoted pieces of the user's text
+  -- quoted text may be the user's: from the first quote to the last, or to the end when it was cut. An apostrophe in a word stays
+  m := regexp_replace(regexp_replace(m, '".*"', chr(1), 'g'), '".*$', chr(1));
+  m := regexp_replace(regexp_replace(m, '`.*`', chr(1), 'g'), '`.*$', chr(1));
+  m := regexp_replace(regexp_replace(m, '(^|[^A-Za-z])''.*''', '\1' || chr(1), 'g'), '(^|[^A-Za-z])''[^'']*$', '\1' || chr(1));
   m := regexp_replace(m, '[^ -~]+', '~', 'g');            -- Hebrew and anything that is not plain English
   m := left(regexp_replace(m, '[0-9]+', '#', 'g'), 200);  -- amounts, id numbers
   if btrim(m) = '' then return; end if;
   k := md5(concat_ws('|', v, s, p, m));
+  -- one screen cannot fill the list: after 40 different errors the rest are only counted, in one row
+  if not exists (select 1 from public.client_errors where id = k)
+     and (select count(*) from public.client_errors e where e.version = v and e.screen = s) >= 40 then
+    p := 'more'; m := 'More errors'; k := md5(concat_ws('|', v, s, p, m));
+  end if;
   delete from public.client_errors where last_at < now() - interval '90 days';
   update public.client_errors set hits = least(hits + 1, 1000000), last_at = now() where id = k;
   if not found then

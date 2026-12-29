@@ -81,7 +81,7 @@ begin
     'items', (select coalesce(jsonb_agg(jsonb_build_object('key', i.key, 'kind', i.kind, 'ts', i.ts,
                 'updated_at', i.updated_at, 'data', i.data) order by i.ts), '[]') from public.items i where i.user_id = t),
     'activity', (select coalesce(jsonb_agg(jsonb_build_object('at', a.at, 'source', a.source, 'action', a.action,
-                'detail', a.detail) order by a.at), '[]') from public.activity_log a where a.user_id = t),
+                'detail', a.detail, 'topic', to_jsonb(a)->'topic') order by a.at), '[]') from public.activity_log a where a.user_id = t),
     'audit', (select coalesce(jsonb_agg(jsonb_build_object('at', g.at, 'action', g.action, 'detail', g.detail,
                 'by', case when g.actor = t then 'user' when g.actor is not null then 'admin' else 'system' end)
                 order by g.id), '[]') from public.audit_log g where g.target = t))

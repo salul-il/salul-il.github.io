@@ -12,7 +12,7 @@ const insts=()=>((MosditAuth.profile()||{}).institutions||[]).filter(i=>i&&i.cod
 const iname=c=>{const i=insts().find(x=>String(x.code)===String(c));return i?i.name:c?'סמל '+c:''};
 const missing=e=>['PGRST202','42883'].includes(e&&e.code);
 const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-const ERR=[[/not active/,'הכתובות עוד לא פעילות.'],[/too wide/,'אי אפשר לאשר שירות מייל ציבורי שלם. כתבו כתובת מלאה.'],[/bad senders/,'אחת הכתובות לא תקינה. כתבו כתובת בכל שורה, עד 30 כתובות.'],[/request limit/,'הגעתם למספר ההחלפות המרבי ליממה.'],[/institution not licensed/,'המוסד לא כלול ברישיון.']];
+const ERR=[[/not active/,'הכתובות עוד לא פעילות.'],[/too wide/,'אי אפשר לאשר שירות מייל ציבורי שלם. כתבו כתובת מלאה.'],[/bad senders/,'אחת הכתובות לא תקינה. כתבו כתובת בכל שורה, עד 30 כתובות.'],[/request limit/,'הגעת למספר ההחלפות המרבי ליום. נסו שוב מחר.'],[/institution not licensed/,'המוסד לא כלול ברישיון. להוספה פונים למנהל המערכת.']];
 const heb=e=>{const x=ERR.find(([r])=>r.test((e&&e.message)||''));return x?x[1]:MosditAuth.heb(e)};
 const REMIND=[['','בלי תזכורת'],['1','יום לפני'],['3','3 ימים לפני'],['7','שבוע לפני'],['14','שבועיים לפני']];
 let server=null,turn=0;   // the last answer of mail_in_list
@@ -21,7 +21,7 @@ let server=null,turn=0;   // the last answer of mail_in_list
 async function pdf(buf,progress){const R=MosditReaders,l=await R.pdfLines(buf,{scan:true,progress});
   let out='',last=null;for(const x of l){const s=x.items.map(i=>i.s).join(' ');out+=(last&&(last.page!==x.page||last.y-x.y>2.2*Math.max(x.h,last.h))?'\n\n':'\n')+s;last=x}return out}
 async function readFile(file,progress){
-  const R=MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מ-20 MB.');
+  const R=MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מ-20 MB. אפשר להעתיק את הטקסט לכאן.');
   const buf=await file.arrayBuffer(),u=new Uint8Array(buf),k=R.kind(buf);
   if(k==='pdf')return {subject:'',text:await pdf(buf,progress),date:'',id:'',from:'',origin:'',unread:[],read:1,name:file.name};
   if(k==='xls')throw R.fail('type',/\.msg$/i.test(file.name)?'קובץ msg של Outlook לא נקרא. אפשר לשמור את המייל כ-eml, או להעתיק את הטקסט שלו לכאן.':'אפשר לקרוא קובץ מייל (eml), PDF או טקסט.');
@@ -70,7 +70,7 @@ function page(m){
   let found=null,run=0;
   m.innerHTML=`<h1>קליטת מייל ומסמכים</h1><p class="lead">מייל, חוזר או דרישה הופכים למשימה עם מועד. המערכת מציעה, ואתם בודקים ומאשרים.</p>
   <div id="mi-wait"></div>
-  <form class="panel" id="mi-in" novalidate><h2>מקובץ או מטקסט</h2><p class="note">הקריאה נעשית במחשב או בטלפון שלכם. הקובץ והטקסט לא נשלחים ולא נשמרים.</p>
+  <form class="panel" id="mi-in" novalidate><h2>מקובץ או מטקסט</h2><p class="note">הקריאה נעשית במחשב או בטלפון שלך. הקובץ והטקסט לא נשלחים ולא נשמרים.</p>
    <div class="fl"><label class="f">קובץ מייל (eml), PDF או טקסט<input id="mi-f" type="file" accept=".eml,.pdf,.txt,message/rfc822,application/pdf,text/plain"></label></div>
    <label class="f sec">או טקסט שהעתקתם<textarea id="mi-t" rows="4" maxlength="100000"></textarea></label>
    <div class="row"><button class="btn" type="submit">קריאה</button></div><p class="msg" id="mi-m" role="status"></p></form>
@@ -89,16 +89,16 @@ function page(m){
       if(me!==run||!m.isConnected)return;
       msg('');q('#mi-out').innerHTML=card(found,'new');const f=q('#mi-out form');wire(f,found,async()=>{clear();q('#mi-f').focus()});
       f.scrollIntoView({block:'start'});f.querySelector('[data-f=title]').focus({preventScroll:true})}
-    catch(e){if(me===run&&m.isConnected)msg(e&&e.user||'לא הצלחתי לקרוא את הקובץ. אפשר להעתיק את הטקסט לכאן.',true)}
+    catch(e){if(me===run&&m.isConnected)msg(e&&e.user||'אי אפשר לקרוא את הקובץ. אפשר להעתיק את הטקסט לכאן.',true)}
     finally{if(me===run)b.disabled=false}}
   q('#mi-f').onchange=e=>{if(e.target.files[0])read(e.target.files[0])};
   q('#mi-in').onsubmit=e=>{e.preventDefault();const f=q('#mi-f').files[0];if(!f&&!q('#mi-t').value.trim()){msg('בחרו קובץ או הדביקו טקסט.',true);return}read(q('#mi-t').value.trim()?null:f)};
-  const reload=async()=>{const me=++turn;try{const r=await Backend.mailList();if(me!==turn)return;server=r}catch(e){if(me!==turn)return;server=null;if(!missing(e)&&m.isConnected)q('#mi-wait').innerHTML=`<p class="unote">לא ניתן לטעון את המיילים שמחכים: ${esc(heb(e))}</p>`}
+  const reload=async()=>{const me=++turn;try{const r=await Backend.mailList();if(me!==turn)return;server=r}catch(e){if(me!==turn)return;server=null;if(!missing(e)&&m.isConnected)q('#mi-wait').innerHTML=`<p class="unote">אי אפשר לטעון את המיילים שמחכים: ${esc(heb(e))}</p>`}
     if(m.isConnected&&server){waiting();boxes()}};
 
   /* mail that arrived at the address */
   function waiting(){const D=server.drafts||[],w=q('#mi-wait');
-    w.innerHTML=D.length?`<div class="sec"><h2>מחכה לאישור שלכם (${D.length})</h2>${D.map((d,i)=>d.kind==='confirm'
+    w.innerHTML=D.length?`<div class="sec"><h2>מחכה לאישור שלך (${D.length})</h2>${D.map((d,i)=>d.kind==='confirm'
       ?`<div class="panel sec mi-card" data-g="${esc(d.id)}"><h2>Gmail מבקש אישור להעברה אוטומטית</h2><p>הבקשה הגיעה לכתובת של ${esc(iname(d.inst)||'כלל המוסדות')}. אשרו רק אם אתם הגדרתם עכשיו העברה ב-Gmail.${d.title?` <br><small dir="auto">${esc(d.title)}</small>`:''}</p>
         <div class="row">${/^https:\/\/(mail|mail-settings)\.google\.com\//.test(d.link||'')?`<a class="btn" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">לאישור באתר של Google</a>`:''}<button class="btn g" type="button" data-gone="${esc(d.id)}" data-ask="ההודעה">הסרה מהרשימה</button></div></div>`
       :card(draft(d),i,true)).join('')}</div>`:'';

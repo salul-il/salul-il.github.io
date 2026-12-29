@@ -4,11 +4,11 @@
 (function(){
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'';
+const dt=v=>v?new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}):'',at=v=>v?new Date(v):''; // at: a real date in the Excel file
 const toast=t=>MosditAuth.toast(t),heb=e=>MosditAuth.heb(e);
 
 /* ---------- files ---------- */
-const ACCOUNT={email:'אימייל',full_name:'שם',org_name:'ארגון',org_role:'תפקיד',phone:'טלפון',request_note:'סיבת הבקשה',status:'סטטוס',created_at:'נרשם',approved_at:'אושר',license_until:'רישיון עד',modules:'מודולים',institutions:'מוסדות',last_sign_in_at:'כניסה אחרונה',sign_in_methods:'שיטות כניסה'};
+const ACCOUNT={email:'מייל',full_name:'שם',org_name:'ארגון',org_role:'תפקיד',phone:'טלפון',request_note:'סיבת הבקשה',status:'סטטוס',created_at:'נרשם',approved_at:'אושר',license_until:'רישיון עד',modules:'מודולים',institutions:'מוסדות',last_sign_in_at:'כניסה אחרונה',sign_in_methods:'שיטות כניסה'};
 const DATES=['created_at','approved_at','last_sign_in_at'];
 const KIND={calc:'חישוב',topic:'נושא אישי',task:'משימה',docs:'מסמכי מוסד'};
 const text=v=>v==null?'':Array.isArray(v)?v.map(x=>x&&typeof x==='object'?[x.name,x.code].filter(Boolean).join(' '):x).join(', '):typeof v==='object'?JSON.stringify(v):v;
@@ -17,24 +17,24 @@ function toRows(d){
   const own={};for(const i of d.items)if(i.kind==='topic')own['t-'+i.key]=i.data.name;
   const topic=id=>own[id]||MosditApp.topicName(id)||id||'';
   const rows=[['סוג','תאריך','נושא','כותרת','תוצאה','פירוט']];
-  for(const [k,n] of Object.entries(ACCOUNT))rows.push(['פרטי החשבון','','',n,DATES.includes(k)?dt(d.account[k]):text(d.account[k]),'']);
+  for(const [k,n] of Object.entries(ACCOUNT))rows.push(['פרטי החשבון','','',n,DATES.includes(k)?at(d.account[k]):text(d.account[k]),'']);
   for(const i of d.items){const x=i.data;rows.push(
-    i.kind==='calc'?[KIND.calc,dt(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
-    i.kind==='topic'?[KIND.topic,dt(i.ts),x.name,x.desc,x.formula,x.fields]:
-    i.kind==='docs'?[KIND.docs,dt(i.ts),topic('docs'),x.inst||x.amuta?`${x.name} (${x.inst||x.amuta})`:'סיכום במייל',x.inst||x.amuta?'':x.mail,x.inst?docsText(x):x.amuta?MosditAmuta.text(x):'']:
-    [KIND[i.kind]||i.kind,dt(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
-  for(const s of d.support||[])rows.push(['פנייה למנהל',dt(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
-  for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',dt(b.created_at),'',b.inst,'',text(b.senders)]);
-  for(const w of (d.mail||{}).waiting||[])rows.push(['מייל שמחכה לאישור',dt(w.created_at),'',w.title,w.due?'עד '+w.due:'',w.from]);
-  for(const o of d.memberships||[])rows.push(['שיוך למוסד',dt(o.created_at),'',o.org,o.role,o.title]);
-  for(const s of d.signins||[])rows.push(['יומן כניסות',dt(s.at),'',MosditSignins.kindName(s.kind),s.agent,s.ip]); // only in an admin's export
-  for(const a of d.activity)rows.push(['יומן פעילות',dt(a.at),'',a.action,'',a.detail]);
+    i.kind==='calc'?[KIND.calc,at(i.ts),topic(x.topic),x.label,x.value,[x.detail,MosditScope.label(x)].filter(Boolean).join(' · ')]:
+    i.kind==='topic'?[KIND.topic,at(i.ts),x.name,x.desc,x.formula,x.fields]:
+    i.kind==='docs'?[KIND.docs,at(i.ts),topic('docs'),x.inst||x.amuta?`${x.name} (${x.inst||x.amuta})`:'סיכום במייל',x.inst||x.amuta?'':x.mail,x.inst?docsText(x):x.amuta?MosditAmuta.text(x):'']:
+    [KIND[i.kind]||i.kind,at(i.ts),'',x.name,x.done?'בוצע':'פתוח',x.due?'עד '+x.due:''])}
+  for(const s of d.support||[])rows.push(['פנייה למנהל',at(s.at),MosditSupport.topicName(s.topic),s.body,s.reply,s.closed?'טופלה':'פתוחה']);
+  for(const b of (d.mail||{}).addresses||[])rows.push(['כתובת מייל לקליטה',at(b.created_at),'',b.inst,'',text(b.senders)]);
+  for(const w of (d.mail||{}).waiting||[])rows.push(['מייל שמחכה לאישור',at(w.created_at),'',w.title,w.due?'עד '+w.due:'',w.from]);
+  for(const o of d.memberships||[])rows.push(['שיוך למוסד',at(o.created_at),'',o.org,o.role,o.title]);
+  for(const s of d.signins||[])rows.push(['יומן כניסות',at(s.at),'',MosditSignins.kindName(s.kind),s.agent,s.ip]); // only in an admin's export
+  for(const a of d.activity)rows.push(['יומן פעילות',at(a.at),'',a.action,'',a.detail]);
   return rows}
 async function download(userId,kind){
   const d=await Backend.exportAccount(userId),day=new Date().toLocaleDateString('sv-SE');
-  await MosditExport.own(`mosdit-${day}.${kind}`,kind,()=>kind==='csv'?toRows(d):d)}
+  await MosditExport.own(`mosdit-${day}.${kind}`,kind,()=>kind==='xlsx'?toRows(d):d)}
 const onDownload=(b,userId)=>{b.onclick=async()=>{b.disabled=true;try{await download(userId,b.dataset.xp);toast('הקובץ ירד')}catch(e){toast(heb(e))}finally{b.disabled=false}}};
-const XBTN='<button class="btn g" type="button" data-xp="csv">קובץ לאקסל</button><button class="btn g" type="button" data-xp="json">קובץ מלא (JSON)</button>';
+const XBTN='<button class="btn g" type="button" data-xp="xlsx">קובץ לאקסל</button><button class="btn g" type="button" data-xp="json">קובץ מלא (JSON)</button>';
 
 /* ---------- the user's own account page ---------- */
 async function account(acc,isAdmin){
@@ -76,7 +76,7 @@ async function deletionPage(m){
   const org=MosditMembers.member()?' בקשות, הוצאות ואישורים שהגשת במוסד נשארים אצל המוסד.':'';
   /* the database deletes personal data for a valid license of one's own, or for a member of an institution */
   const own=isAdmin||MosditMembers.member()||!!me&&MosditLicense.valid(me);
-  m.innerHTML=`<h1>מחיקת נתונים</h1><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
+  m.innerHTML=`<h1>מחיקת נתונים</h1><p class="lead">כאן מוחקים את מה ששמרת, או מבקשים לסגור את החשבון. שום דבר לא נמחק לפני שאלה נוספת.</p><p><a href="#account">חזרה לחשבון ואבטחה</a></p>
   <div class="acc">${own?`<section class="panel"><h2>מחיקת כל הנתונים שלי</h2><p>מוחק את מה ששמרת במערכת. החשבון נשאר פעיל, ואפשר להמשיך לעבוד ולהתחיל מחדש. לפני המחיקה כדאי להוריד עותק, במסך „חשבון ואבטחה”, ו<a href="#backup">גיבוי של מה ששמור בדפדפן</a>.</p><div><button class="btn danger" id="wipe" type="button">מחיקת כל הנתונים שלי</button></div></section>`:''}</div>`;
   const w=m.querySelector('#wipe');
   if(w)w.onclick=()=>confirmDelete({title:'למחוק את כל הנתונים שלך?',yes:'מחיקה',run:()=>MosditAuth.wipe(),
@@ -106,8 +106,9 @@ async function adminRows(m,users,reload){
   const at=new Map(reqs.map(r=>[r.user_id,r.requested_at])),waiting=users.filter(u=>at.has(u.id));
   if(waiting.length){const p=document.createElement('p');p.className='lead';
     p.innerHTML='ביקשו למחוק את החשבון: '+waiting.map(u=>`<span dir="ltr">${esc(u.email)}</span>`).join(', ')+'. המשתמשים מופיעים ברשימה „הכול”.';m.querySelector('.lead').after(p)}
+  const byId=new Map(users.map(u=>[u.id,u]));
   list.querySelectorAll('[data-acct]').forEach(box=>{
-    const u=users.find(x=>x.id===box.dataset.acct);if(!u)return;
+    const u=byId.get(box.dataset.acct);if(!u)return;
     box.innerHTML=`<button class="btn g" type="button" data-more>${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
     box.querySelector('[data-more]').onclick=()=>{
       const li=box.closest('li'),old=li.querySelector('[data-acctbox]');if(old)return old.remove();
