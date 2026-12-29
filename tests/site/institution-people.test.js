@@ -56,4 +56,11 @@ test('a call that the manager took shows the manager as its handler, and can be 
   await row.locator('[data-as]').selectOption({ label: 'דנה לדוגמה' }); await S.settle(B); assert.equal(await chosen(), 'דנה לדוגמה'); assert.doesNotMatch(await row.locator('[data-as]').innerText(), /אורי/);
 });
 
+test('an answer about the requests that comes after signing out is not for the next user', async () => {
+  const next = await S.server.addUser({ modules: ['timetable'] }), p = await S.signIn(await S.context({ at: new Date('2026-12-24T10:00:00+02:00') }), staff), mods = () => p.evaluate(() => MosditRequests.modules());
+  assert.deepEqual(await mods(), ['upkeep']); let go, held = 0; const gate = new Promise(r => { go = r; });
+  await p.route(/rpc\/req_modules/, async r => { const a = r.request(); if (a.method() !== 'POST' || held++) return r.fallback(); const [status, body] = await S.server.answer('POST', a.url(), a.postDataJSON(), a.headers().authorization); await gate; await r.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) }); });
+  await p.evaluate(() => { MosditRequests.load(); }); await p.click('#logout'); await p.waitForSelector('#v-login:not([hidden])'); await p.fill('#li-email', next.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]');
+  await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await S.settle(p, x => x.waitForTimeout(300)).catch(() => {}); go(); await p.waitForTimeout(500); assert.ok(held > 0); assert.deepEqual(await mods(), []); await p.context().close();
+});
 test('nothing went wrong in the browser', () => S.clean());

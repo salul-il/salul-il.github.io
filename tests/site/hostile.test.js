@@ -75,8 +75,10 @@ before(async () => {
   await q("insert into public.setup_requests(user_id,institutions) values($1,$2)", [mate.id, JSON.stringify([{ code: '123456', name: 'מוסד מבוקש', amuta: '580000008', amuta_name: 'עמותה מבוקשת' }])]);
   await q("insert into public.mail_drafts(user_id,inst,kind,mark,open,data) values($1,'123456','doc',repeat('a',64),true,$2),($1,'','confirm',repeat('b',64),true,$3)", [user.id,
     JSON.stringify({ title: 'נושא', from: 'a@test.invalid', origin: 'b@test.invalid', due: '2026-12-30', files: 1, dates: [{ d: '2026-12-30', ctx: 'שורה עם תאריך' }] }), JSON.stringify({ title: 'אישור', link: 'https://mail.google.com/x' })]);
+  const FLOW = { year: 2027, stages: [{ t: 'שלב', steps: [{ id: 'one', t: 'צעד', more: ['פירוט'], who: 'מי', by: '2027-01-15', scope: 'למי', note: 'הערה', go: 'loan', src: [{ t: 'מקור', u: 'https://example.com/z' }] }] }],
+    cases: { ask: 'שאלה', note: 'הערה', list: [{ id: 'a', t: 'מקרה', when: ['מתי'], how: 'איך', docs: [{ t: 'מסמך', more: 'פירוט', src: [{ t: 'מקור' }] }], note: 'הערה' }] } };
   const text = { title: 'כותרת', text: 'טקסט', who: 'למי', q: 'שאלה', a: 'תשובה', tip: 'טיפ', when: 'מתי', caution: 'זהירות', cat: 'קטגוריה', steps: ['צעד'], prep: ['להכין'], links: [{ u: 'https://example.com/x', t: 'קישור' }], from: '2026-12-28', to: '2026-12-30', repeat: 'year', src: [{ u: 'https://example.com/y', t: 'מקור' }, { t: 'מקור בלי קישור' }], group: 'deadline', checked: '2026-12-01' };
-  for (const [key, kind, more] of [['info:x', 'info'], ['date:x', 'date'], ['faq:x', 'faq', { group: 'faq' }], ['faq:guide', 'faq', { group: 'guide', go: 'loan' }], ['screen:loan', 'screen'], ['screen:license', 'screen']])
+  for (const [key, kind, more] of [['info:r-x-01', 'info', { subj: 'x', name: 'נושא', n: 1, at: ['loan'], rules: [{ id: 'a-1', t: 'כותרת', x: 'נוהל', who: 'מנהל', for: 'למי', when: 'מתי', steps: ['צעד'], cond: 'תנאי', not: 'לא', form: 'טופס', calc: 'חישוב', dl: 'מועד', by: '2027-01-15', loss: 'סנקציה', yr: 'שנה', src: 'מקור', u: 'https://example.com/z', read: '2026-12-20', warn: 'סתירה' }] }], ['info:x', 'info', { flow: FLOW }], ['date:x', 'date'], ['faq:x', 'faq', { group: 'faq' }], ['faq:guide', 'faq', { group: 'guide', go: 'loan' }], ['screen:loan', 'screen'], ['screen:license', 'screen']])
     await q("insert into public.site_content(key,kind,data,status,visible,note) values($1,$2,$3,'partial',true,'הערה פנימית') on conflict(key) do update set data=excluded.data", [key, kind, JSON.stringify({ ...text, ...more })]);
   await item('topic', 't-example', { name: 'נושא', desc: 'תיאור', fields: 'x|שדה' + EVIL + '|5', formula: 'x*2', unit: 'יחידה', resLabel: 'תוצאה' });
   await item('calc', 'c1', { topic: 'loan', label: 'חישוב', value: 'ערך', detail: 'פירוט', inputs: { lp: 'טקסט' } });
@@ -134,11 +136,11 @@ test('text from the server', async () => {
   try {
     await Promise.all([user, boss, admin].map(async who => {
       const [c, p] = await start(who); if (who === user) TOPICS = await H.topics(p);
-      const list = who === boss ? ['dashboard', 'account', 'members', 'expenses', 'upkeep'] : ['dashboard', 'license', 'account', 'activity', 'support', 'mailin', 'info', 'calendar', 'help', 'members', ...await H.topics(p)];
+      const list = who === boss ? ['dashboard', 'account', 'members', 'expenses', 'upkeep'] : ['dashboard', 'license', 'account', 'activity', 'support', 'mailin', 'info', 'procedure', 'rules', 'calendar', 'help', 'members', ...await H.topics(p)];
       if (who === user) await p.evaluate(async notes => { const u = await window.Backend.uid(); for (const [k, x] of Object.entries(notes)) await window.LocalFiles.setNote(u, k, x); }, spoil(NOTES));
       assert.ok(who !== user || /data-evil/.test(await p.locator('body').innerText()), 'the text does not reach the page');
       if (who === boss) await twoSteps(p);
-      for (const id of list) { await S.show(p, id); if (id === 'people') await PEOPLE(p); await parts(p, () => found(p, bad)); if (/^(members|expenses|upkeep|info|mailin|calendar|help|support)$/.test(id)) await press(p, id, bad); }
+      for (const id of list) { await S.show(p, id); if (id === 'people') await PEOPLE(p); await parts(p, () => found(p, bad)); if (/^(members|expenses|upkeep|info|procedure|rules|mailin|calendar|help|support)$/.test(id)) await press(p, id, bad); }
       if (who === boss) { await S.show(p, 'members'); for (const v of await p.locator('#mo option').evaluateAll(o => o.map(x => x.value))) { await p.selectOption('#mo', v); await settle(p); await found(p, bad); } }
       if (who === user) { await S.show(p, 'delete-data'); await p.click('#wipe'); await found(p, bad); await p.locator('dialog button').first().click(); }
       if (who === admin) for (const id of ['', '#aud', '#asup', '#aerr', '#asig', '#apk', '#aval']) {

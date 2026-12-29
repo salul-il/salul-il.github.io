@@ -26,7 +26,7 @@ test('each such screen opens, and its file is downloaded then, once', async () =
   const c = await S.context(), p = await S.signIn(c, user);
   for (const x of lines()) assert.equal(await here(p, x.name), 0, x.name);
   assert.equal(await p.evaluate(() => window.MosditLater.done), true);
-  for (const x of lines()) for (const id of x.screens) { await S.show(p, id); await p.waitForFunction(() => !document.querySelector('#main > [role=status]')); assert.equal(await here(p, x.name), 1, id); assert.ok((await p.locator('#main').innerText()).length > 60, id); }
+  for (const x of lines()) for (const id of x.screens) { await S.show(p, id); await p.waitForFunction(() => ![...document.querySelectorAll('#main > [role=status]')].some(e => /^(טוען|הטעינה)/.test(e.textContent))); assert.equal(await here(p, x.name), 1, id); assert.ok((await p.locator('#main').innerText()).length > 60, id); }
   /* a direct link, and signing out from the screen */
   await go(p, 'ofek'); await p.reload(); await p.waitForFunction(() => /אופק/.test((document.querySelector('#main h1') || {}).textContent)); assert.equal(await here(p, 'scenarios'), 0);
   await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); await c.close(); S.clean();
