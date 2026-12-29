@@ -4,6 +4,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const playwright = require('playwright'), stub = require('./supabase-stub.js');
 const SITE = path.resolve(process.env.SITE || path.join(__dirname, '../..')), HOME = 'https://mosdit.test/';
+const SLOW = +process.env.SLOW || 1;                        // SLOW=4: a computer four times slower, as the one of GitHub can be. Run it before a push (Chromium only; speed.test.js measures time and is left out)
 const BROWSER = process.env.BROWSER || 'chromium';         // or firefox, or webkit (the engine of Safari and of every browser on an iPhone)
 const NOW = new Date('2026-12-24T10:00:00+02:00');       // the examples depend on the date, so the page's clock stands still
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', woff2: 'font/woff2' };
@@ -22,7 +23,7 @@ process.env.LC_ALL = 'C.UTF-8';                          // otherwise a browser 
 
 async function open() {
   const server = await stub.start(), browser = await playwright[BROWSER].launch({ proxy: NOWHERE });
-  const profiles = [], problems = [];                    // everything that went wrong in any page
+  const profiles = [], opened = [], problems = [];                   // everything that went wrong in any page
   const files = { root: SITE };                          // rollback.js replaces the site under an open browser
 
   /* realClock: for a test that goes back and forth with dates of the database, whose clock cannot be stopped.
@@ -41,14 +42,18 @@ async function open() {
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
     });
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
+    c.asked = 0; c.answered = 0; opened.push(c);                  // what the server was asked and has not answered yet, for settle()
     await c.route(SUPABASE + '/**', async r => {
       const q = r.request(), headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
-      const [status, body] = await server.answer(q.method(), q.url(), q.postData() ? q.postDataJSON() : null, q.headers().authorization);
+      let status, body; c.asked++;
+      try { [status, body] = await server.answer(q.method(), q.url(), q.postData() ? q.postDataJSON() : null, q.headers().authorization); } finally { c.asked--; c.answered++; }
+      if (body && body.access_token) delete body.expires_at;                   // demo.test.js moves the clock of the page ahead of the server's. Without the hour of the end the page counts from its own clock, and does not ask for sessions without end
       return r.fulfill({ status, headers: { ...headers, 'content-type': 'application/json' }, body: body === null ? '' : JSON.stringify(body) }).catch(() => {}); // the page may be closed by now
     });
     c.setDefaultTimeout(15000);
     c.on('page', p => {
+      if (SLOW > 1 && BROWSER === 'chromium') c.newCDPSession(p).then(d => d.send('Emulation.setCPUThrottlingRate', { rate: SLOW })).catch(() => {});
       const where = () => new URL(p.url()).hash || 'sign-in';
       p.on('pageerror', e => { if (!NOISE.test(e.message)) problems.push(`${where()}: ${e.message}`); });
       p.on('console', m => { if (m.type() === 'error' && !NOISE.test(m.text())) problems.push(`${where()}: ${m.text().slice(0, 300)}`); });
@@ -68,18 +73,21 @@ async function open() {
   const loaded = p => p.waitForFunction(() => document.readyState === 'complete' && (!window.MosditLater || window.MosditLater.done)); // also right after a reload that only began
   /* opens a screen of the site. The site puts a new <main> on every screen, so the old one is marked and the new one waited for */
   async function show(p, id) {
+    await loaded(p);
     await p.evaluate(h => { document.querySelector('#main').before_ = true; if (location.hash === '#' + h) window.MosditApp.route(); else location.hash = h; }, id);
     await p.waitForFunction(() => { const m = document.querySelector('#main'); return !m.before_ && m.querySelector('h1'); });
     await settle(p);
   }
-  /* until nothing on the screen changed for a moment: answers of the server arrived, and tables were measured */
-  const settle = p => p.evaluate(() => new Promise(done => {
+  /* until every answer of the server arrived, and nothing on the screen changed for a moment after it: tables were measured.
+     A quiet screen alone is not enough: with a slow answer the screen is quiet before it. look: another way to see that the screen is quiet */
+  const settle = async (p, look = quiet) => { const c = p.context(), end = Date.now() + 15000; for (let n = -1; (n !== c.answered || c.asked) && Date.now() < end;) { n = c.answered; await look(p); } };
+  const quiet = p => p.evaluate(() => new Promise(done => {
     const end = performance.now() + 5000; let last = '', same = 0;
     const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
     look();
   }));
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, files, context, signIn, loaded, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); await server.stop(); } };
+  return { server, files, context, signIn, loaded, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); for (let n = 0; n < 100 && opened.some(c => c.asked); n++) await new Promise(r => setTimeout(r, 50)); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */
