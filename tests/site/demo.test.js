@@ -14,6 +14,8 @@ async function sample(day, options) {
   await S.show(p, 'institution'); await p.click('[data-body="i:900001"]'); await p.waitForSelector('.ipan');
   return { c, p };
 }
+/* the choices of the lists: outside Chromium they are not part of innerText */
+const choices = async p => (await p.locator('#main option').allTextContents()).join(' ');
 const tab = (p, name) => p.locator('#main .btabs button', { hasText: name }).first().click();
 /* one press loads the invented file; done: what the screen itself shows when it has read it */
 const load = async (p, done) => { await p.click('.demorow button'); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('#main').innerText), done); };
@@ -30,7 +32,7 @@ for (const day of ['2026-12-28', '2027-01-01', '2027-02-28', '2027-05-31', '2027
     await S.show(p, 'monthly'); assert.doesNotMatch(await text(p), /לא מכסים|אין יתרת בנק|אין תנועות/);
     await S.show(p, 'cash'); assert.match(await text(p), /אומדן יתרה ב-/);
     /* closing a month: the month before last is closed. The sample stays right on the first days of a month, when little was marked */
-    await S.show(p, 'monthly'); await tab(p, 'סגירת חודש'); await p.waitForSelector('.mclose'); assert.match(await text(p), /, נסגר/); assert.match(await text(p), /מתוך 13 סומנו/);
+    await S.show(p, 'monthly'); await tab(p, 'סגירת חודש'); await p.waitForSelector('.mclose'); assert.match(await choices(p), /, נסגר/); assert.match(await text(p), /מתוך 13 סומנו/);
     S.clean(); await c.close();
   });
 
@@ -76,7 +78,7 @@ test('what was added in 1.44 has data that fits the rest of the sample, on ' + n
   const narrow = async w => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ' is wider than the screen');
   /* closing a month: some lines marked, some open, and the open ones are open on the other screens as well */
   await S.show(p, 'monthly'); await tab(p, 'סגירת חודש'); await p.waitForSelector('.mclose'); let t = await text(p);
-  assert.match(t, /סגירת נובמבר 2026/); assert.match(t, /6 מתוך 13 סומנו/); assert.match(t, /אוקטובר 2026, נסגר/); assert.match(t, /בקשה אחת מחכה לאישור/); await narrow('closing a month');
+  assert.match(t, /סגירת נובמבר 2026/); assert.match(t, /6 מתוך 13 סומנו/); assert.match(await choices(p), /אוקטובר 2026, נסגר/); assert.match(t, /בקשה אחת מחכה לאישור/); await narrow('closing a month');
   /* the suppliers of the file against the bank: found, a wrong sum, not paid yet */
   await S.show(p, 'payments'); await load(p, 'קייטרינג לדוגמה'); await p.click('#iy'); await tab(p, 'מול הבנק'); await p.waitForSelector('#sbs'); t = await text(p);
   assert.match(t, /נמצא תשלום מתאים 2/); assert.match(t, /צריך לבחור 1/); assert.match(t, /רשום ₪5,020.00, יצא ₪5,200.00|ספק ניקיון לדוגמה, ₪5,020.00/); assert.match(t, /אולמי לדוגמה, ₪3,000.00/);
@@ -90,7 +92,7 @@ test('what was added in 1.44 has data that fits the rest of the sample, on ' + n
   await S.show(p, 'students'); await load(p, 'קליטה לרשימה'); await p.click('#main button:has-text("קליטה לרשימה")'); await tab(p, 'אישורים ורשימות'); await p.waitForSelector('#ogo'); await p.click('#ogo'); await p.waitForSelector('#ltr article'); assert.match(await p.innerText('#ltr article'), /בית ספר לדוגמה/);
   await S.show(p, 'people'); await p.click('.demorow button'); assert.match(await p.innerText('.demorow'), /קודם בוחרים כאן סיסמה/);
   for (const i of [0, 1]) await p.locator('#main input[type=password]').nth(i).fill('סיסמה-לדוגמה-1'); await p.click('#main button:has-text("התחלה")'); await p.waitForSelector('#px-f', { state: 'attached' });
-  await load(p, 'ייכנסו: 7'); await p.click('#main button:has-text("הכנסת 7")'); await tab(p, 'אישור העסקה'); await p.waitForSelector('#main select'); assert.match(await text(p), /שחר דוגמה/); await narrow('letters');
+  await load(p, 'ייכנסו: 7'); await p.click('#main button:has-text("הכנסת 7")'); await tab(p, 'אישור העסקה'); await p.waitForSelector('#main select'); assert.match(await choices(p), /שחר דוגמה/); await narrow('letters');
   S.clean(); await c.close();
 });
 
