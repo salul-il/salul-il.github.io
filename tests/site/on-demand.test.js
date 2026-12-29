@@ -13,13 +13,22 @@ const here = (p, name) => p.evaluate(n => document.querySelectorAll(`head script
 const go = (p, id) => p.evaluate(id => { location.hash = id; }, id);
 const quiet = () => S.problems.splice(0, S.problems.length, ...S.problems.filter(x => !/Failed to load resource|preload/.test(x)));
 
+/* the code of the screen itself is in a file of everyone, and it runs only when that screen is open, after its files are here */
+const SCREEN = { 'timetable-import': { file: 'timetable.js', screens: 'timetable' }, reconcile: { file: 'calcs.js', screens: 'budget mitar' }, ministries: { file: 'calcs.js', screens: 'budget mitar' } };
 test('no other file uses what such a file gives, except to empty it at the sign-out', () => {
   const L = lines(), all = fs.readdirSync(path.join(S.files.root, 'assets')).filter(f => f.endsWith('.js')), shared = f => /^org-/.test(f); assert.ok(L.length >= 5);
   for (const x of L) for (const m of code(x.name + '.js').matchAll(/window\.(\w+)\s*=(?!=)/g)) if (m[1] !== 'MosditCalcs') for (const f of all) {
-    if (f === x.name + '.js' || x.who === 'shared' && shared(f)) continue;
-    const uses = code(f).split('\n').filter(l => new RegExp(`\\b${m[1]}\\b`).test(l) && !/forEach\(n=>\{if\(window\[n\]\)window\[n\]\.reset\(\)\}\)/.test(l));
+    if (f === x.name + '.js' || x.who === 'shared' && shared(f) || (SCREEN[x.name] || {}).file === f) continue;
+    const uses = code(f).split('\n').filter(l => new RegExp(`\\b${m[1]}\\b`).test(l) && !/forEach\(n=>\{if\(window\[n\]\)window\[n\]\.reset\(\)\}\)/.test(l) && !x.screens.some(id => l.includes(`MosditLater.open('${id}',`) && l.indexOf(`MosditLater.open('${id}',`) < l.indexOf(m[1])));   // a part of the first screen that asks for its file itself
     assert.deepEqual(uses, [], `${f} uses ${m[1]}, which may not be there: ${x.name}.js loads only with its screen`);
   }
+});
+
+test('a screen whose code is in a file of everyone: its files come with it, and nothing else opens that part', () => {
+  for (const [name, w] of Object.entries(SCREEN)) assert.equal((lines().find(x => x.name === name) || { screens: [] }).screens.join(' '), w.screens, name);
+  /* the part of mitar is drawn only by the screen of the budget, and the import of a timetable only by the button of its screen */
+  const calls = re => fs.readdirSync(path.join(S.files.root, 'assets')).filter(f => f.endsWith('.js')).flatMap(f => code(f).split('\n').filter(l => re.test(l)).map(() => f));
+  assert.deepEqual(calls(/MosditCalcs\.mitar\(/), ['budget.js']); assert.deepEqual(calls(/MosditTimetableImport\.\w/), ['timetable.js']); assert.deepEqual(calls(/(MitarReconcile|MosditMinistries)\.\w/), ['calcs.js']);
 });
 
 test('each such screen opens, and its file is downloaded then, once', async () => {

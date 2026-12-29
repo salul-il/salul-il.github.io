@@ -3,17 +3,18 @@
    never open a screen, and a hidden screen still opens from the search and from a link. Nothing in it is deleted.
    Kept in this browser only (LocalFiles note 'menu'), as ids without names:
      hide: ids of topics, and 'cat-<id>' for a whole field
-     order: {list: [ids]}, where list is a field id, or '#main' / '#own' for the two groups of fields */
+     order: {list: [ids]}, where list is a field id, or '#main' / '#own' for the two groups of fields.
+            '#tabs': the tabs in the box of the first screen (M-239). A tab that may be left out is shown only if it is in the list */
 (function(){
 "use strict";
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NOTE='menu',strs=l=>Array.isArray(l)?l.filter(x=>typeof x==='string').slice(0,300):[];
+const NOTE='menu',TABS='#tabs',strs=l=>Array.isArray(l)?l.filter(x=>typeof x==='string').slice(0,300):[];
 const fresh=()=>({hide:[],order:{}});
 let S=fresh(),app=null,uid=null,gen=0,hot=new Map(),before=null;
 
 function clean(d){const o=fresh();if(!d||typeof d!=='object')return o;o.hide=strs(d.hide);
   for(const [k,v] of Object.entries(d.order&&typeof d.order==='object'?d.order:{}))if(strs(v).length&&!/^__/.test(k))o.order[k]=strs(v);return o}
-const changed=()=>S.hide.length>0||Object.keys(S.order).length>0;
+const changed=()=>S.hide.length>0||Object.keys(S.order).some(k=>k!==TABS);
 /* The chosen order. An item that the saved order does not know (a new screen, a new license) comes after the one that
    precedes it by default, and not at the end. */
 function arrange(list,key){const saved=Object.hasOwn(S.order,key)?S.order[key]:null;if(!saved)return list;
@@ -46,8 +47,19 @@ function foot(field){const k=field?fields().filter(f=>f.id===field).flatMap(f=>f
   return k||empty?`<p class="note noprint">${empty?'יש תחום מוסתר':n(k,'מסך אחד מוסתר','מסכים מוסתרים')} לפי הבחירה שלך. <a href="#menu">שינוי</a></p>`:''}
 
 /* ---------- the screen ---------- */
-function set(d){S=clean(d);const g=gen;
-  if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{if(g===gen)app.toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')});
+/* The menu and the tabs of the first screen are one note with two parts. Each change writes its own part over what is saved now, so
+   another window of the site that is still open does not take back the other part. One at a time, in order */
+let line=Promise.resolve();
+function put(part){if(!uid)return;const g=gen,u=uid;
+  line=line.then(async()=>{const o=clean(await LocalFiles.getNote(u,NOTE));await LocalFiles.setNote(u,NOTE,clean(part(o)))}).catch(()=>{if(g===gen)app.toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')})}
+const withTabs=(d,t)=>{const order={...d.order};delete order[TABS];if(t)order[TABS]=t;return {hide:d.hide,order}};
+/* the tabs to show, out of all: [{id, core: always shown}] */
+const tabs=all=>arrange(all.filter(x=>x.core||(S.order[TABS]||[]).includes(x.id)),TABS);
+/* a tab that this version does not know stays in the list, for the version that does */
+function setTabs(ids,all){const t=ids.length?[...ids,...(S.order[TABS]||[]).filter(id=>!all.some(x=>x.id===id))]:null;S=clean(withTabs(S,t));put(o=>withTabs(o,t))}
+
+function set(d){S=clean(withTabs(d,S.order[TABS]));const g=gen,now=S;
+  put(o=>withTabs(now,o.order[TABS]));
   app.changed();return check().then(x=>{if(x&&g===gen)app.changed()})}
 const groups=()=>{const F=fields();return ['#main','#own'].map(k=>[k,arrange(F.filter(f=>(k==='#own')===!!f.own),k)])};
 function page(m){
@@ -83,6 +95,6 @@ window.MosditMenu=Object.freeze({
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;S=clean(d)}catch(e){}},
   stop(){gen++;app=null;uid=null;S=fresh();hot=new Map();before=null},
   /* read again on every change of screen; true if something changed */
-  check,arrange,fieldOff,topicOff,off,hot:id=>hot.has(id),nav,foot,page
+  check,arrange,tabs,setTabs,tabsChosen:()=>Object.hasOwn(S.order,TABS),kept:()=>!!uid,fieldOff,topicOff,off,hot:id=>hot.has(id),nav,foot,page
 });
 })();

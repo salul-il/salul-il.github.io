@@ -42,7 +42,7 @@ test('no two buttons or fields of a screen have the same name', async () => {
   }
 });
 test('an empty form says what is missing, and the focus goes to that field', async () => {
-  for (const [id, t, form, field] of [['dashboard', '', '.tadd', ''], ['cash', 'צפוי', '#cp', 'cam'], ['funds', 'הקופות', '#ln', 'lname'], ['parents', 'חיובים', '#cf', 'cn'], ['parents', 'תשלומים', '#yf', 'ya'], ['absence', 'מי חסר', '#af0', 'aw'], ['absence', 'הגדרות', '#xf', 'xn'], ['absence', 'הגדרות', '#vf0', 'v1'], ['payments', 'ספקים', '#sf', ''], ['monthly', 'סגירת', '#mcf', 'mcn']]) {
+  for (const [id, t, form, field] of [['dashboard', '', '.win.on .tadd', ''], ['cash', 'צפוי', '#cp', 'cam'], ['funds', 'הקופות', '#ln', 'lname'], ['parents', 'חיובים', '#cf', 'cn'], ['parents', 'תשלומים', '#yf', 'ya'], ['absence', 'מי חסר', '#af0', 'aw'], ['absence', 'הגדרות', '#xf', 'xn'], ['absence', 'הגדרות', '#vf0', 'v1'], ['payments', 'ספקים', '#sf', ''], ['monthly', 'סגירת', '#mcf', 'mcn']]) {
     await S.show(p, id); if (t) await tab(t); await p.evaluate(() => { document.querySelector('#toast').textContent = ''; });
     await enter(p.locator(`#main ${form} button:is([type=submit],:not([type]))`).first()); const at = await place();
     assert.equal(at.tag === 'SELECT' ? 'INPUT' : at.tag, 'INPUT', id + form); if (field) assert.equal(at.id, field, id + form); assert.ok(at.seen, id + form);

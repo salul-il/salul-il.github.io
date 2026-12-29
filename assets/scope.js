@@ -8,7 +8,7 @@
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NOTE='scope',NONE='-',C=()=>window.MosditCohort;
 /* screens whose data is one set for the whole browser, not kept per institution */
-const SHARED=['ofek','vacation'];
+const SHARED=['ofek'];
 let S={body:'',year:''},uid=null,app=null,gen=0,drawn='',eye=null,live=null;
 
 /* the institutions of the license, and those that opened a calculator or their documents list to the user. The admin has no license, so: those that have a documents list */

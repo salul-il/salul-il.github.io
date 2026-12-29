@@ -62,8 +62,19 @@ const EXAMPLES = {
   async staff(p) {
     await p.fill('[data-i="0"][data-c=h]', '12'); await p.fill('[data-i="0"][data-c=s]', '0.5'); await p.selectOption('[data-i="0"][data-c=r]', 'עוז');
     await p.fill('[data-i="1"][data-c=h]', '18'); await p.fill('[data-i="1"][data-c=s]', '0.75');
-    await shows(p, '#sbig', '12 ש״ש');
-    await p.selectOption('[data-i="1"][data-c=r]', 'אופק יסודי'); await shows(p, '#sdl', /חריגה כרגע כן, 0\.08/, 'the lower ceiling of Ofek Hadash');
+    await shows(p, '#sbig', '13.56 ש״ש', 'Oz with a job outside the reforms: (1.315 - 0.75) * 24');
+    await p.selectOption('[data-i="1"][data-c=r]', 'אופק יסודי'); await shows(p, '#sbig', '24 ש״ש', 'any job in Ofek Hadash: 42 hours in all, 42 - 18');
+    await p.fill('[data-i="0"][data-c=h]', '26'); await shows(p, '#sdl', /חריגה כרגע כן, 2 ש״ש/, '26 + 18 = 44');
+    /* a full job in Oz and nothing else: 0.315 * 38 = 11.97 more hours, all of them frontal */
+    await p.fill('[data-i="1"][data-c=h]', ''); await p.fill('[data-i="1"][data-c=s]', ''); await p.selectOption('[data-i="1"][data-c=r]', 'ללא רפורמה');
+    await p.fill('[data-i="0"][data-c=h]', '38'); await p.fill('[data-i="0"][data-c=s]', '1');
+    await shows(p, '#sbig', '49.97 ש״ש'); await shows(p, '#sdl', /פרונטלי מוצע \(עוז לתמורה\) 36\.97/, '25 + 11.97');
+    /* 31.5% are left beside a full job: 11.97 hours, and the row of 7 frontal hours is 10.5 */
+    await p.fill('[data-i="1"][data-c=h]', '38'); await p.fill('[data-i="1"][data-c=s]', '1'); await shows(p, '#sdl', /פרונטלי מוצע \(עוז לתמורה\) 7(?!\d)/);
+    await p.selectOption('[data-i="0"][data-c=r]', 'מוחרג'); await shows(p, '#sbig', '0 ש״ש');
+    /* the remark under the table of the ministry: 24.5 frontal, 3 individual and 10 stay hours are 37.5 / 38 = 98.68% */
+    await p.selectOption('#tb', '0'); await p.fill('#fh', '24.5'); await shows(p, '#ct', /24\.5 3 10 37\.5 0\.9868/);
+    await p.fill('#fh', '24'); await shows(p, '#ct', /24 3 9\.5 36\.5 0\.9605/); await p.selectOption('#tb', '3'); await shows(p, '#ct', /24 3 9\.5 36\.5 1\.0305/, 'a mother, 103.05%'); await shows(p, '#cmom', /מתחת לגיל 14 ומשרה של 79%/);
   },
   async budget(p) {
     const row = o => wide(21, o);
@@ -91,6 +102,11 @@ const EXAMPLES = {
     for (let d = 0; d < 5; d++) await p.fill(`[data-i="0"][data-e="${d}"]`, '15:00');
     for (const [k, v] of [['reg', 2], ['p', 20], ['c', 1]]) await p.fill(`[data-i="0"][data-k="${k}"]`, String(v));
     await shows(p, '#tb', '₪13,040');
+    /* until 20:00: 60 hours, 30 over the budget. 5 + 5 hours at 177 (no pupils typed) = 1,770. With 10 approved hours: 885 + 1,770 + 400 = 3,055, over the 2,020 of grades 1-4 */
+    for (let d = 0; d < 5; d++) await p.fill(`[data-i="0"][data-e="${d}"]`, '20:00');
+    for (const [k, v] of [['reg', 5], ['tor', 5], ['p', 40]]) await p.fill(`[data-i="0"][data-k="${k}"]`, String(v));
+    assert.doesNotMatch(await p.textContent('#tmsg'), /2,020/);
+    await p.fill('[data-i="0"][data-k="tor"]', '10'); await shows(p, '#tmsg', /2,020/); await shows(p, '#tb', '₪122,200', '3,055 for 40 pupils: a warning, the sum is not cut');
   },
   async vacation(p) {
     /* 22-30.4.2027: 9 days with one Saturday (24) and the first and last day of Passover (22, 28).
@@ -208,10 +224,11 @@ const EXAMPLES = {
     await shows(p, '#main .res', /₪1,000/);
   },
   async people(p) {
-    const r = await p.evaluate(() => { const C = window.MosditContrib, x = C.calc({ gross: 10000, rates: C.rates('teach'), status: 'reg' }); return [x.pen, x.edu, x.ni, x.health, x.er, x.cost]; });
+    const r = await p.evaluate(() => { const C = window.MosditContrib; return ['', '7', '6.5'].map(k => C.calc({ gross: 10000, rates: C.rates('teach', k), status: 'reg' })).map(x => [x.pen, x.edu, x.ni, x.health, x.er, x.cost]); });
     /* 2026: 7703 at the reduced rate and 2297 at the full one. ni 80.11+160.79, health 248.81+118.75, employer 347.41+174.57.
-       Severance of teachers is 6.224%: pension 750, severance 622.40, study fund 840, so the employer pays 2734.38 */
-    assert.deepEqual(r, [700, 420, 240.9, 367.56, 2734.38, 12734.38]);
+       Severance is 8.33%: pension 750, severance 833, study fund 840, so the employer pays 2944.98.
+       Without a choice 6% is taken for the pension, or 7% or 6.5% by choice */
+    assert.deepEqual(r, [[600, 420, 240.9, 367.56, 2944.98, 12944.98], [700, 420, 240.9, 367.56, 2944.98, 12944.98], [650, 420, 240.9, 367.56, 2944.98, 12944.98]]);
   },
   async timetable(p) {
     const r = await p.evaluate(() => {
@@ -296,6 +313,20 @@ for (const [id, run] of Object.entries(EXAMPLES)) test('example: ' + id, async (
   try { await p.goto(S.HOME + '#' + (id === 'custom' ? 'new-topic' : id)); await p.waitForSelector('#main h1'); await run(p); } finally { await p.close(); }
 });
 
+/* the mothers' tables of the ministry, column by column: frontal, individual, stay, percent (table-b, 23.9.2024) */
+const MOTHERS = { 3: [[19, 2.5, 8, 84.63], [20, 2.5, 8, 87.26], [21, 2.5, 8.5, 91.21], [22, 2.5, 9, 95.16], [23, 3, 9, 99.11], [24, 3, 9.5, 103.05], [25, 3, 10, 107]],
+  4: [[17, 2, 7.5, 80.61], [18, 2, 8, 84.78], [19, 2.5, 8, 88.94], [20, 2.5, 8.5, 93.11], [21, 3, 9, 98.67], [22, 3, 9.5, 102.83], [23, 3, 10, 107]],
+  5: [[16, 2.5, 8, 84.94], [17, 2.5, 8, 87.88], [18, 2.5, 8.5, 92.29], [19, 3, 9, 98.18], [20, 3, 9.5, 102.59], [21, 3, 10, 107]] };
+test('the scope of a mother in Oz is the one in the table of the ministry', async () => {
+  const p = await C.newPage(); await p.goto(S.HOME + '#staff'); await p.waitForSelector('#main h1');
+  const got = await p.evaluate(M => Object.entries(M).map(([t, L]) => [t, L.map(([front]) => { const S = window.MosditStaff, c = S.composition(S.tables()[t], front);
+    return [front, c.ind, c.stay, Math.round(S.job({ table: +t, front, ...c, role: 0, bagrut: 0, others: 0 }).scope * 10000) / 100]; })]), MOTHERS);
+  assert.deepEqual(Object.fromEntries(got), MOTHERS);
+  /* below the first column of the table nothing is added, and the 7% are above the maximum of 131.5% */
+  const more = await p.evaluate(() => { const j = (table, front) => window.MosditStaff.job({ table, front, ind: 0, stay: 0, role: 0, bagrut: 0, others: 0 }); return [j(3, 18).scope, j(3, 49.97).over, j(3, 50.5).over > 0, j(0, 50.5).over > 0]; });
+  assert.deepEqual(more, [18 / 38, 0, true, true]); await p.close();
+});
+
 test('a comma that is typed as a decimal point is not read as an amount', async () => {
   const p = await C.newPage();
   await p.goto(S.HOME + '#vat'); await p.waitForSelector('#main h1'); await p.fill('[data-w="0"]', '100'); await p.fill('[data-x=total]', '1234,50'); await shows(p, '#main .vmsg', /1234\.50$/); assert.match(await text(p, '#vsp'), /סה״כ שחולק —/, 'nothing is divided');
@@ -335,8 +366,8 @@ const TABS = {
   async timetable(p) {                                    // the default week of a kindergarten with one free day
     await p.click('[data-tt=gan]'); await p.fill('#gn', 'גן לדוגמה'); await p.selectOption('#go', '3'); await p.click('#ga');
     await shows(p, '#main', /קבועה 28\.5, משלימה 16, נוספת 2\.5/);
-    await p.waitForFunction(async () => JSON.stringify(await LocalFiles.getNote(await Backend.uid(), 'timetable') || '').includes('גן לדוגמה')); await p.reload();   // saved, also on a slow computer
-    await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
+    /* it is written at once, but a page that is reloaded in the same moment cuts the writing off. waitForFunction does not wait for an async function */
+    for (let i = 0; !await p.evaluate(async () => (JSON.stringify(await LocalFiles.getNote(await Backend.uid(), 'timetable')) || '').includes('גן לדוגמה')); i++) { assert.ok(i < 100, 'the timetable was not kept'); await p.waitForTimeout(50); } await p.reload(); await p.click('[data-tt=gan]'); await shows(p, '#main', /גן לדוגמה/, 'kept');
   },
   async ofek(p) {
     await p.click('[data-ot=jobs]');

@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const NEAR=90,OLD=7,MAX={dec:9,budget:6,bank:4,ready:6};   // MAX: lines of each part, so that the report stays on one page
-const VIEWS=[['report','דוח לבעלות'],['close','סגירת חודש']];
+const VIEWS=[['report','דוח לבעלות'],['close','סגירת חודש'],['use','תקציב משרד החינוך']];
 const PARTS={budget:'תקציב מול ביצוע',bank:'מצב הבנקים',ready:'מוכנות מסמכים',req:'אישורים ותשלומים'};
 const LEVEL={red:['אדום','st-blocked'],yellow:['צהוב','st-pending'],green:['ירוק','on'],none:['עוד לא מולא','']};
 const fresh=()=>({to:'הבעלות',hide:{},text:{}});
@@ -129,8 +129,11 @@ async function monthly(m,t,H){
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
   const store=()=>{if(id)L.later(id,'monthly',P,()=>D===P,toast)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;
-  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
+  const hasUse=()=>!!window.MosditUse&&MosditApp.canOpen('mitar');   // a page of an older release does not load that file
+  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.filter(([k])=>k!=='use'||hasUse()).map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
   const views=()=>box.querySelectorAll('[data-mv]').forEach(x=>x.onclick=()=>{tab=x.dataset.mv;monthly(m,t,H).then(()=>{const y=m.querySelector(`[data-mv="${tab}"]`);if(y)y.focus()})});
+  if(tab==='use'&&!hasUse())tab='report';
+  if(tab==='use'){box.innerHTML=seg()+'<div id="mu"></div>';views();return MosditUse.mount($('#mu'),{H,b,mo,monthName,alive:()=>g===gen&&m.isConnected})}
   if(tab==='close'){box.innerHTML=seg()+'<div id="mc"></div>';views();
     return MosditClose.mount($('#mc'),{H,b,mo,month:x=>{mo=x},months:Array.from({length:13},(_,i)=>shift(now,-i)),monthName,P,store,kept:!!id,alive:()=>g===gen&&m.isConnected,gather})}
   box.innerHTML=seg()+`<div class="panel noprint"><div class="fl"><label class="f">חודש<select id="mm">${Array.from({length:13},(_,i)=>shift(now,-i)).map(x=>`<option value="${x}" ${x===mo?'selected':''}>${esc(monthName(x))}</option>`).join('')}</select></label><label class="f">אל<input id="mt" maxlength="80" value="${esc(P.to)}"></label></div>

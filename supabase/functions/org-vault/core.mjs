@@ -99,7 +99,7 @@ MORE.hours=o=>{if(!Array.isArray(o.hours)||o.hours.length!==6||!o.hours.every(h=
   const slots=Object.entries(obj(o.slots));if(slots.length>12000)bad();
   return small({vid:key(o.vid),hours:o.hours,...(o.gan?{gan:gan(o.gan)}:{}),...(o.std?{std:std(o.std)}:{}),classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
     staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),...(p.clock?{clock:clock(p.clock)}:{}),
-      roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8}))})),
+      roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8,units:2})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8,pct:8}))})),
     slots:Object.fromEntries(slots.map(([k,s])=>{if(!/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)||!/^(front|ind|stay|role)$/.test(obj(s).t))bad();return [k,{t:s.t,c:key(s.c,true),...pick(s,{b:80})}]})),
     acts:many(o.acts,300,a=>({...pick(a,{name:80,hours:8}),date:day(a.date),who:key(a.who,true)}))})};
 /* the documents that are kept whole, in parts. Every value has its kind: a number stays a number, and anything unknown is refused or dropped */

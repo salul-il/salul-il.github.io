@@ -67,7 +67,7 @@ test('payments out of the bank: the focus goes to the button that undoes, and ba
 });
 test('a repeating task: after undoing the mark the focus is on the task', async () => {
   await p.evaluate(() => MosditApp.putTask({ kind: 'task', src: 'self', done: false, ts: 1, key: 'k1', name: 'דיווח שעות', due: '2026-12-31', rep: 'month' }));
-  await S.show(p, 'dashboard'); await press('[data-tk=k1]', 'Space'); await p.click('[data-tmore=k1] > summary'); await p.waitForSelector('[data-tundo=k1]'); await press('[data-tundo=k1]');
+  await S.show(p, 'dashboard'); await p.click('.ttabs [data-box=self]'); await press('[data-tk=k1]', 'Space'); await p.click('[data-tmore=k1] > summary'); await p.waitForSelector('[data-tundo=k1]'); await press('[data-tundo=k1]');
   await p.waitForFunction(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return e.dataset.tk === 'k1' && r.top >= 0 && r.bottom <= innerHeight; });
 });
 test('no errors, and no request to another site', () => S.clean());

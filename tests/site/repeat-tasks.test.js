@@ -13,7 +13,7 @@ const F = k => `[data-tk2="${k}"][data-tf=rep]`;
 
 test('done moves the task to its next time, in one row, and can be undone', async () => {
   const c = await S.context({ at: '2027-01-31T10:00:00+02:00' }), p = await S.signIn(c, user);
-  await put(p, { key: 'k1', name: 'דיווח שעות', due: '' });
+  await put(p, { key: 'k1', name: 'דיווח שעות', due: '' }); await p.click('.ttabs [data-box=self]'); await p.waitForFunction(() => Math.abs(document.querySelector('#win-self').getBoundingClientRect().left - document.querySelector('.wswipe').getBoundingClientRect().left) < 2);
   await p.locator('[data-tmore=k1] > summary').click(); assert.ok(await p.locator(F('k1')).isDisabled(), 'no date yet');
   await p.fill('[data-td=k1]', '2027-01-31'); await p.waitForSelector(F('k1') + ':not([disabled])'); await p.selectOption(F('k1'), 'month');
   await until(async () => (await row('k1'))?.rep, 'saved'); await p.waitForFunction(() => /חוזרת כל חודש/.test(document.querySelector('[data-tmore=k1] > summary').innerText));   // the row is in the database a moment before the screen has the answer

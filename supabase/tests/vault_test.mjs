@@ -186,11 +186,11 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  as('v_head',`select public.vault_delete('${A1}','transfers','{${t1},${r.rows[0].id}}')`);as('v_head',`select public.vault_delete('${A1}','budgets','{${g}}')`)}
 /* the timetable, the pupils' list, and a teacher who sees only their own hours */
 {const put=(who,m,rows,o=A1)=>call(who,{action:'save',module:m,org:o,rows}),mine=(who,o=A1,x)=>call(who,{action:'mine',org:o},x);
- const V={vid:'v1',hours:[7,7,7,7,7,4],classes:[{id:'c1',name:'ד1'}],staff:[{id:'p1',name:'מורה ראשונה',table:'o',base:'24',others:'',roles:[{id:'r',name:'תפקיד סודי',pct:'8',hours:''}],bagrut:[]},{id:'p2',name:'מורה שנייה',table:'o',base:'24',others:'',roles:[],bagrut:[]}],
+ const V={vid:'v1',hours:[7,7,7,7,7,4],classes:[{id:'c1',name:'ד1'}],staff:[{id:'p1',name:'מורה ראשונה',table:'o',base:'24',others:'',roles:[{id:'r',name:'תפקיד סודי',pct:'8',hours:''},{id:'school',name:'תפקיד בית ספרי',pct:'',hours:'',units:'4'}],bagrut:[]},{id:'p2',name:'מורה שנייה',table:'o',base:'24',others:'',roles:[],bagrut:[]}],
   slots:{'p1|0|1':{t:'front',c:'c1',b:'חשבון'},'p1|1|2':{t:'stay',c:'',b:''},'p2|0|2':{t:'front',c:'c1',b:'אנגלית'},'p1|5|6':{t:'ind',c:'',b:'מעבר לשעות היום'}},acts:[{name:'ישיבה',date:'2026-12-01',hours:'2',who:''},{name:'שיחה פרטית',date:'2026-12-02',hours:'1',who:'p2'}]};
  r=await put('v_head','schedule',[{data:{name:'2026-09-01',extra:'x'},hidden:{...V,health:'x'}}]);const v1=r.rows&&r.rows[0].id;check('a timetable is saved',!!v1,r);
  let c=(await list('v_head','schedule')).rows[0];check('its list has dates only',c.data.name==='2026-09-01'&&!('extra' in c.data)&&!JSON.stringify(c).includes('מורה'),c);
- let o=(await open('v_head',[v1],'view','schedule')).rows[0].hidden;check('it opens whole, without unknown parts',o.staff[0].roles[0].pct==='8'&&o.slots['p1|0|1'].b==='חשבון'&&!('health' in o),o);
+ let o=(await open('v_head',[v1],'view','schedule')).rows[0].hidden;check('it opens whole, without unknown parts',o.staff[0].roles[0].pct==='8'&&!('units' in o.staff[0].roles[0])&&o.staff[0].roles[1].units==='4'&&o.slots['p1|0|1'].b==='חשבון'&&!('health' in o),o);
  check('and is not readable in the database',!db(`select body||secret from public.vault_records where id='${v1}'`).includes('מורה'));
  for(const [n,x] of [['six days are required',{hours:[7]}],['a person with a bad id',{staff:[{id:'<b>',roles:[],bagrut:[]}]}],['a bad place in the week',{slots:{'p1|9|1':{t:'front',c:'',b:''}}}],['an unknown kind of hour',{slots:{'p1|0|1':{t:'x',c:'',b:''}}}],['a card that is not an id',{staff:[{id:'p1',card:'x',roles:[],bagrut:[]}]}],['no version id',{vid:''}]])
   refused('timetable: '+n,await put('v_head','schedule',[{data:{name:'2026-10-01'},hidden:{...V,...x}}]),'bad request');

@@ -61,6 +61,8 @@ test('an answer about the requests that comes after signing out is not for the n
   assert.deepEqual(await mods(), ['upkeep']); let go, held = 0; const gate = new Promise(r => { go = r; });
   await p.route(/rpc\/req_modules/, async r => { const a = r.request(); if (a.method() !== 'POST' || held++) return r.fallback(); const [status, body] = await S.server.answer('POST', a.url(), a.postDataJSON(), a.headers().authorization); await gate; await r.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) }); });
   await p.evaluate(() => { MosditRequests.load(); }); await p.click('#logout'); await p.waitForSelector('#v-login:not([hidden])'); await p.fill('#li-email', next.email); await p.fill('#li-pass', PASSWORD); await p.click('#v-login button[type=submit]');
-  await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await S.settle(p, x => x.waitForTimeout(300)).catch(() => {}); go(); await p.waitForTimeout(500); assert.ok(held > 0); assert.deepEqual(await mods(), []); await p.context().close();
+  /* on a busy computer the first user is still being let in, and that question is the one that is held. The next user is then let in only after go() */
+  await p.waitForSelector('#app:not([hidden])', { timeout: 4000 }).catch(() => {}); if (await p.locator('#app').isVisible()) await S.settle(p, x => x.waitForTimeout(300)).catch(() => {});
+  go(); await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await p.waitForTimeout(500); assert.ok(held > 0); assert.deepEqual(await mods(), []); await p.context().close();
 });
 test('nothing went wrong in the browser', () => S.clean());

@@ -33,6 +33,7 @@ const D0 = '2026-12-20', NOTES = {
   cash: { accounts: [{ id: 'n1', name: 'חשבון', line: 0, rows: [{ date: D0, text: 'תנועה', ref: 'אסמכתא', net: 100, bal: 100 }], manual: { bal: 100, date: D0 } }, { id: 'n2', name: 'חשבון שני', line: 5, rows: [], manual: { bal: 50, date: D0 } }], plan: [{ id: 'l1', kind: 'exp', name: 'הוצאה', ag: 100, amount: 100, date: '2026-12-28', from: '2026-12-28', every: 'once' }], end: 'school', parents: false, rate: '100', supp: false, suppDay: '10' },
   banktrial: { by: { '': { own: { 'חשבון|חשבון שני|2026-12-20|2026-12-20|100|1': true }, sec: { '-תנועה': 'inc_other' } } } },
   fundtrack: { funds: [{ id: 'f1', name: 'קופה', kind: 'pension', from: '2026-10' }], rows: { 'f1|2026-11': { rep: '100', dep: '90', note: 'הערה' } }, pay: {} },
+  'vacation-bodies': { list: [{ inst: '123456', rate: '100', types: [{ name: 'סוג כיתה', n: '1' }], vacs: [{ name: 'חופשה', from: '2027-01-10', to: '2027-01-12', off: '', ent: '', hours: [{ basic: '5' }], inst: {} }] }] },
   scenarios: Object.fromEntries(['-', '123456'].map(k => [k, { year: 2026, base: { students: '30', income: '1000' }, list: [{ name: 'תרחיש' }], cur: 0, src: 'מקור' }])),
   monthly: { to: 'הבעלות', hide: {}, text: { 'i123456:2026-12': { add: 'תוספת', note: 'הערה' }, 'all:2026-12': { add: 'תוספת', note: 'הערה' } } },
 };

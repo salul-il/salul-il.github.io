@@ -55,6 +55,26 @@ test('marks belong to one institution, stay after a refresh, and hold only a ste
   S.clean(); await c.close();
 });
 
+test('all the institutions in one table: how far each one is, and one step that is marked in all of them', async () => {
+  const c = await S.context(), p = await S.signIn(c, user); await S.show(p, 'procedure');
+  const tr = i => p.locator(`#pr-all [data-pi="${i}"]`); assert.equal(await p.locator('#pr-all [data-pi]').count(), 2);
+  for (const i of [A, B]) assert.match(await tr(i).innerText(), /0 מתוך 4[\s\S]*צעד אחד[\s\S]*15\/01\/2027, צעד ראשון/);
+  /* one step, in each institution */
+  await p.selectOption('#pr-w', 'one'); assert.match(await p.locator('#pr-al').innerText(), /נשארו 2 מוסדות מתוך 2[\s\S]*15\/01\/2027/);
+  await tr(A).locator('input').check(); assert.match(await tr(A).innerText(), /סומן ב/); assert.match(await p.locator('#pr-al').innerText(), /נשאר מוסד אחד מתוך 2/);
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.pa), A);
+  assert.match(await p.locator('#pr-s').innerText(), /0 מתוך 4/);   // the list of all the bodies together is a list of its own
+  await later(p); assert.deepEqual(await kept(p), { by: { [`i:${A}|info:x-steps|2027`]: { one: '2026-12-24' } } });
+  await p.selectOption('#pr-w', ''); assert.match(await tr(A).innerText(), /1 מתוך 4[\s\S]*31\/03\/2027, צעד שלישי/); assert.match(await tr(B).innerText(), /0 מתוך 4/);
+  /* the same mark is in the list of the institution, and what is written there comes back to the table */
+  await tr(A).locator('[data-po]').click(); await p.waitForFunction(() => /1 מתוך 4/.test((document.querySelector('#pr-s') || {}).textContent)); assert.equal(await p.locator('#pr-all').count(), 0);
+  await row(p, 'one').locator('input').uncheck(); await row(p, 'one').locator('[data-pn]').click(); await S.body(p, ''); await p.waitForSelector('#pr-all');
+  await p.selectOption('#pr-w', 'one'); assert.match(await tr(A).innerText(), /לא נוגע לנו/); assert.equal(await tr(A).locator('input').count(), 0); assert.match(await p.locator('#pr-al').innerText(), /נשאר מוסד אחד מתוך 1/);
+  await p.setViewportSize({ width: 320, height: 700 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 320));
+  S.clean(); await c.close();
+  const c2 = await S.context(), q = await S.signIn(c2, single); await S.show(q, 'procedure'); assert.equal(await q.locator('#pr-all').count(), 0); S.clean(); await c2.close();
+});
+
 test('one institution is the same list, whether it was chosen at the top or not', async () => {
   const c = await S.context(), p = await S.signIn(c, single); await S.show(p, 'procedure'); await row(p, 'one').locator('input').check(); await later(p);
   await S.body(p, 'i:' + A); await p.waitForFunction(() => /1 מתוך 4/.test(document.querySelector('#main').innerText)); S.clean(); await c.close();

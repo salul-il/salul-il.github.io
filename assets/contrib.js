@@ -32,11 +32,13 @@ const NEXT='next',LAST=PERIODS[PERIODS.length-1],NI=LAST.ni;
 const period=today=>today>LAST.until?NEXT:String((PERIODS.find(p=>today<=p.until)||LAST).year);
 const table=when=>PERIODS.find(p=>String(p.year)===String(when));
 
-/* percent of the pensionable wage. cap: the order obliges only up to the average wage */
+/* percent of the pensionable wage. cap: the order obliges only up to the average wage.
+   sev: severance is 8.33% by the decision of the institution, and not by the sources below. It is written for each kind, so that one can change alone.
+   law: what the source itself writes. A check of the minimum in the law uses it, and not sev */
 const PENSION={
-  state:{name:'פנסיה צוברת, תנאי עובדי המדינה',pen:7,rpen:7.5,sev:6,src:['state','pform'],note:'העובד בוחר ניכוי של 6% או 7%. מי שלא בחר, מנכים לו 6%.'},
-  teach:{name:'פנסיה צוברת, עובדי הוראה',pen:7,rpen:7.5,sev:6.224,src:['poh','pform'],note:'פיצויים: 6.224% בקרן צוברת, לפי משרד החינוך. בקרן ותיקה 6%. העובד בוחר ניכוי של 6% או 7%, ומי שלא בחר, מנכים לו 6%.'},
-  order:{name:'פנסיה לפי צו ההרחבה (המינימום בחוק)',pen:6,rpen:6.5,sev:6,cap:true,src:['order'],note:'חובה מגיל 21 לגבר ו-20 לאישה: אחרי שישה חודשי עבודה, או מהיום הראשון למי שהגיע עם ביטוח פנסיוני פעיל.'},
+  state:{name:'פנסיה צוברת, תנאי עובדי המדינה',pen:7,rpen:7.5,sev:8.33,law:6,src:['state','pform'],note:'העובד בוחר ניכוי של 6% או 7%. מי שלא בחר, מנכים לו 6%.'},
+  teach:{name:'פנסיה צוברת, עובדי הוראה',pen:7,rpen:7.5,sev:8.33,law:6.224,src:['poh','pform'],note:'העובד בוחר ניכוי: 6% או 7% בטופס של משרד החינוך, או אחוז ביניהם לפי קביעת המוסד. מי שלא בחר, מנכים לו 6%. בקרן פנסיה ותיקה 7%.'},
+  order:{name:'פנסיה לפי צו ההרחבה (המינימום בחוק)',pen:6,rpen:6.5,sev:8.33,law:6,cap:true,src:['order'],note:'חובה מגיל 21 לגבר ו-20 לאישה: אחרי שישה חודשי עבודה, או מהיום הראשון למי שהגיע עם ביטוח פנסיוני פעיל.'},
   budget:{name:'פנסיה תקציבית',pen:2,rpen:0,sev:0,src:['state'],note:'קיימת רק אצל מעסיק ציבורי, לעובדים ותיקים. המעסיק לא מפריש לקופה.'},
   none:{name:'בלי פנסיה',pen:0,rpen:0,sev:0,src:[],note:''}
 };
@@ -57,7 +59,17 @@ const JOBS=[
   ['wait','עובד שעוד לא זכאי לפנסיה','none','none']
 ].map(r=>({id:r[0],name:r[1],pension:r[2],study:r[3]}));
 const FIELDS=['pen','edu','rpen','sev','redu'];
-function rates(job){const j=JOBS.find(x=>x.id===job);if(!j)return null;const p=PENSION[j.pension],s=STUDY[j.study];
+/* what is said wherever the severance is filled */
+const sevNote=p=>p.sev&&p.law?`פיצויים: ${p.sev}%, לפי קביעת המוסד. במקורות שכאן כתוב ${p.law}%.`:'';
+/* a teacher chooses the deduction, from 6% to 7%, and the lower one holds until then (the Ministry's form א׳1). MID: a percent between the two */
+const MIN=6,MAX=7,MID='mid',PICKS=[['6','6%, גם למי שלא בחר'],['7','7%, וגם בקרן פנסיה ותיקה'],[MID,'אחוז אחר, בין 6% ל-7%']];
+const inPick=v=>v>=MIN&&v<=MAX;
+const picks=job=>JOBS.some(j=>j.id===job&&j.pension==='teach');
+/* the choice is the percent itself, and is read from the card, so that nothing more is kept in it. '' = none, or a percent that cannot be chosen */
+const picked=(job,r,num)=>{const v=num(r.pen);return picks(job)&&inPick(v)?String(v):''};
+const choiceOf=pick=>!pick?'':PICKS.some(k=>k[0]===pick)?pick:MID;
+function rates(job,pick){const j=JOBS.find(x=>x.id===job);if(!j)return null;const s=STUDY[j.study];let p=PENSION[j.pension];
+  if(picks(job))p={...p,pen:inPick(+pick)?+pick:MIN};
   return {pen:p.pen,edu:s.edu,rpen:p.rpen,sev:p.sev,redu:s.redu,cap:!!p.cap,src:[...new Set([...p.src,...s.src])],pension:p,study:s}}
 
 /* half an agora goes up: 7.5% of 5,001 is 375.075, which a computer keeps as slightly less */
@@ -82,9 +94,9 @@ const monthOptions=(when,today)=>options([...(period(today)===NEXT?[[NEXT,`ינ�
 const LATER='<p class="note"><b>שיעורי הביטוח הלאומי לתקופה הזו עוד לא עודכנו במערכת, ולכן ביטוח לאומי ומס בריאות לא מחושבים.</b> את האחוזים אפשר להקליד לפי האתר של הביטוח הלאומי. עד אז הנטו והעלות מוצגים בלעדיהם.</p>';
 const todayIL=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
 const options=(L,v)=>L.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('');
-const jobOptions=v=>options([['','לבחירה'],...JOBS.map(j=>[j.id,j.name])],v),statusOptions=v=>options(Object.entries(NI).map(([k,x])=>[k,x.name]),v||'reg');
+const jobOptions=v=>options([['','לבחירה'],...JOBS.map(j=>[j.id,j.name])],v),pickOptions=v=>options([...(v?[]:[['','לפי האחוזים שהוקלדו']]),...PICKS],v),statusOptions=v=>options(Object.entries(NI).map(([k,x])=>[k,x.name]),v||'reg');
 const about=(job,when)=>{const r=rates(job),T=table(when)||LAST;if(!r)return '';
-  return `<p class="note">${r.pension.name}, ${r.study.name}. ${r.pension.note}${r.cap?` ההפרשה לפנסיה מחושבת עד השכר הממוצע במשק, ${T.avg.toLocaleString('he-IL')} ₪ (${T.year}).`:''}</p>${r.src.length?`<p class="note">מקור: ${r.src.map(cite).join(', ')}.</p>`:''}${/^teach/.test(job)?`<p class="note">קרן השתלמות: העובד בוחר בין הקרן הייעודית לקרן רגילה, ויכול להצטרף בכל עת. ההפרשה מתחילה כשהצטרף ומסר את האישורים. מקור: ${cite('circ')}.</p>`:''}${/^teach/.test(job)||job==='adminst'?`<p class="note"><b>השיעורים האלה הם של עובדי המדינה. ${job==='adminst'?'לא אומת שהם מחייבים':'שיעורי קרן ההשתלמות מופיעים בחוזר לבעלויות, אבל לא אומת ששיעורי הפנסיה מחייבים'} גם מוסד מוכר שאינו רשמי, ולכן בודקים מול ההסכם או החוזה.</b></p>`:''}${job==='wait'?`<p class="note">לעובד הוראה: ההמתנה כאן היא לפנסיה בלבד. החוזר לא קובע תקופת המתנה לקרן השתלמות, ואם העובד הצטרף, ממלאים את אחוזי הקרן ביד. מקור: ${cite('circ')}.</p>`:''}`};
+  return `<p class="note">${r.pension.name}, ${r.study.name}. ${r.pension.note} ${sevNote(r.pension)}${r.cap?` ההפרשה לפנסיה מחושבת עד השכר הממוצע במשק, ${T.avg.toLocaleString('he-IL')} ₪ (${T.year}).`:''}</p>${r.src.length?`<p class="note">מקור: ${r.src.map(cite).join(', ')}.</p>`:''}${/^teach/.test(job)?`<p class="note">קרן השתלמות: העובד בוחר בין הקרן הייעודית לקרן רגילה, ויכול להצטרף בכל עת. ההפרשה מתחילה כשהצטרף ומסר את האישורים. מקור: ${cite('circ')}.</p>`:''}${/^teach/.test(job)||job==='adminst'?`<p class="note"><b>השיעורים האלה הם של עובדי המדינה. ${job==='adminst'?'לא אומת שהם מחייבים':'שיעורי קרן ההשתלמות מופיעים בחוזר לבעלויות, אבל לא אומת ששיעורי הפנסיה מחייבים'} גם מוסד מוכר שאינו רשמי, ולכן בודקים מול ההסכם או החוזה.</b></p>`:''}${job==='wait'?`<p class="note">לעובד הוראה: ההמתנה כאן היא לפנסיה בלבד. החוזר לא קובע תקופת המתנה לקרן השתלמות, ואם העובד הצטרף, ממלאים את אחוזי הקרן ביד. מקור: ${cite('circ')}.</p>`:''}`};
 /* a teacher's card with no study fund: allowed only when the employee signed that they do not want one */
 const fundNote=(job,edu,redu)=>/^teach/.test(job)&&!(edu>0&&redu>0)?`<p class="warnline"><b>${edu>0||redu>0?'ממולא רק צד אחד של קרן ההשתלמות.':'אין הפרשה לקרן השתלמות.'}</b> לפי משרד החינוך, אם עובד הוראה לא חתם על טופס שהוא לא רוצה להצטרף, המעסיק חייב להפריש. את הטופס החתום שומרים אצל הבעלות. <a href="${NOFUND}" target="_blank" rel="noopener noreferrer">הטופס של משרד החינוך</a>. מקור: ${cite('circ')}.</p>`:'';
 
@@ -92,14 +104,16 @@ const fundNote=(job,edu,redu)=>/^teach/.test(job)&&!(edu>0&&redu>0)?`<p class="w
 /* Fills the calculator's own percentage fields. Its calculation does not change. */
 function attach(m,H,done){
   const {num}=H,box=m.querySelector('#cjob'),today=todayIL();if(!box)return;const $=s=>box.querySelector(s),when=()=>$('#cy')?$('#cy').value:period(today);
-  box.innerHTML=`<h2 class="sec">מילוי האחוזים לפי סוג המשרה</h2><div class="fl"><label class="f">סוג המשרה<select id="cj">${jobOptions('')}</select></label><label class="f">מצב בביטוח לאומי<select id="cs">${statusOptions('reg')}</select></label><label class="f">שכר קובע לפנסיה (₪), אם שונה מהברוטו<input id="cb" type="number" inputmode="decimal"></label>${asks(today)?`<label class="f">השכר הוא של<select id="cy">${monthOptions(period(today),today)}</select></label>`:''}</div>
+  box.innerHTML=`<h2 class="sec">מילוי האחוזים לפי סוג המשרה</h2><div class="fl"><label class="f">סוג המשרה<select id="cj">${jobOptions('')}</select></label><label class="f" id="cp0" hidden>ניכוי הפנסיה שהעובד בחר<select id="cp">${pickOptions('6')}</select></label><label class="f" id="cp2" hidden>האחוז שהעובד בחר, בין 6 ל-7<input id="cp1" inputmode="decimal" maxlength="6" autocomplete="off"></label><label class="f">מצב בביטוח לאומי<select id="cs">${statusOptions('reg')}</select></label><label class="f">שכר קובע לפנסיה (₪), אם שונה מהברוטו<input id="cb" type="number" inputmode="decimal"></label>${asks(today)?`<label class="f">השכר הוא של<select id="cy">${monthOptions(period(today),today)}</select></label>`:''}</div>
    <div class="row"><button class="btn g" type="button" id="cf">מילוי האחוזים</button></div><div id="ca"></div>`;
-  $('#cj').onchange=()=>{$('#ca').innerHTML=about($('#cj').value,when())};
+  const ask=()=>{$('#cp0').hidden=!picks($('#cj').value);$('#cp2').hidden=$('#cp0').hidden||$('#cp').value!==MID};$('#cp').onchange=ask;
+  $('#cj').onchange=()=>{ask();$('#ca').innerHTML=about($('#cj').value,when())};
   if($('#cy'))$('#cy').onchange=()=>done();
-  $('#cf').onclick=()=>{const g=num(m.querySelector('#gr').value),r=rates($('#cj').value),w=when();if(!g||!r){H.toast(!r?'בחרו סוג משרה':'קודם ממלאים שכר ברוטו');return}
+  $('#cf').onclick=()=>{const g=num(m.querySelector('#gr').value),mid=!$('#cp2').hidden,r=rates($('#cj').value,mid?num($('#cp1').value):$('#cp').value),w=when();if(mid&&!inPick(num($('#cp1').value))){H.toast('ממלאים אחוז בין 6 ל-7');$('#cp1').focus();return}
+    if(!g||!r){H.toast(!r?'בחרו סוג משרה':'קודם ממלאים שכר ברוטו');return}
     const x=calc({gross:g,base:$('#cb').value,rates:r,status:$('#cs').value,when:w}),put=(id,v)=>{m.querySelector('#'+id).value=v==null?'':+(v/g*100).toFixed(4)};
     put('e-ni',x.ni);put('e-health',x.health);put('e-pen',x.pen);put('e-edu',x.edu);put('r-ni',x.rni);put('r-pen',x.rpen);put('r-sev',x.sev);put('r-edu',x.redu);
     $('#ca').innerHTML=about($('#cj').value,w)+(w===NEXT?LATER+(x.capped?'<p class="note">השכר הקובע גבוה מהתקרה של השנה הקודמת, והתקרה החדשה לא עודכנה. לכן גם הפנסיה לא מולאה.</p>':''):periodNote(w,today))+`<p class="note">האחוזים מולאו לשכר של ${H.ils(g)}. אם השכר משתנה, לוחצים שוב. מס הכנסה ממלאים ידנית. מקור: ${cite('btl')}.</p>`;done()};
 }
-window.MosditContrib={SRC,cite,PENSION,STUDY,JOBS,FIELDS,NI,PERIODS,NEXT,LAST,period,table,rates,insurance,calc,asks,periodNote,todayIL,monthOptions,LATER,jobOptions,statusOptions,about,fundNote,attach};
+window.MosditContrib={SRC,cite,PENSION,STUDY,JOBS,FIELDS,PICKS,MID,picks,picked,inPick,choiceOf,sevNote,pickOptions,NI,PERIODS,NEXT,LAST,period,table,rates,insurance,calc,asks,periodNote,todayIL,monthOptions,LATER,jobOptions,statusOptions,about,fundNote,attach};
 })();

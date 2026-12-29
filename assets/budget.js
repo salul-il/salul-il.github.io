@@ -32,7 +32,7 @@ function budget(m,t,H){
   const codes=()=>{const {s,m}=B.code;T1.file(s||m);$('#bmix').textContent=s&&m&&s!==m?`שימו לב: לפי השמות, הקבצים שייכים לשני מוסדות (${s} ו-${m}), והסכום הכולל מערבב ביניהם. ודאו שבחרתם את הקבצים הנכונים.`:''};
   const calc=()=>{const S0=B.sacal.filter(r=>r.m===B.month),M0=B.muc.filter(r=>r.m===B.month);
     let h0=0,h1=0,s0=0,s1=0;
-    $('#bst').innerHTML=S0.map((r,i)=>{const k=r.cls+'|'+r.trk,nh=B.hours[k]??r.h,ns=round(r.st*nh*r.cost);h0+=r.h;h1+=nh;s0+=r.sum;s1+=ns;
+    $('#bst').innerHTML=S0.map((r,i)=>{const k=r.cls+'|'+r.trk,nh=B.hours[k]??r.h,ns=nh===r.h?r.sum:round(r.st*nh*r.cost);h0+=r.h; /* no change: the ministry's own sum, which may differ from the formula by agorot */h1+=nh;s0+=r.sum;s1+=ns;
       return `<tr class="${nh!==r.h?'ch':''}"><td>${esc(r.cls)}</td><td>${esc(r.trk)}</td><td class="n">${nf.format(r.st)}</td><td class="n">${nf.format(r.h)}</td><td class="n"><input type="number" step="0.01" data-h="${esc(k)}" value="${esc(nh)}" aria-label="שעות חדש ${esc(r.cls)} מסלול ${esc(r.trk)}"></td><td class="n">${ils(r.cost)}</td><td class="n">${ils(r.sum)}</td><td class="n">${ils(ns)}</td></tr>`}).join('')||'<tr><td colspan="8" class="note">אין שורות שכ״ל לתחולה זו</td></tr>';
     $('#bsf').innerHTML=`<tr><td colspan="3">סה״כ</td><td class="n">${nf.format(h0)}</td><td class="n">${nf.format(h1)}</td><td></td><td class="n">${ils(s0)}</td><td class="n">${ils(s1)}</td></tr>`;
     const f=h0?h1/h0:1;let m0=0,md=0;

@@ -101,10 +101,19 @@ const own=[{id:'o1',name:'דיווח לרשות המקומית'}],marks=(m,ids)=
 const shut={...marks(-2,['bank','mitar','req','inv','abs','pay','wage','tax','funds','par','bud','rec','o1']),all:month(-1,9)};
 monthly.close={own,off:{},marks:{['i'+CA]:{[ym(-2)]:shut,[ym(-1)]:marks(-1,['bank','inv','abs','pay','wage','par'])}}};
 
+/* what the Ministry paid in a month (the same sum as in its file and in the bank), and what the salaries of that month cost when they were paid on the first of the next */
+const wage=m=>72000+(m+4)*150,use={};for(let m=-4;m<0;m++){const c=wage(m),pen=c*.09,sev=c*.06,ni=c*.05;
+  use[ym(m)]={in:{sum:moe(m),back:0,list:PAID.map(p=>[p.t,p.s(m)])},pay:{cost:c,gross:cents(c-pen-sev-ni),n:7,list:[['פנסיה',cents(pen)],['פיצויים',cents(sev)],['ביטוח לאומי',cents(ni)]]}}}
+const ministryuse={bodies:{['i'+CA]:{from:90,m:use}}};
+
+/* a vacation plan for each of the two institutions, one plan in the browser for each */
+const vac=(name,a,b,h)=>({name,from:day(a),to:day(b),off:'',ent:String(h*2),hours:[{basic:String(h)}],inst:{}});
+const vacations={list:[{...OA,rate:'100',types:[{name:'תקשורת',n:'2'}],vacs:[vac('חופשה לדוגמה א',-20,-14,30),vac('חופשה לדוגמה ב',25,32,40)]},{...OB,rate:'100',types:[{name:'רגשי',n:'2'}],vacs:[vac('חופשה לדוגמה א',-20,-14,24)]}]};
+
 /* saved calculations, exactly as the screens save them. The budget one fits the sample files of that screen. */
 const CALCS=[
   {topic:'budget',label:'תקציב כולל לחודש '+my(0),value:'₪88,382',detail:'לפני ₪88,382',inst:CA,inputs:{_month:my(0),_hours:{},_aff:{},_before:88381.7}},
-  {topic:'salary',label:'שכר ברוטו ₪11,800.00',value:'₪9,178.88 נטו',detail:'עלות ₪15,042.98',inst:CA,inputs:{sc:'100',gr:'11800',cj:'teach',cs:'reg','e-tax':'4','e-ni':'3.1093','e-health':'3.9036','e-pen':'7','e-edu':'4.2','r-ni':'5.5829','r-pen':'7.5','r-sev':'6','r-edu':'8.4'}},
+  {topic:'salary',label:'שכר ברוטו ₪11,800.00',value:'₪9,178.88 נטו',detail:'עלות ₪15,317.92',inst:CA,inputs:{sc:'100',gr:'11800',cj:'teach',cp:'7',cs:'reg','e-tax':'4','e-ni':'3.1093','e-health':'3.9036','e-pen':'7','e-edu':'4.2','r-ni':'5.5829','r-pen':'7.5','r-sev':'8.33','r-edu':'8.4'}},
   {topic:'loan',label:'הלוואה ₪120,000 · 5.4% · 36 ח׳',value:'₪3,618.10 לחודש',detail:'סך ריבית ₪10,252',inst:CA,inputs:{lp:'120000',lr:'5.4',ln:'36'}},
   {topic:'vat',label:'הוספת מע״מ ל-₪4,200.00',value:'₪4,956.00',detail:'מע״מ ₪756.00',inputs:{va:'4200',vr:'18',_mode:'add'}}];
 
@@ -178,7 +187,7 @@ const trial=[['מיון','שם מיון','חשבון','שם חשבון','חוב�
 const ofek=[['שם משפחה','שם פרטי','ותק לחישוב פרופיל','דרגה ברפורמה','דרגת השכלה','היקף משרה במוסד','היקף משרה ארצי','היקף משרה מקסימלי'],...[[3,2,'BA',1],[8,3,'BA',.9],[12,4,'MA',1],[19,5,'MA',.75],[26,6,'BA',1],[5,2,'BA',.6]].map(([s,g,e,h],i)=>['דוגמה '+(i+1),FIRST[i+1],String(s),String(g),e,String(h),String(h),'1.17'])];
 
 return {until:Y+1+'-08-31',profile:{full_name:'משתמש לדוגמה',org_name:'עמותה לדוגמה',max_institutions:3,institutions:[{code:CA,name:A,amuta:AM,amuta_name:'עמותה לדוגמה'},{code:CB,name:B,amuta:AM,amuta_name:'עמותה לדוגמה'}]},
-  items,notes:{parents,timetable,absence,orgbudget,cash,banktrial,scenarios,monthly,fundtrack},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
+  items,notes:{parents,timetable,absence,orgbudget,cash,banktrial,scenarios,monthly,fundtrack,ministryuse,'vacation-bodies':vacations},req,log:[{at:at(1),source:'user',action:'שמירת חישוב',detail:'תקציב חודשי ומיתר'},{at:at(4),source:'user',action:'הוספת מסמך',detail:'מסמכים, רישוי ומוכנות'}],
   /* reports that were already kept in the browser, by month: the last one is seen in the closing of the month */
   kept:[-2,-1].map(m=>({month:ym(m),type:'mitar',name:'mitar '+ym(m)+'.csv',rows:[mitar[0],...mitar.filter(r=>r[1]===my(m))]})),
   files:{budget:[{at:'#bs',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}SACAL.csv`,rows:sacal},{at:'#bm',name:`${CA}_${ym(0).slice(5)}_${ym(0).slice(0,4)}MUCARIM.csv`,rows:mucarim},{at:'#mf',name:'mitar.csv',rows:mitar}],

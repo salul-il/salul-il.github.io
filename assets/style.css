@@ -25,6 +25,7 @@
   --acc-soft:light-dark(#eaeff5,#1d2d45);
   --warn-soft:light-dark(#FFFBEB,#2b2410);
   --warn:light-dark(#8a5a00,#f5c451);
+  --dot:light-dark(#3b78c4,#ffffff); /* the point in the mark of the home screen */
   --danger:light-dark(#BE123C,#ff9a8f);
   --danger-bg:#BE123C;
   --ok:light-dark(#0f6b3f,#5fd39a);
@@ -42,7 +43,7 @@
 /* browsers without light-dark() (before Safari 17.5, Chrome 123, Firefox 120): the light colours only */
 @supports not (color:light-dark(#000,#fff)){
   :root{color-scheme:light;--bg:#F4F6F9;--surface:#ffffff;--sunk:#F8FAFC;--ink:#0F172A;--ink2:#334155;--mut:#475569;--line:#E2E8F0;--line2:#aebccb;--field:#7e8da2;
-    --frame:#0F2540;--frame2:#1c3657;--frame3:#24374f;--acc:#0F2540;--acc-soft:#eaeff5;--warn-soft:#FFFBEB;--warn:#8a5a00;--danger:#BE123C;--ok:#0f6b3f}
+    --frame:#0F2540;--frame2:#1c3657;--frame3:#24374f;--acc:#0F2540;--dot:#3b78c4;--acc-soft:#eaeff5;--warn-soft:#FFFBEB;--warn:#8a5a00;--danger:#BE123C;--ok:#0f6b3f}
 }
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -91,6 +92,10 @@ nav a.field{font-size:16px;font-weight:500;min-height:44px}
 nav a.field svg{flex:none;color:var(--acc)}
 nav a.open{font-weight:700;color:var(--ink)}
 nav .sub{padding-inline-start:43px}
+nav .sub.tp{padding-inline-start:24px;gap:10px}
+nav .tp svg{flex:none;width:18px;height:18px;color:var(--mut)}
+nav .tp[aria-current] svg{color:var(--acc)}
+:is(.drawer h3,.catlink) svg{color:var(--acc);vertical-align:-3px;margin-inline-end:8px}
 nav a[aria-current]{background:var(--acc-soft);color:var(--acc);font-weight:700;border-inline-start-color:var(--acc)}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 /* hidden screens that need attention, and the screen that arranges the menu */
@@ -113,6 +118,11 @@ nav .pic svg{color:var(--acc)}
 #navOut{display:flex;gap:10px;width:calc(100% - 16px);min-height:44px;margin:16px 8px 4px}
 @media screen and (forced-colors:active){nav .pic:not([aria-current]) svg{color:LinkText}nav .pic[aria-current] svg{color:HighlightText}}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
+/* the mark of the home screen, in the menu and beside its title */
+.hub{flex:none;fill:currentColor}
+.hub circle{fill:var(--dot)}
+h1.home{display:flex;align-items:center;gap:11px}
+h1.home .hub{color:var(--acc)}
 .lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px;overflow-wrap:anywhere}
 
 /* ---------- sheets, forms ---------- */
@@ -260,6 +270,14 @@ tfoot td{font-weight:600;background:var(--sunk);border-top:2px solid var(--line2
 @media screen and (max-width:900px){.scroll table:has(thead th:last-child>.vh) :is(th,td):last-child:not([colspan]){box-shadow:inset -1px 0 var(--line2);padding-inline:8px}
   td>.btn+.btn{margin-top:6px}}
 td input{min-height:34px;padding:4px 8px;width:6.5em}
+/* a table that is a little too wide for a laptop: headings on two lines and narrower cells, so that no column hides at the side */
+@media screen and (min-width:901px) and (max-width:1500px){
+  table.tight{font-size:14px}.tight :is(th,td){padding-inline:5px}.tight th{font-size:13px;white-space:normal;vertical-align:bottom}
+  table.tight td :is(input,select){font-size:14px;padding-inline:5px}table.tight td select{padding-left:20px;background-position:left 5px center}
+  table.tight td input[type=date]{width:8.6em}
+  .rt.stt.tight :is(th,td){padding-inline:4px}.rt.stt.tight td input[inputmode]{width:3.6em!important}.rt.stt.tight td input:not([inputmode]){width:7em!important}
+  .rt.stt.tight td select{max-width:8.4em}.rt.stt.tight td .btn{padding-inline:9px}
+}
 td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--acc)}
 .hist{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 .hist li{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
@@ -387,23 +405,36 @@ table.rt td input{width:8.5em}
 
 .vlist{margin:0;padding-inline-start:20px;line-height:1.8}
 .wins{margin-bottom:26px}
-.wswipe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.ttabs{display:none}
-/* three lists in one sheet, with tabs (tasks.js) */
-@media not all and (min-width:1160px){
-  .wins{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:clip}
-  .ttabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
-  .ttabs button{border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:transparent;min-height:48px;padding:6px 4px;cursor:pointer;font-size:15px;line-height:1.25;color:var(--mut)}
-  .ttabs button:hover{color:var(--ink)}
-  .ttabs button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
-  .ttabs button:focus-visible{outline:2px solid var(--acc);outline-offset:-4px}
-  .ttabs .n{display:inline-block;min-width:1.7em;padding:0 5px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2)}
-  .wswipe{position:relative;display:flex;gap:0;align-items:flex-start;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
-  .wswipe::-webkit-scrollbar{display:none}
-  .wswipe .win{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;background:none;border:0;border-radius:0;box-shadow:none;padding:16px}
-  .wswipe .win:not(.on){height:0;padding-block:16px 0}
-  .win h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap} /* the tab already says it */
-}
+/* the lists of the first screen: one box with tabs (tasks.js), that the user may add to and arrange (hometabs.js) */
+.wins{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:clip}
+.tabrow{display:flex;border-bottom:1px solid var(--line)}
+.ttabs{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ttabs.many{display:flex;position:relative;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.ttabs.many::-webkit-scrollbar{display:none}
+.ttabs.many button{flex:1 0 auto;padding-inline:14px;white-space:nowrap}
+.ttabs button{border:0;border-bottom:3px solid transparent;background:transparent;min-height:48px;padding:6px 4px;cursor:pointer;font-size:15px;line-height:1.25;color:var(--mut)}
+.ttabs button:hover{color:var(--ink)}
+.ttabs button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
+:is(.ttabs button,.tedit):focus-visible{outline:2px solid var(--acc);outline-offset:-4px}
+.ttabs .n{display:inline-block;min-width:1.7em;padding:0 5px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2)}
+.ttabs .n[hidden]{display:none}
+.tedit{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;min-width:48px;min-height:48px;padding:0 14px;border:0;border-inline-start:1px solid var(--line);background:transparent;color:var(--acc);font-size:14.5px;cursor:pointer}
+.tedit:hover,.tedit[aria-expanded=true]{background:var(--acc-soft)}
+@media(max-width:700px){.tedit{padding:0}.tedit span{display:none}.ttabs:not(.many){grid-template-columns:repeat(3,auto)}.ttabs:not(.many) button{font-size:14px;padding-inline:2px}.ttabs:not(.many) .n{font-size:12px;min-width:1.6em;padding:0 3px}.ttabs.many button{padding-inline:11px}}
+#tabsBox{padding:14px 16px 16px;border-bottom:1px solid var(--line);background:var(--sunk)}
+#tabsBox h3{margin:0}#tabsBox h3.next{margin-top:16px}
+.tabl li{background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);margin-top:6px;padding:6px 10px;gap:8px;flex-wrap:nowrap}
+.tabl .t{flex:1;min-width:0;line-height:1.35}.tabl small{display:block;color:var(--mut)}
+.tabl .grip{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-inline-start:-8px;color:var(--mut);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tabl li.held{border-color:var(--acc);box-shadow:var(--shadow);background:var(--acc-soft)}.tabl li.held .grip{cursor:grabbing}
+.tabl .btn{min-height:44px;flex:none}.tabl .off{min-width:44px;padding:4px 10px;font-size:19px}
+.tabl .mv{margin:0}
+.wswipe{position:relative;display:flex;align-items:flex-start;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.wswipe::-webkit-scrollbar{display:none}
+.wswipe .win{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;background:none;border:0;border-radius:0;box-shadow:none;padding:16px}
+.wswipe .win:not(.on){height:0;padding-block:16px 0}
+.win h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap} /* the tab already says it */
+.win .attn{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0}
 .win h2 small{font-weight:400;margin-inline-start:6px}
 .tlist{list-style:none;margin:0 0 10px;padding:0}
 .tlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -785,7 +816,8 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   nav a[aria-current] svg{color:HighlightText}
   :is(nav a.field,.logo) svg{color:LinkText}
   nav a.field[aria-current] svg{color:HighlightText}
-  .logo svg rect{fill:currentColor}
+  .logo svg rect,.hub circle{fill:currentColor}
+  h1.home .hub{color:CanvasText}
   :is(.tabs,.ttabs) button:not([aria-selected=true]){border-bottom-color:Canvas}
   :is(.tabs,.ttabs) button[aria-selected=true]{border-bottom:4px solid Highlight}
   .res,.toast,.capwarn{border:2px solid CanvasText}

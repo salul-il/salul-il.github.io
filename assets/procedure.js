@@ -6,12 +6,13 @@
          scope: only for whom, note, go: a screen, src:[{t,u}]}]}],
        cases:{ask, note, list:[{id, t, when:[lines], how, docs:[{t, more, src}], note}]}}
    flow.each: a procedure of one event (a new employee, an accident) and not of the year. What is marked in it stays only until the page is closed.
+   With several institutions there is also a table of all of them: how far each one is, or one step in all of them, to mark it there.
    What is kept, in this browser only (LocalFiles note 'procedure'): which steps of which institution were done, and when. There is
    no place here for a name, a number of pupils, a diagnosis or free text, and the case that was opened is not kept. */
 (function(){
 "use strict";
 const NOTE='procedure',ID=/^[a-z0-9][a-z0-9-]{0,39}$/,WEEK=7,SOON=30;
-let D=null,E={by:{}},unsure=false,gen=0,at='',kase='';
+let D=null,E={by:{}},unsure=false,gen=0,at='',kase='',pick='';
 const list=v=>Array.isArray(v)?v.filter(x=>x!=null):[],isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v),objs=v=>list(v).filter(isObj);
 const isDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 const days=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
@@ -36,12 +37,12 @@ async function page(m,t,H){
   if(g!==gen||!m.isConnected)return;
   if(uid&&!L.later)throw new Error('LocalFiles is of an older release');
   if(!all.length){m.innerHTML='<h1>תהליך מודרך</h1><div class="empty"><p>עוד אין כאן תהליכים. כשתהליך יפורסם, הוא יופיע כאן ובמרכז המידע.</p><a class="btn g" href="#info">למרכז המידע</a></div>';return}
-  const want=MosditInfo.flowAt||at,x=all.find(i=>i.key===want)||all[0];MosditInfo.flowAt='';if(x.key!==at){at=x.key;kase=''}
-  const d=x.data,f=d.flow,once=f.each===true,P=once?E:D,one=Sc.insts().length===1?Sc.insts()[0]:null,tag=one&&!Sc.bodyOf(Sc.mark())?{inst:one.code,...(one.amuta?{amuta:one.amuta}:{})}:Sc.mark(),body=Sc.bodyOf(tag),key=[body,x.key,f.year].join('|'),cases=isObj(f.cases)?f.cases:{},K=objs(cases.list).filter(c=>ID.test(c.id||''));
-  const now=MosditCohort.schoolYear(new Date()),year=MosditCohort.HEB[f.year]||'',marks=()=>Object.assign(Object.create(null),P.by[key]);
+  const want=MosditInfo.flowAt||at,x=all.find(i=>i.key===want)||all[0];MosditInfo.flowAt='';if(x.key!==at){at=x.key;kase='';pick=''}
+  const d=x.data,f=d.flow,once=f.each===true,P=once?E:D,one=Sc.insts().length===1?Sc.insts()[0]:null,tag=one&&!Sc.bodyOf(Sc.mark())?{inst:one.code,...(one.amuta?{amuta:one.amuta}:{})}:Sc.mark(),body=Sc.bodyOf(tag),keyOf=b=>[b,x.key,f.year].join('|'),key=keyOf(body),cases=isObj(f.cases)?f.cases:{},K=objs(cases.list).filter(c=>ID.test(c.id||''));
+  const now=MosditCohort.schoolYear(new Date()),year=MosditCohort.HEB[f.year]||'',marks=(k=key)=>Object.assign(Object.create(null),P.by[k]);
   const src=s=>MosditInfo.links({src:s});
   const store=()=>{if(uid&&!once)L.later(uid,NOTE,P,()=>D===P,toast)};
-  const set=(id,v)=>{const o={...marks()};if(v)o[id]=v;else delete o[id];if(Object.keys(o).length)P.by[key]=o;else delete P.by[key];store()};
+  const set=(id,v,k=key)=>{const o={...marks(k)};if(v)o[id]=v;else delete o[id];if(Object.keys(o).length)P.by[k]=o;else delete P.by[k];store()};
   const taskOf=(s,due)=>due.task||`p-${x.key.replace(/^info:/,'').slice(0,30)}-${s.id}-${due.at}${body?'-'+body.slice(2):''}`;
   const step=s=>{const v=marks()[s.id],due=dueOf(s),off=v==='-',t=esc(s.t),[cls,txt]=due&&!v?left(due.at,today):['',''],has=due&&MosditApp.tasks().some(k=>k.key===taskOf(s,due)),go=s.go&&MosditApp.canOpen(s.go);
     return `<li class="urow" data-step="${esc(s.id)}"><div class="uinfo">${off?`<b>${t}</b>`:`<label class="check"><input type="checkbox" data-pd="${esc(s.id)}" ${v?'checked':''}><span><b>${t}</b></span></label>`}
@@ -52,12 +53,23 @@ async function page(m,t,H){
   const kaseHtml=()=>{const c=K.find(k=>k.id===kase);if(!c)return '<p class="note">בחרו מקרה, ויוצגו המסמכים שלו.</p>';
     return `${list(c.when).length?`<h3>למי זה מתאים</h3><ul class="vlist">${list(c.when).map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:''}${c.how?`<h3>איך מתקיים הדיון</h3><p>${esc(c.how)}</p>`:''}
       ${objs(c.docs).length?`<h3>מה מצרפים</h3><ul class="vlist">${objs(c.docs).map(i=>`<li><b>${esc(i.t)}</b>${i.more?': '+esc(i.more):''}${list(i.src).length?'. '+src(i.src):''}</li>`).join('')}</ul>`:''}${c.note?`<p class="unote">${esc(c.note)}</p>`:''}`};
+  /* all the institutions of the chosen body. An institution that was chosen at the top has its own list, and no table */
+  const group=once||/^i:/.test(body)?[]:Sc.insts().filter(i=>!body||i.amuta===body.slice(2)),many=group.length>1,nameOf=i=>i.name?`${i.name} (${i.code})`:Sc.label({inst:i.code});
+  const rowOf=i=>{const M=marks(keyOf('i:'+i.code)),n=esc(nameOf(i)),open=`<td><button class="btn g" type="button" data-po="${esc(i.code)}" aria-label="פתיחה: הרשימה של ${n}">פתיחה</button></td></tr>`,s=pick&&stepsOf(f).find(t=>t.id===pick);
+    if(s){const v=M[s.id],due=dueOf(s),[cls,txt]=due&&!v?left(due.at,today):['',''];
+      return `<tr data-pi="${esc(i.code)}"><td>${v==='-'?n:`<label class="check"><input type="checkbox" data-pa="${esc(i.code)}" ${v?'checked':''}><span>${n}</span></label>`}</td><td>${v==='-'?'<span class="pill">לא נוגע לנו</span>':v?`<span class="pill on">סומן ב-${show(v)}</span>`:due?`<span class="pill ${cls}">${txt}</span>`:'<span class="pill">פתוח</span>'}</td>${open}`}
+    const c=count(f,M,today);
+    return `<tr data-pi="${esc(i.code)}"><td>${n}</td><td>${c.done} מתוך ${c.all}</td><td>${c.late?`<span class="pill st-blocked">${c.late===1?'צעד אחד':c.late+' צעדים'}</span>`:'—'}</td><td>${c.next?`${show(c.next.due)}, ${esc(c.next.s.t)}`:'—'}</td>${open}`};
+  const allLine=()=>{const s=pick&&stepsOf(f).find(t=>t.id===pick);if(!s)return '';const V=group.map(i=>marks(keyOf('i:'+i.code))[s.id]),need=V.filter(v=>v!=='-').length,no=V.filter(v=>!v).length,due=dueOf(s);
+    return `${no?no===1?'נשאר מוסד אחד':`נשארו ${no} מוסדות`:need?'כל המוסדות סומנו':'הצעד לא נוגע לאף מוסד'}${no?` מתוך ${need}`:''}.${due?` המועד: ${show(due.at)}.`:''}`};
+  const allHtml=()=>`<p class="note" id="pr-al" role="status">${allLine()}</p><div class="scroll"><table><thead><tr><th>מוסד</th>${pick?'<th>מצב</th>':'<th>בוצעו</th><th>המועד עבר</th><th>המועד הבא</th>'}<th><span class="vh">פעולות</span></th></tr></thead><tbody>${group.map(rowOf).join('')}</tbody></table></div>`;
   m.innerHTML=`<h1>${esc(d.title)}</h1><p class="lead">${esc(d.text)}</p>
     ${all.length>1?`<label class="f">תהליך<select id="pr-i">${all.map(i=>`<option value="${esc(i.key)}" ${i===x?'selected':''}>${esc(i.data.title)}</option>`).join('')}</select></label>`:''}
     ${+f.year!==now?`<p class="warnline" role="status">התהליך נכתב לשנת ${esc(year||'אחרת')}. המועדים והדרישות של השנה הזו עוד לא נבדקו.</p>`:''}
     <p>${MosditInfo.badge(x)}</p>
     ${once?`<p class="note">הרשימה היא למקרה אחד, ולא נשמרת: הסימון נשאר עד שסוגרים את הדף. לא רושמים כאן שמות או פרטים של אנשים.</p><div class="row"><button class="btn g" type="button" id="pr-n">להתחיל רשימה חדשה</button></div>`:`<p class="note">הסימון כאן הוא של ${esc(body?Sc.label(tag):'כל הגופים יחד')}${year?', לשנת '+esc(year):''}. ${Sc.insts().length>1?'לכל מוסד רשימה משלו, לפי הבחירה בראש המסך. ':''}${uid?'הוא נשמר רק בדפדפן הזה. לא רושמים כאן שמות או פרטים של תלמידים.':L.off()}</p>`}
     <div id="pr-s" class="sec" role="status">${sum()}</div>
+    ${many?`<section class="panel sec" id="pr-all"><h2>כל המוסדות</h2><label class="f">מה להציג<select id="pr-w"><option value="">סיכום לכל מוסד</option>${stepsOf(f).map(s=>`<option value="${esc(s.id)}" ${s.id===pick?'selected':''}>${esc(s.t)}</option>`).join('')}</select></label><div id="pr-at">${allHtml()}</div></section>`:''}
     ${objs(f.stages).map((s,i)=>`<section class="sec"><h2>${i+1}. ${esc(s.t)}</h2><ul class="ulist">${objs(s.steps).filter(t=>ID.test(t.id||'')).map(step).join('')}</ul></section>`).join('')}
     ${K.length?`<section class="panel sec"><h2>${esc(cases.ask)}</h2>${cases.note?`<p class="note">${esc(cases.note)}</p>`:''}<div class="seg btabs" role="group" aria-label="${esc(cases.ask)}">${K.map(c=>`<button type="button" data-pc="${esc(c.id)}" aria-pressed="${c.id===kase}">${esc(c.t)}</button>`).join('')}</div><div id="pr-k" role="status">${kaseHtml()}</div></section>`:''}
     <div class="sec">${MosditInfo.links(d)}${isDay(d.checked)?`<p class="note">המקורות נבדקו לאחרונה: ${show(d.checked)}. לפני הגשה כדאי לפתוח את המקור.</p>`:''}</div>`;
@@ -71,9 +83,13 @@ async function page(m,t,H){
       const ok=await MosditApp.putTask({kind:'task',key:taskOf(s,due),name:(s.t+(own&&body?', '+Sc.label(tag):'')).slice(0,200),src:'ext',done:false,due:due.at,...(own?tag:{}),ts:Date.now()});
       if(ok)toast('נוסף למשימות שלך');if(m.isConnected)again(s.id,'[data-pd]')})}
   wire(m);
+  const wireAll=el=>{el.querySelectorAll('[data-pa]').forEach(c=>c.onchange=()=>{const i=group.find(g=>g.code===c.dataset.pa);set(pick,c.checked?today:'',keyOf('i:'+i.code));
+      const o=m.querySelector(`[data-pi="${CSS.escape(i.code)}"]`);o.outerHTML=rowOf(i);const n=m.querySelector(`[data-pi="${CSS.escape(i.code)}"]`);wireAll(n);m.querySelector('#pr-al').textContent=allLine();n.querySelector('input').focus({preventScroll:true})});
+    el.querySelectorAll('[data-po]').forEach(b=>b.onclick=()=>Sc.choose('i:'+b.dataset.po))};
+  if(many){wireAll(m.querySelector('#pr-all'));m.querySelector('#pr-w').onchange=e=>{pick=e.target.value;const o=m.querySelector('#pr-at');o.innerHTML=allHtml();wireAll(o)}}
   m.querySelectorAll('[data-pc]').forEach(b=>b.onclick=()=>{kase=b.dataset.pc;m.querySelectorAll('[data-pc]').forEach(o=>o.setAttribute('aria-pressed',o===b));m.querySelector('#pr-k').innerHTML=kaseHtml()});
   const n=m.querySelector('#pr-n');if(n)n.onclick=()=>{delete P.by[key];page(m,t,H).then(()=>{const b=m.querySelector('#pr-n');if(b)b.focus()})};
-  const s=m.querySelector('#pr-i');if(s)s.onchange=()=>{at=s.value;kase='';page(m,t,H).then(()=>{const n=m.querySelector('#pr-i');if(n)n.focus()})}}
+  const s=m.querySelector('#pr-i');if(s)s.onchange=()=>{at=s.value;kase='';pick='';page(m,t,H).then(()=>{const n=m.querySelector('#pr-i');if(n)n.focus()})}}
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.procedure=page;
-window.MosditProcedure=Object.freeze({clean,count,reset(){gen++;D=null;E={by:{}};unsure=false;at='';kase=''}});
+window.MosditProcedure=Object.freeze({clean,count,reset(){gen++;D=null;E={by:{}};unsure=false;at='';kase='';pick=''}});
 })();

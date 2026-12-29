@@ -166,7 +166,7 @@ function fundsReport(sheets,name){
   L.forEach(x=>{if(!x.year)x.year=ys.length===1?ys[0]:0;['A','B','C','D'].forEach(k=>{x['v'+k]=isNum(x[k])?num(x[k]):0});x.g=isNum(x.gross)?num(x.gross):0;
     x.rA=x.vA?r2(x.vB/x.vA*100):null;x.rC=x.vC?r2(x.vD/x.vC*100):null});
   if(T.comma)out.push(point(T.comma));
-  const C=window.MosditContrib,law=C.rates('admin'),low=law.rpen+law.sev,study=C.STUDY.reg.redu;
+  const C=window.MosditContrib,law=C.PENSION.order,low=law.rpen+law.law,study=C.STUDY.reg.redu;
   const pct=v=>{const n=num(v);return isNum(v)?(Math.abs(n)<=1&&!String(v).includes('%')?n*100:n):null};
   const flag=(f,t,w)=>{const b=L.filter(f);if(b.length){out.push((w?warn:bad)(cnt('שורות '+t,b.length)));b.forEach(x=>hot.push([x,t]))}};
   if(!L.every(x=>x.year))out.push(warn('יש שורות שלא ברור לאיזו שנה הן שייכות.'));

@@ -69,11 +69,13 @@ const CALCS = {
   tln: async p => { for (let d = 0; d < 5; d++) await p.fill(`[data-i="0"][data-e="${d}"]`, '15:00'); for (const [k, v] of [['reg', 2], ['p', 20], ['c', 1]]) await p.fill(`[data-i="0"][data-k="${k}"]`, String(v)); await p.click('#tsv'); },
 };
 const values = p => p.evaluate(() => ({ f: Object.fromEntries([...document.querySelectorAll('#main input:not([type=file]),#main select,#main textarea')].map((x, i) => [x.id || Object.entries(x.dataset).join() || i, x.type === 'checkbox' ? x.checked : x.value])), big: [...document.querySelectorAll('#main .res .big')].map(x => x.textContent.trim()) }));
+/* a rule that changed since 1.42: 12 hours that are half a job of 24, and the most in Oz is 131.5% of it and not 125%. The hours that were typed stay */
+const RULE = { staff: { [OLD]: '30 ש״ש', [SITE]: '31.56 ש״ש' } };
 for (const [name, from, to] of [['saved in 1.42, opened here', () => OLD, () => SITE], ['saved here, opened in 1.42', () => SITE, () => OLD]]) for (const id in CALCS) test(`${id}: ${name}, with the same values and the same result`, { skip }, async () => {
   await S.server.root.query('delete from public.items where user_id=$1', [user.id]);
   const a = await enter(from()); await S.show(a, id); await CALCS[id](a); await a.waitForSelector('#main .hist [data-open]'); await S.settle(a); const was = await values(a); await a.context().close();
   const b = await enter(to()); await S.show(b, id); await b.locator('#main .hist [data-open]').first().click(); await S.settle(b); const now = await values(b); await b.context().close(); S.clean();
-  assert.ok(was.big.join('').match(/\d/), 'a result: ' + was.big); assert.equal(now.big[0], was.big[0]); for (const k in was.f) if (k in now.f) assert.equal(now.f[k], was.f[k], k);
+  assert.ok(was.big.join('').match(/\d/), 'a result: ' + was.big); if (RULE[id]) assert.deepEqual([was.big[0], now.big[0]], [RULE[id][from()], RULE[id][to()]]); else assert.equal(now.big[0], was.big[0]); for (const k in was.f) if (k in now.f) assert.equal(now.f[k], was.f[k], k);
   if (process.env.SHOW) console.log(id, name, was.big.join(' | '), Object.keys(was.f).filter(k => !(k in now.f)).join());
 });
 
