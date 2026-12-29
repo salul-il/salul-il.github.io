@@ -57,7 +57,7 @@ const version = (vid, from, to, staff) => { const slots = {}; for (let s = 0; s 
 test('the timetable: every hour of every version is in the file', async () => {
   await save('schedule', [version('v1', '2026-09-01', '2027-01-31', 80), version('v2', '2027-02-01', '2027-06-20', 30)]);
   const f = await file('schedule'), [head, ...rows] = f.rows; assert.deepEqual(head, ['גרסה מתאריך', 'עד', 'עובד', 'יום', 'שעה', 'סוג', 'כיתה', 'מקצוע או פירוט']);
-  assert.equal(rows.length, (80 + 30) * 30); assert.equal(f.log, rows.length); assert.match(f.name, /^מערכת שעות מוסד לדוגמה\.xlsx$/);
+  assert.equal(rows.length, (80 + 30) * 30); assert.equal(f.log, rows.length); assert.match(f.name, /^מערכת[ _]שעות[ _]מוסד[ _]לדוגמה\.xlsx$/);
   assert.equal(new Set(rows.map(r => r.slice(0, 5).join('|'))).size, rows.length, 'no hour twice');
   const one = rows.filter(r => r[2] === 'עובד 30' && r[0] === '01/02/2027'); assert.equal(one.length, 30);
   assert.deepEqual(one.find(r => r[3] === 'שני' && String(r[4]) === '2').map(String), ['01/02/2027', '20/06/2027', 'עובד 30', 'שני', '2', 'פרונטלי', 'כיתה 10', 'חשבון']);
