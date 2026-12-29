@@ -16,9 +16,9 @@ let N=null,uid='',mem={},tab='board',max=140,busy=0,epoch=0,line=Promise.resolve
 const fresh=()=>({cur:'',list:[]}),newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const cur=()=>N.list.find(c=>c.id===N.cur),box=(c,id)=>{const m=mem[c.id]=mem[c.id]||{docs:{},loose:[]};return id?(m.docs[id]=m.docs[id]||[]):m};
 const rec=(c,id)=>c.docs[id]=c.docs[id]||{files:[]};
-const store=()=>{const L=window.LocalFiles,at=epoch;if(!uid||!L||!L.available())return Promise.resolve();const d=JSON.parse(JSON.stringify(N));return line=line.then(()=>at===epoch&&L.setNote(uid,'strength-audit',d)).catch(()=>{})};
+const store=()=>{const L=window.LocalFiles,at=epoch;if(!uid||!L||!L.available())return Promise.resolve(true);const d=JSON.parse(JSON.stringify(N));return line=line.then(()=>at===epoch&&L.setNote(uid,'strength-audit',d)).then(()=>true,()=>{if(at===epoch)MosditAuth.toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')})};
 async function load(){if(N)return;const L=window.LocalFiles,at=epoch;let d=null,u='';
-  try{if(L&&L.available()){u=await window.Backend.uid();d=await L.getNote(u,'strength-audit')}}catch(e){}
+  try{if(L&&L.available()){u=await window.Backend.uid();d=await L.getNote(u,'strength-audit')}}catch(e){u=''} // not read: nothing is written over it
   if(at!==epoch||N)return;uid=u;N=d&&Array.isArray(d.list)?{cur:String(d.cur||''),list:d.list.filter(c=>c&&A.TYPES[c.type]&&A.KINDS[c.kind]&&c.docs)}:fresh();
   if(!cur()&&N.list[0])N.cur=N.list[0].id}
 const reset=()=>{epoch++;N=null;uid='';mem={};tab='board';max=140;busy=0};
@@ -74,6 +74,7 @@ async function audit(m,t,H){
   const opt=(L,v)=>L.map(([k,n])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`).join('');
   const typeOpts=v=>opt(Object.entries(A.TYPES).map(([k,x])=>[k,x.name]),v),kindOpts=v=>opt(Object.entries(A.KINDS),v);
   m.innerHTML=topicHead(t)+`<p class="note">הקבצים נקראים בדפדפן ולא נשלחים לשרת. קובץ עם פרטי עובדים או פרטי בנק נשאר בזיכרון של הדף בלבד, ונעלם כשסוגרים אותו. שאר הקבצים, ומצב המסמכים, נשמרים בדפדפן הזה.</p>
+   ${uid?'':'<p class="unote" role="status"><b>בביקור הזה שום דבר לא נשמר בדפדפן</b>, כי אי אפשר היה לקרוא את מה ששמור בו. מה שנשמר קודם לא נמחק. כדאי לרענן את הדף.</p>'}
    <div id="auc"></div><div id="aub"></div>`;
   const say=x=>{const s=q('#aust');if(s)s.textContent=x};
   const focus=s=>{const e=s&&q(s);if(e)e.focus({preventScroll:true})};
