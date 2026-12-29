@@ -32,10 +32,12 @@ const signed=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e
   return s==='-'?'':s.replace(/^[()]-?([\d.]+)-?[()]$/,'-$1').replace(/^([\d.]+)-$/,'-$1')};
 /* false: a comma that does not stand before thousands, as in 1234,50 or 1,5. Without the comma it would be read as 100 times the amount */
 const thousands=v=>!/\d,(?!\d{3}(?!\d))/.test(String(v??'').replace(/\s/g,''));
-/* What a person typed, as signed() but with a comma that can only be a decimal point read as one: 1234,50 and 7,5 and 1.234,50. For fields,
-   where there is no one to ask. A file is refused instead (point), because there the same comma may stand in every row */
-const typed=v=>{const s=String(v??''),i=s.indexOf(','),a=s.slice(0,i),b=s.slice(i+1),n=a.replace(/[^\d.]/g,'');
-  return signed(i>=0&&i===s.lastIndexOf(',')&&/\d/.test(b)&&!b.includes('.')&&/^(\d*|\d{1,3}(\.\d{3})+)$/.test(n)&&(!thousands(s)||/^0*$/.test(n))?a.replace(/\./g,'')+'.'+b:s)};
+/* true: a number with a comma that does not stand before thousands, as 1234,50 or 6,5 or 0,500 */
+const comma=v=>{const s=String(v??'').replace(/[₪%\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');return s.includes(',')&&!/^[()+\-−–—]*[1-9]\d{0,2}(,\d{3})+(\.\d*)?[()\-−–—]*$/.test(s)};
+/* What a person typed, as signed(). Agorot are typed with a point only (decided 28.12.2026): 1234,50 is not a number here, and validate.js says so
+   next to the field. It is never changed to 1234.50, and never read as 123450 */
+const typed=v=>comma(v)?'NaN':signed(v);
+
 /* true: a whole amount whose agorot come after a comma, as 1234,50 or (1.234,50). A list such as 1,2 is not one */
 const point=v=>!thousands(v)&&/^[()]?-?\d[\d.,]*,\d\d-?[()]?$/.test(signed(String(v??'').replace(/,/g,'~')).replace(/~/g,','));
 /* the one sentence for a file that has such amounts. n: how many */
@@ -208,5 +210,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,cut,fill,whole,may,free,load,clear,adminForm,finder,bare,signed,typed,thousands,point,pointNote,strip,csv,book,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,cut,fill,whole,may,free,load,clear,adminForm,finder,bare,signed,typed,comma,thousands,point,pointNote,strip,csv,book,decode});
 })();
