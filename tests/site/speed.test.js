@@ -63,15 +63,20 @@ test('without the files that load later, the first screens work, and any other s
 });
 
 test('signing out while the files are still loading, and a direct link to a screen that waits for them', async () => {
-  const c = await S.context(), p = await S.signIn(c, user);
+  const c = await S.context(); let p = await S.signIn(c, user);
   await c.route(S.HOME + 'assets/calcs.js**', async r => { await new Promise(ok => setTimeout(ok, 1500)); return r.fallback(); });
   await p.goto(S.HOME + '#loan'); await p.reload();
   await p.waitForFunction(() => /הלוואה/.test((document.querySelector('#main h1') || {}).textContent)); await S.loaded(p);
-  await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('#main [role=status]');
-  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); await S.loaded(p);
+  /* the file waits until the user signed out. In another tab, because after a refresh Safari takes the file from its memory */
+  let free; const held = new Promise(ok => { free = ok; }); await c.route(S.HOME + 'assets/calcs.js**', async r => { await held; return r.fallback(); });
+  await p.close(); p = await c.newPage(); await p.goto(S.HOME + '#loan', { waitUntil: 'commit' }); await p.waitForSelector('#main [role=status]');
+  await p.evaluate(() => document.querySelector('#logout').click()); await p.waitForSelector('#li-email:visible'); free(); await S.loaded(p);
   assert.equal(await p.locator('#main').evaluate(m => m.innerHTML), '');
   await c.close();
 });
+
+/* the site opened again by the same user, after files were blocked. After a refresh Safari takes the files from its memory, so there it is another tab */
+const again = async (c, p) => { if (H.BROWSER !== 'webkit') { await p.reload(); return p; } await p.close(); const n = await c.newPage(); await n.goto(S.HOME); return n; };
 
 /* the server says that an institution shares its data: the screens for it are loaded too */
 const sharing = c => c.route(/rpc\/vault_state/, r => r.fulfill({ headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json',
@@ -98,8 +103,6 @@ test('signing out when one of the shared screens of an institution did not arriv
   await c.close();
 });
 
-/* the site opened again by the same user, after files were blocked. After a refresh Safari takes the files from its memory, so there it is another tab */
-const again = async (c, p) => { if (H.BROWSER !== 'webkit') { await p.reload(); return p; } await p.close(); const n = await c.newPage(); await n.goto(S.HOME); return n; };
 test('the files that load later are asked for only when the first screen is there, and no part of it is missing in silence', async () => {
   const later = new Set(list().filter(x => x.later).map(x => '/' + x.file)), isLater = u => later.has(new URL(u).pathname);
   const c = await S.context(); let p = await S.signIn(c, user);
