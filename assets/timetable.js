@@ -23,29 +23,44 @@ function slotsOf(v){const st=new Set(v.staff.map(x=>x.id)),cl=new Set(v.classes.
 function clashes(v){const by={};slotsOf(v).filter(x=>x.t==='front').forEach(x=>{const k=x.c+'|'+x.d+'|'+x.h;(by[k]=by[k]||[]).push(x)});return Object.values(by).filter(a=>a.length>1)}
 /* the hours of each person. Going over all the hours again for every person froze the screen in a large institution */
 function byStaff(v){const m=new Map();if(v)slotsOf(v).forEach(x=>{const l=m.get(x.s);l?l.push(x):m.set(x.s,[x])});return m}
+const mins=x=>{const [h,m]=String(x||'').split(':').map(Number);return h*60+m},span=(a,b)=>Math.max(0,mins(b)-mins(a))/60||0,TIME=/^([01]\d|2[0-3]):[0-5]\d$/;
+/* Staff who work by the clock and not by lessons (the office, maintenance): p.clock is six days of {a: from, b: until,
+   r: minutes of a break that are not counted}. {days: hours in each day, total, bad: days whose end is not after their start} */
+function clockOf(p){const C=p.clock||[],days=DAYS.map((_,d)=>{const x=C[d];return x&&x.a&&x.b?Math.max(0,span(x.a,x.b)-Math.max(0,+x.r||0)/60):0});
+  return {days,total:days.reduce((s,x)=>s+x,0),bad:DAYS.map((_,d)=>d).filter(d=>C[d]&&(C[d].a||C[d].b)&&!days[d])}}
+const cleanClock=(C,tx)=>DAYS.map((_,d)=>{const x=(Array.isArray(C)?C:[])[d]||{},t=y=>TIME.test(y)?y:'';return {a:t(x.a),b:t(x.b),r:/^\d{1,3}$/.test(x.r)?tx(x.r,3):''}});
+const clockText=(p,d)=>{const x=(p&&p.clock||[])[d];return x&&clockOf(p).days[d]?`${x.a} עד ${x.b}${+x.r?`, הפסקה ${+x.r} דקות`:''}`:''};
 /* own: byStaff(v), when it is asked for many people */
 function planOf(v,p,num,own=byStaff(v)){
   const L=own.get(p.id)||[],n=t=>L.filter(x=>x.t===t).length,subj={};
   L.filter(x=>x.t==='front').forEach(x=>{const k=x.b||'בלי מקצוע';subj[k]=(subj[k]||0)+1});
   const bg=(p.bagrut||[]).map(b=>S.bagrut({...b,total:num(b.total),hours:num(b.hours),pupils:num(b.pupils)})),bh=bg.reduce((s,x)=>s+x.hours,0),bp=bg.reduce((s,x)=>s+x.pct,0);
   const roles=p.roles||[],rp=roles.reduce((s,x)=>s+num(x.pct),0),rh=roles.reduce((s,x)=>s+num(x.hours),0);
-  const j=S.job({table:+p.table,base:num(p.base),front:n('front'),ind:n('ind'),stay:n('stay'),role:n('role'),bagrut:bh,others:num(p.others)});
+  /* only: the whole job is by the clock, so its scope is by those hours. A lesson and an hour are not the same unit, so a job
+     with both has no scope. The maximum scope is a rule of teaching staff, and is not checked here */
+  const clock=clockOf(p),both=clock.total>0&&(L.length>0||bh>0),only=clock.total>0&&!both&&+p.table<0;
+  const j=S.job({table:+p.table,base:num(p.base),front:n('front'),ind:n('ind'),stay:n('stay'),role:only?clock.total:n('role'),bagrut:bh,others:num(p.others)});
+  if(only)Object.assign(j,{total:0,over:0});if(both&&+p.table<0)Object.assign(j,{scope:null,all:null,over:0});
   const warn=[];
+  if(clock.total&&!only)warn.push('יש גם שעות לפי שעון, והן לא נכללות בהיקף המשרה');
+  if(clock.bad.length)warn.push(`שעות לפי שעון לא מלאות או הפוכות: ${clock.bad.map(d=>'יום '+DAYS[d]).join(', ')}`);
   if(j.over)warn.push(j.cap.hours?`מעל ${j.cap.hours} שעות שבועיות. נדרש אישור חריג`:`מעל היקף משרה של ${Math.round(j.cap.scope*1000)/10}%. נדרש אישור חריג`);
   warn.push(...S.roleLimit(roles));
   if(roles.length&&j.scope!=null&&j.scope<1/3)warn.push('גמול תפקיד מותנה בשליש משרה לפחות');
   if(rh!==n('role'))warn.push(`שעות תפקיד: הוגדרו ${rh}, שובצו ${n('role')}`);
   if(j.need&&n('ind')!==j.need.ind)warn.push(`פרטני: שובצו ${n('ind')}, לפי הטבלה ${j.need.ind}`);
   if(j.need&&n('stay')!==j.need.stay)warn.push(`שהייה: שובצו ${n('stay')}, לפי הטבלה ${j.need.stay}`);
-  return {...j,front:n('front'),ind:n('ind'),stay:n('stay'),role:n('role'),subj,bh,bp,rp,rh,pct:rp+bp,warn}}
+  return {...j,front:n('front'),ind:n('ind'),stay:n('stay'),role:n('role'),subj,bh,bp,rp,rh,pct:rp+bp,clock,only,warn}}
 const slotText=(v,x)=>x.t==='front'?[(v.classes.find(c=>c.id===x.c)||{}).name,x.b].filter(Boolean).join(', '):TN[x.t]+(x.b?', '+x.b:'');
 /* What changed for one person between two versions: [{d,h,was,now}] */
 function changes(a,b,id,was=byStaff(a),now=byStaff(b)){const m=(v,own)=>Object.fromEntries((own.get(id)||[]).map(x=>[x.d+'|'+x.h,slotText(v,x)])),A=m(a,was),B=m(b,now);
   return [...new Set([...Object.keys(A),...Object.keys(B)])].filter(k=>A[k]!==B[k]).map(k=>{const [d,h]=k.split('|').map(Number);return {d,h,was:A[k]||'',now:B[k]||''}}).sort((x,y)=>x.d-y.d||x.h-y.h)}
 function message(a,b,p,was,now){
-  const ch=changes(a,b,p.id,was,now),old=a&&a.staff.some(x=>x.id===p.id);if(!ch.length)return '';
-  return [`שלום ${p.name},`,old?`החל מ-${show(b.from)} יש שינוי במערכת השעות שלך:`:`זו מערכת השעות שלך, החל מ-${show(b.from)}:`,
-    ...ch.map(c=>`יום ${DAYS[c.d]}, שעה ${c.h}: `+(!old?c.now:c.was&&c.now?`${c.now} (במקום ${c.was})`:c.now?`נוסף ${c.now}`:`בוטל ${c.was}`))].join('\n')}
+  const ch=changes(a,b,p.id,was,now),old=a&&a.staff.find(x=>x.id===p.id),ck=DAYS.map((_,d)=>({d,was:clockText(old,d),now:clockText(p,d)})).filter(c=>c.was!==c.now);if(!ch.length&&!ck.length)return '';
+  const to=c=>!old?c.now:c.was&&c.now?`${c.now} (במקום ${c.was})`:c.now?`נוסף ${c.now}`:`בוטל ${c.was}`,h=x=>Math.round(clockOf(x).total*100)/100;
+  return [`שלום ${p.name},`,old?`החל מ-${show(b.from)} יש שינוי ב${ch.length?'מערכת השעות':'שעות העבודה'} שלך:`:`${ch.length?'זו מערכת השעות':'אלה שעות העבודה'} שלך, החל מ-${show(b.from)}:`,
+    ...ch.map(c=>`יום ${DAYS[c.d]}, שעה ${c.h}: `+to(c)),...(ch.length&&ck.length?['שעות העבודה לפי שעון:']:[]),...ck.map(c=>`יום ${DAYS[c.d]}: `+to(c)),
+    ...(ck.length?[`סך הכול בשבוע: ${h(p)} שעות${old&&h(old)!==h(p)?` (במקום ${h(old)})`:''}`]:[])].join('\n')}
 /* A new member of staff in a version. card: the id of the card in the list of staff (people.js), when it is known.
    Every way of adding someone goes through here */
 const addStaff=(v,name,x={})=>{const p={id:uid(),...(CARD.test(x.card)?{card:x.card}:{}),name:String(name).slice(0,80),table:String(x.table??-1),base:'',others:'',roles:[],bagrut:[]};v.staff.push(p);return p};
@@ -55,7 +70,6 @@ const addStaff=(v,name,x={})=>{const p={id:uid(),...(CARD.test(x.card)?{card:x.c
    The regular aide takes every morning but one. The second aide takes the other afternoons and that morning, and a third
    one takes the afternoon of that day. There is no afternoon on Friday. d: 0 is Sunday, 5 is Friday */
 const GAN={t1:'08:00',t2:'13:30',tf:'12:00',edu:'3',a1:'07:30',a2:'13:30',a3:'16:00',af:'12:00'};
-const mins=x=>{const [h,m]=String(x||'').split(':').map(Number);return h*60+m},span=(a,b)=>Math.max(0,mins(b)-mins(a))/60||0;
 function ganWeek(g){const w=g.w,teach={day:span(w.t1,w.t2),fri:span(w.t1,w.tf),edu:Math.max(0,+w.edu||0)},aide={am:span(w.a1,w.a2),pm:span(w.a2,w.a3),fri:span(w.a1,w.af)};
   teach.total=5*teach.day+teach.fri+teach.edu;aide.total=5*(aide.am+aide.pm)+aide.fri;
   const rows=g.gans.map(x=>{const days=DAYS.map((_,d)=>({am:d===x.off?'second':'main',pm:d===5?'':d===x.off?'extra':'second'})),h={main:0,second:0,extra:0};
@@ -72,7 +86,7 @@ function clean(d){
   const vs=d.versions.map(v=>{if(!id(v.id)||!Array.isArray(v.hours)||!Array.isArray(v.classes)||!Array.isArray(v.staff))return null;
     const o={id:v.id,from:day(v.from),to:day(v.to),hours:DAYS.map((_,i)=>Math.min(14,Math.max(0,Math.round(+v.hours[i]||0)))),
       classes:v.classes.filter(c=>id(c.id)).map(c=>({id:c.id,name:tx(c.name)})),
-      staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,...(typeof p.card==='string'&&CARD.test(p.card)?{card:p.card}:{}),name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),
+      staff:v.staff.filter(p=>id(p.id)).map(p=>({id:p.id,...(typeof p.card==='string'&&CARD.test(p.card)?{card:p.card}:{}),name:tx(p.name),table:String(Number.isInteger(+p.table)?+p.table:-1),base:tx(p.base,8),others:tx(p.others,8),...(Array.isArray(p.clock)?{clock:cleanClock(p.clock,tx)}:{}),
         roles:(p.roles||[]).map(r=>({id:tx(r.id,12),name:tx(r.name),pct:tx(r.pct,8),hours:tx(r.hours,8)})),bagrut:(p.bagrut||[]).map(b=>({subj:tx(b.subj),total:tx(b.total,8),taught:tx(b.taught,8),pupils:tx(b.pupils,8),share:tx(b.share,8),hours:tx(b.hours,8)}))})),
       ...MosditScope.kept(v),...(v.draft===true?{draft:true}:{}),...(v.pub===true?{pub:true}:{}),...(day(v.lock)?{lock:v.lock}:{}),...(v.gan?{gan:cleanGan(v.gan,id,tx)}:{}),slots:{},acts:(v.acts||[]).map(a=>({name:tx(a.name),date:day(a.date),hours:tx(a.hours,8),who:id(a.who)||''}))};
     for(const [k,s] of Object.entries(v.slots||{}))if(/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)&&s&&TN[s.t])o.slots[k]={t:s.t,c:id(s.c)||'',b:tx(s.b)};
@@ -101,6 +115,11 @@ function dropDraft(D,y){const l=D.versions.filter(v=>!(v.draft&&yearNum(v)===y))
 /* rows are hours and columns are days; cell(day, hour) gives the inside. hours: how many in each day */
 function gridOf(hours,cell){const mx=Math.max(1,...hours),ds=DAYS.map((n,i)=>[n,i]).filter(x=>hours[x[1]]>0);
   return `<div class="scroll"><table class="ttg"><thead><tr><th>שעה</th>${ds.map(x=>`<th>${x[0]}</th>`).join('')}</tr></thead><tbody>${Array.from({length:mx},(_,i)=>i+1).map(h=>`<tr><th>${h}</th>${ds.map(([,d])=>h<=hours[d]?`<td>${cell(d,h)}</td>`:'<td class="off"></td>').join('')}</tr>`).join('')}</tbody></table></div>`}
+
+/* The week of staff who work by the clock: a row for each person, or for one person a row for each day */
+function clockWeek(L,esc,f,names){const C=L.map(p=>[p,clockOf(p)]),ds=DAYS.map((_,d)=>d).filter(d=>C.some(x=>x[1].days[d])),br=x=>+x.r?`<br><small>הפסקה ${+x.r} דק׳</small>`:'',at=x=>`<span dir="ltr">${x.a}-${x.b}</span>${br(x)}`;
+  if(!names){const [p,c]=C[0];return `<div class="scroll"><table><thead><tr><th>יום</th><th>שעות העבודה</th><th class="n">סך שעות</th></tr></thead><tbody>${ds.map(d=>`<tr><td>${DAYS[d]}</td><td>${at(p.clock[d])}</td><td class="n">${f(c.days[d])}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ בשבוע</td><td class="n">${f(c.total)}</td></tr></tfoot></table></div>`}
+  return `<div class="scroll"><table class="ttg"><thead><tr><th>עובד</th>${ds.map(d=>`<th>${DAYS[d]}</th>`).join('')}<th>סה״כ בשבוע</th></tr></thead><tbody>${C.map(([p,c])=>`<tr><th>${esc(p.name)}</th>${ds.map(d=>c.days[d]?`<td>${at(p.clock[d])}</td>`:'<td class="off"></td>').join('')}<td>${f(c.total)}</td></tr>`).join('')}</tbody></table></div>`}
 
 /* ---------- the timetable itself, in the element m ---------- */
 /* X: {D: the data, store(D): after every change, note: where it is kept, foot: under it, clear(): deletes it from the browser.
@@ -157,6 +176,9 @@ function board(m,t,H,X){
     B().innerHTML=`<div class="panel"><div class="row"><label class="f">שם העובד<input id="sn" maxlength="80"></label><button class="btn g" id="sa" type="button">הוספת עובד</button>${X.cards?'<button class="btn g" id="sk" type="button">הוספה מכרטיסי העובדים</button>':''}</div><div id="skm" role="status"></div><div id="sl"></div>${p?`<div class="fl">${pick('sw',v.staff,p.id,'עובד')}</div>`:'<p class="note">עוד אין עובדים. רשימה שלמה קולטים בלשונית „קליטה מאקסל”. עובד מינהלה מוסיפים כ„ללא רפורמה”.</p>'}</div>`+(p?`
     <div class="sec panel"><h2>פרטי המשרה</h2><div class="fl"><label class="f">שם<input data-p="name" maxlength="80" value="${esc(p.name)}"></label><label class="f">רפורמה וגיל<select data-p="table">${opt([['-1','ללא רפורמה'],...T.map((x,i)=>[i,x.name])],p.table)}</select></label>${+p.table<0?`<label class="f">שעות למשרה מלאה<input data-p="base" inputmode="decimal" value="${esc(p.base)}"></label>`:''}<label class="f">היקף משרה במוסדות אחרים, באחוזים<input data-p="others" inputmode="decimal" value="${esc(p.others)}"></label></div>
      <div class="row"><button class="btn g" id="sd" type="button" data-ask="${esc(p.name)} וכל השיבוצים שלו">מחיקה</button></div></div>
+    ${byClock(p)?`<div class="sec panel"><h2>שעות עבודה לפי שעון</h2><p class="note">לעובד מינהלה ולכל מי שלא עובד לפי שיעורים. ממלאים רק את הימים שעובדים בהם.</p><div class="scroll"><table class="rt stt"><thead><tr><th>יום</th><th>משעה</th><th>עד שעה</th><th>הפסקה, דקות</th><th class="n">שעות</th></tr></thead><tbody>${DAYS.map((n,d)=>{const x=(p.clock||[])[d]||{a:'',b:'',r:''};return `<tr><td>${n}</td>${[['a','משעה'],['b','עד שעה']].map(([k,l])=>`<td><input type="time" data-ck="${d}" data-k="${k}" value="${x[k]}" aria-label="${l}, יום ${n}"></td>`).join('')}<td><input data-ck="${d}" data-k="r" inputmode="numeric" maxlength="3" style="width:5em" value="${x.r}" aria-label="הפסקה בדקות, יום ${n}"></td><td class="n" data-ch="${d}"></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="4">סה״כ בשבוע</td><td class="n" id="ckt"></td></tr></tfoot></table></div>
+     <p id="ckw" role="status"></p><div class="row"><button class="btn g" id="ckc" type="button">העתקת היום הראשון שמולא עד יום חמישי</button><button class="btn g" id="ckx" type="button" data-ask="שעות העבודה לפי שעון של ${esc(p.name)}">ניקוי השעות</button></div>
+     <p class="note">ההפסקה יורדת מהשעות רק אם כותבים אותה. המסך מסכם את השעות שנרשמו, ולא קובע איזו הפסקה משולמת ולא בודק שעות נוספות.</p></div>`:''}
     <div class="sec panel"><h2>תפקידים וגמולי תפקיד</h2><div class="scroll"><table class="rt stt"><thead><tr><th>תפקיד</th><th>אחוז גמול</th><th>שעות תפקיד</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.roles.map((r,i)=>`<tr><td>${esc(r.name)}${note(p,r)}</td><td><input data-r="${i}" data-k="pct" inputmode="decimal" value="${esc(r.pct)}" aria-label="אחוז גמול, ${esc(r.name)}"></td><td><input data-r="${i}" data-k="hours" inputmode="decimal" value="${esc(r.hours)}" aria-label="שעות תפקיד, ${esc(r.name)}"></td><td><button class="btn g" type="button" data-rx="${i}" data-ask="${esc(r.name)}">הסרה</button></td></tr>`).join('')||'<tr><td colspan="4" class="note">אין תפקידים.</td></tr>'}</tbody></table></div>
      ${S.roleLimit(p.roles).map(w=>`<p class="warnline" role="alert">${esc(w)}. לפי ${S.cite('limit')}. בנספח של אופק חדש באותו נוהל כתוב שאפשר לקבל עד שלושה גמולי תפקיד, ובחוזר לבעלויות מאוגוסט 2024 כתוב עד שניים, ולכן כדאי לברר לפני שמשלמים.</p>`).join('')}
      <div class="row"><label class="f">תפקיד<select id="rs">${opt([...S.ROLES.filter(r=>stage(p)==='none'||r[stage(p)]!=null).map(r=>[r.id,r.name]),['other','תפקיד אחר']])}</select></label><label class="f" id="rol" hidden>שם התפקיד<input id="ro" maxlength="80"></label><button class="btn g" id="ra" type="button">הוספת תפקיד</button></div>
@@ -177,6 +199,14 @@ function board(m,t,H,X){
       B().querySelectorAll('[data-kn]').forEach(z=>z.onclick=()=>{add(ask[+z.dataset.kn]);end(z)})};
     if(!p)return;who=p.id;$('#sw').onchange=e=>{who=e.target.value;draw()};
     B().querySelectorAll('[data-p]').forEach(i=>i.onchange=()=>{const k=i.dataset.p;if(k==='name'&&!i.value.trim()){i.value=p.name;return}p[k]=i.value.trim();save();if(k!=='others'&&k!=='base')draw()});
+    if(byClock(p)){
+      const sum=()=>{const c=clockOf(p),r=planOf(v,p,num);DAYS.forEach((_,d)=>{$(`[data-ch="${d}"]`).textContent=c.days[d]?n2(c.days[d]):'—'});$('#ckt').textContent=n2(c.total);$('#ckx').hidden=!p.clock;
+        $('#ckw').textContent=(c.total?`סך הכול בשבוע: ${n2(c.total)} שעות. `:'')+(c.bad.length?`לא נספר, כי חסרה שעה או ששעת הסיום אינה אחרי ההתחלה וההפסקה: ${c.bad.map(d=>'יום '+DAYS[d]).join(', ')}.`:!c.total?'':r.only?(r.scope==null?'כדי לראות היקף משרה, ממלאים „שעות למשרה מלאה”.':`היקף משרה: ${pc(r.scope)}.`):'לעובד יש גם שיעורים או רפורמה, ולכן השעות האלה לא נכללות בהיקף המשרה.')};sum();
+      const set=C=>{p.clock=cleanClock(C,x=>String(x));if(!p.clock.some(x=>x.a||x.b||x.r))delete p.clock;save()};
+      B().querySelectorAll('[data-ck]').forEach(i=>i.onchange=()=>{const C=cleanClock(p.clock,x=>String(x)),x=C[+i.dataset.ck],k=i.dataset.k;x[k]=k==='r'?(num(i.value)>0?String(Math.min(999,Math.round(num(i.value)))):''):i.value;if(k==='r')i.value=x.r;set(C);sum()});
+      const b=$('[data-p=base]');if(b)b.addEventListener('change',sum);
+      $('#ckc').onclick=()=>{const c=clockOf(p),d=c.days.findIndex(x=>x);if(d<0){toast('קודם ממלאים שעות ביום אחד');return}if(d>3){toast('אין ימים להעתיק אליהם');return}const C=cleanClock(p.clock,x=>String(x));for(let i=d+1;i<5;i++)C[i]={...C[d]};set(C);draw();$('#ckc').focus();toast('השעות הועתקו')};
+      $('#ckx').onclick=()=>{delete p.clock;save();draw()}}
     $('#sd').onclick=()=>{v.staff=v.staff.filter(x=>x!==p);for(const k in v.slots)if(k.startsWith(p.id+'|'))delete v.slots[k];v.acts=v.acts.filter(a=>a.who!==p.id);who=null;save();draw()};
     $('#rs').onchange=()=>{$('#rol').hidden=$('#rs').value!=='other'};
     $('#ra').onclick=()=>{const r=S.ROLES.find(x=>x.id===$('#rs').value),n=r?r.name:$('#ro').value.trim();if(!n){toast('חסר שם התפקיד');return}const s=stage(p);p.roles.push({id:r?r.id:'other',name:n,pct:r&&s!=='none'?String(r[s]??''):'',hours:''});save();draw()};
@@ -205,7 +235,8 @@ function board(m,t,H,X){
       if(o&&o.t===n.t&&o.c===n.c&&o.b===n.b)delete v.slots[k];else v.slots[k]=n;save();paint();$(`[data-d="${b.dataset.d}"][data-h="${b.dataset.h}"]`).focus()};
     $('#pw').onchange=e=>{who=e.target.value;draw()};$('#pt').onchange=e=>{brush.t=e.target.value;brush.b='';draw()};if($('#pc'))$('#pc').onchange=e=>{brush.c=e.target.value};$('#ps').oninput=e=>{brush.b=e.target.value.trim()}},
 
-  views(){const v=V(),K=[['all','כללית: כל הכיתות'],['class','כיתתית'],['inst','מוסדית: כל העובדים'],['person','אישית']];if(need(v.staff.length&&v.classes.length,'צריך לפחות כיתה אחת ועובד אחד.'))return;
+  views(){const v=V(),ck=v.staff.filter(p=>clockOf(p).total),K=[...(v.classes.length?[['all','כללית: כל הכיתות'],['class','כיתתית']]:[]),['inst','מוסדית: כל העובדים'],['person','אישית']];if(need(v.staff.length&&(v.classes.length||ck.length),'צריך לפחות כיתה אחת ועובד אחד.'))return;
+    if(!K.some(x=>x[0]===view.k))view={k:K[0][0],id:''};
     const L0=view.k==='class'?v.classes:view.k==='person'?v.staff:null;if(L0&&!L0.some(x=>x.id===view.id))view.id=L0[0].id;
     const L1=slotsOf(v),name=id=>esc((v.staff.find(x=>x.id===id)||{}).name),ds=DAYS.map((n,i)=>i).filter(i=>v.hours[i]);let body='',title='';
     /* rows are day and hour; one column for each class or staff member */
@@ -216,22 +247,22 @@ function board(m,t,H,X){
     const hour=new Map();L1.forEach(x=>{const k=x.d+'|'+x.h,l=hour.get(k);l?l.push(x):hour.set(k,[x])});
     const at=(f,d,h)=>(hour.get(d+'|'+h)||[]).filter(f),cls=x=>`<div class="k-front">${esc(x.b)}${x.b?'<br>':''}<small>${name(x.s)}</small></div>`,mine=x=>`<div class="k-${x.t}">${esc(slotText(v,x))}</div>`;
     if(view.k==='all'){title='מערכת כללית';body=wide(v.classes,(c,d,h)=>at(x=>x.t==='front'&&x.c===c.id,d,h).map(cls).join(''))}
-    if(view.k==='inst'){title='מערכת מוסדית';body=wide(v.staff,(c,d,h)=>at(x=>x.s===c.id,d,h).map(mine).join(''))}
+    if(view.k==='inst'){title='מערכת מוסדית';const own=new Set(L1.map(x=>x.s)),T=v.staff.filter(p=>own.has(p.id)||!ck.includes(p));body=(T.length?wide(T,(c,d,h)=>at(x=>x.s===c.id,d,h).map(mine).join('')):'')+(ck.length?`<div class="sec">${T.length?'<h2>עובדים לפי שעון</h2>':''}${clockWeek(ck,esc,n2,true)}</div>`:'')}
     if(view.k==='class'){title='מערכת כיתה '+esc(v.classes.find(x=>x.id===view.id).name);body=grid(v,(d,h)=>at(x=>x.t==='front'&&x.c===view.id,d,h).map(cls).join(''))}
-    if(view.k==='person'){const A=v.acts.filter(a=>!a.who||a.who===view.id);title='מערכת אישית: '+name(view.id);body=grid(v,(d,h)=>at(x=>x.s===view.id,d,h).map(mine).join(''))+(A.length?`<h2>פעילות מחוץ לשעות הלימודים</h2><ul class="vlist">${A.map(a=>`<li>${show(a.date)}: ${esc(a.name)}${num(a.hours)?', '+n2(num(a.hours))+' שעות':''}</li>`).join('')}</ul>`:'')}
+    if(view.k==='person'){const A=v.acts.filter(a=>!a.who||a.who===view.id);title='מערכת אישית: '+name(view.id);const p=ck.find(x=>x.id===view.id),les=!p||L1.some(x=>x.s===view.id);body=(les?grid(v,(d,h)=>at(x=>x.s===view.id,d,h).map(mine).join('')):'')+(p?`<div class="sec">${les?'<h2>שעות עבודה לפי שעון</h2>':''}${clockWeek([p],esc,n2)}</div>`:'')+(A.length?`<h2>פעילות מחוץ לשעות הלימודים</h2><ul class="vlist">${A.map(a=>`<li>${show(a.date)}: ${esc(a.name)}${num(a.hours)?', '+n2(num(a.hours))+' שעות':''}</li>`).join('')}</ul>`:'')}
     B().innerHTML=`<div class="panel noprint"><div class="fl"><label class="f">תצוגה<select id="wk">${opt(K,view.k)}</select></label>${L0?pick('wi',L0,view.id,view.k==='class'?'כיתה':'עובד'):''}</div><div class="row"><button class="btn g" id="wp" type="button">הדפסה</button></div></div><div class="sec ttprint ttland"><h2>${title}</h2><p class="note">בתוקף מ-${show(v.from)} עד ${show(v.to)}</p>${body}</div>`;
     $('#wk').onchange=e=>{view={k:e.target.value,id:''};draw()};if($('#wi'))$('#wi').onchange=e=>{view.id=e.target.value;draw()};$('#wp').onclick=()=>window.MosditExport.print('מערכת שעות',V().staff.length)},
 
   plan(){const v=V();if(need(v.staff.length,'קודם מוסיפים עובדים, בלשונית „עובדים וגמולים”.'))return;
-    const own=byStaff(v),R=v.staff.map(p=>[p,planOf(v,p,num,own)]),subs={};R.forEach(([,r])=>Object.entries(r.subj).forEach(([k,n])=>{subs[k]=(subs[k]||0)+n}));const sum=k=>R.reduce((s,x)=>s+x[1][k],0);
-    B().innerHTML=`<h2>תכנון משרה לכל עובד</h2><div class="scroll"><table class="stt"><thead><tr><th>עובד</th><th>מקצועות</th><th class="n">פרונטלי</th><th class="n">פרטני</th><th class="n">שהייה</th><th class="n">תפקיד</th><th class="n">שעות בגרות</th><th class="n">סה״כ</th><th class="n">היקף משרה</th><th class="n">גמולים</th><th>לבדיקה</th></tr></thead><tbody>${R.map(([p,r])=>`<tr class="${r.over?'ch':''}"><td>${esc(p.name)}</td><td>${Object.entries(r.subj).map(([k,n])=>esc(k)+' '+n).join(', ')||'—'}</td><td class="n">${r.front}</td><td class="n">${r.ind}</td><td class="n">${r.stay}</td><td class="n">${r.role}</td><td class="n">${n2(r.bh)}</td><td class="n">${n2(r.total)}</td><td class="n">${pc(r.scope)}${num(p.others)?`<br><small>${pc(r.all)} כולל אחרים</small>`:''}</td><td class="n">${n2(r.pct)}%</td><td class="chk">${r.warn.map(esc).join('<br>')||(r.scope==null?'חסרות שעות למשרה מלאה':'תקין')}</td></tr>`).join('')}</tbody>
+    const own=byStaff(v),all=v.staff.map(p=>[p,planOf(v,p,num,own)]),R=all.filter(x=>!x[1].only),K=all.filter(x=>x[1].clock.total),ks=K.reduce((s,x)=>s+x[1].clock.total,0),subs={};R.forEach(([,r])=>Object.entries(r.subj).forEach(([k,n])=>{subs[k]=(subs[k]||0)+n}));const sum=k=>R.reduce((s,x)=>s+x[1][k],0);
+    B().innerHTML=(K.length?`<h2>עובדים לפי שעון</h2><div class="scroll"><table><thead><tr><th>עובד</th><th class="n">ימים</th><th class="n">שעות בשבוע</th><th class="n">היקף משרה</th><th>לבדיקה</th></tr></thead><tbody>${K.map(([p,r])=>`<tr><td>${esc(p.name)}</td><td class="n">${r.clock.days.filter(x=>x).length}</td><td class="n">${n2(r.clock.total)}</td><td class="n">${r.only?pc(r.scope)+(num(p.others)&&r.all!=null?`<br><small>${pc(r.all)} כולל אחרים</small>`:''):'—'}</td><td class="chk">${r.only?r.warn.map(esc).join('<br>')||(r.scope==null?'חסרות שעות למשרה מלאה':'תקין'):'יש גם שיעורים, ראו בטבלה הבאה'}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ</td><td class="n">${n2(ks)}</td><td colspan="2"></td></tr></tfoot></table></div><p class="note">היקף המשרה הוא השעות בשבוע חלקי „שעות למשרה מלאה”. ההיקף המרבי של עובדי הוראה לא נבדק כאן.</p>`:'')+(R.length?`<h2 class="sec">תכנון משרה לכל עובד</h2><div class="scroll"><table class="stt"><thead><tr><th>עובד</th><th>מקצועות</th><th class="n">פרונטלי</th><th class="n">פרטני</th><th class="n">שהייה</th><th class="n">תפקיד</th><th class="n">שעות בגרות</th><th class="n">סה״כ</th><th class="n">היקף משרה</th><th class="n">גמולים</th><th>לבדיקה</th></tr></thead><tbody>${R.map(([p,r])=>`<tr class="${r.over?'ch':''}"><td>${esc(p.name)}</td><td>${Object.entries(r.subj).map(([k,n])=>esc(k)+' '+n).join(', ')||'—'}</td><td class="n">${r.front}</td><td class="n">${r.ind}</td><td class="n">${r.stay}</td><td class="n">${r.role}</td><td class="n">${n2(r.bh)}</td><td class="n">${n2(r.total)}</td><td class="n">${pc(r.scope)}${num(p.others)?`<br><small>${pc(r.all)} כולל אחרים</small>`:''}</td><td class="n">${n2(r.pct)}%</td><td class="chk">${r.warn.map(esc).join('<br>')||(r.scope==null?'חסרות שעות למשרה מלאה':'תקין')}</td></tr>`).join('')}</tbody>
      <tfoot><tr><td colspan="2">סה״כ</td>${['front','ind','stay','role','bh','total'].map(k=>`<td class="n">${n2(sum(k))}</td>`).join('')}<td colspan="3"></td></tr></tfoot></table></div>
      <p class="note">גמולים: אחוזי תפקיד ובגרות יחד. שעות הבגרות נכנסות לסך השעות. בעוז לתמורה הן נחשבות שעות תפקיד פרונטליות, ולכן נוספות להן גם פרטני ושהייה.</p>
-     <p class="note">היקף מרבי בלי אישור, לפי ${S.cite('scope')}: ללא רפורמה 140%, עוז לתמורה 131.5%, אופק חדש 42 שעות. מי שיש לו משרה בכמה רפורמות: לבדוק בנוהל. הרכב המשרה: הטבלאות של „היקף משרה וחריגות”.</p>
+     <p class="note">היקף מרבי בלי אישור, לפי ${S.cite('scope')}: ללא רפורמה 140%, עוז לתמורה 131.5%, אופק חדש 42 שעות. מי שיש לו משרה בכמה רפורמות: לבדוק בנוהל. הרכב המשרה: הטבלאות של „היקף משרה וחריגות”.</p>`:'')+`
      <div class="sec"><h2>שעות פרונטליות לפי מקצוע</h2><div class="scroll"><table><thead><tr><th>מקצוע</th><th class="n">שעות</th></tr></thead><tbody>${Object.entries(subs).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<tr><td>${esc(k)}</td><td class="n">${n}</td></tr>`).join('')||'<tr><td colspan="2" class="note">עוד אין שיבוצים.</td></tr>'}</tbody></table></div></div>
      <div class="sec"><h2>בעלי תפקידים</h2><div class="scroll"><table><thead><tr><th>תפקיד</th><th>עובד</th><th class="n">אחוז</th><th class="n">שעות</th></tr></thead><tbody>${v.staff.flatMap(p=>p.roles.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(p.name)}</td><td class="n">${n2(num(r.pct))}%</td><td class="n">${n2(num(r.hours))}</td></tr>`)).join('')||'<tr><td colspan="4" class="note">אין תפקידים.</td></tr>'}</tbody></table></div></div>
      ${X.org?'':'<div class="row"><button class="btn" id="ls" type="button">שמירת הסיכום בתיק</button><span class="note">נשמרים סיכומים בלבד, בלי שמות.</span></div>'}`;
-    if(!X.org)$('#ls').onclick=()=>saveCalc(t.id,'תכנון משרה · '+show(v.from),n2(sum('total'))+' ש״ש',`${v.staff.length} עובדים · ${v.classes.length} כיתות · ${n2(sum('front'))} פרונטליות · ${R.filter(x=>x[1].over).length} חריגות`,{_ver:v.id})},
+    if(!X.org)$('#ls').onclick=()=>saveCalc(t.id,'תכנון משרה · '+show(v.from),n2(sum('total'))+' ש״ש',`${v.staff.length} עובדים · ${v.classes.length} כיתות · ${n2(sum('front'))} פרונטליות · ${R.filter(x=>x[1].over).length} חריגות${ks?` · ${n2(ks)} שעות לפי שעון`:''}`,{_ver:v.id})},
 
   gan(){const v=V(),g=v.gan||{w:{...GAN},gans:[]},R=ganWeek(g),WHO={main:'סייעת קבועה',second:'סייעת משלימה',extra:'סייעת נוספת',"":'—'},keep=()=>{v.gan=g;save()};
     const tm=(k,l)=>`<label class="f">${l}<input type="time" data-gw="${k}" value="${g.w[k]}"></label>`;
@@ -267,6 +298,7 @@ function board(m,t,H,X){
   const copy=x=>window.MosditExport.copy(x,'ההודעה הועתקה');
   /* the chosen body, when there is also something of others */
   const where=()=>MosditScope.split()&&D.versions.some(x=>!MosditScope.mine(x)&&x.id!==bare)?MosditScope.name():'';
+  const byClock=p=>+p.table<0||!!p.clock;
   const stage=p=>+p.table<0?'none':(S.tables()[+p.table]||{}).stage||'none';
   const note=(p,r)=>{const x=S.ROLES.find(y=>y.id===r.id),s=stage(p);if(!x||s==='none')return '';return [x.note,x.old.includes(s)?'האחוז ממקור ישן או לא רשמי, לא אומת':''].filter(Boolean).map(y=>`<br><small class="note">${y}</small>`).join('')};
   /* the body of the version, and the versions that belong to no body */
@@ -303,5 +335,5 @@ function timetable(m,t,H){const L=window.LocalFiles;m.innerHTML=H.topicHead(t)+'
       b.go(v.id,'plan');return 'מוצגת המערכת כפי שהיא עכשיו בדפדפן הזה, גם אם השתנתה מאז השמירה.'})})();
 }
 Object.assign(window.MosditCalcs,{timetable});
-window.MosditTimetable={board,gridOf,TN,DAYS,inForce,slotText,GAN,ganWeek,slotsOf,clashes,planOf,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
+window.MosditTimetable={board,gridOf,TN,DAYS,inForce,slotText,GAN,ganWeek,slotsOf,clashes,planOf,clockOf,clockWeek,changes,message,clean,newData,addStaff,yearOf,yearsOf,nextYear,activate,dropDraft};
 })();

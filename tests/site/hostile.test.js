@@ -31,6 +31,7 @@ const D0 = '2026-12-20', NOTES = {
   orgbudget: [{ id: 'b1', name: 'מוסד', year: 'תשפ״ז', frame: '1000', parts: [{ name: 'חלק', amount: '500' }], acts: [{ id: 'x1', cat: 'קטגוריה', name: 'טיול', part: 'חלק', items: [{ name: 'אוטובוס', supplier: 'ספק', plan: '100', actual: '90' }] }] }],
   parents: [{ id: 'p1', name: 'רשימה', year: 'תשפ״ז', kids: [{ id: 'k1', name: 'תלמיד', cls: 'ז1', parent: 'הורה' }], charges: [{ id: 'h1', name: 'חיוב', ag: 1000, due: '2026-10-31', n: 1, cls: '' }], over: {}, pays: [{ id: 'y1', kid: 'k1', date: '2026-11-01', ag: 400, c: '', how: 'מזומן', note: 'הערה' }] }],
   cash: { accounts: [{ id: 'n1', name: 'חשבון', line: 0, rows: [{ date: D0, text: 'תנועה', ref: 'אסמכתא', net: 100, bal: 100 }], manual: { bal: 100, date: D0 } }, { id: 'n2', name: 'חשבון שני', line: 5, rows: [], manual: { bal: 50, date: D0 } }], plan: [{ id: 'l1', kind: 'exp', name: 'הוצאה', ag: 100, amount: 100, date: '2026-12-28', from: '2026-12-28', every: 'once' }], end: 'school', parents: false, rate: '100', supp: false, suppDay: '10' },
+  banktrial: { by: { '': { own: { 'חשבון|חשבון שני|2026-12-20|2026-12-20|100|1': true }, sec: { '-תנועה': 'inc_other' } } } },
   fundtrack: { funds: [{ id: 'f1', name: 'קופה', kind: 'pension', from: '2026-10' }], rows: { 'f1|2026-11': { rep: '100', dep: '90', note: 'הערה' } }, pay: {} },
   scenarios: Object.fromEntries(['-', '123456'].map(k => [k, { year: 2026, base: { students: '30', income: '1000' }, list: [{ name: 'תרחיש' }], cur: 0, src: 'מקור' }])),
   monthly: { to: 'הבעלות', hide: {}, text: { 'i123456:2026-12': { add: 'תוספת', note: 'הערה' }, 'all:2026-12': { add: 'תוספת', note: 'הערה' } } },
@@ -86,7 +87,13 @@ before(async () => {
 });
 after(async () => { if (S) await S.stop(); });
 
-const start = async (u, options) => { const c = await S.context(options); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
+/* the public registry of schools and associations is text from outside too */
+const BRANCHES = [10, 12].flatMap(b => Array.from({ length: 999 }, (_, i) => ({ Bank_Code: b, Branch_Code: i + 1, Branch_Name: NAME, City: NAME, Close_Date: '01/02/2020' })));
+const registry = c => c.route('https://data.gov.il/**', r => { const f = new URL(r.request().url()).searchParams.get('filters');
+  if (!f) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { total: BRANCHES.length, records: BRANCHES } }) });   // the list of bank branches
+  const [k, n] = Object.entries(JSON.parse(f))[0];
+  return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { records: n.map(x => ({ [k]: x, SHEM_MOSAD: NAME, SHEM_RASHUT: NAME, ISV_SHEM_ISHUV: NAME, TEUR_MAMAD: NAME, 'שם עמותה בעברית': NAME, 'סטטוס עמותה': NAME, 'שם חברה': NAME })) } }) }); });
+const start = async (u, options) => { const c = await S.context(options); await registry(c); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
 /* like S.settle, but does not wait for tables to be measured: the watcher goes on looking anyway */
 const settle = p => S.settle(p, quiet), quiet = p => p.evaluate(() => new Promise(done => { let last = '', same = 0; const end = performance.now() + 3000;
   const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 1 || performance.now() > end ? done() : setTimeout(look, 15); }; look(); }));

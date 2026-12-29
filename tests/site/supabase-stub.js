@@ -25,6 +25,9 @@ async function start() {
     await c.connect(); return c;
   };
   const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights
+  /* what this test file says the database does not have yet: a function, or 'table.column'. Never rename or drop it in the
+     database itself: other test files run at the same moment on the same database */
+  const absent = new Set();
   const users = new Map(), refresh = new Map(), started = new Map(), links = new Map();
 
   /* a user whose request to join was already handled. profile: values for public.profiles */
@@ -140,7 +143,7 @@ async function start() {
     if (rpc) {
       const k = Object.keys(body || {});
       const f = (await root.query("select proretset, proargnames, proargtypes::regtype[]::text[] types from pg_proc where proname=$1 and pronamespace='public'::regnamespace", [rpc[1]])).rows[0];
-      if (!f) return [404, { code: 'PGRST202', message: 'Could not find the function' }];
+      if (!f || absent.has(rpc[1])) return [404, { code: 'PGRST202', message: 'Could not find the function' }];
       const isJson = x => /^json/.test(f.types[(f.proargnames || []).indexOf(x)] || '');
       const r = await asCaller(claims, `select * from public.${name(rpc[1])}(${k.map((x, i) => name(x) + '=>$' + (i + 1)).join(',')})`, k.map(x => isJson(x) && body[x] !== null ? JSON.stringify(body[x]) : body[x]));
       if (f.proretset) { const at = +q.get('offset') || 0; return [200, r.rows.slice(at, at + Math.min(+q.get('limit') || ROWS, ROWS))]; }
@@ -154,6 +157,8 @@ async function start() {
       if (x[1] === 'is') where.push(name(k) + ' is null');
       else { values.push(x[2]); where.push(name(k) + { eq: '=', lt: '<', gt: '>' }[x[1]] + '$' + values.length); }
     }
+    const asked = [...q.keys(), ...(q.get('select') || '').split(','), ...Object.keys(body || {})], none = asked.find(x => absent.has(path + '.' + x));
+    if (none) return [400, method === 'GET' ? { code: '42703', message: `column ${path}.${none} does not exist` } : { code: 'PGRST204', message: `Could not find the '${none}' column` }];
     const table = 'public.' + name(path), filter = where.length ? ' where ' + where.join(' and ') : '';
     if (method === 'GET') {
       const o = q.get('order'), order = o ? ` order by ${name(o.split('.')[0])}${/desc/.test(o) ? ' desc' : ''}` : '';
@@ -179,6 +184,6 @@ async function start() {
       return [e.code === '42501' ? 403 : 400, { code: e.code, message: e.message }];
     }
   }
-  return { root, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
+  return { root, absent, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
 }
 module.exports = { start, CODE, MAIL_CODE, PASSWORD };

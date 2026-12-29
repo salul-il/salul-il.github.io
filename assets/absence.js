@@ -42,8 +42,8 @@ function book(T,A){
   const open=v=>{if(!cache.has(v)){const by=new Map(),days=new Map(),teach=new Set(),own=new Map();MosditTimetable.slotsOf(v).forEach(x=>{by.set(x.s+'|'+x.d+'|'+x.h,x);const k=x.s+'|'+x.d;days.set(k,(days.get(k)||[]).concat(x.h));own.set(x.s,(own.get(x.s)||[]).concat(x));if(x.t==='front'||x.t==='ind')teach.add(x.s)});cache.set(v,{v,by,days,teach,own,all:[...by.values()]})}return cache.get(v)};
   /* the timetable in force on a date, and why there are no lessons on it. Days off that are not in the calendar are typed by the user */
   function day(date){const u=parse(date),d=new Date(u).getUTCDay(),v=MosditTimetable.inForce(V,date),off=A.off.find(x=>x.from<=date&&date<=x.to),hol=MosditVacation.holiday(u);
-    const why=d===6?'שבת':hol||(off?off.name||'יום בלי לימודים':!v?'אין מערכת שעות בתוקף בתאריך הזה':!v.hours[d]?'אין שעות לימוד ביום הזה':'');
-    return {date,d,why,...(v?open(v):{v:null,by:new Map(),days:new Map(),teach:new Set(),own:new Map(),all:[]})}}
+    const rest=d===6?'שבת':hol||(off?off.name||'יום בלי לימודים':''),why=rest||(!v?'אין מערכת שעות בתוקף בתאריך הזה':!v.hours[d]?'אין שעות לימוד ביום הזה':'');
+    return {date,d,why,rest,...(v?open(v):{v:null,by:new Map(),days:new Map(),teach:new Set(),own:new Map(),all:[]})}}
   /* the absences of each person, once for each book: a year has thousands of them, and every hour asks about all the staff */
   let own=null;const of=who=>{if(!own){own=new Map();A.rows.forEach(r=>{const l=own.get(r.who);l?l.push(r):own.set(r.who,[r])})}return own.get(who)||[]};
   const out=(who,date,h)=>of(who).find(r=>r.from<=date&&date<=r.to&&(!r.h1||h>=r.h1&&h<=r.h2));
@@ -79,8 +79,8 @@ function book(T,A){
         /* two part-day absences on one day are one day */
         const all=x.days.get(r.who+'|'+x.d).filter(h=>out(r.who,date,h)).length===x.days.get(r.who+'|'+x.d).length,firstOf=away(date).find(y=>y.who===r.who&&hoursOf(y,x).length);
         if(firstOf===r)o[all?'full':'part']++}
-      /* a member of staff without hours in the timetable: only the school days are counted */
-      else if(!x.why&&x.v.staff.some(p=>p.id===r.who)&&!x.own.has(r.who)){o.noslots++;ty.days++}}
+      /* a member of staff without lessons: the days of work by the clock, also when there are no lessons on that day, or else only the school days */
+      else if(x.v&&!x.own.has(r.who)){const p=x.v.staff.find(y=>y.id===r.who),c=p&&MosditTimetable.clockOf(p);if(c&&(c.total?!x.rest&&c.days[x.d]:!x.why)){o.noslots++;ty.days++;if(c.total)o.clock=true}}}
     /* a stand-in for an hour that is no longer in the timetable, or that fell on a day off. An absence of a body that is not shown is not in A.rows */
     const lost=Object.keys(A.covers).filter(k=>{const [a,date,h]=k.split('|'),r=A.rows.find(y=>y.id===a);return r&&first<=date&&date<=last&&!hoursOf(r,day(date)).some(l=>l.h===+h)});
     return {staff:S,ext:E,open,lost}}
@@ -194,7 +194,7 @@ function board(m,X,H){
     B().innerHTML=`<div class="panel"><div class="row abd"><label class="f">חודש<input type="month" id="mm" placeholder="למשל 09/2026" value="${mo}"></label></div><p role="status">${ids.length||ex.length?`נעדרו ${n2(sum(lost))} שעות. מילאו מקום ${n2(sum(did)+ex.reduce((s,i)=>s+R.ext[i],0))} שעות.`:'אין היעדרויות בחודש הזה.'}</p>
       ${R.open?`<p class="warnline">${cap(R.open,'שעה אחת עוד בלי מחליף','שעות עוד בלי מחליף')}.</p>`:''}${R.lost.length?`<p class="warnline">${cap(R.lost.length,'מילוי מקום אחד לא נספר','מילויי מקום לא נספרו')}, כי השעה כבר לא במערכת השעות או שהיום סומן בלי לימודים: ${[...new Set(R.lost.map(k=>show(k.split('|')[1])))].join(', ')}.</p>`:''}</div>
      ${ids.length||ex.length?`<div class="sec"><h2>סיכום לכל עובד</h2><div class="scroll"><table class="stt abm"><thead><tr><th rowspan="2">עובד</th><th colspan="7">היעדרות</th><th colspan="4">מילוי מקום, בשעות</th></tr><tr>${C.map(c=>`<th class="n">${c[1]}</th>`).join('')}<th>לפי סוג</th><th class="n">סה״כ</th>${S.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr></thead><tbody>
-       ${ids.map(i=>{const r=R.staff[i];return `<tr><td>${esc(name(i))}${r.noslots?'<br><small class="note">בלי שעות במערכת. נספרו ימי לימוד</small>':''}</td>${C.map(c=>`<td class="n">${v(r,c[0])||'—'}</td>`).join('')}<td>${ty(r).join('<br>')||'—'}</td><td class="n"><b>${did(r)||'—'}</b></td>${S.map(c=>`<td class="n">${r[c[0]]||'—'}</td>`).join('')}</tr>`}).join('')}
+       ${ids.map(i=>{const r=R.staff[i];return `<tr><td>${esc(name(i))}${r.noslots?'<br><small class="note">'+(r.clock?'עובד לפי שעון. נספרו ימי העבודה שלו':'בלי שעות במערכת. נספרו ימי לימוד')+'</small>':''}</td>${C.map(c=>`<td class="n">${v(r,c[0])||'—'}</td>`).join('')}<td>${ty(r).join('<br>')||'—'}</td><td class="n"><b>${did(r)||'—'}</b></td>${S.map(c=>`<td class="n">${r[c[0]]||'—'}</td>`).join('')}</tr>`}).join('')}
        ${ex.map(i=>`<tr><td>${esc(ext(i))}<br><small class="note">מבחוץ</small></td>${'<td class="n">—</td>'.repeat(6)}<td>—</td><td class="n"><b>${R.ext[i]}</b></td>${'<td class="n">—</td>'.repeat(3)}</tr>`).join('')}</tbody></table></div>
       <div class="row"><button class="btn" type="button" id="x1">הורדת הסיכום לאקסל</button><button class="btn g" type="button" id="x2">הורדת רשימת ההיעדרויות</button></div></div>
       <div class="sec"><h2>היעדרויות בחודש</h2><ul class="vlist">${rows.map(r=>`<li><button class="link" type="button" data-go="${r.from>first?r.from:first}">${esc(name(r.who))}</button>, ${TYN[r.type]}, ${show(r.from)}${r.from===r.to?'':' עד '+show(r.to)}, ${hrs(r)}</li>`).join('')}</ul></div>`:''}
@@ -221,7 +221,7 @@ function board(m,X,H){
 
   set(){const say=s=>{$('#sm').textContent=s};
     B().innerHTML=`<div class="panel"><h2>את מי להציע כמחליף</h2><div role="group" aria-label="את מי להציע כמחליף">${STATES.map(([k,n])=>`<label class="check"><input type="checkbox" data-of="${k}" ${D.offer.includes(k)?'checked':''}><span>${n}</span></label>`).join('')}<label class="check"><input type="checkbox" id="oa" ${D.admin?'checked':''}><span>גם עובדים בלי שעות הוראה במערכת</span></label></div>
-      <p class="note">מי שמלמד באותה שעה, חסר או כבר מחליף לא מוצע. אם מותר להשתמש בשעת שהייה או בשעה פרטנית למילוי מקום תלוי בהסכם, ולכן זו בחירה שלכם.</p><label class="check"><input type="checkbox" id="oi" ${D.ind?'checked':''}><span>לדרוש מחליף גם לשעות פרטניות של מי שחסר</span></label></div>
+      <p class="note">מי שמלמד באותה שעה, חסר או כבר מחליף לא מוצע. אם מותר להשתמש בשעת שהייה או בשעה פרטנית למילוי מקום תלוי בהסכם, ולכן זו בחירה שלך.</p><label class="check"><input type="checkbox" id="oi" ${D.ind?'checked':''}><span>לדרוש מחליף גם לשעות פרטניות של מי שחסר</span></label></div>
      <div class="sec panel"><h2>ממלאי מקום מבחוץ</h2><form class="row abd" id="xf"><label class="f">שם<input id="xn" maxlength="80" autocomplete="off"></label><button class="btn g" type="submit">הוספה</button></form><div class="chips sec">${D.ext.map(p=>`<span class="chip">${esc(p.name)} <button type="button" data-xx="${p.id}" data-ask="${esc(p.name)}" aria-label="הסרת ${esc(p.name)}">×</button></span>`).join('')||'<span class="note">עוד לא נוספו.</span>'}</div></div>
      <div class="sec panel"><h2>ימים בלי לימודים</h2><p class="note">שבתות וימי חג מזוהים לבד. חופשות, חול המועד וימים מיוחדים מוסיפים כאן, כדי שלא ייספרו כהיעדרות.</p><form id="vf0"><div class="fl"><label class="f">שם<input id="vn" maxlength="80"></label><label class="f">מתאריך<input id="v1" type="date"></label><label class="f">עד תאריך<input id="v2" type="date"></label></div><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>
       ${D.off.length?`<ul class="vlist">${D.off.map((o,i)=>`<li>${esc(o.name||'בלי שם')}, ${show(o.from)}${o.from===o.to?'':' עד '+show(o.to)} <button class="link" type="button" data-vx="${i}" data-ask="${esc(o.name||show(o.from))}" aria-label="הסרת ${esc(o.name||show(o.from))}">הסרה</button></li>`).join('')}</ul>`:''}</div>

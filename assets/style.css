@@ -96,8 +96,6 @@ nav a.field svg{flex:none;color:var(--acc)}
 nav a.open{font-weight:700;color:var(--ink)}
 nav .sub{padding-inline-start:43px}
 nav a[aria-current]{background:var(--acc-soft);color:var(--acc);font-weight:700;border-inline-start-color:var(--acc)}
-nav button.sub{display:block;width:100%;text-align:start;background:none;border:0;border-inline-start:4px solid transparent;border-radius:var(--r2);padding-block:8px;padding-inline-end:12px;min-height:36px;font-size:15px;color:var(--ink2);cursor:pointer}
-nav button.sub:hover{background:var(--sunk);color:var(--ink)}
 nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 /* hidden screens that need attention, and the screen that arranges the menu */
 .navhot{background:var(--warn-soft);border-radius:var(--r2);padding:8px 0 4px;margin-bottom:8px}
@@ -112,6 +110,13 @@ nav hr{border:0;border-top:1px solid var(--line);margin:12px 8px}
 .mv .btn{min-width:44px;min-height:40px;padding:4px 10px}
 .mv .btn[aria-disabled]{opacity:.4;cursor:default}
 nav a.ver{margin-top:14px;font-size:13px;color:var(--mut)}
+/* the last rows of the menu have a drawing too, and their names stay under the names of the fields.
+   On a phone the sign-out is a button apart from the rows, so it is not pressed by mistake */
+nav .sub.pic{padding-inline-start:12px}
+nav .pic svg,#navOut svg{flex:none}
+nav .pic svg{color:var(--acc)}
+#navOut{display:flex;gap:10px;width:calc(100% - 16px);min-height:44px;margin:16px 8px 4px}
+@media screen and (forced-colors:active){nav .pic:not([aria-current]) svg{color:LinkText}nav .pic[aria-current] svg{color:HighlightText}}
 main{padding:clamp(20px,3vw,40px) max(3vw,16px) 56px;max-width:1240px;width:100%}
 .lead{color:var(--mut);margin:6px 0 24px;max-width:72ch;font-size:16px;overflow-wrap:anywhere}
 
@@ -158,6 +163,10 @@ dialog.sure ul{margin:0 0 12px;padding-inline-start:20px}
 dialog.sure p{margin:0}
 dialog.sure .err{margin-top:12px;color:var(--danger)}
 dialog.sure .row{justify-content:space-between}
+dialog.sure .bk{display:grid;gap:8px;margin-top:16px;max-height:55vh;overflow:auto}
+dialog.sure .bk .btn{text-align:start;height:auto;white-space:normal}
+dialog.sure .bk small{display:block;font-weight:400;color:var(--mut)}
+dialog.sure .bk .link{justify-self:start}
 /* what a backup file holds (backup.js) */
 ul.bk{list-style:none;margin:12px 0;padding:0}
 ul.bk li{padding:10px 0;border-top:1px solid var(--line)}
@@ -212,6 +221,16 @@ h1+:is(.empty,.seg,.panel){margin-top:18px}
 
 /* ---------- main screen ---------- */
 .dtop{display:grid;margin-top:18px}
+/* the state of things at the top (overview.js): a card for each subject, its state in words and in the colour of its edge */
+#over{margin-top:18px}
+.over h2{margin-bottom:10px}.over h2 small{font-weight:400;margin-inline-start:6px}
+.ocards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.4em,100%),1fr));gap:12px}
+.ocards a{display:flex;flex-wrap:wrap;gap:4px 8px;align-content:flex-start;align-items:center;justify-content:space-between;height:100%;min-height:92px;padding:12px 14px;border:1px solid var(--line);border-inline-start:4px solid var(--line2);border-radius:var(--r2);background:var(--surface);color:var(--ink);text-decoration:none;box-shadow:var(--shadow);overflow-wrap:anywhere}
+.ocards a:hover{border-color:var(--line2)}.ocards b{font-size:16.5px;line-height:1.3}.ocards small{flex:1 1 100%;font-size:14px;line-height:1.4;color:var(--ink2)}
+.ocards a.bad{border-inline-start-color:var(--danger)}.ocards a.warn{border-inline-start-color:var(--warn)}.ocards a.ok{border-inline-start-color:var(--ok)}
+/* the four figures, in one thin line */
+.strip{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 18px;margin:12px 0 22px;padding:8px 18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r2)}
+.strip b{color:var(--acc);font-variant-numeric:tabular-nums}.strip span{font-size:14px;color:var(--mut)}.strip i{font-style:normal}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10em,100%),1fr));gap:18px;margin-bottom:22px}
 .kpis div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 20px}
 .kpis b{display:block;font-size:26px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--acc)}
@@ -273,6 +292,9 @@ td input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--a
 .link{border:0;background:none;color:var(--acc);cursor:pointer;padding:4px 0;justify-self:start;font-weight:500;font-size:14px}
 .link:hover{text-decoration:underline}
 label.link{display:inline-block;position:relative}label.link:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+/* the expense form: the button that opens the camera, and the photo to compare with */
+.rqcam{position:relative;align-self:end}.rqcam:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.rqph{display:block;max-width:min(100%,560px);max-height:70vh;margin-top:8px;border:1px solid var(--line);border-radius:var(--r2)}
 .or{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14px}
 .or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .msg{margin:0;min-height:1.4em;color:var(--danger);font-size:14px}
@@ -326,11 +348,13 @@ input.code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-nu
   body:not(.menu) nav,body.menu main{display:none}
   .calc{grid-template-columns:minmax(0,1fr)}
   .res{position:static}
-  /* tasks first, then the figures */
-  .dtop .kpis{order:1;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:0}
   .kpis div{padding:12px 14px}.ipan .kpis{grid-template-columns:1fr 1fr;gap:10px}.ipan .kpis b{font-size:18px}
 }
 @media(max-width:600px){
+  .strip{padding:6px 12px;gap:4px 8px;text-align:center}.strip b{display:block;line-height:1.3}.strip span{display:block;font-size:13px;line-height:1.3}
+  .strip i{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .ocards{gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(8.4em,100%),1fr))}.ocards a{padding:10px 12px}
+  .ocards li:last-child:nth-child(odd){grid-column:1/-1}.ocards li:last-child:nth-child(odd) a{min-height:0}
   .panel{padding:16px}
   .res{padding:20px}
   .auth-side{padding:28px 16px 84px}
@@ -359,7 +383,24 @@ table.rt td select{min-height:34px;padding:4px 8px 4px 28px;width:auto;max-width
 table.rt td input{width:8.5em}
 
 .vlist{margin:0;padding-inline-start:20px;line-height:1.8}
-.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:26px}
+.wins{margin-bottom:26px}
+.wswipe{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ttabs{display:none}
+/* where three lists do not fit side by side: one sheet, tabs above it, and a finger moves between the lists (tasks.js) */
+@media not all and (min-width:1160px){
+  .wins{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:clip}
+  .ttabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+  .ttabs button{border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:transparent;min-height:48px;padding:6px 4px;cursor:pointer;font-size:15px;line-height:1.25;color:var(--mut)}
+  .ttabs button:hover{color:var(--ink)}
+  .ttabs button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
+  .ttabs button:focus-visible{outline:2px solid var(--acc);outline-offset:-4px}
+  .ttabs .n{display:inline-block;min-width:1.7em;padding:0 5px;border-radius:99px;background:var(--sunk);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink2)}
+  .wswipe{position:relative;display:flex;gap:0;align-items:flex-start;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+  .wswipe::-webkit-scrollbar{display:none}
+  .wswipe .win{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;background:none;border:0;border-radius:0;box-shadow:none;padding:16px}
+  .wswipe .win:not(.on){height:0;padding-block:16px 0}
+  .win h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap} /* the tab already says it */
+}
 .win h2 small{font-weight:400;margin-inline-start:6px}
 .tlist{list-style:none;margin:0 0 10px;padding:0}
 .tlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -457,19 +498,48 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
   .pk-g{grid-template-columns:1fr}
   .pk-h{min-height:58px}
 }
-/* ---------- search box in the top bar ---------- */
-.find{flex:0 1 240px;min-width:110px}
-.find input{min-height:38px;padding:4px 12px;font-size:14px}
-@media(max-width:1100px){.top{padding-block:8px;row-gap:8px}.who .nm{display:none}}
-@media(max-width:900px){.top{gap:8px}.who{flex:1 1 50%;justify-content:flex-end}.find{flex:1 1 60%;order:3}}
-@media(max-width:700px){.who{flex-basis:0}.find{flex-basis:100%}}
-/* ---------- the body and the year, in the top bar ---------- */
+/* ---------- the body, the year and the search: one line in the top bar ---------- */
 .ctx{display:flex;gap:8px;min-width:0}
-.ctx select{min-height:38px;padding-block:4px;padding-inline-start:10px;font-size:14px;width:auto;max-width:200px;min-width:0;text-overflow:ellipsis}
-@media(max-width:1100px){.ctx select{max-width:150px}}
-@media(max-width:900px){.ctx{flex:1 1 30%;order:4}.ctx select{flex:1 1 0;max-width:none}}
-@media(max-width:700px){.ctx{flex-basis:100%}}
-@media(max-width:900px){html{scroll-padding-top:176px}}
+.top :is(.ctx select,.find input){min-height:40px;padding-block:4px;font-size:14px}
+.ctx select{padding-inline-start:10px;width:auto;max-width:170px;min-width:0;text-overflow:ellipsis}
+#ctxBody{display:flex;align-items:center;min-width:0;max-width:220px;min-height:40px;padding-inline:10px;border:1px solid var(--fline2);border-radius:var(--r2);background:var(--frame3);color:var(--fink);font:inherit;font-size:14px;text-align:start;cursor:pointer}
+#ctxBody span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ctxBody::after{content:"";flex:none;width:7px;height:7px;margin-inline-start:10px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:translateY(-2px) rotate(45deg)}
+.find{flex:0 1 240px;min-width:110px}
+.find input{padding-inline:12px}
+@media(max-width:1100px){
+  .top{padding-block:8px;row-gap:8px}
+  .who .nm{display:none}
+  .ctx select{max-width:130px}
+  #ctxBody{max-width:180px}
+  /* the search is a magnifying glass, and opens over the line when it is chosen */
+  .find{position:relative;flex:none;width:44px;min-width:44px;height:44px}
+  .find::before{content:"";position:absolute;z-index:2;inset:0;margin:auto;width:12px;height:12px;border:2px solid var(--fink);border-radius:50%;transform:translate(-2px,-2px);pointer-events:none}
+  .find::after{content:"";position:absolute;z-index:2;inset:0;margin:auto;width:7px;height:0;border-top:2px solid var(--fink);transform:translate(6px,6px) rotate(45deg);pointer-events:none}
+  .top .find input{position:absolute;z-index:1;inset-block-start:0;inset-inline-end:0;width:44px;min-height:44px;padding-inline:0;color:transparent;cursor:pointer}
+  .top .find input:not(:focus)::placeholder{color:transparent}
+  .find:focus-within::before,.find:focus-within::after{display:none}
+  .top .find input:focus{width:300px;padding-inline:12px;color:var(--fink);font-size:16px;cursor:text}
+}
+@media(max-width:900px){
+  .top{gap:8px}
+  .who{flex:1 1 0;justify-content:flex-end}
+  .ctx{flex:1 1 calc(100% - 52px);order:3}
+  .find{order:4}
+  .top .find input:focus{width:min(420px,calc(100vw - 2*max(2.5vw,16px)))}
+  .top .ctx select{min-height:44px}
+  #ctxBody{min-height:44px;flex:1 1 0;max-width:none;justify-content:space-between}
+  .ctx select{flex:0 1 auto;max-width:45%}
+  .ctx select:only-child{flex:1 1 0;max-width:none}
+  html{scroll-padding-top:128px}
+}
+/* the dialog that chooses the body (scope.js) */
+@media(min-width:641px){.bodies{width:460px}}
+.bodies .pk-t{flex-wrap:wrap;align-items:center}
+.bodies .pk-t input{flex:1 1 100%;font-size:16px}
+.bodies .pk-l{padding:0 0 12px}
+.bodies .pk-l b{font-size:13.5px;color:var(--mut)}
+.bodies .pk-i small{display:block;color:var(--mut);font-size:13px;font-weight:400}
 .hist li:has(.assign){flex-wrap:wrap}
 .assign{flex:1 1 100%;align-items:end}
 
@@ -534,7 +604,7 @@ tr.ch .pkb{border-color:var(--acc);font-weight:600}
 .info-head .btn{min-height:34px;padding:4px 14px;font-size:13.5px}
 .info-head .panel{margin-top:10px}
 .info-soon,.attn{margin-bottom:26px}
-.attn h2 small{font-weight:400;margin-inline-start:6px}.attn .t{flex:1 1 200px;min-width:0}.attn .btn{min-height:40px}.attn .link{font-size:inherit;text-decoration:underline}.attn details{margin-top:12px}h1+#attn .attn,h1+#attn:empty+#steps .attn{margin-top:14px}
+.attn h2 small{font-weight:400;margin-inline-start:6px}.attn .t{flex:1 1 200px;min-width:0}.attn .btn{min-height:40px}.attn .link{font-size:inherit;text-decoration:underline}.attn details{margin-top:12px}
 .info-soon .t{flex:1}
 .info-form{display:grid;gap:14px;max-width:760px}
 .faq{border-bottom:1px solid var(--line);padding:8px 0}
@@ -670,6 +740,9 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 .lsign{display:grid;grid-template-columns:auto minmax(0,16em);gap:22px 12px;margin:36px 0 20px;align-items:end}.lsign dd{margin:0;border-bottom:1px solid var(--ink);min-height:1.5em}.lend{font-size:13px;color:var(--mut)}
 .olist :is(th,td){border:1px solid var(--line2)}.olist .oc{min-width:44px}
 .fl+.fl[role=group]{margin-top:12px}
+.pform{width:100%;table-layout:fixed;margin:10px 0}.pform :is(th,td){border:1px solid var(--line2);padding:8px 10px;height:3em;vertical-align:middle;white-space:normal}.pform th{width:38%;text-align:start}
+.fboxes,.fday{white-space:nowrap}.fday{display:inline-block;margin-inline-end:10px}.fbox{display:inline-block;width:1.45em;height:1.8em;border:1px solid var(--ink);margin-inline-end:2px;vertical-align:middle}   /* a box for each digit */
+@media (max-width:480px){.fbox{width:.95em;height:1.4em;margin-inline-end:1px}.pform :is(th,td){padding:6px}}
 @media print{.olist :is(th,td){padding:2px 6px;line-height:1.35}.olist.many :is(th,td){padding:1px 6px;font-size:13px;line-height:1.3}}   /* a class of forty on one page */
 .mlet .lh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.mlet article{max-width:46em}.mlet .scroll{margin:12px 0}
 @media print{
@@ -692,14 +765,14 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 #pbk h3{margin:18px 0 8px}#pbk details{margin-top:14px}.pbk select,.pbk input{min-width:210px}.pbk td small{display:block;margin-top:4px}
 @media screen and (max-width:640px){.pbk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pbk,.pbk tbody,.pbk tr,.pbk td{display:block;width:100%}.pbk tr{padding:10px 0}.pbk td{border:0;padding:3px 14px;text-align:start}.pbk select,.pbk input{width:100%}}
 @media screen and (forced-colors:active){
-  :is(nav a,nav button.sub):not([aria-current]){border-inline-start-color:Canvas}
+  nav a:not([aria-current]){border-inline-start-color:Canvas}
   nav a[aria-current],.seg button[aria-pressed=true],.mi-dates .btn[aria-pressed=true],:is(.pk-i,.pk-h)[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}
   nav a[aria-current] svg{color:HighlightText}
   :is(nav a.field,.logo) svg{color:LinkText}
   nav a.field[aria-current] svg{color:HighlightText}
   .logo svg rect{fill:currentColor}
-  .tabs button:not([aria-selected=true]){border-bottom-color:Canvas}
-  .tabs button[aria-selected=true]{border-bottom:4px solid Highlight}
+  :is(.tabs,.ttabs) button:not([aria-selected=true]){border-bottom-color:Canvas}
+  :is(.tabs,.ttabs) button[aria-selected=true]{border-bottom:4px solid Highlight}
   .res,.toast,.capwarn{border:2px solid CanvasText}
   .bar{border:1px solid CanvasText;height:12px}
   .bar span{forced-color-adjust:none;background:Highlight}
@@ -729,3 +802,8 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   #main .tlist .due{min-height:44px}
   #main .tlist .due[value=""]{width:44px}
 }
+/* ---------- export of a screen (takeout.js): beside the title, and a small list under it ---------- */
+.tout{float:left;position:relative;margin-inline-start:12px}
+#tout-list{position:absolute;top:calc(100% + 6px);left:0;z-index:4;width:min(270px,calc(100vw - 40px));display:grid;gap:8px;padding:14px;background:var(--surface);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--shadow)}
+#tout-list[hidden]{display:none}
+#tout-list .note{margin:4px 0 0}

@@ -128,6 +128,11 @@ begin
       from public.vault_people v join public.orgs o on o.id = v.org_id where v.user_id = $1$q$ into runs using t;
     res := res || jsonb_build_object('linked_to_timetable', coalesce(runs, '[]'));
   end if;
+  if to_regclass('public.vault_people_pupils') is not null then   -- org-vault-pupils.sql: where this user may see the names of their pupils
+    execute $q$select jsonb_agg(jsonb_build_object('org', o.name, 'at', s.set_at) order by s.set_at)
+      from public.vault_people_pupils s join public.orgs o on o.id = s.org_id where s.user_id = $1$q$ into runs using t;
+    res := res || jsonb_build_object('may_see_own_pupils', coalesce(runs, '[]'));
+  end if;
   if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
     execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)
       from public.signin_log where user_id = $1$q$ into runs using t;
@@ -159,7 +164,18 @@ begin
   delete from public.activity_log where user_id = target;
   if to_regclass('public.support_messages') is not null then delete from public.support_messages where user_id = target; end if;
   if to_regclass('public.org_members') is not null then delete from public.org_members where user_id = target; end if;
-  if to_regclass('public.org_invites') is not null then delete from public.org_invites where email in (lower(btrim(p.email)), (select lower(u.email) from auth.users u where u.id = target)); end if;
+  if to_regclass('public.org_invites') is not null then delete from public.org_invites where email in (lower(btrim(p.email)), (select lower(u.email) from auth.users u where u.id = target));
+    -- Invitations the account sent open nothing any more; left waiting, they would use up a place in the institution
+    update public.org_invites set cancelled_at = now() where invited_by = target and accepted_at is null and cancelled_at is null;
+  end if;
+  -- Two tables of the sign-in service that have no link to auth.users, so they would stay: its own log, with the name, the address
+  -- and the IP (signin_log keeps the sign-ins themselves, without the address), and sign-ins that were started and not finished.
+  if to_regclass('auth.audit_log_entries') is not null and has_table_privilege('auth.audit_log_entries', 'select') and has_table_privilege('auth.audit_log_entries', 'delete') then
+    delete from auth.audit_log_entries where payload->>'actor_id' = target::text or payload->'traits'->>'user_id' = target::text;
+  end if;
+  if to_regclass('auth.flow_state') is not null and has_table_privilege('auth.flow_state', 'select') and has_table_privilege('auth.flow_state', 'delete') then
+    delete from auth.flow_state where user_id = target;
+  end if;
   delete from auth.users          where id = target;   -- the profile, sign-in methods and sessions go with it
 end $$;
 

@@ -54,18 +54,44 @@ function take(el,L,save){L=L.filter(o=>!bodyOf(o.x));el.querySelectorAll('[data-
 const bodies=l=>[...new Set(l.map(bodyOf))];
 const ask=l=>`<div class="empty"><p>יש כאן נתונים של כמה גופים, והמסך הזה מציג גוף אחד בכל פעם. את מי להציג?</p><div class="row">${bodies(l).map(b=>`<button class="btn g" type="button" data-body="${esc(b||NONE)}">${esc(b?label(b[0]==='i'?{inst:b.slice(2)}:{amuta:b.slice(2)}):'ללא שיוך')}</button>`).join('')}</div></div>`;
 
-/* ---------- the two lists ---------- */
+/* ---------- the body and the year in the top bar ---------- */
 const opt=(v,n,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(n)}</option>`,group=(n,l)=>l.length?`<optgroup label="${n}">${l.join('')}</optgroup>`:'';
 const bodyOpts=(cur,first)=>first+group('עמותות וחברות',owners().map(([a])=>opt('a:'+a,ownerName(a),cur)))+group('מוסדות',insts().map(i=>opt('i:'+i.code,i.name?i.name+' ('+i.code+')':instName(i.code),cur)));
 const yearOpts=(cur,first)=>{const y=years();return first+group('שנת לימודים',y.school.map(n=>opt('s'+n,C().HEB[n],cur)))+group('שנת מס',y.tax.map(n=>opt('t'+n,'שנת מס '+n,cur)))};
 const known=()=>{if(S.body&&S.body!==NONE&&!(S.body[0]==='i'?insts().some(i=>'i:'+i.code===S.body):owners().some(o=>'a:'+o[0]===S.body)))S.body='';
   if(S.year&&S.year!==NONE&&!yearName(S.year))S.year=''};
 function draw(){const box=document.querySelector('#ctx');if(!box||!app)return;known();
-  const h=(insts().length?`<select id="ctxBody" aria-label="מוסד או עמותה">${bodyOpts(S.body,opt('','כל הגופים',S.body)+opt(NONE,'ללא שיוך לגוף',S.body))}</select>`:'')+
+  const now=!insts().length?'בחירת גוף':bodyName(S.body),h=(insts().length||mayAdd()?`<button type="button" id="ctxBody" value="${esc(S.body)}" aria-haspopup="dialog" aria-label="${insts().length?'מוסד או עמותה: ':''}${esc(now)}"><span>${esc(now)}</span></button>`:'')+
     `<select id="ctxYear" aria-label="שנת לימודים או שנת מס">${yearOpts(S.year,opt('','כל השנים',S.year)+opt(NONE,'ללא שיוך לשנה',S.year))}</select>`;
   if(h===drawn&&box.firstChild)return;const f=box.contains(document.activeElement)&&document.activeElement.id;
-  drawn=h;box.innerHTML=h;box.querySelectorAll('select').forEach(s=>s.onchange=()=>set({[s.id==='ctxBody'?'body':'year']:s.value},s.id));
+  drawn=h;box.innerHTML=h;box.querySelector('#ctxYear').onchange=e=>set({year:e.target.value},'ctxYear');const b=box.querySelector('#ctxBody');if(b)b.onclick=pick;
   if(f&&box.querySelector('#'+f))box.querySelector('#'+f).focus()}
+/* The list of bodies opens as a dialog, because a list of the browser cannot be searched. */
+const bodyName=v=>!v?'כל הגופים':v===NONE?'ללא שיוך לגוף':label(v[0]==='i'?{inst:v.slice(2)}:{amuta:v.slice(2)});
+/* An admin has no license, so has no institutions until one is added on the documents screen. Without a button here nobody would know */
+const mayAdd=()=>{const p=window.MosditAuth&&MosditAuth.profile();return !!p&&(MosditAuth.isAdmin()||p.max_institutions>0&&MosditLicense.valid(p))};
+let list=null;
+function pick(){if(list)return;const d=list=document.createElement('dialog'),item=e=>`<button type="button" class="pk-i" data-v="${esc(e.v)}"${e.v===S.body?' aria-current="true"':''}>${esc(e.title)}${e.note?`<small>${esc(e.note)}</small>`:''}</button>`;
+  const some=insts().length>0,G=[['',[{v:'',title:bodyName(''),more:''},{v:NONE,title:bodyName(NONE),more:''}]],
+    ['עמותות וחברות',owners().map(([a])=>({v:'a:'+a,title:ownerName(a),note:a,more:a}))],
+    ['מוסדות',insts().map(i=>({v:'i:'+i.code,title:instName(i.code),note:[i.code,i.amuta&&ownerName(i.amuta)].filter(Boolean).join(' · '),more:[i.code,i.amuta,i.amuta&&ownerName(i.amuta)].join(' ')}))]];
+  d.className='pick bodies';d.setAttribute('aria-labelledby','cbh');
+  d.innerHTML=`<div class="pk-t"><h2 id="cbh">בחירת גוף</h2><button type="button" class="pk-x" data-close aria-label="סגירה">×</button>${some?'<input type="search" id="cbq" placeholder="שם, סמל מוסד או מספר עמותה" aria-label="חיפוש ברשימת הגופים" maxlength="100" autocomplete="off">':''}</div>`+
+    (some?'<div id="cbl"></div><p class="vh" id="cbn" role="status"></p>':`<p>עוד לא נוספו מוסדות, ולכן אין במה לבחור. אחרי שמוסיפים מוסד הוא מופיע כאן, וכל מה ששומרים נרשם תחתיו.</p><p><a class="btn" href="#${MosditAuth.isAdmin()?'docs':'license'}">להוספת מוסד</a></p>`);
+  const q=d.querySelector('#cbq'),all=()=>[...d.querySelectorAll('.pk-i')],draw=()=>{const t=q.value.trim(),L=G.map(([n,l])=>[n,t?MosditSearch.find(l,t):l]).filter(g=>g[1].length),n=L.reduce((s,g)=>s+g[1].length,0);
+    d.querySelector('#cbl').innerHTML=L.map(([n,l])=>`<div class="pk-l"${n?` role="group" aria-label="${n}"><b aria-hidden="true">${n}</b>`:'>'}${l.map(item).join('')}</div>`).join('')||'<p class="note">לא נמצא גוף מתאים. אפשר לחפש לפי חלק מהשם או לפי מספר.</p>';
+    d.querySelector('#cbn').textContent=!t?'':n===1?'נמצא גוף אחד':n?`נמצאו ${n} גופים`:'לא נמצא גוף מתאים'};
+  const choose=v=>{d.close();if(v!==S.body)set({body:v},'ctxBody')};
+  d.addEventListener('close',()=>{d.remove();list=null;const b=document.querySelector('#ctxBody');if(b)b.focus({preventScroll:true})});
+  d.addEventListener('click',e=>{const t=e.target.closest('button,a');if(e.target===d||t&&('close' in t.dataset||t.href))d.close();else if(t)choose(t.dataset.v)});
+  /* the arrows go over the list, and Enter in the search takes the first one that was found */
+  d.addEventListener('keydown',e=>{const l=all(),i=l.indexOf(document.activeElement),step={ArrowDown:1,ArrowUp:-1}[e.key];
+    if(step&&l.length){e.preventDefault();const to=i+step;if(to<0&&q)q.focus();else (l[Math.min(to,l.length-1)]||l[0]).focus()}
+    else if(e.key==='Enter'&&document.activeElement===q){e.preventDefault();if(q.value.trim()&&l.length)choose(l[0].dataset.v)}});
+  if(q){q.oninput=draw;draw()}
+  document.querySelector('#app').append(d);d.showModal();
+  /* a phone would open its keyboard over the list, so there the search waits for a touch */
+  const c=d.querySelector('[aria-current]');if(q&&matchMedia('(hover:hover)').matches)q.focus();else if(c)c.focus({preventScroll:true});if(c)c.scrollIntoView({block:'nearest'})}
 /* a screen that opens again on the choice may hold typing that was not saved: app.hold asks first, and may put the choice back */
 function set(ch,focus){const go=()=>apply(ch,focus);if(app.hold&&app.hold(go,()=>{drawn='';draw()}))return;go()}
 function apply(ch,focus){Object.assign(S,ch);if(uid)LocalFiles.setNote(uid,NOTE,S).catch(()=>{});
@@ -130,7 +156,7 @@ window.MosditScope=Object.freeze({none,
   /* a: {items(): every saved row, changed(): called after the user chose something else} */
   async start(a){const g=++gen;app=a;S={body:'',year:''};uid=null;drawn='';
     try{if(!LocalFiles.available())return;const u=await Backend.uid(),d=await LocalFiles.getNote(u,NOTE);if(g!==gen)return;uid=u;if(d&&typeof d==='object')S={body:String(d.body||''),year:String(d.year||'')}}catch(e){}},
-  stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
+  stop(){gen++;app=null;uid=null;S={body:'',year:''};drawn='';if(eye)eye.disconnect();live=null;if(list)list.close();const b=document.querySelector('#ctx');if(b)b.innerHTML=''},
   draw,watch,assign,mine,mark,kept,own,ownLine,loose,take,bodies,ask,bodyOf,chosen,insts,split:()=>!!S.body&&!one(),name:()=>label(mark())||'ללא שיוך לגוף',choose:body=>set({body}),
   target,fits:x=>fits(x),tag:()=>tagOf(S),label,names:()=>insts().map(i=>i.name).filter(Boolean),bodyOptions,
   /* {inst, amuta} of a choice of bodyOptions, or of the choice in the top bar */

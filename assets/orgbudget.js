@@ -4,6 +4,7 @@
 (function(){
 "use strict";
 const PARTS=['אחזקה','פעילות חברתית','כיבוד','שונות'],CATS=['מחנה חורף','מחנה קיץ','מסיבה','כנס פתיחת שנה','אחר'],ITEMS=['אולם','מרצה','הגברה','כיבוד','פרסים','ניקיון'];
+const BUY=['rent','price','keep','life']; // b.buy: [{name: the item, and these as typed}]
 let D=null,cur='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const val=(o,k)=>Math.max(0,parseFloat(MosditExport.typed(o[k]))||0);
@@ -34,6 +35,28 @@ function compare(all,name,cat){const bs=all.filter(b=>b.name===name&&!b.draft).s
   bs.forEach(b=>{years[bare(b.year)]=years[bare(b.year)]||b.year});
   bs.forEach(b=>b.acts.filter(a=>a.cat===cat).forEach(a=>a.items.forEach(i=>{if(!i.name.trim()||!done(b,i)&&!val(i,'plan'))return;const y=years[bare(b.year)];const r=items[i.name.trim()]=items[i.name.trim()]||{};r[y]=(r[y]||0)+spent(b,i)})));
   return {years:Object.values(years),items}}
+
+/* ---------- all the institutions in one table (M-071) ---------- */
+/* the budgets of one year, the one that was passed the most first. part: only this part of every budget.
+   What was spent and what is only planned add up with what is left to the budget */
+function overview(all,year,part=''){return all.filter(b=>!b.draft&&bare(b.year)===bare(year)).map(b=>{const s=summary(b),r2=v=>Math.round(v*100)/100+0,P=s.parts.filter(p=>!part||key(p.name)===key(part)),n=k=>r2(P.reduce((t,p)=>t+p[k],0)),budget=n('budget'),actual=n('actual'),left=n('left');
+  return {id:b.id,name:b.name,budget,actual,plan:r2(budget-left-actual),left,over:!part&&s.frame>0?Math.max(0,-s.free):0}}).sort((a,b)=>Math.min(a.left,0)-Math.min(b.left,0)||(a.name<b.name?-1:1))}
+/* the split of another budget: [{name, amount}]. ratio: the same shares of this budget's frame, in whole shekels. When the
+   other budget is split to its last shekel so is this one, and the rounding goes to the largest part. null: no frame yet */
+function splitFrom(src,b,ratio){const L=src.parts.filter(p=>val(p,'amount')).map(p=>({name:p.name,amount:val(p,'amount')}));if(!ratio)return L;
+  const frame=val(b,'frame'),was=val(src,'frame'),split=Math.round(sum(src.parts,'amount')*100)/100;if(!frame||!L.length)return null;
+  const k=frame/Math.max(was,split),out=L.map(p=>({name:p.name,amount:Math.round(p.amount*k)}));
+  if(split>=was){const top=out.reduce((m,p)=>p.amount>m.amount?p:m);top.amount=Math.round((top.amount+frame-out.reduce((n,p)=>n+p.amount,0))*100)/100}
+  return out}
+/* ---------- renting or buying an item (M-072) ---------- */
+/* what the item costs in this budget, in all the activities together */
+const yearly=(b,name)=>Math.round(b.acts.flatMap(a=>a.items).filter(i=>key(i.name)===key(name)).reduce((n,i)=>n+spent(b,i),0)*100)/100;
+/* rent: a year of renting. price: buying once. keep: a year of keeping the bought item. life: how many years it lasts, 0 when not known.
+   Only what was typed: no price rise and no interest. {year: the first year in which buying cost no more than renting, 0 for never,
+   net: what is saved over its life, rows: [year, rent so far, purchase so far]}. null: something is missing */
+function payback({rent,price,keep=0,life=0}){const c=v=>Math.round(v*100),R=c(rent),P=c(price),K=c(keep);if(!(R>0&&P>0))return null;
+  const save=R-K,first=save>0?Math.ceil(P/save):0,year=first&&(!life||first<=life)?first:0,n=Math.min(10,Math.max(year,life||0,3));
+  return {first,year,save:save/100,net:life?(save*life-P)/100:null,rows:Array.from({length:n},(_,i)=>[i+1,R*(i+1)/100,(P+K*(i+1))/100])}}
 
 /* ---------- from a file (intake.js). Nothing is changed here: the rows are sorted into what is new, known and different ---------- */
 const key=v=>MosditIntake.norm(v),cash=v=>{const a=MosditIntake.agorot(v);return a==null?'':Number.isNaN(a)||a<0?null:String(a/100)},blank=v=>String(v??'').trim()==='';
@@ -77,7 +100,8 @@ function activate(all,y,day){yearOf(all,y).drafts.forEach(d=>{delete d.draft;all
 function dropDraft(all,y){for(let i=all.length-1;i>=0;i--)if(all[i].draft&&yearNum(all[i].year)===y)all.splice(i,1)}
 /* what is kept in this browser. Signed out while reading: it is dropped, and the caller gets an error */
 /* what is kept in the browser, or came from a backup file, is input like any other: a payroll line of another shape is left out */
-const isMon=v=>/^20\d\d-(0[1-9]|1[0-2])$/.test(v),clean=d=>{const L=Array.isArray(d)?d:[];for(const b of L)if(b&&b.pay!==undefined)b.pay=(Array.isArray(b.pay)?b.pay:[]).filter(x=>x&&typeof x.part==='string'&&isMon(x.from)&&isMon(x.to)&&x.from<=x.to&&Number.isInteger(x.n)&&Number.isFinite(x.cost)&&Number.isFinite(x.gross));return L};
+const isMon=v=>/^20\d\d-(0[1-9]|1[0-2])$/.test(v),clean=d=>{const L=Array.isArray(d)?d:[];for(const b of L)if(b&&b.pay!==undefined)b.pay=(Array.isArray(b.pay)?b.pay:[]).filter(x=>x&&typeof x.part==='string'&&isMon(x.from)&&isMon(x.to)&&x.from<=x.to&&Number.isInteger(x.n)&&Number.isFinite(x.cost)&&Number.isFinite(x.gross));
+  for(const b of L)if(b&&b.buy!==undefined)b.buy=(Array.isArray(b.buy)?b.buy:[]).filter(x=>x&&typeof x.name==='string').map(x=>Object.fromEntries(['name',...BUY].map(k=>[k,typeof x[k]==='string'?x[k]:''])));return L};
 const read=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'orgbudget'):null;if(g!==gen)throw new Error('signed out');if(!D)D=clean(d)}return D};
 const save=async id=>{if(D)await LocalFiles.setNote(id,'orgbudget',D)};
 
@@ -100,16 +124,17 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
   const want=(wn||yn)&&data.filter(b=>(!wn||b.name===wn)&&(!yn||bare(b.year)===bare(yn))).pop();if(want)cur=want.id;
   const B=()=>data.find(b=>b.id===cur),act=k=>B().acts.find(a=>a.id===k);
   const cell=(path,v,label,n)=>`<input ${path.startsWith('parts')?'style="width:6em"':''} data-o="${path}" value="${esc(v??'')}" aria-label="${esc(label)}" ${n?'inputmode="decimal" dir="ltr"':'maxlength="100"'} ${path.endsWith('supplier')?'list="osup"':''}>`;
-  let refresh=()=>{};
+  let refresh=()=>{},item='',other='',ratio=false,part='',undo=null;const loose=new Map(); // loose: rent or buy that is not saved, in a closed year, or by who may only look
   function draw(){const b=B()||data[0];cur=b?b.id:'';const names=window.MosditPayments?MosditPayments.names():[];
     box.innerHTML=`<form class="panel" id="on" novalidate><div class="fl">${data.length?`<label class="f">תקציב<select id="oc">${data.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}${x.draft?' · טיוטה':''}</option>`).join('')}</select></label>`:''}${!write?(data.length?'':'<p>עוד אין כאן תקציבים.</p>'):`${only?'':`<label class="f">מוסד<input id="oi" maxlength="100" list="oil" autocomplete="off" value="${esc(wn)}"></label>`}<label class="f">שנה<input id="oy" maxlength="20" placeholder="תשפ״ז" value="${esc(yn)}"></label><button class="btn" type="submit" style="align-self:end">תקציב חדש</button>`}</div><p class="note">${write?note:''}</p></form>
      ${only?'':`<datalist id="oil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}<datalist id="osup">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`+(b?`
      ${b.draft?'<p class="sec"><span class="pill st-pending">טיוטה</span> הסכומים המתוכננים הועתקו מהשנה הקודמת. <a href="#new-year">הפעלה או מחיקה של הטיוטה</a></p>':!write?'':isClosed(b)?'<p class="sec">השנה הזו נסגרה לעריכה. <button class="link" type="button" id="obo">פתיחה לעריכה</button></p>':''}
+     <div class="sec panel" id="oall" hidden></div>
      <div class="calc sec"><div class="panel"><h2>חלוקת התקציב השנתי</h2><label class="f">מסגרת שנתית (₪)${cell('frame',b.frame,'מסגרת שנתית',1)}</label>
       <div class="scroll sec"><table class="rt"><thead><tr><th>חלק</th><th>תקציב</th><th class="n">מתוכנן</th><th class="n">בפועל</th><th class="n">נשאר</th></tr></thead><tbody>${b.parts.map((p,i)=>`<tr><td>${esc(p.name)}</td><td>${cell('parts.'+i+'.amount',p.amount,'תקציב '+p.name,1)}</td><td class="n" data-p="${i}.plan"></td><td class="n" data-p="${i}.actual"></td><td class="n" data-p="${i}.left"></td></tr>`).join('')}</tbody></table></div>
       <div class="row"><input id="opn" maxlength="60" aria-label="שם חלק נוסף" placeholder="חלק נוסף" style="width:12em"><button class="btn g" type="button" id="opa">הוספת חלק</button></div></div>
       <div class="res"><div class="lab">נשאר מהתקציב שחולק</div><div class="big" id="ol"></div><dl id="od"></dl><div class="note">הוצאה שעוד לא נרשמה לה עלות בפועל נספרת לפי התכנון.</div></div></div>
-     ${isClosed(b)||!write?'':'<div class="sec panel" id="opin"></div>'}
+     ${isClosed(b)||!write?'':'<div class="sec panel" id="opin"></div><div class="sec panel" id="ocp" hidden></div>'}
      <div class="sec"><h2>פעילויות</h2><form class="panel" id="oa" novalidate><div class="fl"><label class="f">סוג<select id="oat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><label class="f">שם הפעילות<input id="oan" maxlength="100"></label><label class="f">על חשבון<select id="oap">${b.parts.map(p=>`<option ${p.name==='פעילות חברתית'?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button class="btn" type="submit" style="align-self:end">פעילות חדשה</button></div></form>
       ${b.acts.map((a,i)=>`<div class="panel sec"><h2>${esc(a.name)} <small class="note">${esc(a.cat)}, על חשבון ${esc(a.part)}</small></h2><div class="scroll"><table><thead><tr><th>פריט</th><th>ספק</th><th>מתוכנן</th><th>בפועל</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${a.items.map((x,j)=>{const q=`acts.${i}.items.${j}.`;return `<tr><td>${cell(q+'name',x.name,'פריט')}</td><td>${cell(q+'supplier',x.supplier,'ספק')}</td><td>${cell(q+'plan',x.plan,'מתוכנן '+x.name,1)}</td><td>${cell(q+'actual',x.actual,'בפועל '+x.name,1)}<small data-ip="${i}.${j}"></small></td><td><button class="x" type="button" data-ix="${i}.${j}" data-ask="${esc(x.name||'הפריט')}" aria-label="מחיקת ${esc(x.name)}, ${esc(a.name)}">×</button></td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ</td><td class="n" data-a="${i}.plan"></td><td class="n" data-a="${i}.actual"></td><td></td></tr></tfoot></table></div><div class="row"><button class="btn g" type="button" data-ia="${esc(a.id)}">הוספת פריט</button><button class="btn g" type="button" data-ad="${esc(a.id)}" data-ask="${esc(a.name)}">מחיקת הפעילות</button></div></div>`).join('')||'<div class="empty sec">עוד אין פעילויות.</div>'}</div>
      <div class="sec panel" id="opd" hidden></div>
@@ -118,6 +143,7 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
       <label class="f sec">דוח עלות שכר<input type="file" id="oq" accept=".xlsx,.xls,.csv"></label><div id="oqr" class="sec" role="status"></div></div>
      ${isClosed(b)||!write?'':'<div class="sec panel" id="oain"></div>'}
      <div class="sec panel"><h2>השוואה בין שנים</h2><label class="f">סוג פעילות<select id="ox">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label><div id="oxr" class="sec"></div></div>
+     <div class="sec panel" id="oby"></div>
      <div class="row"><button class="btn g" type="button" id="obd" data-ask="התקציב של ${esc(b.name)}, ${esc(b.year)}">מחיקת התקציב הזה</button></div>`:'<div class="empty sec">עוד אין תקציב. כותבים למעלה את שם המוסד ואת השנה, ולוחצים „תקציב חדש”. אחר כך מחלקים את הסכום לחלקים ומוסיפים פעילויות.</div>');
     const $=s=>box.querySelector(s);
     $('#on').onsubmit=e=>{e.preventDefault();if(!write)return;const name=only||$('#oi').value.trim(),year=$('#oy').value.trim();if(!name||!year)return toast('צריך שם מוסד ושנה');if(data.some(x=>x.name===name&&bare(x.year)===bare(year)))return toast('כבר יש תקציב למוסד ולשנה האלה');
@@ -131,13 +157,50 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
     if($('#oain'))MosditIntake.box($('#oain'),from({id:'oa0',title:'פעילויות ופריטים מאקסל',note:'שורה לכל פריט, למשל אולם או הסעה, עם שם הפעילות שהוא שייך אליה. פעילות שעוד לא קיימת נפתחת לבד.',what:'פעילויות ופריטים בתקציב',file:'פעילויות לדוגמה',unit:'פריטים',head:['פעילות','על חשבון','פריט','ספק','מתוכנן (₪)','בפועל (₪)'],
       cols:[{k:'act',name:'פעילות',re:/^(שם )?ה?(פעילות|אירוע|פרויקט)$/},{k:'cat',name:'סוג הפעילות',re:/^סוג( ה?(פעילות|אירוע))?$/},{k:'part',name:'על חשבון',re:/^(על חשבון|ה?סעיף|סעיף תקציבי|ה?חלק)$/},{k:'name',name:'פריט',re:/^(שם )?ה?(פריט|תיאור|פירוט|הוצאה)$/},{k:'supplier',name:'ספק',re:/^(שם )?ה?ספק$/},{k:'plan',name:'מתוכנן',re:money('(סכום )?מתוכנן|תכנון|ה?תקציב|אומדן|סכום')},{k:'actual',name:'בפועל',re:money('(סכום )?בפועל|ביצוע|עלות( בפועל)?|שולם')}],need:[['act'],['name'],['plan','actual']],
       sample:[['דוגמה: מסיבת חנוכה','מסיבה',MAIN,'אולם','אולמי הדוגמה',3000,'']],read:r=>readItems(b,r),put:L=>putItems(b,L)}),H);
-    const totals=()=>{const s=summary(b);$('#ol').textContent=ils(s.left);$('#od').innerHTML=`<dt>מסגרת שנתית</dt><dd>${ils(s.frame)}</dd><dt>חולק</dt><dd>${ils(s.split)}</dd><dt>${s.free<0?'חולק מעל המסגרת':'עוד לא חולק'}</dt><dd>${ils(Math.abs(s.free))}</dd>`;
+    const totals=()=>{const s=summary(b);board0();$('#ol').textContent=ils(s.left);$('#od').innerHTML=`<dt>מסגרת שנתית</dt><dd>${ils(s.frame)}</dd><dt>חולק</dt><dd>${ils(s.split)}</dd><dt>${s.free<0?'חולק מעל המסגרת':'עוד לא חולק'}</dt><dd>${ils(Math.abs(s.free))}</dd>`;
       box.querySelectorAll('[data-p]').forEach(td=>{const [i,k]=td.dataset.p.split('.');td.textContent=ils(s.parts[i][k]);if(k==='left')td.closest('tr').classList.toggle('ch',s.parts[i].left<0)});
       box.querySelectorAll('[data-a]').forEach(td=>{const [i,k]=td.dataset.a.split('.');td.textContent=ils(k==='actual'?b.acts[i].items.reduce((s,x)=>s+actual(b,x),0):sum(b.acts[i].items,k))});
       box.querySelectorAll('[data-ip]').forEach(x=>{const [i,j]=x.dataset.ip.split('.'),it=b.acts[i].items[j],v=Paid().ofItem(b,it);x.textContent=v?(typed(it.actual)?'ועוד ':'')+ils(v)+' ששולמו':''});
       const c=compare(data,b.name,$('#ox').value),n=Object.keys(c.items);
       $('#oxr').innerHTML=n.length?`<div class="scroll"><table><thead><tr><th>פריט</th>${c.years.map(y=>`<th class="n">${esc(y)}</th>`).join('')}</tr></thead><tbody>${n.map(k=>`<tr><td>${esc(k)}</td>${c.years.map(y=>`<td class="n">${c.items[k][y]!=null?ils(c.items[k][y]):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p class="note">אין עדיין עלויות לסוג הזה.</p>'};
-    box.oninput=e=>{const p=e.target.dataset.o;if(!p)return;const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],b)[last]=e.target.value;store(b);totals()};
+    /* every institution of the year, and a click opens its budget */
+    const board0=()=>{const el=$('#oall'),all=b.draft?[]:data.filter(x=>!x.draft&&bare(x.year)===bare(b.year)),names=[...new Map(all.flatMap(x=>x.parts).map(p=>[key(p.name),p.name])).values()];if(!names.includes(part))part='';const L=overview(all,b.year,part);el.hidden=only||new Set(data.map(x=>x.name)).size<2||!L.length;if(el.hidden)return;
+      const t=k=>ils(Math.round(L.reduce((n,x)=>n+x[k],0)*100)/100),miss=MosditScope.names().filter(n=>!L.some(x=>x.name.trim()===n.trim())),over=L.filter(x=>x.over);
+      el.innerHTML=`<h2>כל המוסדות, ${esc(b.year)}</h2><label class="f">חלק בתקציב<select id="oap0"><option value="">כל החלקים</option>${names.map(n=>`<option ${n===part?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div class="scroll sec"><table class="rt"><thead><tr><th>מוסד</th><th class="n">תקציב</th><th class="n">בפועל</th><th class="n">מתוכנן שעוד לא בוצע</th><th class="n">נשאר</th></tr></thead><tbody>${L.map(x=>`<tr class="${x.left<0?'ch':''}"><td>${x.id===b.id?`<b aria-current="true">${esc(x.name)}</b>`:`<button class="link" type="button" data-og="${esc(x.id)}">${esc(x.name)}</button>`}</td><td class="n">${ils(x.budget)}</td><td class="n">${ils(x.actual)}</td><td class="n">${ils(x.plan)}</td><td class="n">${ils(x.left)}</td></tr>`).join('')}</tbody><tfoot><tr><td>סה״כ</td><td class="n">${t('budget')}</td><td class="n">${t('actual')}</td><td class="n">${t('plan')}</td><td class="n">${t('left')}</td></tr></tfoot></table></div>
+       ${over.length?`<p class="warnline">חולק מעל המסגרת השנתית: ${over.map(x=>`${esc(x.name)} (${ils(x.over)})`).join(', ')}.</p>`:''}${miss.length?`<p class="note">עוד אין תקציב לשנה הזו: ${miss.map(esc).join(', ')}.</p>`:''}<div class="row"><button class="btn g" type="button" id="oax">הורדה לאקסל</button></div>`;
+      $('#oap0').onchange=e=>{part=e.target.selectedIndex?names[e.target.selectedIndex-1]:'';board0();$('#oap0').focus()};
+      $('#oax').onclick=()=>MosditExport.file({what:'תקציב כל המוסדות',name:'תקציב כל המוסדות '+b.year,table:[['מוסד','שנה','חלק','תקציב','בפועל','מתוכנן שעוד לא בוצע','נשאר'],...L.map(x=>[x.name,b.year,part||'כל החלקים',x.budget,x.actual,x.plan,x.left])]});
+      el.querySelectorAll('[data-og]').forEach(x=>x.onclick=()=>{cur=x.dataset.og;draw();const c=box.querySelector('#oc');if(c)c.focus()})};
+    /* the split of another budget: shown first, and copied only by the button */
+    const copyBox=()=>{const el=$('#ocp'),L=el?data.filter(x=>x!==b&&!x.draft&&sum(x.parts,'amount')>0):[];if(!el)return;el.hidden=!L.length;if(!L.length)return;const src=L.find(x=>x.id===other)||L.find(x=>bare(x.year)===bare(b.year))||L[0];other=src.id;
+      el.innerHTML=`<h2>העתקת חלוקה מתקציב אחר</h2><div class="fl"><label class="f">מאיזה תקציב<select id="ocf">${L.map(x=>`<option value="${esc(x.id)}" ${x===src?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label><label class="f">איך<select id="ocr"><option value="">אותם סכומים</option><option value="1" ${ratio?'selected':''}>אותו יחס, לפי המסגרת כאן</option></select></label></div><div id="oct" class="sec"></div>`;
+      $('#ocf').onchange=e=>{other=e.target.value;copyShow()};$('#ocr').onchange=e=>{ratio=!!e.target.value;copyShow()};copyShow()};
+    const copyShow=()=>{const el=$('#oct');if(!el)return;const src=data.find(x=>x.id===other),L=src&&splitFrom(src,b,ratio);
+      if(!L){el.innerHTML='<p>כדי להעתיק לפי יחס, כתבו קודם למעלה את המסגרת השנתית של התקציב הזה.</p>';return}
+      const old=p=>b.parts.find(x=>key(x.name)===key(p.name)),rest=b.parts.filter(x=>val(x,'amount')&&!L.some(p=>key(p.name)===key(x.name))),all=Math.round((L.reduce((n,p)=>n+p.amount,0)+sum(rest,'amount'))*100)/100,frame=val(b,'frame'),lose=L.filter(p=>old(p)&&val(old(p),'amount')&&val(old(p),'amount')!==p.amount).length;
+      el.innerHTML=`<div class="scroll"><table class="rt"><thead><tr><th>חלק</th><th class="n">עכשיו</th><th class="n">אחרי ההעתקה</th></tr></thead><tbody>${L.map(p=>`<tr><td>${esc(p.name)}${old(p)?'':' <small class="note">חלק חדש</small>'}</td><td class="n">${old(p)&&typed(old(p).amount)?ils(val(old(p),'amount')):'—'}</td><td class="n">${ils(p.amount)}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">סה״כ יחולק</td><td class="n">${ils(all)}</td></tr></tfoot></table></div>
+       <p>${[rest.length?`חלקים שאינם בתקציב השני יישארו כמו שהם: ${rest.map(x=>esc(x.name)).join(', ')}.`:'',lose===1?'סכום אחד שכבר כתוב כאן יוחלף.':lose?`${lose} סכומים שכבר כתובים כאן יוחלפו.`:'',frame&&all>frame?`הסכום גבוה מהמסגרת השנתית ב-${ils(Math.round((all-frame)*100)/100)}.`:'','הפעילויות והעלויות לא מועתקות.'].filter(Boolean).join(' ')}</p><div class="row"><button class="btn" type="button" id="ocb">העתקת החלוקה</button>${undo&&undo.id===b.id&&JSON.stringify(b.parts)===undo.now?'<button class="btn g" type="button" id="ocu">ביטול ההעתקה</button>':''}</div>`;
+      if($('#ocu'))$('#ocu').onclick=()=>{const was=JSON.parse(undo.was),used=[...b.acts,...(b.pay||[]),...(b.paid||[])].map(x=>x.part);b.parts=was.concat(b.parts.filter(p=>used.includes(p.name)&&!was.some(x=>x.name===p.name)).map(p=>({name:p.name,amount:''})));undo=null;store(b);draw();toast('החלוקה הקודמת חזרה')};
+      $('#ocb').onclick=()=>{const was=JSON.stringify(b.parts);L.forEach(p=>{const o=old(p);if(o)o.amount=String(p.amount);else b.parts.push({name:p.name,amount:String(p.amount)})});undo={id:b.id,was,now:JSON.stringify(b.parts)};store(b);draw();toast('החלוקה הועתקה')}};
+    /* renting or buying: the rent comes from this budget until another one is typed */
+    const keepBuy=write&&!isClosed(b),LAB={rent:'שכירות בשנה (₪)',price:'מחיר קנייה (₪)',keep:'תחזוקה ואחסון בשנה (₪, לא חובה)',life:'כמה שנים הפריט יחזיק (לא חובה)'};
+    const buyBox=()=>{const el=$('#oby'),names=[...new Map(b.acts.flatMap(a=>a.items).filter(i=>i.name.trim()&&yearly(b,i.name)>0).concat((b.buy||[]).filter(x=>x.name.trim())).map(i=>[key(i.name),i.name.trim()])).values()];
+      if(!names.some(n=>key(n)===key(item)))item=(b.buy&&b.buy[0]||{}).name||names[0]||'';
+      el.innerHTML=`<h2>לשכור או לקנות</h2>${names.length?`<p>לפריט ששוכרים כל שנה, למשל הגברה: אחרי כמה שנים קנייה עולה פחות.</p><div class="fl"><label class="f">פריט<select id="oyi">${names.map(n=>`<option ${key(n)===key(item)?'selected':''}>${esc(n)}</option>`).join('')}</select></label>${BUY.map(k=>`<label class="f">${LAB[k]}<input data-by="${k}" dir="ltr" inputmode="${k==='life'?'numeric':'decimal'}" maxlength="15" autocomplete="off"></label>`).join('')}</div><div id="oyr" class="sec" role="status"></div>${keepBuy?'':'<p class="note">מה שמקלידים בחלק הזה לא נשמר.</p>'}`:'<p class="note">כדי להשוות, כותבים באחת הפעילויות פריט עם עלות.</p>'}`;
+      if(!names.length)return;const find=()=>keepBuy?(b.buy||[]).find(x=>key(x.name)===key(item)):loose.get(b.id+key(item))||(b.buy||[]).find(x=>key(x.name)===key(item));
+      const load=()=>{const o=find()||{};el.querySelectorAll('[data-by]').forEach(i=>{i.value=o[i.dataset.by]||'';if(i.dataset.by==='rent')i.placeholder=yearly(b,item)||''});buyShow()};
+      $('#oyi').onchange=e=>{item=e.target.value;load()};
+      el.querySelectorAll('[data-by]').forEach(i=>i.oninput=()=>{const v=Object.fromEntries([...el.querySelectorAll('[data-by]')].map(x=>[x.dataset.by,x.value.trim()])),o={name:item,...v};
+        if(keepBuy){b.buy=(b.buy||[]).filter(x=>key(x.name)!==key(item)).concat(BUY.some(k=>v[k])?o:[]);if(!b.buy.length)delete b.buy;store(b)}else loose.set(b.id+key(item),o);buyShow()});load()};
+    const buyShow=()=>{const el=$('#oyr');if(!el)return;const o=Object.fromEntries([...box.querySelectorAll('[data-by]')].map(x=>[x.dataset.by,x.value])),n=k=>val(o,k),own=typed(o.rent),q={rent:own?n('rent'):yearly(b,item),price:n('price'),keep:n('keep'),life:Math.floor(n('life'))},p=payback(q);
+      const i=box.querySelector('[data-by="rent"]');if(i)i.placeholder=yearly(b,item)||'';
+      if(!p){el.innerHTML=`<p>${q.rent>0?`${own?'':`השכירות בתקציב הזה: ${ils(q.rent)}. `}כתבו את מחיר הקנייה.`:'כתבו כמה עולה השכירות בשנה.'}</p>`;return}
+      const yrs=k=>k===1?'שנה אחת':k===2?'שנתיים':k+' שנים',say=p.save<=0?'קנייה לא משתלמת: התחזוקה והאחסון עולים לפחות כמו השכירות.':p.year?`קנייה משתלמת אחרי ${yrs(p.year)}.`:`קנייה לא משתלמת: היא מחזירה את עצמה רק אחרי ${yrs(p.first)}, והפריט יחזיק ${yrs(q.life)}.`;
+      el.innerHTML=`<p><b>${say}</b>${p.net==null||!p.year?'':p.net>0?` עד סוף חיי הפריט חוסכים ${ils(p.net)}.`:' עד סוף חיי הפריט העלות שווה לשכירות.'}</p><div class="scroll"><table class="rt"><thead><tr><th>אחרי</th><th class="n">שכירות עד אז</th><th class="n">קנייה עד אז</th><th class="n">חיסכון בקנייה</th></tr></thead><tbody>${p.rows.map(([y,a,c])=>`<tr><td>${yrs(y)}</td><td class="n">${ils(a)}</td><td class="n">${ils(c)}</td><td class="n">${ils(Math.round((a-c)*100)/100)}</td></tr>`).join('')}</tbody></table></div>
+       <p class="note">${own?'':'השכירות נלקחה מהתקציב הזה, מכל הפעילויות יחד. '}החישוב לפי מה שהוקלד בלבד, בלי עליית מחירים ובלי ערך הפריט בסוף.${q.life?'':' בלי מספר שנים, אין בדיקה שהפריט יחזיק עד אז.'}</p>`};
+    copyBox();buyBox();
+    box.oninput=e=>{const p=e.target.dataset.o;if(!p)return;const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],b)[last]=e.target.value;store(b);totals();copyShow()};
+    box.onchange=e=>{if(/^acts\./.test(e.target.dataset.o||''))buyBox()};
     box.querySelectorAll('[data-px]').forEach(x=>x.onclick=()=>{b.pay.splice(+x.dataset.px,1);store(b);draw()});
     $('#oq').onchange=async e=>{const f=e.target.files[0],out=$('#oqr');if(!f)return;out.innerHTML='<p class="note">קורא את הקובץ…</p>';let rep=null,err='';
       try{rep=MosditAuditCheck.costReport(await H.readBook(f))}catch(x){err=x&&x.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}
@@ -175,6 +238,6 @@ function board(box,data,{store,note,name:only='',write=true,remove=store,live=()
   if(write&&data.length&&MosditRequests.has('expenses'))Backend.reqList('expenses').then(r=>{if(!live()||!box.isConnected)return;paid=r;const was=new Map(data.map(b=>[b,JSON.stringify(b.paid)]));gone=Paid().sync(data,r.rows,isClosed);data.forEach(b=>{if(JSON.stringify(b.paid)!==was.get(b))store(b)});
     if(B())refresh()},()=>{if(!live()||!box.isConnected)return;bad=true;paidBox()});
   return {draw(id){if(id)cur=id;draw()}}}
-window.OrgBudget={board,yearKey:bare,sameYear:(a,b)=>bare(a)===bare(b),clean,PARTS,CATS,readParts,putParts,readItems,putItems,payTotals,addPay,yearRange,reset(){gen++;D=null;cur=''},summary,compare,data:read,save,yearNum,yearOf,nextYear,activate,dropDraft};
+window.OrgBudget={board,yearKey:bare,sameYear:(a,b)=>bare(a)===bare(b),clean,PARTS,CATS,readParts,putParts,readItems,putItems,payTotals,addPay,yearRange,reset(){gen++;D=null;cur=''},summary,compare,overview,splitFrom,yearly,payback,data:read,save,yearNum,yearOf,nextYear,activate,dropDraft};
 Object.assign(window.MosditCalcs,{orgbudget});
 })();

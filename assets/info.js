@@ -94,7 +94,7 @@ function edit(m,x,back){
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
-const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים','file-drop':'קליטת קבצים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
+const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',parts:'רכיב לפי חודש',menu:'התאמת התפריט',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים','file-drop':'קליטת קבצים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
   ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
@@ -117,7 +117,7 @@ function infoPage(m){
   draw()}
 
 /* ---------- help: the guide, by screen, and the questions. Only parts of screens that this user can open ---------- */
-const inGuide=x=>x.data.group==='guide',usable=x=>!x.data.go||(x.data.go==='admin'?admin():MosditApp.canOpen(x.data.go));
+const inGuide=x=>x.data.group==='guide',usable=x=>!x.data.go||(x.data.go==='admin'?admin():x.data.go==='members'?MosditMembers.has():MosditApp.canOpen(x.data.go));
 let helpTab='',helpWord='',helpAt='';
 function helpPage(m){
   const item=x=>{const d=x.data;return `<details class="faq" data-h="${esc(x.key)}"><summary>${esc(d.q)}${exposed(x)}</summary><p>${esc(d.a).replace(/\n/g,'<br>')}</p>${list(d.steps).length?`<ol class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}${d.tip?`<p class="note"><b>כדאי לדעת:</b> ${esc(d.tip)}</p>`:''}${noteOf(x)}${d.go||admin()?`<div class="row">${d.go?`<a class="btn g" href="#${esc(d.go)}">פתיחת המסך</a>`:''}${tools(x)}</div>`:''}</details>`};
@@ -139,6 +139,8 @@ function helpPage(m){
 const fits=x=>[['types',TYPES],['roles',ROLES]].every(([k,all])=>{const v=list(x.data[k]).filter(c=>all[c]);return !pref[k].length||!v.length||v.some(c=>pref[k].includes(c))});
 const mine=()=>MosditApp.tasks().filter(t=>isDay(t.due));
 const taskKey=(x,n)=>('d-'+x.key.replace(/^date:/,'').slice(0,50)+'-'+n.from);
+/* the dates to report by, without those that the user marked as done */
+const due=(day,span)=>upcoming(day,span).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
 function upcoming(day,span){const r=[];
   for(const x of of('date'))if(fits(x)){const n=next(x.data,day);if(n&&(span==null||days(day,n.from)<=span))r.push({x,n,at:n.from<day?day:n.from})}
   return r.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0)}
@@ -197,18 +199,19 @@ function head(m){
       const live=['admin','account','activity','support','license','members'].includes(key);
       if(x.data.text&&!live){l.dataset.was=l.textContent;l.textContent=x.data.text}
       box=document.createElement('div');box.dataset.infoHead=key;box.className='info-head';
-      const g=of('faq').find(y=>inGuide(y)&&y.data.go===key&&usable(y));
+      /* a tab may have a guide of its own, by its key. It links to the screen, because a tab has no address */
+      const G=of('faq').filter(y=>inGuide(y)&&usable(y)),g=G.find(y=>y.key==='faq:g-'+key)||G.find(y=>y.data.go===key);
       box.innerHTML=`${live&&x.data.text?`<p class="note">${esc(x.data.text)}</p>`:''}${prep.length||g||admin()?`<div class="row">${prep.length?'<button class="btn g" type="button" aria-expanded="false">מה צריך להכין</button>':''}${g?'<a class="btn g" href="#help" data-gd>איך משתמשים</a>':''}${admin()?`<small>${exposed(x)}</small>`:''}</div>`:''}${prep.length?`<div class="panel" hidden><h2>מה צריך להכין</h2><ul class="vlist">${prep.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:''}`;
       const b=box.querySelector('button');if(b)b.onclick=()=>{const p=box.querySelector('.panel');p.hidden=!p.hidden;b.setAttribute('aria-expanded',!p.hidden)};
       const gd=box.querySelector('[data-gd]');if(gd)gd.onclick=()=>{helpAt=g.key};
       l.after(box)}}
   if(id==='dashboard'&&!m.querySelector('[data-soon]')&&of('date').length){const day=today();
-    const up=upcoming(day,SOON).filter(r=>(r.x.data.group||'deadline')==='deadline'&&!MosditApp.tasks().some(t=>t.key===taskKey(r.x,r.n)&&t.done));
+    const up=due(day,SOON);
     const s=document.createElement('section');s.className='panel info-soon';s.dataset.soon='1';
     const li=(name,at,hot,note)=>`<li><span class="t">${esc(name)}${note?` <span class="pill st-pending">${esc(note)}</span>`:''}</span><span class="${hot?'pill st-blocked':'note'}">${esc(at)}</span></li>`;
     const R=up.map(({x,n})=>li(x.data.title,left(n,day),days(day,n.from)<=WEEK,x.status==='unverified'?STATUS.unverified:''));
     s.innerHTML=`<h2>מועדים קרובים</h2>${R.length?`<ul class="tlist">${R.slice(0,8).join('')}</ul>`:'<p class="note">אין מועדים ב-30 הימים הקרובים.</p>'}<a href="#calendar">${R.length>8?`לכל המועדים (עוד ${R.length-8} בקרוב)`:'לכל המועדים'}</a>`;
-    const w=m.querySelector('.wins');if(w)w.before(s)}}
+    const w=m.querySelector('.wins');if(w)w.after(s)}}
 let eye=null;
 /* a screen may draw itself again (tabs, a saved item, data that arrived), so the top is put back when that happens */
 function watch(m){if(eye)eye.disconnect();eye=new MutationObserver(()=>head(m));eye.observe(m,{childList:true});head(m)}
@@ -222,6 +225,8 @@ const api=window.MosditInfo={
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},
   stop(){run++;C=[];api.installed=false;pref={types:[],roles:[]};word='';infoTab='info';helpTab='';helpWord='';helpAt='';if(eye)eye.disconnect()},
   watch,head,has:id=>Object.hasOwn(PAGES,id),
+  /* the nearest date to report by, for the first screen: {title, from, left}. page: the calendar is open to this user */
+  async nearest(){await ready;const day=today(),r=due(day)[0];return {page:open().some(([id])=>id==='calendar'),next:r?{title:r.x.data.title,from:r.at,left:left(r.n,day)}:null}},
   nav:a=>open().map(([id,[,n]])=>a(id,n)).join(''),
   async page(m,id){m.innerHTML=`<h1>${PAGES[id][1]}</h1><p class="note">טוען…</p>`;await ready;if(!m.isConnected)return;
     if(!api.installed)m.innerHTML=`<h1>${PAGES[id][1]}</h1><div class="empty">המסך הזה עוד לא פעיל.</div>`;else PAGES[id][2](m)},

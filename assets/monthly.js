@@ -152,6 +152,6 @@ async function monthly(m,t,H){
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
   $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.xlsx`,table:rows(data,P,txt(),H)});
   views();fill();load()}
-window.MosditMonthly={clean,reset(){gen++;D=null;mo='';tab='report'},openAt(k){tab=k},gather,decisions,budgets,share,percent};
+window.MosditMonthly={clean,body,near:NEAR,reset(){gen++;D=null;mo='';tab='report'},openAt(k){tab=k},gather,decisions,budgets,share,percent};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;
 })();

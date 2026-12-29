@@ -86,7 +86,7 @@ async function page(box,h){
     const f=focus&&box.querySelector(focus);if(f)f.focus({preventScroll:true})};
   draw()}
 
-const addForm=()=>`<form class="panel sec" id="aa" novalidate><h2>הוספת עמותה</h2><div class="fl"><label class="f">מספר עמותה<input id="aan" data-check="amuta" inputmode="numeric" maxlength="12" dir="ltr"></label><label class="f">שם העמותה<input id="aam" maxlength="120" aria-describedby="aah"></label></div><p class="note" id="aah">אפשר להשאיר את השם ריק, והוא ייקח מרשם העמותות הפתוח.</p><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>`;
+const addForm=()=>`<form class="panel sec" id="aa" novalidate><h2>הוספת עמותה</h2><div class="fl"><label class="f">מספר עמותה<input id="aan" data-check="amuta" inputmode="numeric" maxlength="12" dir="ltr"></label><label class="f">שם העמותה<input id="aam" maxlength="120" aria-describedby="aah"></label></div><p class="note" id="aah">אפשר להשאיר את השם ריק, והוא יילקח מרשם העמותות, במאגרי המידע הממשלתיים (<span dir="ltr">data.gov.il</span>).</p><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>`;
 function bindAdd(box,draw){const f=box.querySelector('#aa');
   f.onsubmit=async e=>{e.preventDefault();const no=f.querySelector('#aan').value.replace(/\D/g,''),b=f.querySelector('button');let name=f.querySelector('#aam').value.trim();
     const c=MosditValidate.check('amuta',no);

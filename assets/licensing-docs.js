@@ -7,6 +7,8 @@
      exp     needs a "valid until" date
      annual  prepared again for every school year (the date offered is the coming 31 August)
      rule    what the source says about it, in short
+     eye     what makes the document rejected and only a person can see in it
+     since   the first day (MM-DD) of a safety audit that counts for a school year
      sec     section in the source; without src the document did not come from an official procedure */
 (function(){
 "use strict";
@@ -18,6 +20,11 @@ const SRC={
 };
 const SAFETY='נחתם בידי עורך מבדק הבטיחות והבעלות. המבדק נערך החל מנובמבר שלפני שנת הלימודים (לתשפ״ז: מ-1.11.2025), והחתימה עד שישה חודשים מהבדיקה הראשונה. ליקוי בקדימות 0 או 1, או מבנה בשיפוצים, פוסלים את הטופס.';
 const LEASE='נסח טאבו על שם המבקש, הקצאה מהרשות, או חוזה שכירות לכל שנת הלימודים, עד 31.8, עם נסח טאבו של המשכיר. אישור שהוגש ועדיין בתוקף לא מגישים שוב. אין תאריך סיום? משאירים את התאריך ריק.';
+/* What to look for in the document itself: 3.2 ד and 3.5 of the two renewal procedures, 5.2 and 5.6 of the one for a new school. */
+const EYE={
+  safety:['חתימה של עורך המבדק וגם של הבעלות','אין ליקוי בקדימות 0 או 1, והמבנה לא בבנייה או בשיפוצים','תאריך תחילת המבדק ותאריך סיומו כתובים ליד החתימה'],
+  infra:['אין ליקוי בקדימות 0 או 1, והמבנה לא בבנייה או בשיפוצים','שלושת האישורים מצורפים: כיבוי אש, חשמלאי בודק וחשמלאי מוסמך'],
+  use:['החוזה חתום בידי שני הצדדים, ומכסה את כל שנת הלימודים','גוש, חלקה וכתובת כתובים בו','אופציה להארכה לא מספיקה: צריך אישור חתום של שני הצדדים שהיא מומשה','מצורף נסח טאבו של המשכיר']};
 const STAFF='קובץ אקסל: שם, מספר זהות, תפקיד, תואר והסמכה.',SERV='קובץ אקסל: שם, מספר זהות ותפקיד.';
 const PERMIT=n=>'אם ההיתר לא אותר: אישור הרשות המקומית לפי נספח '+n+'.';
 const PERMIT_RENEW='מי שכבר הגיש היתר ונסח על שמו לא מגיש שוב. '+PERMIT(5);
@@ -80,5 +87,6 @@ const TYPES={
   other:{name:'מוסד אחר (בלי רשימה מוכנה)',docs:[
     {id:'license',name:'רישיון או אישור הפעלה',exp:true},{id:'safety',name:'אישור בטיחות',exp:true},{id:'fire',name:'אישור כיבוי אש',exp:true},{id:'use',name:'חוזה שכירות או הוכחת שימוש במבנה'},...EXTRA],more:[]}
 };
+for(const t of Object.values(TYPES))for(const d of t.docs)if(d.src&&EYE[d.id]){d.eye=EYE[d.id];if(d.id==='safety')d.since='11-01'}
 window.MOSDIT_LICENSING=Object.freeze({SRC,TYPES});
 })();

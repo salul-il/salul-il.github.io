@@ -4,8 +4,23 @@
 "use strict";
 const C=window.MOSDIT_CONFIG||{};
 const configured=!!(C.supabaseUrl&&C.supabaseAnonKey&&/^https:\/\//.test(C.supabaseUrl));
+/* The clock of the computer was set back during the visit: the page takes a token that ended for a good one, and the server refuses it
+   before anything is done. The request is sent once more with a new token. Without a new one the sign-in is over. */
+const whose=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return ''}};   // never with the session of another account
+const again=async(url,o,r)=>{const h=new Headers(o&&o.headers),was=h.get('Authorization');
+  if(!/\/rest\/v1\//.test(String(url))||!/JWT expired/.test(await r.clone().text().catch(()=>'')))return r;
+  const now=async()=>(await sb.auth.getSession()).data.session,same=x=>x&&'Bearer '+x.access_token===was;let s=await now();
+  /* read again after the refresh: another tab may have put a newer session there meanwhile, or signed in to another account, and that one stays */
+  if(same(s)){const {error}=await sb.auth.refreshSession();s=await now();
+    if(same(s)){if(error&&error.status>=400&&error.status<500&&error.status!==429)await sb.auth.signOut({scope:'local'}).catch(()=>{});return r}}
+  if(!s||whose(s.access_token)!==whose(was))return r;h.set('Authorization','Bearer '+s.access_token);return fetch(url,{...o,headers:h})};
+/* The server says when a session ends by its own clock, and in how many seconds. Only the seconds are passed on: on a computer whose
+   clock is an hour ahead every session looked expired, and new ones were asked for without end. */
+const bySeconds=async(url,o)=>{const r=await fetch(url,o);if(r.status===401)return again(url,o,r);if(!r.ok||!/\/auth\/v1\/(token\?|verify|factors\/[^/]+\/verify)/.test(String(url)))return r;
+  const b=await r.clone().json().catch(()=>null);if(!b||!b.access_token||!b.expires_in||!b.expires_at)return r;
+  delete b.expires_at;return new Response(JSON.stringify(b),{status:r.status,headers:r.headers})};
 const sb=configured?window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{
-  auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+  auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:bySeconds}
 }):null;
 const redirect=location.origin+location.pathname;
 const chk=e=>{if(e){if(window.MosditErrors)window.MosditErrors.server(e);throw e}};
@@ -123,6 +138,9 @@ window.Backend=Object.freeze({
 
   /* ---- owners, institutions, people and invitations (supabase/orgs.sql). The database decides who may do what ---- */
   async orgState(){const {data,error}=await sb.rpc('org_state');chk(error);return data},
+  /* where the signed-in user belongs, with the permissions and the end date. Each one may read only their own rows and organizations */
+  async myMemberships(){const uid=await this.uid(),[a,b]=await Promise.all([sb.from('org_members').select('org_id,role,title,perms,valid_until').eq('user_id',uid),sb.from('orgs').select('id,name,kind')]);chk(a.error);chk(b.error);
+    return (a.data||[]).map(m=>({...m,org:(b.data||[]).find(o=>o.id===m.org_id)||null}))},
   /* a copy and an orderly closing of an institution or an owner (supabase/org-leave.sql) */
   async leaveState(){const {data,error}=await sb.rpc('leave_state');chk(error);return data},
   async leaveCopy(org){const {data,error}=await sb.rpc('leave_copy',{target:org});chk(error);return data},
@@ -138,6 +156,8 @@ window.Backend=Object.freeze({
   async orgAcceptInvite(id){const {error}=await sb.rpc('org_accept_invite',{invite:id});chk(error)},
   async orgCancelInvite(id){const {error}=await sb.rpc('org_cancel_invite',{invite:id});chk(error)},
   async orgAddInstitution(owner,name,code,mods){const {data,error}=await sb.rpc('org_add_institution',{owner_id:owner,org_name:name,org_code:code,mods});chk(error);return data},
+  /* the manager fills in the missing number of an owner or an institution (supabase/identify-org.sql). Without an id: is it installed */
+  async identifyOrg(id,number){const {error}=await sb.rpc('identify_org',{target:id||null,reg_number:number||''});chk(error)},
   async orgSetModules(org,mods){const {error}=await sb.rpc('org_set_modules',{target:org,mods});chk(error)},
   async adminSaveOrg(o){const {data,error}=await sb.rpc('admin_save_org',{target:o.id||null,org_kind:o.kind,org_parent:o.parent,org_name:o.name,org_reg_no:o.reg_no,org_code:o.code,mods:o.modules,until:o.until,max_inst:o.max_inst,max_memb:o.max_memb,is_active:o.active});chk(error);return data},
 
@@ -145,7 +165,7 @@ window.Backend=Object.freeze({
   async vaultState(){const {data,error}=await sb.rpc('vault_state');chk(error);return data},
   /* An answer without our own sentence means that the function was cut off (too much at the same moment). Reading a list again is
      harmless, so it is tried once more. A save is not: it may have been written, and the message says so */
-  async vaultCall(q){for(let again=['list','mine','bin'].includes(q.action);;again=false){
+  async vaultCall(q){for(let again=['list','mine','mine_pupils','bin'].includes(q.action);;again=false){
     const {data,error}=await sb.functions.invoke('org-vault',{body:q});if(!error)return data;
     let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
     if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
@@ -157,6 +177,10 @@ window.Backend=Object.freeze({
   async vaultEraseCancel(org,mod=''){const {error}=await sb.rpc('vault_erase_cancel',{target:org,mod});chk(error)},
   async vaultErase(org,name,mod=''){const {data,error}=await sb.rpc('vault_erase',{target:org,confirm_name:name,mod});chk(error);return data},
   async vaultPeople(org){const {data,error}=await sb.rpc('vault_people_list',{target:org});chk(error);return data||[]},
+  /* teachers who may see the names of their own pupils (org-vault-pupils.sql). Before that file runs: null, and nothing is offered */
+  async vaultPupilsAllowed(org){const {data,error}=await sb.rpc('vault_pupils_allowed',{target:org});return error?null:data},
+  async vaultPupilsAllow(org,member,allowed){const {error}=await sb.rpc('vault_pupils_allow',{target:org,member,allowed});chk(error)},
+  async vaultPupilsOn(org){const {data,error}=await sb.rpc('vault_mine_pupils_on',{target:org});return !error&&data===true},
   async vaultPeopleSet(org,member,person){const {error}=await sb.rpc('vault_people_set',{target:org,member,person_id:person});chk(error)},
   async vaultHistory(org,mod,before=null){const {data,error}=await sb.rpc('vault_history',{target:org,mod,before});chk(error);return data||[]},
 

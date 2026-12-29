@@ -32,6 +32,9 @@ function ident(v){const s=plain(v).replace(/[\s\-]/g,'').toUpperCase();if(!s)ret
   if(MosditValidate.israeliId(s))return {v:s.padStart(9,'0'),kind:'id'};
   if(MosditValidate.passport(s))return {v:s,kind:'pass'};
   return {v:s,kind:'bad'}}
+/* a birthday typed from a paper form: 5.3.2014, 5/3/14, 050314 or 05032014. '' when it is no day, or has not come yet */
+function typedDay(v){const s=String(v??'').trim(),m=/^(\d{1,2})[.\/\- ]+(\d{1,2})[.\/\- ]+(\d{4}|\d{2})$/.exec(s)||/^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(s);if(!m)return '';
+  const y=m[3].length===2?'20'+m[3]:m[3],d=new Date(+y,m[2]-1,+m[1]);return +y>1950&&d.getMonth()===m[2]-1&&d.getDate()===+m[1]&&d<=new Date()?iso(d):''}
 const date=(v,H)=>BankBook.day(String(v??'').trim().replace(/[T ]\d{1,2}:.*$/,''),H.xlDate)||'';
 
 /* ---------- list ---------- */
@@ -133,7 +136,7 @@ const students=(m,t,H)=>{if(!OWN.S)OWN.S=fresh();board(m,t,H,OWN)};
    no marks of documents: whether a pupil handed in a health declaration does not leave this browser */
 function board(m,t,H,X){
   const {esc,num,nf,nf0,ils,ils0,toast,topicHead,readFile,sacalRows}=H;let S=X.S;const put=v=>{S=X.S=v};
-  let edit=null,last={g:'',p:'',track:'',from:''},filter={q:'',c:'',bad:false};
+  let edit=null,fast=false,last={g:'',p:'',track:'',from:''},filter={q:'',c:'',bad:false};
   m.innerHTML=(X.org?X.head:topicHead(t)+`<p class="note">פרטי התלמידים נמצאים בזיכרון של הדף בלבד. הם לא נשלחים לשרת ולא נשמרים בדפדפן, ונמחקים בסגירת הדף או ביציאה מהמערכת. כדי להמשיך בפעם אחרת, שמרו קובץ מוצפן בלשונית הראשונה.</p>`)+`
    <div class="seg btabs" role="group" aria-label="חלקי המסך">${TABS.filter(x=>!X.org||x[0]!=='cards').map(([k,n])=>`<button type="button" data-st="${k}">${n}</button>`).join('')}</div><div id="sbody"></div>`;
   const go=k=>{S.tab=k;m.querySelectorAll('[data-st]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===k));const o=m.querySelector('#sbody'),b=o.cloneNode(false);o.replaceWith(b);({list,fund,track,report,cards,office,next})[k](b)};
@@ -150,21 +153,24 @@ function board(m,t,H,X){
     el.querySelector('#in').onclick=()=>{S.imp=null;el.innerHTML=''};
     el.querySelector('#iy').onclick=()=>{S.imp=null;done(P)}}
   const choose=(input,el,done,verb,into)=>{input.onchange=async()=>{const f=input.files[0];if(!f)return;input.value='';
-    try{const rows=await readFile(f,1e4);if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
+    try{const rows=await readFile(f,1e4,{fits:r=>MosditPayments.detect(r,ALIAS,'id').at>=0||MosditPayments.detect(r,ALIAS,'name').at>=0});if(!m.isConnected||!el.isConnected)return;S.imp={rows,name:f.name,...MosditPayments.detect(rows,ALIAS,'id')};preview(el,done,verb,into)}catch(er){el.textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}}};
 
   function list(b){const $=s=>b.querySelector(s),e=edit||{...last,id:'',name:'',birth:'',to:''},C=check(S.list,S.year),bad=S.list.filter(s=>C[s.key].errors.length).length,now=iso(new Date());
     const on=S.list.filter(s=>inOn(s,now)),cls={};on.forEach(s=>{const k=label(s.g,s.p)||'בלי כיתה';cls[k]=cls[k]||{n:0,o:s.g*100+ +(s.p||0)};cls[k].n++});const names=Object.keys(cls).sort((x,y)=>cls[x].o-cls[y].o);
-    b.innerHTML=(S.draft?`<div class="panel"><p><span class="pill st-pending">טיוטה ל${MosditCohort.HEB[S.year]}</span> המסלול לא הועתק. חסר מסלול ל-${nf0.format(S.list.filter(s=>!s.track).length)} תלמידים, וצריך לבדוק אותו מול קובץ SACAL של השנה החדשה.</p>${MosditNewYear.licensed(S.year)?'':`<p>הרישיון שלך לא מגיע ל-${dt(MosditNewYear.starts(S.year))}, ולכן אי אפשר עדיין להפעיל את השנה.</p>`}<div class="row"><button class="btn g" type="button" id="sdo" ${MosditNewYear.licensed(S.year)?'':'disabled'}>הפעלת ${MosditCohort.HEB[S.year]}</button></div></div>`:'')+`<div class="calc${S.draft?' sec':''}"><div class="panel"><form id="sf" novalidate><h2>${edit?'עריכת תלמיד':'הוספת תלמיד'}</h2><div class="fl">
-       <label class="f">מספר זהות או דרכון<input data-s="id" data-check="person" dir="ltr" maxlength="15" autocomplete="off" value="${esc(e.id)}"></label>
-       <label class="f">שם משפחה ושם פרטי<input data-s="name" maxlength="100" autocomplete="off" value="${esc(e.name)}"></label>
-       <label class="f">שכבה<select data-s="g"><option value="">בחירה</option>${G.slice(1).map((g,i)=>`<option value="${i+1}" ${+e.g===i+1?'selected':''}>${g}</option>`).join('')}</select></label>
-       <label class="f">מקבילה<input data-s="p" inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off" value="${esc(e.p)}"></label>
-       <label class="f">מסלול (לא חובה)<input data-s="track" dir="ltr" maxlength="10" autocomplete="off" value="${esc(e.track)}"></label>
-       <label class="f">תאריך לידה (לא חובה)<input data-s="birth" type="date" value="${esc(e.birth)}"></label>
-       <label class="f">תאריך כניסה (לא חובה)<input data-s="from" type="date" value="${esc(e.from)}"></label>
-       <label class="f">תאריך עזיבה<input data-s="to" type="date" value="${esc(e.to)}"></label></div>
-       <p class="note">אחרי הוספה, השכבה, המקבילה, המסלול ותאריך הכניסה נשארים לתלמיד הבא.</p><p id="sfm" role="status"></p>
-       <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה לרשימה'}</button>${edit?'<button class="btn g" type="button" id="sfc">ביטול</button>':''}</div></form></div>
+    const F={id:`<label class="f">מספר זהות או דרכון<input data-s="id" data-check="person" dir="ltr" maxlength="15" autocomplete="off" value="${esc(e.id)}"></label>`,
+      name:`<label class="f">שם משפחה ושם פרטי<input data-s="name" maxlength="100" autocomplete="off" value="${esc(e.name)}"></label>`,
+      g:`<label class="f">שכבה<select data-s="g"><option value="">בחירה</option>${G.slice(1).map((g,i)=>`<option value="${i+1}" ${+e.g===i+1?'selected':''}>${g}</option>`).join('')}</select></label>`,
+      p:`<label class="f">מקבילה<input data-s="p" inputmode="numeric" dir="ltr" maxlength="2" autocomplete="off" value="${esc(e.p)}"></label>`,
+      track:`<label class="f">מסלול (לא חובה)<input data-s="track" dir="ltr" maxlength="10" autocomplete="off" value="${esc(e.track)}"></label>`,
+      birth:`<label class="f">תאריך לידה (לא חובה)<input data-s="birth" type="date" value="${esc(e.birth)}"></label>`,
+      from:`<label class="f">תאריך כניסה (לא חובה)<input data-s="from" type="date" value="${esc(e.from)}"></label>`,
+      to:`<label class="f">תאריך עזיבה<input data-s="to" type="date" value="${esc(e.to)}"></label>`};
+    b.innerHTML=(S.draft?`<div class="panel"><p><span class="pill st-pending">טיוטה ל${MosditCohort.HEB[S.year]}</span> המסלול לא הועתק. חסר מסלול ל-${nf0.format(S.list.filter(s=>!s.track).length)} תלמידים, וצריך לבדוק אותו מול קובץ SACAL של השנה החדשה.</p>${MosditNewYear.licensed(S.year)?'':`<p>הרישיון שלך לא מגיע ל-${dt(MosditNewYear.starts(S.year))}, ולכן אי אפשר עדיין להפעיל את השנה.</p>`}<div class="row"><button class="btn g" type="button" id="sdo" ${MosditNewYear.licensed(S.year)?'':'disabled'}>הפעלת ${MosditCohort.HEB[S.year]}</button></div></div>`:'')+`<div class="calc${S.draft?' sec':''}"><div class="panel"><form id="sf" novalidate><h2>${edit?'עריכת תלמיד':'הוספת תלמיד'}</h2>${edit?'':`<label class="check"><input type="checkbox" id="sq" ${fast?'checked':''}> הקלדה מטפסים שההורים מילאו</label>`}
+       ${fast&&!edit?`<div role="group" aria-label="פרטים שנשארים לכל הטפסים"><p class="note">נשאר לכל הטפסים, עד שמשנים:</p><div class="fl">${F.g+F.p+F.track+F.from}</div></div><div class="fl sec">${F.id+F.name}<label class="f">תאריך לידה (לא חובה)<input data-s="birth" inputmode="numeric" dir="ltr" maxlength="12" autocomplete="off" placeholder="למשל 05.03.2014"></label></div>
+       <p class="note">Enter עובר לשדה הבא, ואחרי תאריך הלידה מוסיף את התלמיד. את התאריך אפשר לכתוב גם בלי נקודות: 05032014.</p>`
+       :'<div class="fl">'+F.id+F.name+F.g+F.p+F.track+F.birth+F.from+F.to+`</div>
+       <p class="note">אחרי הוספה, השכבה, המקבילה, המסלול ותאריך הכניסה נשארים לתלמיד הבא.</p>`}<p id="sfm" role="status"></p>
+       <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה לרשימה'}</button>${edit?'<button class="btn g" type="button" id="sfc">ביטול</button>':'<button class="btn g" type="button" id="sfp">טופס ריק להורים, להדפסה</button>'}</div></form></div>
       <div class="res"><div class="lab">תלמידים לומדים היום</div><div class="big">${nf0.format(on.length)}</div><dl><dt>כל הרשומים ברשימה</dt><dd>${nf0.format(S.list.length)}</dd><dt>עם פרט לתיקון</dt><dd>${nf0.format(bad)}</dd><dt>כיתות</dt><dd>${names.length}</dd></dl></div></div>
      <div class="sec panel tbi"><h2>קליטה מאקסל או CSV</h2><label class="f">קובץ<input id="sx" type="file" accept=".xlsx,.xls,.csv,text/csv"></label>
       <p class="note">אפשר לקלוט את הרשימה של המוסד או קובץ תלמידים ממשרד החינוך. תלמיד שכבר ברשימה מתעדכן לפי מספר הזהות. כתובות, טלפונים ומידע רפואי לא נקלטים.</p><div class="row"><button class="btn g" type="button" id="st">הורדת קובץ ריק למילוי</button></div><div id="sxr"></div></div>
@@ -179,13 +185,21 @@ function board(m,t,H,X){
     draw();
     if($('#sdo'))$('#sdo').onclick=()=>{if(!MosditNewYear.licensed(S.year))return;S.draft=false;touch();toast('השנה הופעלה. שמרו שוב את הקובץ המוצפן');go('list')};
     $('#fq').oninput=ev=>{filter.q=ev.target.value;draw()};$('#fc').onchange=ev=>{filter.c=ev.target.value;draw()};$('#fb').onchange=ev=>{filter.bad=ev.target.checked;draw()};if(!X.org)$('#sy').onchange=ev=>{S.year=+ev.target.value;go('list')};
-    $('#sf').onsubmit=ev=>{ev.preventDefault();const v={};b.querySelectorAll('[data-s]').forEach(i=>v[i.dataset.s]=i.value.trim());
-      const i=ident(v.id),say=x=>{$('#sfm').textContent=x};if(i.kind==='bad')return say('מספר הזהות לא תקין. כדאי לבדוק מול הספח.');if(!v.name&&!v.id)return say('צריך שם או מספר זהות.');if(!v.g)return say('צריך לבחור שכבה.');
-      if(v.p&&!(+v.p>0))return say('מקבילה: מספר בלבד.');if(v.from&&v.to&&v.to<v.from)return say('תאריך העזיבה לפני תאריך הכניסה.');
+    const say=(x,k)=>{$('#sfm').textContent=x;if(k)$(`[data-s=${k}]`).focus()},twice=(i,k,o)=>i.v&&S.list.some(x=>x.key!==k&&x.id===i.v&&overlap(x,o)),BAD='מספר הזהות לא תקין. כדאי לבדוק מול הספח.',TWICE='התלמיד כבר ברשימה. אפשר לערוך אותו שם.';
+    if($('#sq'))$('#sq').onchange=ev=>{b.querySelectorAll('[data-s]').forEach(i=>{if(i.dataset.s in last)last[i.dataset.s]=i.value.trim()});fast=ev.target.checked;go('list');m.querySelector('#sq').focus()};
+    /* a pile of forms, without the mouse: a wrong number stops here, before the rest is typed */
+    if(fast&&!edit)[['id','name'],['name','birth']].forEach(([k,to])=>$(`[data-s=${k}]`).onkeydown=ev=>{if(ev.key!=='Enter'||ev.isComposing)return;ev.preventDefault();
+      if(k==='id'){const i=ident(ev.target.value);if(i.kind==='bad')return say(BAD);if(twice(i,'',{from:$('[data-s=from]').value,to:''}))return say(TWICE)}say('',to)});
+    $('#sf').onsubmit=ev=>{ev.preventDefault();const v={to:''};b.querySelectorAll('[data-s]').forEach(i=>v[i.dataset.s]=i.value.trim());const pile=fast&&!edit;
+      const i=ident(v.id);if(i.kind==='bad')return say(BAD,'id');if(!v.name&&!v.id)return say('צריך שם או מספר זהות.','name');if(!v.g)return say('צריך לבחור שכבה.','g');
+      if(v.p&&!(+v.p>0))return say('מקבילה: מספר בלבד.','p');if(v.from&&v.to&&v.to<v.from)return say('תאריך העזיבה לפני תאריך הכניסה.','to');
+      if(pile&&v.birth){const d=typedDay(v.birth);if(!d)return say('תאריך הלידה לא ברור. כותבים יום, חודש ושנה, למשל 05.03.2014.','birth');v.birth=d}
       const s={key:edit?edit.key:uid(),id:i.v,name:v.name,g:+v.g,p:v.p?String(+v.p):'',raw:'',track:trk(v.track),birth:v.birth,from:v.from,to:v.to,docs:edit&&edit.docs||{}};
-      if(s.id&&S.list.some(x=>x.key!==s.key&&x.id===s.id&&overlap(x,s)))return say('התלמיד כבר ברשימה. אפשר לערוך אותו שם.');
+      if(twice(i,s.key,s))return say(TWICE,'id');
       if(edit)S.list[S.list.findIndex(x=>x.key===edit.key)]=s;else{S.list.push(s);last={g:s.g,p:s.p,track:s.track,from:s.from}}
-      edit=null;touch();toast('נשמר ברשימה');go('list');m.querySelector('#sbody [data-s=id]').focus()};
+      edit=null;touch();if(!pile)toast('נשמר ברשימה');go('list');m.querySelector('#sbody [data-s=id]').focus();
+      if(pile){const c=check(S.list,S.year)[s.key],n=S.list.filter(x=>x.g===s.g&&x.p===s.p).length;m.querySelector('#sfm').textContent=`נוסף: ${s.name||s.id}. בכיתה ${label(s.g,s.p)} ${n===1?'יש תלמיד אחד':`יש ${n} תלמידים`}.${[...c.errors,...c.warns].map(x=>` לבדוק: ${x}.`).join('')}`}};
+    if($('#sfp'))$('#sfp').onclick=()=>{MosditOffice.ask('form');go('office');m.querySelector('#sbody [data-o=kind]').focus()};
     if($('#sfc'))$('#sfc').onclick=()=>{edit=null;go('list')};
     choose($('#sx'),$('#sxr'),P=>{const r=merge(S.list,P);touch();toast(`נוספו ${r.nw}, עודכנו ${r.up}`);go('list')},'קליטה לרשימה',true);
     $('#st').onclick=()=>MosditExport.file({what:'קובץ למילוי מצבת תלמידים',name:'מצבת תלמידים - קובץ למילוי.xlsx',table:[TPL],text:[0],form:true});
@@ -275,6 +289,6 @@ function board(m,t,H,X){
   S.imp=null;go(S.tab);
 }
 window.addEventListener('beforeunload',e=>{if(OWN.S&&OWN.S.dirty)e.preventDefault()});
-window.MosditStudents={reset(){OWN.S=null;MosditStudentCard.reset();MosditOffice.reset()},owner:()=>OWN.S&&{x:OWN.S,empty:!OWN.S.list.length&&!OWN.S.theirs.length,touch(){OWN.S.dirty=true}},board,fresh,label,list:()=>OWN.S?OWN.S.list:[],year:()=>OWN.S?OWN.S.year:0,klass,ident,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
+window.MosditStudents={reset(){OWN.S=null;MosditStudentCard.reset();MosditOffice.reset()},owner:()=>OWN.S&&{x:OWN.S,empty:!OWN.S.list.length&&!OWN.S.theirs.length,touch(){OWN.S.dirty=true}},board,fresh,label,list:()=>OWN.S?OWN.S.list:[],year:()=>OWN.S?OWN.S.year:0,klass,ident,typedDay,pupils,merge,check,gaps,autoLevel,diff,promote,inOn,ALIAS,load};
 Object.assign(window.MosditCalcs,{students});
 })();

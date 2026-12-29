@@ -89,7 +89,8 @@ test('the automatic checks: an admin sees one that failed and one that did not r
   const q = x => S.server.root.query(x);
   await q("select public.job_run('mosdit-mail-clean')");
   await q("insert into public.job_log (job,outcome,at,last_at,err) values ('mosdit-signins','error',now(),now(),'42P01')");
-  await q("update public.job_log set at=at-interval '3 days', last_at=last_at-interval '3 days' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
+  /* three full days up to ten minutes ago, which is what job_watch() looks at: always three missed times, at any hour of the day */
+  await q("update public.job_log set at=now()-interval '3 days 10 minutes', last_at=now()-interval '3 days 10 minutes' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
   await q("update public.job_log set last_at=now()-interval '1 hour', at=now()-interval '1 hour' where job='mail'");
   await q("insert into net._http_response (id,status_code,content,created) values (1,401,'secret@test.invalid',now()-interval '9 minutes'),(2,401,'',now()-interval '8 minutes'),(3,201,'',now()-interval '8 minutes')"); await q('select public.job_watch()');
   const bad = {};
@@ -103,6 +104,18 @@ test('the automatic checks: an admin sees one that failed and one that did not r
   }
   assert.deepEqual(bad, {});
   const c = await S.context(SIZES.computer), p = await S.signIn(c, user); await S.show(p, 'activity'); assert.equal(await p.locator('#jobs').innerText(), ''); await c.close();
+});
+
+test('the menu: every row has a drawing, and on a phone the sign-out is a button apart from the rows', async () => {
+  const admin = Object.assign(await S.server.addUser({ role: 'admin' }, { full_name: 'מנהל לדוגמה' }), { admin: true });
+  for (const who of [user, admin]) {
+    const c = await S.context(SIZES.narrow), p = await S.signIn(c, who); await S.show(p, 'dashboard'); await p.click('#menuBtn');
+    const rows = await p.locator('#nav a:visible:not(.ver), #nav button:visible').evaluateAll(l => l.map(e => [e.innerText.trim(), !!e.querySelector('svg path[d]:not([d=undefined])')]));
+    assert.ok(rows.length > 12); assert.deepEqual(rows.filter(r => !r[1]), []);
+    const gap = await p.evaluate(() => { const l = [...document.querySelectorAll('#nav .onphone > a')].pop().getBoundingClientRect(), b = document.querySelector('#navOut').getBoundingClientRect(); return b.top - l.bottom; });
+    assert.ok(gap >= 24, `only ${gap}px between the last row and the sign-out`);
+    await p.click('#navOut'); await p.waitForSelector('#auth:not([hidden])'); await c.close();
+  }
 });
 
 test('a topic outside the license is closed', async () => {

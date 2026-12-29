@@ -141,7 +141,7 @@ async function panel(el,o){
       return `<tr><td>${dmy(r.date)}</td><td>${esc(r.text)}</td><td class="n">${money(r.ag)}</td><td><select data-r="${i}" aria-label="תלמיד להפקדה מ-${esc(who)}"><option value="">לא לרשום</option>${r.opts.map((p,j)=>`<option value="${j}" ${g==='sure'&&!j?'selected':''}>${esc(label(p))}</option>`).join('')}<option value="other">תלמיד אחר…</option></select><input data-n="${i}" list="pbl" maxlength="440" autocomplete="off" placeholder="שם התלמיד" aria-label="שם התלמיד להפקדה מ-${esc(who)}" hidden><small data-s="${i}"></small></td><td>${esc(r.why)}</td></tr>`}).join('')}</tbody></table></div>${l.length>SHOW?`<p class="note">מוצגות ${SHOW} הראשונות מתוך ${l.length}. אחרי הרישום יופיעו הבאות.</p>`:''}`};
   const part=(g,title,open)=>{const n=G(g).length;return !n?'':open?`<h3>${title} <small class="note">${n}</small></h3>${table(g)}`:`<details><summary>${title} (${n})</summary>${table(g)}</details>`};
   el.innerHTML=`<div class="panel sec" id="pbk"><h2>תשלומים מתוך דף הבנק</h2>
-    <p class="note">המערכת מציעה למי שייכת כל הפקדה, לפי שם התלמיד או ההורה ולפי הסכום הפתוח. שום תשלום לא נרשם בלי לחיצה שלכם, והפקדה שנרשמה לא תוצע שוב. ${org?'התנועות ושמות המשלמים כפי שהם בדף הבנק נשארים בדפדפן הזה. לשרת עולה רק התשלום, עם סימון של ההפקדה בלי התיאור שלה.':'הכול נשאר בדפדפן הזה.'}</p>
+    <p class="note">המערכת מציעה למי שייכת כל הפקדה, לפי שם התלמיד או ההורה ולפי הסכום הפתוח. שום תשלום לא נרשם בלי לחיצה שלך, והפקדה שנרשמה לא תוצע שוב. ${org?'התנועות ושמות המשלמים כפי שהם בדף הבנק נשארים בדפדפן הזה. לשרת עולה רק התשלום, עם סימון של ההפקדה בלי התיאור שלה.':'הכול נשאר בדפדפן הזה.'}</p>
     <div class="fl">${accs.length?`<label class="f">חשבון ממסך הבנקים<select id="pba">${v.acc||v.file?'':'<option value="" selected>בחירת חשבון</option>'}${accs.map(a=>`<option value="${esc(a.id)}" ${!v.file&&a.id===v.acc?'selected':''}>${esc(a.name)}</option>`).join('')}${v.file?`<option value="" selected>${esc(v.file.name)}</option>`:''}</select></label>`:''}<label class="f">${accs.length?'או קובץ אחר מהבנק':'קובץ מהבנק, אקסל או CSV'}<input id="pbf" type="file" accept=".xlsx,.xls,.csv"></label><label class="f">מתאריך<input id="pbd" type="date" value="${esc(v.from)}"></label></div>
     ${accs.length||org?'':'<p class="note">דף בנק ששומרים ב<a href="#cash">מצב הבנקים ותחזית</a> יופיע כאן לבד, בלי לבחור קובץ בכל פעם.</p>'}
     <p id="pbm" role="status">${esc(v.msg||'')}</p>${v.undo?'<div class="row"><button class="btn g" type="button" id="pbu">ביטול הרישום האחרון</button></div>':''}
@@ -154,7 +154,7 @@ async function panel(el,o){
   if($('#pba'))$('#pba').onchange=e=>{v.file=null;v.acc=e.target.value;again()};
   $('#pbd').onchange=e=>{v.from=e.target.value;again()};
   $('#pbf').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#pbm').textContent='קורא את הקובץ…';
-    try{const k=await BankBook.read(f,H);if(V!==v||!el.isConnected)return;v.file={name:f.name.slice(0,80),rows:k.rows};again()}
+    try{const k=await BankBook.read(f,H,{ask:true});if(V!==v||!el.isConnected)return;v.file={name:f.name.slice(0,80),rows:k.rows};again()}
     catch(er){if($('#pbm'))$('#pbm').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
   /* the button that was pressed is gone: the focus goes to what undoes it, or back to it after undoing */
   const land=()=>{const e=v.to&&$(v.to);v.to='';if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'nearest'})}};

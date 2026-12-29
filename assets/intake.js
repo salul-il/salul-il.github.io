@@ -27,7 +27,7 @@ const norm=s=>String(s??'').replace(/["'״׳`”“’‘]/g,'').replace(/[\s\-�
 /* the row of the example that stayed in the file, and a line of totals, are not data */
 const example=s=>/^דוגמה( |:|$)/.test(norm(s)),total=s=>/^(סהכ|סך הכל|סך הכול)( |:|$)/.test(norm(s));
 /* somebody tries the example as it was downloaded, and has to know why nothing enters */
-const ONLY='שורת הדוגמה שבקובץ לא נכנסת לרשימה. כותבים בקובץ שורות משלכם במקומה, שומרים ומעלים שוב.';
+const ONLY='שורת הדוגמה שבקובץ לא נכנסת לרשימה. כותבים בקובץ שורות משלך במקומה, שומרים ומעלים שוב.';
 /* "1,234.50" -> 123450 agorot, "(50)" and "50-" are negative. null: empty, NaN: not an amount */
 function agorot(v){let s=MosditExport.signed(v),sign=1;if(!s)return null;if(!MosditExport.thousands(v))return NaN;
   const m=/^\((.+)\)$/.exec(s)||/^-(.+)$/.exec(s)||/^(.+)-$/.exec(s);if(m){s=m[1];sign=-1}
@@ -62,7 +62,7 @@ function box(host,spec,H){
   const mine=last&&last.id===id,done=mine&&last.main===main&&!last.seen?last:null;if(done)last.seen=true;else if(mine)last=null;
   host.classList.add('intake');
   host.innerHTML=`<h2>${esc(spec.title)}</h2>
-   <p class="note">${spec.note} אפשר למלא את הקובץ לדוגמה, או להעלות קובץ משלכם: העמודות מזוהות לפי הכותרות. הקובץ נקרא בדפדפן ולא נשלח.</p>
+   <p class="note">${spec.note} אפשר למלא את הקובץ לדוגמה, או להעלות קובץ משלך: העמודות מזוהות לפי הכותרות. הקובץ נקרא בדפדפן ולא נשלח.</p>
    <div class="fl"><label class="f">קובץ אקסל או CSV<input type="file" id="${id}-f" accept=".xlsx,.xls,.csv,text/csv"></label><button class="btn g" type="button" id="${id}-s" style="align-self:end">הורדת קובץ לדוגמה</button></div>
    <div id="${id}-m" role="status" tabindex="-1">${done?`<p><b>${esc(done.text)}</b> <button class="btn g" type="button" id="${id}-u">ביטול הקליטה</button></p>`:''}</div><div id="${id}-r"></div>`;
   const say=x=>{q(`#${id}-m`).textContent=x},out=q(`#${id}-r`);
@@ -71,7 +71,7 @@ function box(host,spec,H){
     const stop=e=>{if(host.contains(e.target)&&e.target.id!==id+'-f')return;main.removeEventListener('input',stop,true);u.remove()};main.addEventListener('input',stop,true)}
   q(`#${id}-s`).onclick=()=>sample(spec);
   q(`#${id}-f`).onchange=async e=>{const f=e.target.files[0];out.innerHTML='';if(!f)return;say('קורא את הקובץ…');let rows;
-    try{rows=await H.readFile(f,MAX)}catch(er){if(host.isConnected)say(er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.');return}
+    try{rows=await H.readFile(f,MAX,{fits:r=>{const F=find(spec,r);return !missing(spec,F.map).length}})}catch(er){if(host.isConnected)say(er&&er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.');return}
     if(!host.isConnected)return;e.target.value='';rows=rows.filter(r=>r.some(c=>String(c??'').trim()));
     if(!rows.length)return say('הקובץ ריק.');if(rows.length>MAX)return say(`בקובץ יותר מ-${H.nf0.format(MAX)} שורות. מחלקים אותו לכמה קבצים.`);say('');const F=find(spec,rows);
     preview(rows,F.at,F.map,Object.fromEntries((spec.ask||[]).map(a=>[a.k,a.value])))};

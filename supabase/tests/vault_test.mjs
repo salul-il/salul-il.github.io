@@ -72,7 +72,7 @@ r=await call('v_other',{action:'save',module:'payees',org:B1,rows:[{id,rev:1,dat
 
 /* ---- around the function ---- */
 const direct=(who,q)=>as(who,q);
-for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_trash','vault_log','vault_people','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
+for(const t of ['vault_config','vault_keys','vault_marks','vault_records','vault_trash','vault_log','vault_people','vault_people_pupils','vault_erasures'])check('table closed: '+t,/permission denied/.test(direct('v_head',`select * from public.${t}`).err||''));
 check('the records cannot be read around the function',/vault closed/.test(direct('v_head',`select public.vault_open('guess','${A1}','payees','{${id}}','view')`).err||''));
 check('nor with no gate at all',/vault closed/.test(direct('v_head',`select public.vault_list(null,'${A1}','payees')`).err||''));
 for(const f of ["vault_note('"+A1+"','payees','x','{}')","vault_check('a','"+A1+"','payees',false)","vault_access('"+A1+"','payees')",'vault_fields()','vault_modules()',"vault_marked('a','b')","vault_erase_check('"+A1+"','x','')","vault_erase_open('"+A1+"','')",'vault_bin_purge()','vault_bin_days()',"vault_pairs('"+A1+"','"+A1+"')","vault_seen('"+A1+"','payees','"+A1+"')"])check('helper closed: '+f.split('(')[0],/permission denied/.test(direct('v_head','select * from public.'+f).err||''));
@@ -163,6 +163,8 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
  const wide={parts:[],acts:Array.from({length:60},(_,i)=>({id:'a'+i,cat:'x',name:'פעילות גדולה',part:'x',items:Array.from({length:25},()=>({name:'פריט לדוגמה',supplier:'ספק לדוגמה',plan:'100.50',actual:'99.90'}))}))};
  r=await put([{id:g,rev:1,data:{name:'תשפ״ז'},hidden:wide}]);check('a large budget fits',!r.error,r);
  r=await put([{data:{name:'x'},hidden:{parts:[],acts:Array(300).fill({...wide.acts[0],items:Array(200).fill({name:'א'.repeat(50)})})}}]);check('one too large is refused',r.error==='too long',r);
+ {const buy=[{name:'הגברה',rent:'1.250,50',price:'5000',keep:'',life:'6'}];r=await put([{data:{name:'קנייה'},hidden:{...plan,buy}}]);const k=r.rows[0].id,b=(await open('v_head',[k],'view','budgets')).rows[0].hidden;check('renting or buying comes back as typed',JSON.stringify(b.buy)===JSON.stringify([{name:'הגברה',rent:'1.250,50',price:'5000',life:'6'}]),b);
+  for(const [n,x,why] of [['that is not a list',{},'bad request'],['with a long text',[{name:'x'.repeat(101)}],'too long']])refused('buying '+n+' is refused',await put([{data:{name:'x'},hidden:{...plan,buy:x}}]),why);db(`delete from public.vault_records where id='${k}'`)}
  for(const [n,x] of [['a budget without parts',{}],['activities that are not a list',{parts:[],acts:{}}],['an activity without items',{parts:[],acts:[{id:'1'}]}]])refused(n+' is refused',await put([{data:{name:'x'},hidden:x}]),'bad request');
  refused('payees permission does not open budgets',await list('v_office','budgets'),'not allowed');refused('nor transfers',await list('v_office','transfers'),'not allowed');
  const T={name:'ספק לדוגמה',month:'2026-12',amount:'1250.5',ref:'77',src:'pay1'};
@@ -187,12 +189,56 @@ as('v_head',`select public.vault_delete('${A1}','payees','{${id4}}')`);
 
  member(A1,'v_teacher','staff','{"myschedule":"read"}');member(A1,'v_teacher2','staff','{"myschedule":"read"}');member(A1,'v_teacher_weak','staff','{"myschedule":"read"}',false);member(B1,'v_teacher_b','staff','{"myschedule":"read"}');
  const link=(who,m,p,o=A1)=>as(who,`select public.vault_people_set('${o}','${U[m]}',${p?`'${p}'`:'null'})`);
+ /* somebody who works by the clock: kept as typed, checked, and shown only to them */
+ {const day=(a,b,r)=>({a,b,r}),W=[day('08:00','16:00','30'),day('','',''),day('08:00','13:00',''),day('','',''),day('','',''),day('','','')],VC={...V,vid:'vc',staff:[{...V.staff[0],clock:W},V.staff[1]]};
+  for(const [n,c] of [['five days',W.slice(1)],['a time that is not one',[day('25:00','16:00',''),...W.slice(1)]],['text in a break',[day('08:00','16:00','<b>'),...W.slice(1)]],['no day',[null,...W.slice(1)]],['not a list',{length:6}]])
+   refused('clock: '+n,await put('v_head','schedule',[{data:{name:'2025-09-01'},hidden:{...VC,staff:[{...V.staff[0],clock:c}]}}]),'bad request');
+  r=await put('v_head','schedule',[{data:{name:'2025-09-01',pub:'1'},hidden:VC}]);const at=r.rows[0].id;r=await open('v_head',[at],'view','schedule');check('clock hours come back as they were',JSON.stringify(r.rows[0].hidden.staff[0].clock)===JSON.stringify(W)&&!('clock' in r.rows[0].hidden.staff[1]),r);
+  link('v_head','v_teacher','p1');r=await mine('v_teacher');check('a person sees their own days',JSON.stringify(r.rows[0].clock)===JSON.stringify(W),r);
+  link('v_head','v_teacher','p2');r=await mine('v_teacher');check('and nobody else does',r.rows.length===1&&!/clock|16:00/.test(JSON.stringify(r)),r);link('v_head','v_teacher',null);db(`delete from public.vault_records where id='${at}'`)}
  r=await mine('v_teacher');check('a teacher who is not linked gets nothing',r.linked===false&&r.rows.length===0&&Object.keys(r).length===3,r);
  check('a teacher does not link themselves',/not allowed/.test(link('v_teacher','v_teacher','p1').err||''));
  check('nor does staff with other fields',/not allowed/.test(link('v_office','v_teacher','p1').err||'')&&/not allowed/.test(as('v_office',`select public.vault_people_list('${A1}')`).err||''));
  check('nor a manager of another institution',/not allowed/.test(link('v_other','v_teacher','p1').err||''));
  check('only a member who has this field',/no such member/.test(link('v_head','v_office','p1').err||'')&&/no such member/.test(link('v_head','v_teacher_b','p1').err||''));
  check('a manager links',!link('v_head','v_teacher','p1').err);check('one person, one user',/already linked/.test(link('v_head','v_teacher2','p1').err||''));
+ /* the pupils of a teacher: off until a manager allows it, names and classes only, and only of today's classes */
+ {const kids=(who,o=A1,x)=>call(who,{action:'mine_pupils',org:o},x),allow=(who,m,on=true,o=A1)=>as(who,`select public.vault_pupils_allow('${o}','${U[m]}',${on})`),on=(who,o=A1)=>as(who,`select public.vault_mine_pupils_on('${o}')`).out,
+   seen=who=>as(who,`select public.vault_pupils_allowed('${A1}')`).out;
+  const day=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'}),Y=+day(0).slice(0,4)+(+day(0).slice(5,7)>=9?1:0),kid=(name,x,id)=>({data:{name,year:String(Y),g:'4',p:'1',...x},hidden:{id,birth:'2017-03-01'}});
+  r=await put('v_head','pupils',[kid('תלמידת הכיתה',{},'123456782'),kid('אחיו של אדם',{},'000000018'),kid('תלמיד מקבילה',{p:'2'},'000000026'),kid('בלי מקבילה',{p:''},'000000034'),kid('שכבה אחרת',{g:'5'},'000000042'),kid('משנה שעברה',{year:String(Y-1)},'000000059'),
+    kid('כבר עזב',{to:day(-1)},'000000067'),kid('עוד לא נכנס',{from:day(1)},'000000075'),kid('עוזב היום',{to:day(0)},'000000083'),kid('כיתה בשם',{g:'',p:'',raw:'כיתת "שחר"'},'000000091')]);check('pupils for a teacher',r.rows&&r.rows.length===10,r);
+  const TV={...V,vid:'v7',classes:[{id:'c1',name:'ד׳1'},{id:'c2',name:'ד2'},{id:'c3',name:'שחר כיתת'},{id:'c4',name:'כיתת שחר'},{id:'c5',name:'ח3'}],
+    slots:{'p1|0|1':{t:'front',c:'c1',b:''},'p1|1|1':{t:'front',c:'c4',b:''},'p1|2|1':{t:'front',c:'c3',b:''},'p1|3|1':{t:'ind',c:'c2',b:''},'p1|5|6':{t:'front',c:'c2',b:'מעבר לשעות היום'},'p2|0|2':{t:'front',c:'c2',b:''},'p2|1|2':{t:'front',c:'c5',b:''}}};
+  r=await put('v_head','schedule',[{data:{name:day(-30),to:day(30),pub:'1'},hidden:TV}]);const now=r.rows[0].id,ids=[now];
+  refused('a linked teacher is not allowed by itself',await kids('v_teacher'),'not allowed');check('and is not offered it',on('v_teacher')==='f');
+  for(const w of ['v_teacher','v_office','v_other'])check('no permission from '+w,/not allowed/.test(allow(w,'v_teacher').err||''));
+  check('not for a member without a link',/no such member/.test(allow('v_head','v_teacher2').err||''));check('nobody else sees who is allowed',seen('v_office')===''&&seen('v_teacher')==='');
+  check('a manager allows',!allow('v_head','v_teacher').err&&JSON.parse(seen('v_head')).join()===U.v_teacher&&on('v_teacher')==='t');
+  r=await kids('v_teacher');check('a teacher sees the names of their classes',JSON.stringify([r.from,r.classes])===JSON.stringify([day(-30),[{name:'ד׳1',pupils:['אחיו של אדם','עוזב היום','תלמידת הכיתה']},{name:'כיתת שחר',pupils:['כיתה בשם']},{name:'שחר כיתת',pupils:[]}]]),r);
+  check('the numbers do not leave the database',!/secret/.test(JSON.stringify(JSON.parse(as('v_teacher',`select public.vault_mine_pupils('${GATE}','${A1}')`).out).pupils)));
+  check('the names cannot be read around the function',/vault closed/.test(as('v_teacher',`select public.vault_mine_pupils('x','${A1}')`).err||''));
+  refused('no two-factor, no pupils',await kids('v_teacher',A1,{aal:'aal1'}),'not allowed');refused('pupils of another institution',await kids('v_teacher',B1),'not allowed');refused('the pupils\' list itself stays closed',await list('v_teacher','pupils'),'not allowed');refused('a manager has the list, not this',await kids('v_head'),'not allowed');refused('nor the system admin',await kids('v_sys'),'not allowed');
+  await kids('v_teacher');check('the look is in the log of the pupils, once in ten minutes',db(`select count(*) from public.vault_log where action='teach' and module='pupils' and actor='${U.v_teacher}'`)==='1');
+  /* the version that decides: published, in force today, and the later one of two */
+  r=await put('v_head','schedule',[{data:{name:day(-10),to:day(30)},hidden:{...TV,vid:'v8',slots:{'p1|0|1':{t:'front',c:'c5',b:''}}}}]);const v8=r.rows[0];ids.push(v8.id);check('a version that was not published changes nothing',(await kids('v_teacher')).from===day(-30));
+  r=await put('v_head','schedule',[{id:v8.id,rev:v8.rev,data:{name:day(-10),to:day(30),pub:'1'},hidden:{...TV,vid:'v8',slots:{'p1|0|1':{t:'front',c:'c2',b:''}}}}]);r=await kids('v_teacher');check('the later version in force decides',r.classes.length===1&&r.classes[0].pupils.join()==='תלמיד מקבילה',r);
+  r=await put('v_head','schedule',[{data:{name:day(2),pub:'1'},hidden:{...TV,vid:'v9'}}]);ids.push(r.rows[0].id);check('a future version does not open its classes yet',(await kids('v_teacher')).from===day(-10));
+  const one=db(`select id from public.vault_records where module='pupils' and org_id='${A1}' limit 1`),was=db(`select body from public.vault_records where id='${one}'`);db(`update public.vault_records set body=left(body,-2)||'AA' where id='${one}'`);r=await kids('v_teacher');check('a damaged card is counted and does not hide the others',r.broken===1&&r.classes.length===1,r);db(`update public.vault_records set body='${was}' where id='${one}'`);
+  /* the permission ends with the link, with the person, with the module and with the click */
+  const again=()=>{link('v_head','v_teacher','p1');allow('v_head','v_teacher')};
+  link('v_head','v_teacher','p2');check('another person: not allowed any more',on('v_teacher')==='f'&&seen('v_head')==='[]');refused('and gets nothing',await kids('v_teacher'),'not allowed');again();check('until it is allowed again',on('v_teacher')==='t');
+  link('v_head','v_teacher',null);check('no link: the permission is gone',db('select count(*) from public.vault_people_pupils')==='0');again();
+  db(`update public.orgs set modules=array_remove(modules,'pupils') where id='${A1}'`);refused('an institution without the pupils\' list',await kids('v_teacher'),'not allowed');check('and nobody manages it there',seen('v_head')==='');db(`update public.orgs set modules=modules||'pupils'::text where id='${A1}'`);
+  check('a manager takes it back',!allow('v_head','v_teacher',false).err&&on('v_teacher')==='f');refused('at once',await kids('v_teacher'),'not allowed');
+  r=JSON.parse(as('v_head',`select public.vault_history('${A1}','pupils')`).out);check('allowing and taking back are in the log',r.some(x=>x.action==='teach_on'&&x.records[0]===U.v_teacher)&&r.some(x=>x.action==='teach_off'),r);
+  /* review */
+  {link('v_head','v_teacher','p1');allow('v_head','v_teacher');
+   link('v_head','v_teacher','p2');link('v_head','v_teacher','p1');check('a link that was changed and put back does not bring the permission back',on('v_teacher')==='f');allow('v_head','v_teacher');
+   db(`update public.orgs set modules=array_remove(modules,'pupils') where id='${A}'`);check('an owner without the pupils\' list: not offered',on('v_teacher')==='f');refused('and refused',await kids('v_teacher'),'not allowed');db(`update public.orgs set modules=modules||'pupils'::text where id='${A}'`);
+   r=await put('v_head','schedule',[{data:{name:day(-1),to:day(30),pub:'1'},hidden:{...TV,vid:'v10',staff:TV.staff.filter(p=>p.id!=='p1'),slots:{'p2|0|2':{t:'front',c:'c2',b:''}}}}]);
+   r=await kids('v_teacher');check('a teacher who is not in the version of today sees nobody',Array.isArray(r.classes)&&r.classes.length===0,r)}
+  db(`delete from public.vault_records where module in ('pupils','schedule') and id<>'${v1}'`)}
  r=await mine('v_teacher');check('not published: linked, and no hours',r.linked===true&&r.rows.length===0,r);
  r=await put('v_head','schedule',[{id:v1,rev:1,data:{name:'2026-09-01',pub:'1'},hidden:V}]);check('published',!r.error,r);
  r=await mine('v_teacher');const all=JSON.stringify(r);

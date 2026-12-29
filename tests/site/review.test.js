@@ -14,7 +14,7 @@ const NOTES = {
 };
 const note = (name, data) => p.evaluate(async ([n, d]) => { const u = await Backend.uid(); if (d) await LocalFiles.setNote(u, n, d); return LocalFiles.getNote(u, n); }, [name, data]);
 const kept = name => p.waitForTimeout(450).then(() => note(name));
-const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+const choose = async v => { await S.body(p, v); await S.settle(p); };
 const main = async () => (await p.locator('#main').innerText()).replace(/\s+/g, ' ');
 
 before(async () => {
@@ -57,6 +57,7 @@ test('what is read from the browser is not trusted: a payroll line and a fund of
 test('saving where the browser refuses a Blob, as Safari in a private window: the note and what 1.43 added to it are both kept', async () => {
   const r = await p.evaluate(async T => {
     const put = IDBObjectStore.prototype.put, u = await Backend.uid(); let no = 0;
+    T.versions[0].staff[0].clock = [{ a: '08:00', b: '16:00', r: '30' }, ...Array(5).fill({ a: '', b: '', r: '' })];
     IDBObjectStore.prototype.put = function (o) { if (o && o.blob instanceof Blob) { no++; throw new DOMException('refused', 'DataCloneError'); } return put.call(this, o); };
     const mine = window.LocalFiles;
     try {
@@ -66,15 +67,16 @@ test('saving where the browser refuses a Blob, as Safari in a private window: th
       const one = await all(), more = await LocalFiles.getNote(u, 'timetable-more');
       await LocalFiles.putAll(u, [{ name: 'timetable', note: T, ts: 5 }]); const two = await all();
       /* 1.42 saves the note alone, without the institution: it comes back at the next sign-in */
-      const old = JSON.parse(JSON.stringify(T)); old.versions.forEach(v => { delete v.inst; delete v.amuta; });
+      const old = JSON.parse(JSON.stringify(T)); old.versions.forEach(v => { delete v.inst; delete v.amuta; }); delete old.versions[0].staff[0].clock;
       const raw = { id: 'note:' + u + ':timetable', uid: u, month: '', type: 'note', name: 'timetable', mime: 'application/json', size: 0, ts: 9, buf: new TextEncoder().encode(JSON.stringify(old)).buffer };
       await new Promise((ok, bad) => { const q = indexedDB.open('mosdit-files'); q.onerror = bad; q.onsuccess = () => { const t = q.result.transaction([...q.result.objectStoreNames], 'readwrite'); put.call(t.objectStore(q.result.objectStoreNames[0]), raw); t.oncomplete = () => { q.result.close(); ok(); }; }; });
       await LocalFiles.heal(u);
-      return { no, one, two, more: Object.keys(more), back: (await LocalFiles.getNote(u, 'timetable')).versions.map(v => v.inst) };
+      return { no, one, two, more: Object.keys(more), back: (await LocalFiles.getNote(u, 'timetable')).versions.map(v => v.inst),
+        clock: (await LocalFiles.getNote(u, 'timetable')).versions[0].staff[0].clock };
     } finally { IDBObjectStore.prototype.put = put; window.LocalFiles = mine; }
   }, NOTES.timetable);
   assert.ok(r.no > 0); assert.equal(r.one.timetable, r.one['timetable-more']); assert.deepEqual(r.two, { timetable: 5, 'timetable-more': 5 });
-  assert.deepEqual(r.back, NOTES.timetable.versions.map(v => v.inst)); assert.equal(r.more.length, 2);
+  assert.deepEqual(r.back, NOTES.timetable.versions.map(v => v.inst)); assert.equal(r.more.length, 2); assert.equal(r.clock[0].b, '16:00');
 });
 
 test('no errors, and no request to another site', () => S.clean());

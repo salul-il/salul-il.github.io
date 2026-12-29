@@ -14,8 +14,8 @@ const NOWHERE = { server: 'http://127.0.0.1:9' };
 /* exact colors of pictures in a PDF: not among the site's files. pdf.js goes on without it, and only the text is read */
 const MISSING_OK = /pdfjs[^/]*\/wasm\/qcms_bg\.wasm$/;
 /* not faults: the server's refusals (whether the screen handles them is checked there), a note of the text recognition, and
-   Firefox telling that it did not look for an icon of the site, and Safari's words for a request that was cut off because the page was left */
-const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico/;
+   Firefox telling that it did not look for an icon of the site or that a font was cut off because the page was left (NS_BINDING_ABORTED), and Safari's words for a request that was cut off because the page was left */
+const NOISE = /^\/[\w-]+\.supabase\.co\/\S* due to access control checks\.$|the server responded with a status of 4\d\d|^Estimating resolution as|favicon\.ico|downloadable font: download failed .* status=2152398850/;
 /* in place of Cloudflare's check that a person is signing in: always agrees */
 const TURNSTILE = `window.turnstile={render(s,o){this.o=o;setTimeout(()=>o.callback('test'),0);return 1},reset(){setTimeout(()=>this.o.callback('test'),0)}};mosditTurnstileReady()`;
 
@@ -49,6 +49,8 @@ async function open() {
       if (!file.startsWith(files.root + path.sep) || !fs.existsSync(file)) { if (!MISSING_OK.test(file)) problems.push('missing file: ' + file.slice(files.root.length)); return r.fulfill({ status: 404, body: '' }); }
       return r.fulfill({ body: fs.readFileSync(file), contentType: TYPES[file.split('.').pop()] || 'application/octet-stream' });
     });
+    /* the list of bank branches does not answer here. A test that needs it routes data.gov.il by itself (bank-branches.test.js) */
+    await c.route(u => u.hostname === 'data.gov.il' && u.search.includes('2202bada'), r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"success":false}' }));
     await c.route('https://challenges.cloudflare.com/**', r => r.fulfill({ contentType: 'text/javascript', body: TURNSTILE }));
     c.asked = 0; c.answered = 0; opened.push(c);                  // what the server was asked and has not answered yet, for settle()
     await c.route(SUPABASE + '/**', async r => {
@@ -56,7 +58,6 @@ async function open() {
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
       let status, body; c.asked++;
       try { [status, body] = await server.answer(q.method(), q.url(), q.postData() ? q.postDataJSON() : null, q.headers().authorization); } finally { c.asked--; c.answered++; }
-      if (body && body.access_token) delete body.expires_at;                   // demo.test.js moves the clock of the page ahead of the server's. Without the hour of the end the page counts from its own clock, and does not ask for sessions without end
       return r.fulfill({ status, headers: { ...headers, 'content-type': 'application/json' }, body: body === null ? '' : JSON.stringify(body) }).catch(() => {}); // the page may be closed by now
     });
     c.setDefaultTimeout(15000);
@@ -75,6 +76,8 @@ async function open() {
     if (user.admin) {
       await p.click('#en-start'); await p.fill('#en-box input', stub.CODE); await p.click('#en-box button');
     }
+    /* a license without any institution is asked for its number first (number.test.js). Here it is put off */
+    await p.waitForSelector('#app:not([hidden]), #v-setup:not([hidden]) #se-later'); if (await p.locator('#se-later').isVisible()) await p.click('#se-later');
     await p.waitForSelector('#app:not([hidden])'); await p.waitForSelector('#main h1'); await loaded(p); return p;
   }
   /* the files that load after the first screen (assets/later.js). A version from before 1.43 has none */
@@ -94,8 +97,10 @@ async function open() {
     const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 3 || performance.now() > end ? done() : setTimeout(look, 60); };
     look();
   }));
+  /* the institution or association at the top: opens the list and chooses. v as in scope.js: 'i:<code>', 'a:<number>', '-' or '' */
+  const body = async (p, v) => { await p.click('#ctxBody'); await p.click(`dialog.bodies [data-v="${v}"]`); await p.waitForSelector('dialog.bodies', { state: 'detached' }); };
   const clean = () => assert.deepEqual([...new Set(problems)], [], 'errors in the browser');
-  return { server, files, context, signIn, loaded, show, settle, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); for (let n = 0; n < 100 && opened.some(c => c.asked); n++) await new Promise(r => setTimeout(r, 50)); await server.stop(); } };
+  return { server, files, context, signIn, loaded, show, settle, body, clean, problems, HOME, stop: async () => { for (const c of profiles) await c.close().catch(() => {}); await browser.close(); for (let n = 0; n < 100 && opened.some(c => c.asked); n++) await new Promise(r => setTimeout(r, 50)); await server.stop(); } };
 }
 
 /* what every user of the tests may open: all the topics a license can include */

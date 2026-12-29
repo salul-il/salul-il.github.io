@@ -114,7 +114,7 @@ const CATS=[
  {id:'fin',name:'כספים ואיתנות',desc:'מודל האיתנות והכנה לביקורת, מצב הבנקים ותחזית, והלוואות.'},
  {id:'auth',name:'דיווחים לרשויות',desc:'הכנת החומר שמגישים למשרד החינוך ולרשויות אחרות.'},
  {id:'misc',name:'מחשבונים שונים',desc:'אחוזים ומע״מ, תאריכים וימי עבודה, ובדיקת מספרי זהות.'},
- {id:'mine',name:'נושאים אישיים',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלכם.'}
+ {id:'mine',name:'נושאים אישיים',desc:'מחשבונים שהגדרתם בעצמכם, עם שדות ונוסחה משלך.'}
 ];
 const T=[
  {id:'institution',cat:'inst',name:'עמוד המוסד',desc:'כל מוסד בעמוד אחד: רישוי, תקציב, שעות, הורים וספקים. העמוד מתמלא לבד ממה שהוזן במסכים האחרים.'},
@@ -146,6 +146,7 @@ const T=[
  {id:'scenarios',cat:'inst',also:'fin',needs:'orgbudget',name:'תרחישים לשלוש שנים',desc:'מה קורה לתקציב אם יש פחות תלמידים, נפתחת כיתה או עולה השכר. מקלידים את ההנחות ומשווים בין התרחישים.'},
  {id:'monthly',cat:'inst',also:'fin',name:'דוח חודשי לבעלות',desc:'דף אחד לכל חודש: מה דורש החלטה, תקציב מול ביצוע, מצב הבנקים ומוכנות המסמכים. מתמלא לבד ממה שכבר הוזן במסכים האחרים. יש גם רשימה לסגירת חודש: מה כבר נקלט ומה חסר.'},
  {id:'cash',cat:'fin',name:'מצב הבנקים ותחזית',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה. גם מרשם של שכירות, חוזים, ביטוחים והלוואות עם מועדי חידוש.'},
+ {id:'banktrial',cat:'fin',needs:'cash',name:'מאזן מתנועות בנק',desc:'הכנסות, הוצאות ומאזן מדפי הבנק של כמה חשבונות יחד. העברה בין חשבונות של אותו גוף לא נספרת, אחרי אישור.'},
  {id:'parents',cat:'inst',name:'תשלומי הורים',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המרבי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
  {id:'timetable',cat:'staff',name:'מערכת שעות ותכנון משרה',desc:'שיבוץ עובדים לכיתות ולשעות, תצוגה כללית, כיתתית, מוסדית ואישית, תפקידים וגמולים, ותכנון המשרה לפי הרפורמה. שמות העובדים נשארים בדפדפן בלבד.'},
@@ -184,23 +185,29 @@ const seenTopics=(id,open)=>View.arrange(catTopics(id).filter(t=>!View.off(t.id)
 const topicById=id=>allTopics().find(t=>t.id===id);
 
 /* The side menu: the fields of work, and the topics of the open field only. On a phone it opens from a button. */
-const ICONS={dashboard:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',inst:'M4 21V8l8-5 8 5v13M9 21v-6h6v6',staff:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M17 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.5-4.5-6.5',fin:'M4 20V10M10 20V4M16 20v-7M21 20H3',auth:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',misc:'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',mine:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',account:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4'};
+const ICONS={dashboard:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',inst:'M4 21V8l8-5 8 5v13M9 21v-6h6v6',staff:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M17 3.5a4 4 0 0 1 0 7.5M22 21c0-3-1.8-5.5-4.5-6.5',fin:'M4 20V10M10 20V4M16 20v-7M21 20H3',auth:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',misc:'M5 3h14v18H5zM8 7h8M8 12h2M14 12h2M8 16h2M14 16h2',mine:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',account:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
+  /* the last rows. Apart from the fields, because a topic may have the same name as a field */
+  rows:{info:'M12 6C10 4.6 7.5 4 4 4v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14',calendar:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M9 15.500l2 2 4-4',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.5 2.5 0 1 1 3.7 2.200c-.8.4-1.2 1-1.2 1.800M12 16.900v.1',
+    'new-year':'M2 9l10-5 10 5-10 5zM6 11.500V16c0 1.6 2.7 3 6 3s6-1.4 6-3v-4.500M22 9v6',demo:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',members:'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.100M18 14v6M15 17h6',
+    'org-move':'M12 15V4M7.5 8.5 12 4l4.5 4.500M4 15v5h16v-5',license:'M12 14a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8.5 13 7 21l5-2.5 5 2.5-1.5-8',menu:'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+    activity:'M3.5 12A8.5 8.5 0 1 0 6 6L3.5 8.500M3.5 4v4.500H8M12 7.500V12l3 2',out:'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h9'}};
+const icon=d=>`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 function renderNav(){
   const cur=location.hash.slice(1)||'dashboard',at=topicById(cur),inside=at&&at.inside?topicById(at.inside):at;
   const now=id=>cur===id||inside&&inside.id===id?'aria-current="page"':'';
   const open=inside?inside.cat:cur.startsWith('cat-')?cur.slice(4):/^(new-topic$|edit-)/.test(cur)?'mine':'';
-  const main=(icon,id,name)=>`<a class="field${open&&open===icon?' open':''}" href="#${id}" ${now(id)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>${name}</a>`;
-  const a=(id,name)=>`<a class="sub" href="#${esc(id)}" ${now(id)}>${esc(name)}</a>`;
+  const main=(k,id,name)=>`<a class="field${open&&open===k?' open':''}" href="#${id}" ${now(id)}>${icon(ICONS[k])}${name}</a>`;
+  const a=(id,name)=>`<a class="sub" href="#${esc(id)}" ${now(id)}>${esc(name)}</a>`,row=(id,name)=>`<a class="sub pic" href="#${id}" ${now(id)}>${icon(ICONS.rows[id])}${esc(name)}</a>`;
   const field=k=>main(k.id,'cat-'+k.id,esc(k.name))+(open===k.id?seenTopics(k.id,inside&&inside.id).map(t=>a(t.id,t.name)).join('')+(k.id==='mine'?a('new-topic','+ נושא חדש'):''):'');
   const list=seenCats(open),own=ownField;
   Scope.draw();
   $('#nav').innerHTML=main('dashboard','dashboard','<bdi lang="en">Center</bdi>')+list.filter(k=>!own(k)).map(field).join('')+'<hr>'+list.filter(own).map(field).join('')+(list.some(own)?'<hr>':'')+View.nav(a)+
-    MosditInfo.nav(a)+a('new-year','פתיחת שנת לימודים')+MosditDemo.link('sub')+(MosditMembers.has()?a('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditShared.moves().length?a('org-move','העברה מהדפדפן לשרת'):'')+(MosditAuth.isAdmin()?'':a('license','הרישיון והמוסדות שלי'))+a('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${a('activity','היסטוריה')}<button class="sub" type="button" id="navOut">יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>${version()?'גרסה '+esc(version()):'גרסאות המערכת'}</a>`;
+    MosditInfo.nav(row)+row('new-year','פתיחת שנת לימודים')+MosditDemo.link('sub pic',icon(ICONS.rows.demo))+(MosditMembers.has()?row('members',MosditAuth.isAdmin()?'בעלויות, מוסדות והרשאות':'אנשי המוסד והרשאות'):'')+(MosditShared.moves().length?row('org-move','העברה מהדפדפן לשרת'):'')+(MosditAuth.isAdmin()?'':row('license','הרישיון והמוסדות שלי'))+row('menu','התאמת התפריט')+main('account','account','חשבון ואבטחה')+`<div class="onphone">${row('activity','היסטוריה')}<hr><button class="btn g" type="button" id="navOut">${icon(ICONS.rows.out)}יציאה</button></div><a class="ver" href="#versions" ${now('versions')}>${version()?'גרסה '+esc(version()):'גרסאות המערכת'}</a>`;
 }
 const menu=on=>{document.body.classList.toggle('menu',on);$('#menuBtn').setAttribute('aria-expanded',on)};
 $('#menuBtn').onclick=()=>{menu(!document.body.classList.contains('menu'));scrollTo(0,0)};
 $('#nav').addEventListener('click',e=>{const out=e.target.closest('#navOut');if(out||e.target.closest('a'))menu(false);if(out)$('#logout').click()});
-/* On a phone the top bar takes three rows. Scrolling down leaves only the row of the logo and the menu; scrolling up,
+/* On a phone the top bar takes two rows. Scrolling down leaves only the row of the logo and the menu; scrolling up,
    or moving into the bar, brings the rest back. The bar is clipped and not resized, so the page under it never jumps. */
 (()=>{const bar=document.querySelector('.top'),cls=on=>bar.classList.toggle('slim',on);let last=0,turn=0,down=false;
   addEventListener('scroll',()=>{const y=Math.max(0,scrollY),d=y>last;
@@ -221,26 +228,30 @@ for(const k of ['input','click'])document.addEventListener(k,e=>{if(e.target.clo
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menu')){menu(false);$('#menuBtn').focus()}});
 
 /* ---------- dashboard ---------- */
-const Tasks=window.MosditTasks,openTasks=new Set();let holdBy=''; // whose tasks alone are shown: a code of who holds them up
+const Tasks=window.MosditTasks,openTasks=new Set();let holdBy='',taskTab=0; // whose tasks alone are shown: a code of who holds them up. taskTab: the open tab, 0 to 2
 const dayNow=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))holdBy='';
   const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta,rep:t.rep,from:t.from,last:t.last}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true,...extra(x)}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src,...extra(t)}));
   const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due,repeat:Tasks.repOf(x),first:x.from},'link')}${Tasks.details(x,openTasks.has(x.key),dayNow())}</li>`;
-  const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
-    return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
-  return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',pick('mail'),'mail','משימה מהמייל')+
-    win('משימות שקבעתי לעצמי','',pick('self'),'self','משימה חדשה')+
-    win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',std.concat(pick('ext')),'ext','משימה מול גוף אחר')+`</div>`}
+  const L=[['מה מחכה לי',pick('mail')],['המשימות שלי',pick('self')],['גופים אחרים',std.concat(pick('ext'))]],open=l=>l.filter(x=>!x.done).length;
+  if(holdBy&&!shown(L[taskTab][1]).length)taskTab=Math.max(0,L.findIndex(x=>shown(x[1]).length));   // the filter opens the tab that has something in it
+  const win=(title,note,list,src,ph)=>{
+    return `<section class="panel win" id="win-${src}" aria-label="${title}"><h2>${title} <small class="note">${open(list)} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
+  return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins"><div class="ttabs" role="tablist" aria-label="המשימות">${L.map(([n,l],i)=>`<button type="button" role="tab" id="wt-${i}" aria-controls="win-${['mail','self','ext'][i]}">${n} <span class="n">${open(l)}<span class="vh"> פתוחות</span></span></button>`).join('')}</div><div class="wswipe">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',L[0][1],'mail','משימה מהמייל')+
+    win('משימות שקבעתי לעצמי','',L[1][1],'self','משימה חדשה')+
+    win('משימות מול גופים אחרים','משרד החינוך, רואה החשבון, הביקורת ועוד.',L[2][1],'ext','משימה מול גוף אחר')+`</div></div>`}
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>.</p><div id="attn"></div><div id="steps"></div>
-  <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">מצב המוסד, מה דורש טיפול והמשימות, במקום אחד.</p><div id="over"></div>
+  <div class="strip">${[[tp.length,'נושאים'],[cs.length,'חישובים<i> שמורים</i>'],[wk,'<i>נשמרו </i>השבוע'],[cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL',{day:'numeric',month:'numeric',year:'2-digit'})):'—','שמירה<i> אחרונה</i>']].map(([v,n])=>`<div><b>${v}</b> <span>${n}</span></div>`).join('')}</div>
+  <div id="attn"></div><div id="steps"></div>
+  <div class="dtop">${taskWin()}</div><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שכאן.</p>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
-  dashWait(m);
+  Tasks.tabs(m.querySelector('.wins'),taskTab,i=>{taskTab=i});dashWait(m);
 }
 function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.querySelector('#attn');
   if(!MosditLater.done)box().innerHTML='<p class="note" role="status">בודק מה דורש טיפול…</p>';
@@ -249,6 +260,7 @@ function dashWait(m){let drawn=false;const box=()=>!drawn&&m.isConnected&&m.quer
   ask()}
 /* the parts of the dashboard that come from files that load later. They are added when they come, so the dashboard does not wait */
 function dashLater(m){
+  MosditOverview.show(m.querySelector('#over'),{open:id=>{const t=topicById(id);return allowed(t)&&(!View.topicOff(id)||View.hot(id))},items:S.items,tasks:tasks()});
   MosditAttention.show(m.querySelector('#attn'),{topics:allTopics().filter(t=>!t.custom&&allowed(t)).map(t=>({id:t.id,name:t.name})),off:View.topicOff,items:S.items,tasks:tasks()});
   MosditSteps.show(m.querySelector('#steps'),{may:id=>{const t=topicById(id);return !t||allowed(t)&&!View.topicOff(id)},items:S.items,toast});
   window.MosditErrors.notice(m.querySelector('.dtop'));
@@ -366,7 +378,7 @@ function compile(fields,formula){const ast=Expr.parse(formula,fields.map(f=>f.k)
 function newTopic(m,edit){
   const me=edit?'edit-'+edit.key:'new-topic';
   const e=edit||{name:'',desc:'',fields:'hours|שעות עבודה|160\nrate|תעריף לשעה|85\nbonus|תוספת %|10',formula:'hours*rate*(1+bonus/100)',unit:'₪',resLabel:'שכר ברוטו'};
-  m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלכם עם מגירה במסך הראשי.</p>
+  m.innerHTML=`<h1>${edit?'עריכת נושא':'נושא חדש'}</h1><p class="lead">הגדירו שדות ונוסחה, וקבלו מחשבון משלך עם מגירה במסך הראשי.</p>
   <div class="calc"><form class="panel" id="nf"><div class="fl"><label class="f">שם הנושא<input id="nn" required value="${esc(e.name)}" placeholder="למשל: שכר שעתי"></label><label class="f">תיאור קצר<input id="nd" value="${esc(e.desc)}"></label></div>
    <label class="f" style="margin-top:14px">שדות: שורה לכל שדה, בפורמט <span dir="ltr">משתנה|תווית|ברירת מחדל</span><textarea id="nfl" rows="5" dir="ltr">${esc(e.fields)}</textarea></label>
    <label class="f" style="margin-top:14px">נוסחה (באנגלית, לפי שמות המשתנים)<input id="nfo" dir="ltr" value="${esc(e.formula)}"></label>
@@ -410,17 +422,19 @@ function csv(txt,by=','){const rows=[],G=window.MosditReaders.gauge();let r=[],f
   if(f||r.length){cell();line()}return rows}
 /* the character between the columns of a text file: the one that appears most in its first lines, outside quotes */
 const sep=t=>{const h=t.split('\n',10).join('\n').replace(/(^|[,;\t])"[^"]*"/g,'$1'),n=c=>h.split(c).length;return [',','\t',';'].reduce((a,c)=>n(c)>n(a)?c:a)};
-/* First sheet of an Excel file, or the rows of a CSV file. max: the most rows a screen that lists them can show */
-async function readFile(file,max){const r=(await readBook(file))[0].rows;
+/* The rows of a file. What is not clear in it (which sheet, hidden rows, the order of the date) is asked first, in bookcheck.js.
+   max: the most rows a screen that lists them can show. o.fits(rows): the screen can read this sheet. o.ask false: the first sheet, as it is */
+async function readFile(file,max,o={}){const L=await readBook(file),r=o.ask===false?L[0].rows:await window.MosditBookCheck.one(L,o);
   if(max&&r.length>max)throw window.MosditReaders.fail('big',`בקובץ ${nf0.format(r.length)} שורות. במסך הזה אפשר לקלוט עד ${nf0.format(max)}. שמרו קובץ רק עם השורות הדרושות ונסו שוב.`);return r}
 /* Every sheet of a file: [{name, rows}]. Excel (xlsx or xls), an HTML table or XML saved as xls, or text
    with commas, tabs or semicolons, in UTF-8, UTF-16 or Windows-1255. */
-async function readBook(file){return (await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}))} // a file that was downloaded from here reads like the original
+async function readBook(file,o){const L=(await sheets(file)).map(x=>({...x,rows:MosditExport.strip(x.rows)}));return o&&o.ask?window.MosditBookCheck.each(L):L} // a file that was downloaded from here reads like the original
 async function sheets(file){const R=window.MosditReaders,buf=await R.bytes(file),k=R.kind(buf);
   if(k==='xlsx'){const s=await R.xlsx(buf);if(s.some(x=>x.rows.length))return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='xls'){const s=window.MosditXls.read(buf).filter(x=>x.rows.length);if(s.length)return s;throw R.fail('bad','קובץ האקסל ריק.')}
   if(k==='pdf')throw R.fail('type','כאן צריך קובץ אקסל או CSV, ולא PDF.');
-  const b=new Uint8Array(buf,0,Math.min(2,buf.byteLength)),u16=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'';
+  const b=new Uint8Array(buf,0,Math.min(1000,buf.byteLength)),u16=b[0]===255&&b[1]===254?'utf-16le':b[0]===254&&b[1]===255?'utf-16be':'';
+  if(!u16&&b.includes(0))throw R.fail('type','הקובץ אינו קובץ אקסל או CSV, או שהוא אקסל ישן מאוד. פתחו אותו באקסל, שמרו אותו כ-xlsx ונסו שוב.'); // a picture or a program: text has no zero bytes
   let t=new TextDecoder(u16||'utf-8').decode(buf);if(!u16&&t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1255').decode(buf);
   t=t.replace(/^\uFEFF/,'');
   /* Excel 2003 XML. A cell may say in which column it is (Index) */
@@ -480,9 +494,9 @@ function budget(m,t){
     $('#bctl').textContent=!B.sacal.length&&!B.muc.length?'':ctl<0.01?'בקרה: סכומי השורות תואמים לקבצים (הפרש 0).':'בקרה: הפרש של '+ils(ctl)+' מול הקבצים';};
   m.addEventListener('input',e=>{const h=e.target.dataset.h,a=e.target.dataset.a;if(h!=null){B.hours[h]=num(e.target.value);calc()}else if(a!=null){B.aff[a]=e.target.checked;calc()}});
   $('#bmon').onchange=e=>{B.month=e.target.value;B.hours={};B.aff={};want=null;calc()};
-  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const rows=await readFile(f),got=kind==='s'?sacalRows(rows):mucRows(rows);
+  const load=async(inp,kind)=>{const f=inp.files[0];if(!f)return;try{const take=kind==='s'?sacalRows:mucRows,dated=L=>L.some(r=>/^\d\d\/\d{4}$/.test(r.m)),got=take(await readFile(f,0,{fits:r=>dated(take(r))}));
       /* another file, or the two files swapped, has no month in its month column. Nothing is replaced then. */
-      if(!got.some(r=>/^\d\d\/\d{4}$/.test(r.m))){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
+      if(!dated(got)){inp.value='';$('#bopen').textContent=`הקובץ ${f.name} לא נקלט: לא נמצא בו חודש תחולה במבנה של קובץ ${kind==='s'?'SACAL':'MUCARIM'}. בדקו שבחרתם את הקובץ הנכון.`;return}
       $('#bopen').textContent='';
       if(kind==='s')B.sacal=got;else B.muc=got;B.hours={};B.aff={};
       B.code[kind]=(f.name.match(/^0*(\d{1,9})_\d{1,2}_\d{4}/)||[])[1]||'';codes();
@@ -577,14 +591,14 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
   }catch(e){window.MosditErrors.failed(m,e)}
-  arrived(m);MosditDemo.screen(m,id);if(window.MosditFiles)MosditFiles.arrived(m,id);MosditInfo.watch(m);Scope.watch(m,id);
+  arrived(m);MosditDemo.screen(m,id);if(window.MosditFiles)MosditFiles.arrived(m,id);if(window.MosditTakeout)MosditTakeout.watch(m,topicById(id));MosditInfo.watch(m);Scope.watch(m,id);
   View.check().then(x=>{if(!x)return;if(location.hash.slice(1)==='dashboard'||!location.hash.slice(1))refresh();else renderNav()});
   const t=topicById(id),top=t&&(t.inside?topicById(t.inside):t),own=t&&allowed(top)?[top,...T.filter(x=>x.inside===top.id)]:null;
   Trail.show(m,id,own&&{ids:own.map(x=>x.id),names:own.filter(x=>!x.custom).map(x=>x.name)});
   window.scrollTo(0,0)}
 /* Another body or year was chosen. Screens that keep what is typed as it is typed open again on the choice. Any other
    screen only gets its lists drawn again, so that nothing typed in a calculator is lost. */
-const FOLLOW=['org-move','institution','absence','people','cash','parents','monthly','funds','docs','orgbudget','scenarios','timetable','search'];
+const FOLLOW=['org-move','institution','absence','people','cash','banktrial','parents','monthly','funds','docs','orgbudget','scenarios','timetable','search'];
 function scopeChanged(){const id=location.hash.slice(1)||'dashboard';if(FOLLOW.includes(id))route();else if(MosditLater.done||atOnce(id)){redraw();Scope.watch($('#main'),id)}}
 /* After every change of screen: the phone menu closes, the tab title and the keyboard focus. */
 let first=true;
@@ -598,7 +612,7 @@ function wideTables(){document.querySelectorAll('#main .scroll').forEach(e=>{
   if(!e.dataset.wide){e.dataset.wide='1';e.tabIndex=0;e.setAttribute('role','group');e.setAttribute('aria-label','טבלה, אפשר לגלול לצדדים')}})}
 let wideWait=0;const wideSoon=()=>{cancelAnimationFrame(wideWait);wideWait=requestAnimationFrame(wideTables)};
 new MutationObserver(wideSoon).observe($('#app'),{childList:true,subtree:true});addEventListener('resize',wideSoon);
-document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=e.target.closest('[data-open]');if(o)openCalc(o.dataset.open);
+document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b=e.target.closest('.hist [data-del]');if(b)del(b.dataset.del).then(gone);const o=!e.target.closest('[data-assign]')&&e.target.closest('[data-open]');if(o)openCalc(o.dataset.open); // the button that changes the body sits inside the words that open
   if(e.target.closest('[data-scope-all]'))Scope.all();const wb=e.target.closest('[data-body]');if(wb)Scope.choose(wb.dataset.body);const g=e.target.closest('[data-assign]'),x=g&&calcs().find(c=>c.key===g.dataset.assign);if(x)Scope.assign(g.closest('li'),x,async v=>{if(await put(v))toast('השיוך נשמר')});
   const t=e.target.closest('[data-tdel]');if(t)del(t.dataset.tdel).then(gone)});
 const taskOf=k=>tasks().find(x=>x.key===k);
@@ -642,10 +656,10 @@ window.MosditApp={
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
       {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['file-drop','קליטת קבצים, זיהוי קובץ אקסל או CSV'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditShared.moves().length?[['org-move','העברה מהדפדפן לשרת']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
-  stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
+  stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';taskTab=0;clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();MosditShared.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
-    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});
+    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankTrial','MosditBankCard','MosditAttention','MosditOverview','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});
     window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',fill:fillFields,
   /* may this user open the screen? used by the guide (info.js) */

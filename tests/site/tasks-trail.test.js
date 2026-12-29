@@ -11,7 +11,11 @@ before(async () => {
 after(async () => { if (S) await S.stop(); });
 const row = async key => (await S.server.root.query('select data from public.items where user_id=$1 and key=$2', [user.id, key])).rows[0]?.data;
 const until = async (f, what) => { for (let i = 0; i < 60; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 50)); } assert.fail(what); };
-const tick = (p, k) => p.locator(`[data-tmore="${k}"] > summary`).click();
+/* on a phone the list of the task may be in another tab, and it is opened as a user does: by its tab */
+const tick = async (p, k) => {
+  const t = p.locator(`[data-tmore="${k}"] > summary`), tab = await t.evaluate(e => { const w = e.closest('.win'); return w && w.inert ? w.id : ''; });
+  if (tab) { await p.click(`[role=tab][aria-controls="${tab}"]`); await p.waitForFunction(id => !document.getElementById(id).inert, tab); } await t.click();
+};
 const F = (k, f) => `[data-tk2="${k}"][data-tf="${f}"]`;
 
 test('a task: responsible, status, who holds it up, and body', async () => {
@@ -37,12 +41,12 @@ test('a task: responsible, status, who holds it up, and body', async () => {
 
 test('what is typed in a task is text only, and a new task belongs to the chosen body', async () => {
   const c = await S.context(), p = await S.signIn(c, user);
-  await p.selectOption('#ctxBody', 'i:654321'); await p.fill('.tadd[data-src=self] input', '"><img src=x onerror=window.bad=1>'); await p.keyboard.press('Enter');
+  await S.body(p, 'i:654321'); await p.fill('.tadd[data-src=self] input', '"><img src=x onerror=window.bad=1>'); await p.keyboard.press('Enter');
   const li = p.locator('.tlist li', { hasText: 'onerror' }); await li.waitFor(); await li.locator('summary').click();
   await li.locator('[data-tf=by]').fill('<b onclick=1>x"'); await li.locator('[data-tf=by]').press('Tab');
   await until(async () => /אחראי: <b onclick=1>x"/.test(await li.locator('summary').innerText()), 'shown as typed');
   assert.match(await li.locator('summary').innerText(), /מוסד ב/); assert.equal(await p.evaluate(() => window.bad), undefined);
-  assert.equal(await p.locator('.tlist summary b').count(), 0); await p.selectOption('#ctxBody', ''); await c.close();
+  assert.equal(await p.locator('.tlist summary b').count(), 0); await S.body(p, ''); await c.close();
 });
 
 test('the open parts fit the narrowest phone and pass the accessibility checks', async () => {
@@ -104,10 +108,10 @@ test('requests of an institution and files that leave the site', async () => {
 });
 
 test('before the database has the column: written and shown all the same', async () => {
-  const q = S.server.root; await q.query('delete from public.activity_log'); await q.query('alter table public.activity_log rename column topic to later');
+  await S.server.root.query('delete from public.activity_log where user_id=$1', [user.id]); S.server.absent.add('activity_log.topic');
   try {
     const c = await S.context(), p = await S.signIn(c, user); await walk(p);
     assert.match(await open(p, 'loan'), /שמירת חישוב/); assert.match(await open(p, 'vat'), /עוד לא נרשמו/); await c.close();
-  } finally { await q.query('alter table public.activity_log rename column later to topic'); }
+  } finally { S.server.absent.delete('activity_log.topic'); }
 });
 test('no errors, and no request to another site', () => S.clean());

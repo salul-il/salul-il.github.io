@@ -9,14 +9,15 @@ const TABS=[['card','פרטי עובד'],['list','רשימת העובדים'],['
 const FAMILY=[['','—'],['s','רווק'],['m','נשוי'],['d','גרוש'],['w','אלמן']];
 const RANKS=['אופק חדש','עוז לתמורה','ללא רפורמה, עולם ישן','דירוג מינהלי','חוזה אישי'];
 const TEXT={name:80,idn:9,phone:20,mail:120,street:120,city:60,zip:10,kids:3,rank:60,grade:20,sen:5,pfund:100,efund:100,scope:6,gross:12,base:12,duties:400,boss:100,basisx:80,dayh:6,weekh:6,rest:40};
-const DATES=['start','end','pfrom','efrom','given'],EMP={name:120,num:9,addr:160,union:120,unionaddr:160};
+const DATES=['start','end','pfrom','efrom','given','cfrom','cknown'],EMP={name:120,num:9,addr:160,union:120,unionaddr:160};
 const uid=()=>Math.random().toString(36).slice(2,10),tx=(v,n)=>String(v??'').slice(0,n),day=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v:'';
-const blank=name=>{const p={id:uid(),marital:'',edu:'',job:'',status:'reg',basis:'month',fixed:false,insured:false,pays:[],r:{pen:'',edu:'',rpen:'',sev:'',redu:''}};for(const k in TEXT)p[k]='';for(const k of DATES)p[k]='';p.name=name||'';p.rest='שבת';return p};
+const blank=name=>{const p={id:uid(),marital:'',edu:'',job:'',status:'reg',basis:'month',fixed:false,insured:false,sent:null,pays:[],r:{pen:'',edu:'',rpen:'',sev:'',redu:''}};for(const k in TEXT)p[k]='';for(const k of DATES)p[k]='';p.name=name||'';p.rest='שבת';return p};
 const noEmp=()=>Object.fromEntries(Object.keys(EMP).map(k=>[k,'']));
 /* emp: the employer in general. emps: of one body, by MosditScope.bodyOf, when it is not the general one */
 /* no: pairs "entry|card" that the user said are not the same person */
 const fresh=()=>({v:1,emp:noEmp(),emps:{},staff:[],no:[]});
 const empOf=x=>D.emps[MosditScope.bodyOf(x)]||x.amuta&&D.emps['a:'+x.amuta]||D.emp;
+const paysOf=l=>(Array.isArray(l)?l:[]).slice(0,30).map(x=>({name:tx(x.name,80),var:!!x.var,amount:tx(x.amount,60),when:tx(x.when,60)}));
 /* a file is input like any other: only known fields come in */
 function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fresh(),ids=new Set();
   for(const k in EMP)d.emp[k]=tx((o.emp||{})[k],EMP[k]);
@@ -26,8 +27,11 @@ function clean(o){if(!o||o.v!==1||!Array.isArray(o.staff))return null;const d=fr
     for(const k in TEXT)p[k]=tx(s[k],TEXT[k]);for(const k of DATES)p[k]=day(s[k]);p.fixed=!!s.fixed;p.insured=!!s.insured;Object.assign(p,MosditScope.kept(s));
     p.marital=FAMILY.some(x=>x[0]===s.marital)?s.marital:'';p.edu=MosditStaff.EDU.some(x=>x[0]===s.edu)?s.edu:'';p.job=C.JOBS.some(x=>x.id===s.job)?s.job:'';p.status=C.NI[s.status]?s.status:'reg';p.basis=N.BASIS.some(x=>x[0]===s.basis)?s.basis:'month';
     for(const k of C.FIELDS)p.r[k]=tx((s.r||{})[k],8);
-    p.pays=(Array.isArray(s.pays)?s.pays:[]).slice(0,30).map(x=>({name:tx(x.name,80),var:!!x.var,amount:tx(x.amount,60),when:tx(x.when,60)}));d.staff.push(p)}
+    p.pays=paysOf(s.pays);p.sent=handed(s.sent);d.staff.push(p)}
   return d}
+/* sent: the terms that were last handed to the worker, or null. The notice of a change is what differs from them */
+function handed(o){if(!o||!o.p||!o.e||!day(o.on))return null;const q=o.p,p={fixed:!!q.fixed,basis:N.BASIS.some(x=>x[0]===q.basis)?q.basis:'month',r:Object.fromEntries(C.FIELDS.map(k=>[k,tx((q.r||{})[k],8)])),pays:paysOf(q.pays)},e={};
+  for(const k of N.FIELDS.text)p[k]=tx(q[k],TEXT[k]);for(const k of N.FIELDS.date)p[k]=day(q[k]);for(const k of N.FIELDS.emp)e[k]=tx(o.e[k],EMP[k]);return {on:o.on,p,e}}
 /* the staff member's contributions. The ceiling belongs to the extension order only. */
 function contrib(p,num,when){const j=C.rates(p.job),R=Object.fromEntries(C.FIELDS.map(k=>[k,num(p.r[k])]));R.cap=!!(j&&j.cap);return C.calc({gross:num(p.gross),base:p.base===''?'':num(p.base),rates:R,status:p.status,when})}
 
@@ -59,7 +63,7 @@ const isBlank=(k,v,b)=>JSON.stringify(v)===JSON.stringify(b[k])||v==='';
 function clash(a,b){const z=blank();return Object.keys(LABEL).filter(k=>!isBlank(k,a[k],z)&&!isBlank(k,b[k],z)&&(k==='name'?alike(a[k],b[k])!=='same':JSON.stringify(a[k])!==JSON.stringify(b[k])))}
 const twins=l=>l.flatMap((a,i)=>l.slice(i+1).filter(b=>fits(a,b)&&(a.idn&&a.idn===b.idn||(!a.idn||!b.idn)&&['same','order'].includes(alike(a.name,b.name)))).map(b=>({a,b,clash:clash(a,b)})));
 /* what is empty in a is filled from b */
-function join(a,b){const z=blank();for(const k of Object.keys(LABEL))if(isBlank(k,a[k],z))a[k]=b[k];if(!MosditScope.bodyOf(a))Object.assign(a,MosditScope.kept(b));return a}
+function join(a,b){const z=blank();for(const k of Object.keys(LABEL))if(isBlank(k,a[k],z))a[k]=b[k];a.sent=a.sent||b.sent;if(!MosditScope.bodyOf(a))Object.assign(a,MosditScope.kept(b));return a}
 
 /* ---------- from a file (intake.js): the fields of the card that a list of staff usually has ---------- */
 const W=(k,name,re,text)=>({k,name,re,text});
@@ -88,9 +92,9 @@ function readStaff(staff,rows,xlDate){const R={add:[],same:0,diff:[],bad:[]},key
 let D=null,pass='',user=null,timer=0,q=Promise.resolve(),dirty=false,gen=0;
 const seal=(d,w)=>MosditPayments.seal(d,w,APP),unseal=(t,w)=>MosditPayments.unseal(t,w,APP);
 /* what 1.42 would not save (localfiles.js, heal): sealed too, and put back when the list was saved without it */
-const more=d=>({v:1,emps:d.emps,no:d.no,of:Object.fromEntries(d.staff.map(s=>[s.id,MosditScope.kept(s)]).filter(x=>Object.keys(x[1]).length))});
+const more=d=>({v:1,emps:d.emps,no:d.no,of:Object.fromEntries(d.staff.map(s=>[s.id,{...MosditScope.kept(s),...Object.fromEntries(['sent','cfrom','cknown'].filter(k=>s[k]).map(k=>[k,s[k]]))}]).filter(x=>Object.keys(x[1]).length))});
 async function whole(o,w){if(!o||o.emps!==undefined)return o;
-  try{const s=await LocalFiles.getNote(user,'people-more'),x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&!MosditScope.bodyOf(p)&&Object.hasOwn(x.of||{},p.id))Object.assign(p,x.of[p.id]);dirty=true}}catch(e){}return o}
+  try{const s=await LocalFiles.getNote(user,'people-more'),x=s&&await unseal(s,w);if(x&&Array.isArray(o.staff)){o.emps=x.emps;o.no=x.no;for(const p of o.staff)if(p&&Object.hasOwn(x.of||{},p.id))for(const [k,v] of Object.entries(x.of[p.id]))if(p[k]===undefined)p[k]=v;dirty=true}}catch(e){}return o}
 function flush(){clearTimeout(timer);timer=0;if(!D||!dirty||!user)return q;const d=JSON.parse(JSON.stringify(D)),w=pass,u=user,g=gen;dirty=false;
   q=q.then(async()=>{const s=await seal(d,w);await LocalFiles.setNote(u,NOTE,s,await seal(more(d),w))}).catch(()=>{if(g===gen)dirty=true;MosditAuth.toast('השמירה בדפדפן נכשלה. כדאי להוריד גיבוי.')});return q}
 const touch=()=>{dirty=true;clearTimeout(timer);timer=setTimeout(flush,900)};
@@ -99,7 +103,7 @@ function reset(){flush();gen++;D=null;pass='';user=null;MosditOffice.reset()}
 
 /* ---------- screen ---------- */
 function people(m,t,H){
-  const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='',today=C.todayIL(),when=C.period(today);
+  const {esc,num,ils,toast,topicHead}=H,$=s=>m.querySelector(s);let tab='card',who='',kind='first',mine='',skip=new Set(),hand=[],today=C.todayIL(),when=C.period(today);
   const opt=(L,v)=>L.map(x=>{const [k,n]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${k===v?'selected':''}>${esc(n)}</option>`}).join('');
   const staff=()=>D.staff.filter(MosditScope.mine),person=()=>staff().find(x=>x.id===who)||staff()[0]||null,B=()=>$('#pb0');
   const f=(p,k,l,x='')=>`<label class="f">${l}<input data-k="${k}" value="${esc(p[k])}" ${TEXT[k]?`maxlength="${TEXT[k]}"`:''} autocomplete="off" ${x}></label>`,dt=(p,k,l)=>f(p,k,l,'type="date"'),nm='inputmode="decimal"';
@@ -120,6 +124,17 @@ function people(m,t,H){
   const bind=(p,after)=>{const b=B();b.oninput=e=>{const d=e.target.dataset;if(!d||!m.isConnected)return;const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
       if(d.k&&p)p[d.k]=typeof v==='string'?v.trim():v;else if(d.r&&p)p.r[d.r]=v.trim();else if(d.e)ownEmp()[d.e]=v.trim();else if(d.p&&p)p.pays[+d.i][d.p]=d.p==='var'?v==='1':v.trim();else return;touch();if(after)after(d)};
     if($('#pw'))$('#pw').onchange=e=>{who=e.target.value;draw()}};
+
+  /* both notices to an employee */
+  const GET='<div class="row"><button class="btn" type="button" id="nw">הורדה כקובץ Word</button><button class="btn g" type="button" id="nr">הדפסה</button></div>';
+  const wrongs=p=>{const w=[['id',p.idn,'מספר הזהות של העובד'],['corp',empOf(p).num,'מספר המעסיק']].filter(x=>!MosditValidate.check(x[0],x[1]).ok).map(x=>x[2]);return w.length?`<p class="note"><b>✗ שגוי, לתקן לפני שמוסרים:</b> ${w.join(', ')}. ספרת הביקורת לא מתאימה.</p>`:''};
+  const deliver=(out,what,p)=>{$('#nw').onclick=()=>MosditExport.file({what,count:1,name:what+' '+p.name.replace(/[\\/:*?"<>|]/g,'')+'.docx',body:l=>N.docx([...out().blocks,{c:l}])});$('#nr').onclick=()=>MosditExport.print(what,1)};
+  /* whether the first notice was handed over, and what has changed since */
+  const given=p=>{const o=$('#ng'),s=p.sent,n=s?N.diff(s,empOf(p),p).length:0,h=!s?'<div class="row"><button class="btn g" type="button" id="gs">ההודעה נמסרה לעובד</button></div><p class="note">מסמנים אחרי המסירה. אם התנאים ישתנו, המערכת תראה מה השתנה ותכין הודעה על השינוי.</p>'
+      :`<p class="note">רשום שהתנאים נמסרו לעובד ב-${N.show(s.on)}. ${n?`מאז ${n===1?'השתנה פרט אחד':'השתנו '+n+' פרטים'}. <button class="link" type="button" id="gc">להודעה על השינוי</button>`:'מאז לא השתנה דבר.'} <button class="link" type="button" id="gx" data-ask="הסימון שההודעה נמסרה">ביטול הסימון</button></p>`;
+    if(o.dataset.h===h)return;o.dataset.h=h;o.innerHTML=h;
+    if(s){$('#gx').onclick=()=>{p.sent=null;touch();draw()};if($('#gc'))$('#gc').onclick=()=>{kind='change';draw();m.querySelector('[data-nk="change"]').focus()}}
+    else $('#gs').onclick=()=>{if(!p.given)p.given=C.todayIL();p.sent=N.snap(empOf(p),p,p.given);touch();draw();toast('סומן שההודעה נמסרה')}};
 
   const P={
   card(){const p=person();
@@ -184,23 +199,54 @@ function people(m,t,H){
       $('#cf0').innerHTML=`<tr><td colspan="2">סה״כ</td>${k.map(g=>td(plus(...R.map(x=>g(x[1]))))).join('')}</tr>`};
     bind(p,d=>{if(d.k==='job'){const r=C.rates(p.job);if(r)C.FIELDS.forEach(k=>{p.r[k]=String(r[k]);m.querySelector(`[data-r="${k}"]`).value=p.r[k]})}calc()});const y=$('#py');if(y)y.onchange=()=>{when=y.value;calc()};calc()},
 
-  notice(){if(none())return;const p=person(),pay=(x,i)=>`<tr><td><input data-p="name" data-i="${i}" value="${esc(x.name)}" maxlength="80" aria-label="סוג התשלום, שורה ${i+1}"></td><td><select data-p="var" data-i="${i}" aria-label="קבוע או לא, שורה ${i+1}">${opt([['0','קבוע'],['1','לא קבוע']],x.var?'1':'0')}</select></td><td><input data-p="amount" data-i="${i}" value="${esc(x.amount)}" maxlength="60" aria-label="סכום, שורה ${i+1}"></td><td><input data-p="when" data-i="${i}" value="${esc(x.when)}" maxlength="60" aria-label="מועד התשלום, שורה ${i+1}"></td><td><button class="btn g" type="button" data-px="${i}" data-ask="${esc(x.name||'שורה '+(i+1))}">הסרה</button></td></tr>`;
-    B().innerHTML=`<div class="panel noprint">${pick(p)}<div class="fl">${dt(p,'start','תאריך תחילת העבודה')}${dt(p,'given','תאריך ההודעה')}${f(p,'boss','הממונה הישיר, שם או תפקיד')}${f(p,'scope','היקף משרה, %',nm)}${f(p,'gross','שכר קבוע ברוטו לחודש (₪)',nm)}<label class="f">בסיס השכר<select data-k="basis">${opt(N.BASIS,p.basis)}</select></label>${f(p,'basisx','בסיס אחר, אם נבחר „אחר”')}${f(p,'dayh','שעות ביום עבודה רגיל',nm)}${f(p,'weekh','שעות בשבוע עבודה רגיל',nm)}${f(p,'rest','יום המנוחה השבועי')}</div>
+  notice(){if(none())return;const p=person();if(mine!==p.id){mine=p.id;skip=new Set();hand=[]}
+    B().innerHTML=`<div class="seg noprint" role="group" aria-label="סוג ההודעה"><button type="button" data-nk="first" class="${kind==='first'?'on':''}" aria-pressed="${kind==='first'}">תחילת עבודה</button><button type="button" data-nk="change" class="${kind==='change'?'on':''}" aria-pressed="${kind==='change'}">שינוי בתנאים</button></div><div class="sec" id="nk"></div>`;
+    m.querySelectorAll('[data-nk]').forEach(b=>b.onclick=()=>{kind=b.dataset.nk;draw();m.querySelector(`[data-nk="${kind}"]`).focus()});
+    P[kind](p,$('#nk'))},
+  first(p,box){const pay=(x,i)=>`<tr><td><input data-p="name" data-i="${i}" value="${esc(x.name)}" maxlength="80" aria-label="סוג התשלום, שורה ${i+1}"></td><td><select data-p="var" data-i="${i}" aria-label="קבוע או לא, שורה ${i+1}">${opt([['0','קבוע'],['1','לא קבוע']],x.var?'1':'0')}</select></td><td><input data-p="amount" data-i="${i}" value="${esc(x.amount)}" maxlength="60" aria-label="סכום, שורה ${i+1}"></td><td><input data-p="when" data-i="${i}" value="${esc(x.when)}" maxlength="60" aria-label="מועד התשלום, שורה ${i+1}"></td><td><button class="btn g" type="button" data-px="${i}" data-ask="${esc(x.name||'שורה '+(i+1))}">הסרה</button></td></tr>`;
+    box.innerHTML=`<div class="panel noprint">${pick(p)}<div class="fl">${dt(p,'start','תאריך תחילת העבודה')}${dt(p,'given','תאריך ההודעה')}${f(p,'boss','הממונה הישיר, שם או תפקיד')}${f(p,'scope','היקף משרה, %',nm)}${f(p,'gross','שכר קבוע ברוטו לחודש (₪)',nm)}<label class="f">בסיס השכר<select data-k="basis">${opt(N.BASIS,p.basis)}</select></label>${f(p,'basisx','בסיס אחר, אם נבחר „אחר”')}${f(p,'dayh','שעות ביום עבודה רגיל',nm)}${f(p,'weekh','שעות בשבוע עבודה רגיל',nm)}${f(p,'rest','יום המנוחה השבועי')}</div>
       <label class="f">תפקידים עיקריים<textarea data-k="duties" rows="2" maxlength="400">${esc(p.duties)}</textarea></label>
       <label class="check"><input type="checkbox" data-k="fixed" ${p.fixed?'checked':''}><span>חוזה לתקופה קצובה</span></label><div class="fl" id="ne" ${p.fixed?'':'hidden'}>${dt(p,'end','תאריך סיום החוזה')}</div>
       <h2 class="sec">רכיבי השכר</h2><div class="scroll"><table class="rt stt"><thead><tr><th>סוג התשלום</th><th>קבוע</th><th>סכום או דרך חישוב</th><th>מועד התשלום</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${p.pays.map(pay).join('')||'<tr><td colspan="5" class="note">עוד אין רכיבים.</td></tr>'}</tbody></table></div><div class="row"><button class="btn g" type="button" id="np">הוספת רכיב</button></div>
       <p class="note">שם, זהות, מען, דירוג וקופות מגיעים מ„פרטי עובד”. האחוזים מגיעים מ„הפרשות”. פרטי המעסיק מגיעים מ„המעסיק וגיבוי”.</p></div>
-     <div class="sec panel noprint"><p id="nd"></p><div id="nm"></div><div class="row"><button class="btn" type="button" id="nw">הורדה כקובץ Word</button><button class="btn g" type="button" id="nr">הדפסה</button></div>
+     <div class="sec panel noprint"><p id="nd"></p><div id="nm"></div>${GET}<div id="ng" role="status"></div>
       <p class="note">המסמך לא נשלח לאיש. הקובץ שיורד לא מוצפן ויש בו מספר זהות ושכר, ולכן מוחקים אותו מהמחשב אחרי המסירה.</p>
-      <p class="note">הסעיפים לפי <a href="${N.FORM.u}" target="_blank" rel="noopener noreferrer">${N.FORM.t}</a> (${N.FORM.d}). בשינוי בתנאי העבודה מוסרים הודעה על השינוי בתוך 30 יום. לא נבדק מול הנוסח המעודכן של התקנות, ולפני שימוש ראשון כדאי שעורך דין יעבור על מסמך אחד.</p></div>
+      <p class="note">הסעיפים לפי <a href="${N.FORM.u}" target="_blank" rel="noopener noreferrer">${N.FORM.t}</a> (${N.FORM.d}). כשתנאי העבודה משתנים, מוסרים הודעה נפרדת: „שינוי בתנאים” בראש הלשונית. לא נבדק מול הנוסח המעודכן של התקנות, ולפני שימוש ראשון כדאי שעורך דין יעבור על מסמך אחד.</p></div>
      <div class="sec ttprint notice" id="nv"></div>`;
     let out=null;const calc=()=>{out=N.build(empOf(p),p);$('#nv').innerHTML=N.html(out.blocks,esc);const d=N.due(p.start,p.status==='young');
       $('#nd').textContent=d?`יש למסור את ההודעה עד ${N.show(d)}${p.status==='young'?', שבעה ימים מתחילת העבודה, כי העובד מתחת לגיל 18':', 30 יום מתחילת העבודה'}.${C.todayIL()>d&&!p.given?' המועד הזה כבר עבר, ועדיין צריך למסור.':''}`:'המועד האחרון למסירה יחושב אחרי מילוי תאריך תחילת העבודה.';
-      const wrong=[['id',p.idn,'מספר הזהות של העובד'],['corp',empOf(p).num,'מספר המעסיק']].filter(x=>!MosditValidate.check(x[0],x[1]).ok).map(x=>x[2]);
-      $('#nm').innerHTML=(wrong.length?`<p class="note"><b>✗ שגוי, לתקן לפני שמוסרים:</b> ${wrong.join(', ')}. ספרת הביקורת לא מתאימה.</p>`:'')+(out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הסעיפים מלאים.</p>')};
+      $('#nm').innerHTML=wrongs(p)+(out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הסעיפים מלאים.</p>');given(p)};
     bind(p,d=>{if(d.k==='fixed')$('#ne').hidden=!p.fixed;calc()});calc();
     $('#np').onclick=()=>{p.pays.push({name:p.pays.length?'':'שכר יסוד',var:false,amount:'',when:'עד 9 לחודש'});touch();draw()};m.querySelectorAll('[data-px]').forEach(b=>b.onclick=()=>{p.pays.splice(+b.dataset.px,1);touch();draw()});
-    $('#nw').onclick=()=>MosditExport.file({what:'הודעה לעובד',count:1,name:'הודעה לעובד '+p.name.replace(/[\\/:*?"<>|]/g,'')+'.docx',body:l=>N.docx([...out.blocks,{c:l}])});$('#nr').onclick=()=>MosditExport.print('הודעה לעובד',1)},
+    deliver(()=>out,'הודעה לעובד',p)},
+
+  /* the notice of a change: what differs from the terms that were handed over. With no record of those, the user says what changed */
+  change(p,box){const e=empOf(p),s=p.sent,I=N.items(e,p),L=s?N.diff(s,e,p):hand.filter(x=>I.some(i=>i.k===x.k)).map(x=>{const i=I.find(y=>y.k===x.k);return {k:x.k,l:i.l,was:x.was,now:i.v}});
+    const left=I.filter(i=>!hand.some(x=>x.k===i.k));
+    const row=(x,i)=>s?`<tr><td><label class="check"><input type="checkbox" data-in="${i}" ${skip.has(x.k)?'':'checked'}><span>${esc(x.l)}</span></label></td><td>${esc(x.was)}</td><td>${esc(x.now)}</td></tr>`
+      :`<tr><td>${esc(x.l)}</td><td><input data-was="${i}" value="${esc(x.was)}" maxlength="400" autocomplete="off" aria-label="לפני השינוי: ${esc(x.l)}"></td><td>${esc(x.now)||'לא רשום'}</td><td><button class="btn g" type="button" data-hx="${i}" aria-label="הסרה: ${esc(x.l)}">הסרה</button></td></tr>`;
+    box.innerHTML=`<div class="panel noprint">${pick(p)}
+      ${s?`<p>ההשוואה היא לתנאים שנמסרו לעובד ב-${N.show(s.on)}. את התנאים החדשים מעדכנים ב„תחילת עבודה”, ב„פרטי עובד” וב„הפרשות”, והם יופיעו כאן.</p>`
+        :`<p>לא רשום כאן מה נמסר לעובד עד היום.</p><ul class="vlist"><li>אם הפרטים במסך עוד לפני השינוי: שומרים אותם עכשיו, ואז מעדכנים. המערכת תראה לבד מה השתנה.<div class="row"><button class="btn g" type="button" id="cs">אלה התנאים שנמסרו לעובד</button></div></li><li>אם הפרטים כבר עודכנו: בוחרים מה השתנה, וכותבים מה היה קודם.<div class="row"><label class="f">מה השתנה<select id="ch"><option value="">בחירה</option>${opt(left.map(x=>[x.k,x.l]),'')}</select></label></div></li></ul>`}
+      ${L.length?`<div class="scroll"><table class="stt"><thead><tr><th>${s?'להכניס להודעה':'הפרט'}</th><th>לפני השינוי</th><th>אחרי השינוי</th>${s?'':'<th><span class="vh">פעולות</span></th>'}</tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>`:s?'<p class="note">אין הבדל בין התנאים שנמסרו לבין הפרטים שרשומים היום.</p>':''}
+      ${L.length?`<div class="fl">${dt(p,'cfrom','השינוי חל מיום')}${dt(p,'cknown','השינוי נודע למוסד ביום')}</div>${s&&L.length>1?'<p class="note">שינויים שחלים בתאריכים שונים: מסמנים בכל הודעה רק את מה שחל באותו תאריך.</p>':''}`:''}</div>
+     ${L.length?`<div class="sec panel noprint"><p id="nd"></p><div id="nm"></div>${GET}<div class="row"><button class="btn g" type="button" id="ck" data-ask="ההשוואה הקודמת" data-askq="לסמן שההודעה נמסרה? מעכשיו ההשוואה תהיה לתנאים החדשים." data-asky="ההודעה נמסרה">ההודעה נמסרה לעובד</button></div>
+      <p class="note">המסמך לא נשלח לאיש. הקובץ שיורד לא מוצפן ויש בו מספר זהות, ולכן מוחקים אותו מהמחשב אחרי המסירה. שומרים במוסד העתק של מה שנמסר, כי כאן נשמרים רק התנאים האחרונים.</p>
+      <p class="note">לפי <a href="${N.LAW.u}" target="_blank" rel="noopener noreferrer">${N.LAW.t}</a>, מוסרים בתוך 30 יום מהיום שהשינוי נודע למעסיק, ולעובד מתחת לגיל 18 בתוך שבעה ימים. החוק לא מחייב הודעה על שינוי שנובע משינוי בדין, על עדכון תשלומים לפי דין או הסכם, ועל שינוי שמופיע בתלוש השכר. הסעיף נקרא באתר של משרד עורכי דין ולא בפרסום הרשמי (${N.LAW.d}).</p>
+      <p class="note">ההודעה מתעדת שינוי. היא לא מחליפה הסכמה של העובד או התייעצות, כשהן נדרשות.</p></div>
+     <div class="sec ttprint notice" id="nv"></div>`:''}`;
+    const inn=()=>L.filter(x=>!s||!skip.has(x.k));let out=null;
+    const calc=()=>{if(!L.length)return;out=N.change(e,p,inn(),{on:s?s.on:p.given,from:p.cfrom,given:''});$('#nv').innerHTML=N.html(out.blocks,esc);const d=N.due(p.cknown,p.status==='young');
+      $('#nd').textContent=d?`יש למסור את ההודעה עד ${N.show(d)}.${C.todayIL()>d?' המועד הזה כבר עבר, ועדיין צריך למסור.':''}`:'המועד האחרון למסירה יחושב אחרי מילוי היום שבו השינוי נודע.';
+      $('#nm').innerHTML=wrongs(p)+(out.missing.length?`<p class="note"><b>חסר, ויופיע במסמך כקו למילוי ביד:</b> ${out.missing.map(esc).join(', ')}.</p>`:'<p class="note">כל הפרטים מלאים.</p>');$('#ck').disabled=!inn().length};
+    bind(p,calc);calc();
+    if($('#cs'))$('#cs').onclick=()=>{p.sent=N.snap(e,p,p.given||C.todayIL());touch();draw();toast('נשמר. עכשיו מעדכנים את התנאים החדשים')};
+    if($('#ch'))$('#ch').onchange=x=>{if(x.target.value){hand.push({k:x.target.value,was:''});const n=hand.length-1;draw();m.querySelector(`[data-was="${n}"]`).focus()}};
+    m.querySelectorAll('[data-in]').forEach(b=>b.onchange=()=>{const k=L[+b.dataset.in].k;b.checked?skip.delete(k):skip.add(k);calc()});
+    m.querySelectorAll('[data-was]').forEach(b=>b.oninput=()=>{const x=L[+b.dataset.was];x.was=b.value;hand.find(h=>h.k===x.k).was=b.value;calc()});
+    m.querySelectorAll('[data-hx]').forEach(b=>b.onclick=()=>{const k=L[+b.dataset.hx].k;hand=hand.filter(h=>h.k!==k);draw()});
+    if(!L.length)return;deliver(()=>out,'הודעה לעובד על שינוי',p);
+    $('#ck').onclick=()=>{const on=C.todayIL();p.sent=s?N.told(s,e,p,on,[...skip].filter(k=>L.some(x=>x.k===k))):N.snap(e,p,on);p.cfrom=p.cknown='';skip=new Set();hand=[];touch();draw();toast('סומן שההודעה נמסרה')}},
 
   cert(){if(none())return;const p=person(),b=B();MosditOffice.staff(b,{p,e:empOf(p),pick:pick(p),H,today:C.todayIL(),redraw:draw});$('#pw').onchange=e=>{who=e.target.value;draw()}},
 

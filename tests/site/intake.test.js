@@ -147,7 +147,7 @@ test('payees: known ones are not doubled, and another bank account waits for ver
 });
 
 test('payees: another spelling of a known name is the same payee', async () => {
-  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForSelector('#iy'); return text(p, '#sxr'); };
+  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForFunction(l => { const c = [...document.querySelectorAll('#sxr td')].map(x => x.textContent); return document.querySelector('#iy') && l.every(x => c.includes(x)); }, rows[0]); return text(p, '#sxr'); };
   await load([['ספק בדוי', '10', '600', '123456']]); await p.click('#iy'); await p.click('[data-pt=list]');
   for (const name of ['ספק\u200f בדוי', 'ספק\u200b בדוי', 'ספק-בדוי', 'סֵפק  בדוי.']) {
     assert.match(await load([[name, '10', '600', '654321']]), /החשבון בקובץ שונה/, escape(name));
@@ -177,7 +177,7 @@ test('commitments and staff', async () => {
 test('the same file for two institutions, and what has no institution', async () => {
   const c = await S.context(), own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' }, A = 'i:111111', B = 'i:222222';
   const p = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [{ code: '111111', name: 'מוסד ראשון', ...own }, { code: '222222', name: 'מוסד שני', ...own }] }));
-  const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+  const choose = async v => { await S.body(p, v); await S.settle(p); };
   const note = k => p.waitForTimeout(450).then(() => p.evaluate(async n => LocalFiles.getNote(await Backend.uid(), n), k));
 
   /* staff: a card without an institution is assigned only when it is marked, and the other institution gets a card of its own */

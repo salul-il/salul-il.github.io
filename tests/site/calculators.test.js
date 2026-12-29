@@ -161,6 +161,16 @@ const EXAMPLES = {
     assert.equal(await p.evaluate(() => { const c = { id: 'r', type: 'lease', name: 'דוגמה', end: '2027-08-01', after: 'no', before: 30, freq: '3' };
       return window.MosditCommit.load([c, null, 5, { ...c, type: 'x' }, { ...c, end: 'x' }, { ...c, before: 'x' }]).length + window.MosditFunds.load({ funds: [null, {}, { id: 'f', name: 'דוגמה', from: 'x' }] }).funds.length; }), 1);
   },
+  async banktrial(p) {
+    /* two accounts. 1: opens with 1000, +5000 from the Ministry, -2000 electricity, -700 moved to the other account = 3300.
+       2: opens with 200, +700 moved from the first, -300 rent = 600. Income 5000 and expenses 2300: the 700 is neither */
+    const H = ['תאריך', 'תיאור', 'חובה', 'זכות', 'יתרה'], add = async (name, rows) => { await p.fill('#bt-n', name); await p.setInputFiles('#bt-u', file(name + '.csv', [H, ...rows])); await p.waitForFunction(n => document.querySelector('#bt-m').textContent.includes(n + '”'), name); };
+    await add('ראשי', [['05/01/2026', 'משרד החינוך', '', '5000', '6000'], ['10/02/2026', 'חברת חשמל', '2000', '', '4000'], ['01/03/2026', 'העברה לחשבון משנה', '700', '', '3300']]);
+    await add('משנה', [['01/03/2026', 'העברה מחשבון ראשי', '', '700', '900'], ['02/12/2026', 'שכירות', '300', '', '600']]);
+    await shows(p, '#main .res .big', '₪2,700.00', '5000 - 2000 - 300'); await shows(p, '#main .res', /העברה אחת מחכה לאישור/);
+    assert.equal(await p.isChecked('[data-w="0"]'), true, 'the names of the two accounts are in the descriptions'); await p.click('#bt-ok');
+    await shows(p, '#main .res', /הכנסות ₪5,000\.00 הוצאות ₪2,300\.00 העברות בין החשבונות, לא נספרו ₪700\.00/);
+  },
   async funds(p) {
     /* the salary of November 2026 was paid on Tuesday 1 December. Seven business days, Sunday to Thursday, end on Thursday 10 December,
        before the 15th. 1000 reported and 900 deposited, one business day late: 100 is missing, and 50 came back for correction */

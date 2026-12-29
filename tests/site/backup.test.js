@@ -44,7 +44,7 @@ const openFile = async (p, body, pass = PASS) => {
 const restored = async p => { await p.waitForFunction(() => location.hash === '#dashboard' && document.querySelector('#main h1')); await S.settle(p); };
 const temp = name => path.join(require('os').tmpdir(), `mosdit-${process.pid}-${name}`);
 /* the screens that read the notes: each one opens on them without an error */
-const SCREENS = ['timetable', 'absence', 'people', 'cash', 'parents', 'orgbudget', 'scenarios', 'monthly', 'funds', 'vacation', 'audit', 'menu', 'budget', 'docs'];
+const SCREENS = ['timetable', 'absence', 'people', 'cash', 'banktrial', 'parents', 'orgbudget', 'scenarios', 'monthly', 'funds', 'vacation', 'audit', 'menu', 'budget', 'docs'];
 let sealed = '', full = null;                             // a backup of everything, and what was in the browser then
 
 /* ---------- the code ---------- */
@@ -71,7 +71,7 @@ test('every note that the site keeps in the browser is in the list of the backup
   }
   assert.deepEqual(odd, []);
   assert.deepEqual([...found].filter(n => !NAMES.includes(n) && !SKIP.includes(n)), [], 'a new note: add a line to NOTES in assets/backup.js (or to SKIP, when it is not data)');
-  assert.deepEqual([...NAMES, ...SKIP].filter(n => !found.has(n) && !['timetable-more', 'absence-more'].includes(n)), [], 'listed, but no screen keeps it any more');
+  assert.deepEqual([...NAMES, ...SKIP].filter(n => !found.has(n) && !['timetable-more', 'absence-more', 'monthly-more'].includes(n)), [], 'listed, but no screen keeps it any more');
 });
 
 /* ---------- a round trip ---------- */
@@ -165,7 +165,7 @@ test('what 1.43 added to the timetable, the absences and the staff comes back af
   const d = await p.evaluate(async () => window.MosditPayments.unseal(await window.LocalFiles.getNote(await window.Backend.uid(), 'people'), 'password-of-staff', 'mosdit-people'));
   assert.equal(d.emps['i:900001'].name, 'מעסיק לדוגמה'); assert.deepEqual([d.staff[0].name, d.staff[0].inst, d.staff[0].amuta], ['עובד לדוגמה', '900001', '589999993']);
   /* deleted here: the second notes go with them */
-  await p.evaluate(async () => { const u = await window.Backend.uid(); for (const n of ['timetable', 'absence', 'people']) await window.LocalFiles.delNote(u, n); });
+  await p.evaluate(async () => { const u = await window.Backend.uid(); for (const n of ['timetable', 'absence', 'monthly', 'people']) await window.LocalFiles.delNote(u, n); });
   assert.deepEqual(await p.evaluate(async () => (await window.LocalFiles.all(await window.Backend.uid())).filter(r => /-more$/.test(r.name)).length), 0); await c.close(); S.clean();
 });
 
