@@ -7,8 +7,8 @@ const FORM={t:'משרד העבודה, דוגמה לנוסח הודעה לעוב�
 const BASIS=[['month','משכורת חודשית'],['hour','שכר לפי שעה'],['day','שכר לפי יום'],['week','שכר לפי שבוע'],['piece','שכר לפי תוצאה'],['cap','שכר לפי קיבולת'],['other','אחר']];
 const show=d=>d?d.split('-').reverse().join('/'):'',LINE='____________';
 const or=v=>String(v??'').trim()||LINE;
-const money=v=>{const n=+String(v??'').replace(/[₪,\s]/g,'');return n>0?n.toLocaleString('he-IL',{maximumFractionDigits:2})+' ₪':''};
-const pct=v=>String(v??'').trim()===''?LINE:+v+'%';
+const money=v=>{const n=+MosditExport.typed(v);return n>0?n.toLocaleString('he-IL',{maximumFractionDigits:2})+' ₪':''};
+const pct=v=>String(v??'').trim()===''||isNaN(+v)?LINE:+v+'%';
 /* last day to hand over the notice: 30 days from the first day of work, 7 for a worker under 18 */
 function due(start,young){if(!/^\d{4}-\d\d-\d\d$/.test(start||''))return '';const d=new Date(start+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(young?7:30));return d.toISOString().slice(0,10)}
 
@@ -29,7 +29,7 @@ function build(E,p){
   h('6. שכר העבודה');
   if(p.rank||p.grade)t(`דירוג: ${or(p.rank)}. דרגה: ${or(p.grade)}.${p.sen?` ותק: ${p.sen}.`:''}`);
   t('סך השכר הקבוע, ברוטו: '+need(money(p.gross),'השכר הקבוע'));
-  t('היקף המשרה: '+(p.scope?p.scope+'%':LINE));
+  t('היקף המשרה: '+(p.scope&&MosditExport.typed(p.scope)!=='NaN'?p.scope+'%':LINE));
   const pays=p.pays.length?p.pays:[{name:'',var:false,amount:'',when:''}];
   table(['התשלום','קבוע או לא קבוע','סכום או דרך החישוב','מועד התשלום'],pays.map(x=>[or(x.name),x.name?x.var?'לא קבוע':'קבוע':LINE,or(money(x.amount)||x.amount),or(x.when)]));
   if(!p.pays.length)missing.push('רכיבי השכר ומועדי התשלום');else if(p.pays.some(x=>!x.when))missing.push('מועד תשלום לכל רכיב שכר');
