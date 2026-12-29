@@ -10,7 +10,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const shift=(mo,n)=>{const [y,m]=mo.split('-').map(Number);return iso(new Date(y,m-1+n,1)).slice(0,7)};
 /* "1,234.50" -> 123450 agorot; NaN when it is not a positive amount with up to two decimals */
-const agorot=v=>{const s=String(v??'').replace(/[₪,\s]/g,'');if(!s||!/^\d{0,11}(\.\d+)?$/.test(s)||s==='.')return NaN;
+const agorot=v=>{const s=String(v??'').replace(/[₪,\s]/g,'');if(!s||MosditExport.comma(v)||!/^\d{0,11}(\.\d+)?$/.test(s)||s==='.')return NaN;
   const x=+s*100,n=Math.round(x);return n>0&&Math.abs(x-n)<1e-3?n:NaN};
 /* a change of account that nobody verified yet (payguard.js) */
 const HELD='פרטי הבנק השתנו ועוד לא אומתו בטלפון. מאמתים בלשונית „ספקים ומוטבים”';
@@ -132,7 +132,7 @@ function payments(m,t,H){
         const acc=x=>{const q=MosditBanks.check(x);return q.bank+q.branch+q.account};
         let s=id&&P.suppliers.find(x=>x.id===id&&(acc(x)===acc(r)||(!r.account&&!r.iban)));
         if(!s){const u=!r.bank&&!r.account&&c.b.iban;s={key:uid(),kind:'supplier',name:r.name,id,address:r.address||'',bank:u?c.b.bank:r.bank||'',branch:u?c.b.branch:r.branch||'',account:u?c.b.account.replace(/^0+/,''):r.account||'',iban:r.iban||'',phone:r.phone||''};if(G.track(s,null,P.suppliers,iso(new Date())))ch++;P.suppliers.push(s);nw++}
-        if(has('amount')&&r.amount){P.pays.push({key:uid(),sid:s.key,month:P.month,amount:r.amount.replace(/[₪,\s]/g,''),ref:/^\d{1,20}$/.test(r.ref||'')?r.ref:'',on:true,filed:''});py++}}
+        if(has('amount')&&r.amount){P.pays.push({key:uid(),sid:s.key,month:P.month,amount:MosditExport.comma(r.amount)?r.amount:r.amount.replace(/[₪,\s]/g,''),ref:/^\d{1,20}$/.test(r.ref||'')?r.ref:'',on:true,filed:''});py++}}
       P.imp=null;touch();toast(`נקלטו ${nw} כרטיסים ו-${py} תשלומים${ch?`. ב-${ch} מהם החשבון שונה ממה שהיה, וצריך לאמת`:''}`);go(py?'pay':'list')}}
 
   function pay(b){const $=s=>b.querySelector(s),rows=P.pays.filter(p=>p.month===P.month),prev=P.pays.filter(p=>p.month===shift(P.month,-1));
@@ -142,7 +142,7 @@ function payments(m,t,H){
     const upd=()=>{const R=problems(rows);$('#pt').textContent=money(R.total);$('#pd').innerHTML=`<dt>תשלומים מסומנים</dt><dd>${R.on.length}</dd><dt>עם בעיה לתיקון</dt><dd>${R.bad}</dd><dt>חשד לתשלום כפול</dt><dd>${R.dups.length}</dd><dt>סה״כ בחודש הקודם</dt><dd>${money(prev.reduce((s,p)=>s+(p.on&&agorot(p.amount)||0),0))}</dd>`;
       b.querySelectorAll('[data-pk]').forEach(tr=>{const x=R.by[tr.dataset.pk];tr.classList.toggle('ch',!!x.errors.length);tr.querySelector('[data-pi]').innerHTML=issues(x.errors,x.dup.map(y=>'ייתכן תשלום כפול: '+y).concat(x.warns))})};
     $('#pm').onchange=e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){P.month=e.target.value;go('pay')}};
-    $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=$('#pa').value.replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();if(!sid)return toast('קודם מוסיפים כרטיס');if(Number.isNaN(agorot(amount)))return toast('סכום לא תקין');if(ref&&!/^\d+$/.test(ref))return toast('אסמכתה: ספרות בלבד');
+    $('#pf').onsubmit=e=>{e.preventDefault();const sid=$('#ps').value,amount=MosditExport.typed($('#pa').value).replace(/[₪,\s]/g,''),ref=$('#pr').value.trim();if(!sid)return toast('קודם מוסיפים כרטיס');if(Number.isNaN(agorot(amount)))return toast('סכום לא תקין');if(ref&&!/^\d+$/.test(ref))return toast('אסמכתה: ספרות בלבד');
       P.pays.push({key:uid(),sid,month:P.month,amount,ref,on:true,filed:''});touch();go('pay')};
     $('#pc').onclick=()=>{for(const p of prev)P.pays.push({...p,key:uid(),month:P.month,ref:'',filed:'',req:''});touch();go('pay')};
     b.oninput=e=>{const k=e.target.dataset.pf;if(!k)return;const p=P.pays.find(x=>x.key===e.target.closest('tr').dataset.pk);p[k]=k==='on'?e.target.checked:e.target.value.trim();touch();upd()};

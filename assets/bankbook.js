@@ -6,7 +6,7 @@
 "use strict";
 const r2=n=>Math.round(n*100)/100,flat=s=>String(s??'').replace(/["'״׳]/g,'').replace(/\s+/g,' ').trim();
 /* a minus may be -5, 5-, (5), a long dash, or come with hidden direction marks */
-const amt=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–]/g,'-');if(!s)return null;const n=Number(s.replace(/^\(-?(.*)\)$/,'-$1').replace(/^(.*)-$/,'-$1'));return isFinite(n)?n:NaN};
+const amt=v=>{const s=String(v??'').replace(/[₪,\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[−–]/g,'-');if(!s)return null;const n=!MosditExport.thousands(v)?NaN:Number(s.replace(/^\(-?(.*)\)$/,'-$1').replace(/^(.*)-$/,'-$1'));return isFinite(n)?n:NaN};
 const iso=(y,m,d)=>{const x=new Date(y,m-1,d);return x.getMonth()===m-1&&x.getDate()===d?`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`:''};
 /* a date in any usual form (Excel serial, 2026-09-01, 1.9.26) as yyyy-mm-dd, or '' */
 function day(v,xlDate){const s=String(v??'').trim(),x=xlDate(s);if(x)return iso(x.getFullYear(),x.getMonth()+1,x.getDate());
@@ -42,7 +42,7 @@ function parse(rows,{findCol,xlDate}){
     rows.slice(hi+1).forEach(r=>{
       const text=String(get(r,'text')??'').trim(),d=amt(get(r,'debit')),k=amt(get(r,'credit')),b=amt(get(r,'bal')),date=day(get(r,'date'),xlDate)||day(get(r,'vdate'),xlDate);
       if(!date){if(/יתרת? פתיחה/.test(text)&&b!=null&&!isNaN(b)&&!out.length)open=b;else if(text&&(d||k)&&!/^סה/.test(flat(text)))bad++;return}
-      if(Number.isNaN(d)||Number.isNaN(k)||Number.isNaN(b)||!d&&!k){if(d||k||Number.isNaN(b))bad++;return}
+      if(Number.isNaN(d)||Number.isNaN(k)||Number.isNaN(b)||!d&&!k){if(d||k||[d,k,b].some(Number.isNaN))bad++;return}
       out.push({date,net:r2((k||0)-(d||0)),text,ref:String(get(r,'ref')??'').trim(),cat:String(get(r,'cat')??'').trim(),bal:b})});
     if(!out.length)return null;
     if(bad)warn.push(`${bad} שורות עם סכום לא נקלטו, כי התאריך או הסכום לא ברור.`);

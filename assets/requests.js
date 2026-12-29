@@ -25,7 +25,7 @@ const CLOSED=['paid','done','cancelled','rejected','recorded'],EDIT=['recorded',
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
 const day=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'';
 const when=v=>new Date(v).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'});
-const money=v=>String(v??'').replace(/[₪,\s]/g,'');
+const money=v=>MosditExport.typed(v).replace(/[₪,\s]/g,'');
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
 /* ---------- which of the two screens the user has ---------- */

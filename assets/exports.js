@@ -13,6 +13,14 @@ const when=d=>new Date(d).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'s
 const me=()=>{const p=window.MosditAuth&&MosditAuth.profile()||{};return p.full_name||(document.querySelector('#whoName')||{}).textContent||'משתמש'};
 const line=k=>`הופק ממוסדית · ${me()} · ${when(k.at)}${k.code?' · קובץ מספר '+k.code:''}`;
 
+/* false: a comma that does not stand before thousands, as in 1234,50 or 1,5. Without the comma it would be read as 100 times the amount */
+const thousands=v=>!/\d,(?!\d{3}(?!\d))/.test(String(v??'').replace(/\s/g,''));
+/* true: a number with a comma that does not stand before thousands, as 1234,50 or 6,5 or 0,500 */
+const comma=v=>{const s=String(v??'').replace(/[₪%\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');return s.includes(',')&&!/^[()+\-−–—]*[1-9]\d{0,2}(,\d{3})+(\.\d*)?[()\-−–—]*$/.test(s)};
+/* What a person typed. Agorot are typed with a point only (decided 28.12.2026): 1234,50 is not a number here, and validate.js says so next to
+   the field. It is never changed to 1234.50, and never read as 123450 */
+const typed=v=>comma(v)?'NaN':String(v??'');
+
 /* ---------- the number as bits: 40 bits of the number and 8 bits that check it ---------- */
 const ABC='0123456789ABCDEFGHJKMNPQRSTVWXYZ',CODE=/^[0-9A-HJKMNP-TV-Z]{8}$/,LEN=48;
 const sum=b=>{let c=0x5a;for(let i=0;i<40;i++){const x=(c>>7&1)^+b[i];c=c<<1&255;if(x)c^=0x1d}return c.toString(2).padStart(8,'0')};
@@ -150,5 +158,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'לא ניתן לקרוא את הקובץ.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,strip,csv,decode});
+window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,typed,comma,thousands,strip,csv,decode});
 })();
