@@ -94,7 +94,7 @@ function edit(m,x,back){
     catch(er){b.disabled=false;fail(er)}}}
 
 /* ---------- information center ---------- */
-const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
+const SCREENS={dashboard:'Center',budget:'תקציב חודשי',mitar:'תשלומי מיתר',files:'דוחות לפי חודש',account:'חשבון ואבטחה',activity:'היסטוריה',admin:'ניהול','new-topic':'נושא אישי',license:'הרישיון והמוסדות שלי',support:'פנייה למנהל המערכת',mailin:'קליטת מייל ומסמכים','file-drop':'קליטת קבצים',members:'אנשי המוסד והרשאות',backup:'גיבוי הדפדפן ושחזור','delete-data':'מחיקת נתונים'};
 const screenName=x=>{const id=x.key.replace(/^screen:/,'');return SCREENS[id]||MosditApp.topicName(id)||id};
 const card=x=>{const d=x.data;return `<li class="urow"><div class="uinfo"><h3>${esc(d.title)}</h3>${d.text?`<div>${esc(d.text)}</div>`:''}${d.who?`<small>למי זה נוגע: ${esc(d.who)}</small>`:''}
   ${list(d.steps).length?`<ul class="vlist">${d.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''}${links(d)}${isDay(d.checked)?`<small>המקור נבדק לאחרונה: ${esc(show(d.checked))}</small>`:''}${noteOf(x)}</div>
@@ -143,7 +143,7 @@ function upcoming(day,span){const r=[];
   for(const x of of('date'))if(fits(x)){const n=next(x.data,day);if(n&&(span==null||days(day,n.from)<=span))r.push({x,n,at:n.from<day?day:n.from})}
   return r.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0)}
 const taskRow=(t,day)=>{const n=days(day,t.due);return `<li class="urow"><div class="uinfo"><label class="check"><input type="checkbox" data-tk="${esc(t.key)}" data-tn="${esc(t.name)}" data-src="${esc(t.src||'self')}" ${t.done?'checked':''}><span><b>${esc(t.name)}</b></span></label>
-  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}</small></div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span><div class="uact">${t.done?'':MosditReminders.button({id:t.key,title:t.name,from:t.due})}<button class="btn g" type="button" data-cd="${esc(t.key)}" data-ask="${esc(t.name)}">מחיקה</button></div></li>`};
+  <small>${esc(show(t.due))} · ${t.done?'בוצע':n<0?'באיחור של '+(-n===1?'יום':-n+' ימים'):left({from:t.due,to:t.due},day)}${MosditTasks.missed(t,day)>1?` · ${MosditTasks.missed(t,day)} מועדים עברו`:''}</small>${MosditTasks.lastLine(t)}</div><div><span class="pill ${!t.done&&n<0?'st-blocked':''}">משימה שלי</span>${MosditTasks.repOf(t)?` <span class="pill">חוזרת ${MosditTasks.REP[t.rep]}</span>`:''}</div><div class="uact">${t.done?'':MosditReminders.button({id:t.key,title:t.name,from:t.due,repeat:MosditTasks.repOf(t),first:t.from})}<button class="btn g" type="button" data-cd="${esc(t.key)}" data-ask="${esc(t.name)}">מחיקה</button></div></li>`};
 /* an approximate date goes to the calendar as its last day, the same day that becomes a task */
 const calItem=(x,n)=>({id:taskKey(x,n),title:x.data.title,from:x.data.when?n.to:n.from,to:n.to,note:[x.data.when,x.status==='verified'?'':'המועד לא אומת מול המקור. כדאי לבדוק לפני שמסתמכים עליו.',x.data.caution].filter(Boolean).join(' ')});
 const dateRow=({x,n},day)=>{const d=x.data,a=n?days(day,n.from):0,has=n&&MosditApp.tasks().some(t=>t.key===taskKey(x,n));
@@ -161,7 +161,7 @@ function calendarPage(m){
     const picks=(k,o,n)=>`<div role="group" aria-label="${n}"><span class="note">${n}</span><div class="row">${opts(o).map(([v,l])=>`<label class="check"><input type="checkbox" data-cp="${k}" value="${v}" ${pref[k].includes(v)?'checked':''}><span>${esc(l)}</span></label>`).join('')}</div></div>`;
     m.innerHTML=`<h1>מועדים ומשימות</h1>${lead('המועדים של משרד החינוך ושל הרשויות, יחד עם המשימות שלך. מועד שלא אומת מסומן, וכדאי לבדוק אותו במקור.')}
     <details class="panel"${pref.types.length||pref.roles.length?'':' open'}><summary>מה מוצג לי</summary>${picks('types',TYPES,'סוג המוסד')}${picks('roles',ROLES,'התפקיד שלי')}<p class="note">בלי סימון מוצגים כל המועדים. הבחירה נשמרת בחשבון שלך.</p></details>
-    <form class="panel sec fl" id="cf" novalidate><label class="f">משימה או אירוע שלי<input id="cn" maxlength="200"></label><label class="f">תאריך<input id="cdt" type="date"></label><div class="row"><button class="btn" type="submit">הוספה</button>${admin()?'<button class="btn g" type="button" data-in="date">+ מועד רשמי</button>':''}</div></form>
+    <form class="panel sec fl" id="cf" novalidate><label class="f">משימה או אירוע שלי<input id="cn" maxlength="200"></label><label class="f">תאריך<input id="cdt" type="date"></label><label class="f">חזרה<select id="crp"><option value="">לא חוזרת</option>${opts(MosditTasks.REP).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><div class="row"><button class="btn" type="submit">הוספה</button>${admin()?'<button class="btn g" type="button" data-in="date">+ מועד רשמי</button>':''}</div></form>
     <div class="seg btabs sec" role="group" aria-label="מה להציג">${[['deadline','מועדים ומשימות'],['vacation','חופשות'],['tasks','רק המשימות שלי']].map(([k,n])=>`<button type="button" data-cg="${k}" aria-pressed="${group===k}">${n}</button>`).join('')}</div>
     ${months.map(k=>`<div class="sec"><h2>${esc(month(k))}</h2><ul class="ulist">${all.filter(r=>r.at.startsWith(k)).map(r=>r.h).join('')}</ul></div>`).join('')||'<div class="empty">אין מועדים להצגה.</div>'}
     ${past.length?`<details class="sec"><summary>מועדים שעברו (${past.length})</summary><ul class="ulist">${past.map(x=>dateRow({x,n:null},day)).join('')}</ul></details>`:''}`;
@@ -172,10 +172,14 @@ function calendarPage(m){
     m.querySelectorAll('[data-ca]').forEach(b=>b.onclick=async()=>{b.disabled=true;const x=find(b.dataset.ca),n=next(x.data,day);
       if(await MosditApp.putTask({kind:'task',key:taskKey(x,n),name:x.data.title.slice(0,200),src:'ext',done:false,due:x.data.when?n.to:n.from>=day?n.from:n.to,ts:Date.now()}))toast('נוסף למשימות שלך');draw()});
     m.querySelectorAll('[data-cd]').forEach(b=>b.onclick=async()=>{await MosditApp.delTask(b.dataset.cd);draw()});
-    m.querySelector('#cf').onsubmit=async e=>{e.preventDefault();const name=m.querySelector('#cn').value.trim(),due=m.querySelector('#cdt').value;
+    m.querySelector('#cf').onsubmit=async e=>{e.preventDefault();const name=m.querySelector('#cn').value.trim(),due=m.querySelector('#cdt').value,rep=m.querySelector('#crp').value,same=s=>s.trim().replace(/\s+/g,' ');
       if(!name||!isDay(due))return toast(name?'בחרו תאריך':'כתבו מה צריך לעשות');
-      if(await MosditApp.putTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,ts:Date.now()})){toast('נוסף');draw()}};
+      /* the calendar already brings this date back by itself */
+      if(rep&&of('date').some(x=>x.data.repeat===rep&&same(x.data.title)===same(name)))return toast('המועד הזה כבר ביומן וחוזר לבד. מוסיפים אותו למשימות מהשורה שלו.');
+      if(await MosditApp.putTask({kind:'task',key:'k'+Date.now().toString(36),name,src:'self',done:false,due,...(rep?{rep,from:due}:{}),ts:Date.now()})){toast('נוסף');draw()}};
     wire(m,draw)};
+  /* a task that moved to its next time is drawn again in its new place */
+  api.tasksChanged=k=>{const t=MosditApp.tasks().find(x=>x.key===k);if(!t||!t.rep||!m.isConnected)return;draw();const b=m.querySelector(`[data-tk="${CSS.escape(k)}"]`);if(b)b.focus({preventScroll:true})};
   draw()}
 
 /* ---------- the top of every screen, and the reminders on the dashboard ---------- */
@@ -212,7 +216,7 @@ function watch(m){if(eye)eye.disconnect();eye=new MutationObserver(()=>head(m));
 const PAGES={info:['info','מרכז מידע',infoPage],calendar:['date','מועדים ומשימות',calendarPage],help:['faq','עזרה',helpPage]};
 const open=()=>Object.entries(PAGES).filter(([,[k]])=>api.installed&&(admin()||of(k).length));
 const api=window.MosditInfo={
-  installed:false,next,
+  installed:false,next,tasksChanged(){},
   /* not awaited: the site opens at once, and the texts join when they arrive */
   start(redraw){C=[];api.installed=false;onLoad=redraw;const me=run+1;
     ready=Promise.all([load(),Backend.user().then(u=>{const v=(u&&u.user_metadata)||{};if(me===run)pref={types:list(v.cal_types).filter(k=>TYPES[k]),roles:list(v.cal_roles).filter(k=>ROLES[k])}}).catch(()=>{})]).then(()=>{if(me===run)onLoad()})},

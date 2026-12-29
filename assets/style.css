@@ -540,7 +540,7 @@ summary{cursor:pointer;font-weight:600}
 /* audit.js */
 .autb td{vertical-align:top}.autb td:nth-child(2){min-width:240px}.autb td:nth-child(3),.autb td:nth-child(4){min-width:170px}
 .aufl{font-size:13.5px;line-height:1.55;padding-inline-start:18px;overflow-wrap:anywhere}
-#audz.over{outline:2px dashed var(--acc);outline-offset:-6px}
+#audz.over,.fdz.over{outline:2px dashed var(--acc);outline-offset:-6px}
 #audz select{max-width:100%}
 .autb .check{margin:4px 0}.autb .check input{width:18px;min-width:18px;padding:0}
 .autb .check span{flex:1;min-width:0}
@@ -645,7 +645,17 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   .mrep section{break-inside:avoid}
 }
 
-/* letters to parents: one on each page, and nothing else is printed */
+/* the closing of the month (monthclose.js): the line, its state, and the way to its screen */
+.mclose li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:4px 14px;padding:10px 0}
+.mclose .mst{min-width:0;overflow-wrap:anywhere}.mclose .mst small{font-size:14px;color:var(--ink2)}
+@media screen and (max-width:700px){.mclose li{grid-template-columns:minmax(0,1fr)}.mclose li>span{padding-inline-start:28px}}
+@media print{.mclose li{padding:3pt 0;break-inside:avoid}}
+
+/* letters, certificates and class lists: one on each page, and nothing else is printed */
+.lsign{display:grid;grid-template-columns:auto minmax(0,16em);gap:22px 12px;margin:36px 0 20px;align-items:end}.lsign dd{margin:0;border-bottom:1px solid var(--ink);min-height:1.5em}.lend{font-size:13px;color:var(--mut)}
+.olist :is(th,td){border:1px solid var(--line2)}.olist .oc{min-width:44px}
+.fl+.fl[role=group]{margin-top:12px}
+@media print{.olist :is(th,td){padding:2px 6px;line-height:1.35}.olist.many :is(th,td){padding:1px 6px;font-size:13px;line-height:1.3}}   /* a class of forty on one page */
 .mlet .lh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.mlet article{max-width:46em}.mlet .scroll{margin:12px 0}
 @media print{
   body:has(.mlet) main *:not(:has(.mlet),.mlet,.mlet *){display:none!important}
@@ -663,6 +673,9 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
 
 /* ---------- high contrast (Windows contrast themes): the browser replaces every colour, so whatever was shown only by a
    background or a transparent border needs a line or a system colour. System colours only, never a colour of ours ---------- */
+/* deposits of the bank in the payments of parents: on a phone each deposit is a card, so the pupil is always seen */
+#pbk h3{margin:18px 0 8px}#pbk details{margin-top:14px}.pbk select,.pbk input{min-width:210px}.pbk td small{display:block;margin-top:4px}
+@media screen and (max-width:640px){.pbk thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pbk,.pbk tbody,.pbk tr,.pbk td{display:block;width:100%}.pbk tr{padding:10px 0}.pbk td{border:0;padding:3px 14px;text-align:start}.pbk select,.pbk input{width:100%}}
 @media screen and (forced-colors:active){
   :is(nav a,nav button.sub):not([aria-current]){border-inline-start-color:Canvas}
   nav a[aria-current],.seg button[aria-pressed=true],.mi-dates .btn[aria-pressed=true],:is(.pk-i,.pk-h)[aria-current]{forced-color-adjust:none;background:Highlight;color:HighlightText;border-color:Highlight}

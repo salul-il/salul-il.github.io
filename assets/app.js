@@ -131,7 +131,7 @@ const T=[
  {id:'upkeep',cat:'inst',org:true,name:'קריאות והזמנות',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
  {id:'orgbudget',cat:'inst',name:'תקציב שנתי ופעילויות',desc:'תקציב שנתי למוסד לפי חלקים, ועלות של כל פעילות לפי פריטים וספקים, עם השוואה בין שנים.'},
  {id:'scenarios',cat:'inst',also:'fin',needs:'orgbudget',name:'תרחישים לשלוש שנים',desc:'מה קורה לתקציב אם יש פחות תלמידים, נפתחת כיתה או עולה השכר. מקלידים את ההנחות ומשווים בין התרחישים.'},
- {id:'monthly',cat:'inst',also:'fin',name:'דוח חודשי לבעלות',desc:'דף אחד לכל חודש: מה דורש החלטה, תקציב מול ביצוע, מצב הבנקים ומוכנות המסמכים. מתמלא לבד ממה שכבר הוזן במסכים האחרים.'},
+ {id:'monthly',cat:'inst',also:'fin',name:'דוח חודשי לבעלות',desc:'דף אחד לכל חודש: מה דורש החלטה, תקציב מול ביצוע, מצב הבנקים ומוכנות המסמכים. מתמלא לבד ממה שכבר הוזן במסכים האחרים. יש גם רשימה לסגירת חודש: מה כבר נקלט ומה חסר.'},
  {id:'cash',cat:'fin',name:'מצב הבנקים ותחזית',desc:'היתרה בכל חשבון לפי דפי הבנק, מה צפוי להיכנס ולצאת, ואומדן יתרה לסוף החודש ולסוף השנה. גם מרשם של שכירות, חוזים, ביטוחים והלוואות עם מועדי חידוש.'},
  {id:'parents',cat:'inst',name:'תשלומי הורים',desc:'חיובים, תשלומים ויתרה לכל תלמיד, כולל שיקים דחויים. השמות נשארים בדפדפן בלבד.'},
  {id:'staff',cat:'staff',name:'היקף משרה וחריגות',desc:'כמה עוד אפשר לשבץ מורה בלי לחרוג מההיקף המרבי, והרכב המשרה (פרונטלי, פרטני, שהייה) לפי טבלאות עוז לתמורה ואופק חדש.'},
@@ -211,10 +211,10 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.class
 const Tasks=window.MosditTasks,openTasks=new Set();let holdBy=''; // whose tasks alone are shown: a code of who holds them up
 const dayNow=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))holdBy='';
-  const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
+  const extra=t=>t?{st:t.st,wait:t.wait,by:t.by,inst:t.inst,amuta:t.amuta,rep:t.rep,from:t.from,last:t.last}:{},shown=l=>holdBy?l.filter(t=>Tasks.held(t,holdBy)):l;
   const std=STD_TASKS.map((n,i)=>{const k='std-'+i,x=T.find(t=>t.key===k);return {key:k,name:n,done:!!(x&&x.done),due:x?x.due||'':'',src:'ext',std:true,...extra(x)}});
   const pick=src=>T.filter(t=>!t.key.startsWith('std-')&&(t.src||'self')===src).map(t=>({key:t.key,name:t.name,done:!!t.done,due:t.due||'',src,...extra(t)}));
-  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due},'link')}${Tasks.details(x,openTasks.has(x.key))}</li>`;
+  const li=x=>`<li class="${x.done?'done':''}"><label class="check"><input type="checkbox" data-tk="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" ${x.done?'checked':''}><span>${esc(x.name)}</span></label><input type="date" class="due" data-td="${esc(x.key)}" data-tn="${esc(x.name)}" data-src="${x.src}" value="${esc(x.due)}" aria-label="תאריך יעד ל${esc(x.name)}">${x.std?'':`<button class="x" data-tdel="${esc(x.key)}" data-ask="${esc(x.name)}" aria-label="מחיקת ${esc(x.name)}">×</button>`}${x.done?'':MosditReminders.button({id:x.key,title:x.name,from:x.due,repeat:Tasks.repOf(x),first:x.from},'link')}${Tasks.details(x,openTasks.has(x.key),dayNow())}</li>`;
   const win=(title,note,list,src,ph)=>{const open=list.filter(x=>!x.done).length;
     return `<section class="panel win"><h2>${title} <small class="note">${open} פתוחות</small></h2>${note?`<p class="note">${note}</p>`:''}<ul class="tlist">${shown(list).map(li).join('')||'<li class="note">אין משימות.</li>'}</ul><form class="tadd" data-src="${src}"><input placeholder="${ph}" aria-label="${ph}" maxlength="200"><button class="btn g" type="submit">הוספה</button></form></section>`};
   return Tasks.summary(T,dayNow(),holdBy)+`<div class="wins">`+win('מה מחכה לי במייל','<a href="#mailin" data-mailin>הוספה ממייל, מ-PDF או מטקסט</a>. המועד והמוסד מזוהים, ואתם מאשרים.',pick('mail'),'mail','משימה מהמייל')+
@@ -223,7 +223,7 @@ function taskWin(){const T=tasks();if(holdBy&&!T.some(t=>Tasks.held(t,holdBy)))h
 function dashboard(m){
   const cs=calcs().filter(Scope.fits),tp=allTopics().filter(t=>allowed(t)&&!View.topicOff(t.id));
   const wk=cs.filter(c=>c.ts>Date.now()-7*864e5).length;
-  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p><div id="attn"></div><div id="steps"></div>
+  m.innerHTML=`<h1><bdi lang="en">Center</bdi></h1><p class="lead">המשימות, מצב הבנקים והחישובים האחרונים, במקום אחד. לכל המסכים נכנסים מהתפריט, או מהכרטיסים שבהמשך הדף.</p><p class="note">יש לך קובץ ולא ברור לאן הוא שייך? <a href="#file-drop">קליטת קבצים</a>.</p><div id="attn"></div><div id="steps"></div>
   <div class="dtop"><div class="kpis"><div><b>${tp.length}</b><span>נושאים</span></div><div><b>${cs.length}</b><span>חישובים שמורים</span></div><div><b>${wk}</b><span>נשמרו השבוע</span></div><div><b>${cs[0]?esc(new Date(cs[0].ts).toLocaleDateString('he-IL')):'—'}</b><span>שמירה אחרונה</span></div></div>${taskWin()}</div>
   ${seenCats().map(k=>`<div class="sec"><h2><a class="catlink" href="#cat-${esc(k.id)}">${esc(k.name)}</a></h2><div class="grid">${drawers(seenTopics(k.id),cs)}${k.id==='mine'?'<a class="drawer add" href="#new-topic"><h3>+ נושא חדש</h3><small>מחשבון עם שדות ונוסחה משלך</small></a>':''}</div></div>`).join('')}${View.foot()}
   <div class="sec"><h2>חישובים אחרונים</h2>${histList(calcs(),true,12)}</div>`;
@@ -260,8 +260,8 @@ function topicHist(t){return `<div class="sec"><h2>שמורים בנושא</h2><
 function refresh(){const a=document.activeElement,inMain=!!(a&&a.closest&&a.closest('#main')),d=a&&a.dataset||{},f=a&&a.closest&&a.closest('.tadd');
   redraw();
   if(!inMain||a.isConnected)return;
-  const same=d.tf?`[data-tk2="${CSS.escape(d.tk2)}"][data-tf="${d.tf}"]`:d.hold!=null?`[data-hold="${d.hold}"]`:d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
-  ((same&&$('#main '+same))||$('#main')).focus({preventScroll:true})}
+  const same=d.tf?`[data-tk2="${CSS.escape(d.tk2)}"][data-tf="${d.tf}"]`:d.hold!=null?`[data-hold="${d.hold}"]`:d.tk?`[data-tk="${CSS.escape(d.tk)}"]`:d.tundo?`[data-tk="${CSS.escape(d.tundo)}"]`:d.td?`[data-td="${CSS.escape(d.td)}"]`:f?`.tadd[data-src="${CSS.escape(f.dataset.src)}"] input`:'';
+  const e=(same&&$('#main '+same))||$('#main');e.focus({preventScroll:true});if(d.tundo)e.scrollIntoView({block:'nearest'})} // the task went back to its old date, and to another place in the list
 function redraw(){renderNav();const id=location.hash.slice(1)||'dashboard';if(id==='dashboard')return dashboard($('#main'));if(id.startsWith('cat-')){const k=CATS.find(x=>'cat-'+x.id===id);if(k&&cats().includes(k))return catPage($('#main'),k)}const h=$('#hist');if(h)h.innerHTML=topicList(h.dataset.t)}
 
 /* ---------- VAT & percent ---------- */
@@ -528,7 +528,7 @@ function budgetPage(m,t,tab){
   m.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>draw(b.dataset.bt));draw(tab)}
 const R={budget:(m,t)=>budgetPage(m,t,'calc'),mitar:(m,t)=>budgetPage(m,topicById('budget'),'mitar'),vat,loan,dates};
 const H=()=>({fillFields,esc,num,nf,nf0,ils,ils0,toast,saveCalc,topicHead,topicHist,formState,reopen,readFile,readBook,csv,xlDate,findCol,put,del,items:kind=>S.items.filter(x=>x.kind===kind),sacalRows});
-window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.when(()=>{MosditDocs.init(H());MosditNewYear.init(H());const v=$('#nav .ver');if(v)v.textContent='גרסה '+version()});
+window.MosditDrafts.init({formState,fieldKey,route,toast});MosditLater.when(()=>{MosditDocs.init(H());MosditNewYear.init(H());const v=$('#nav .ver');if(v)v.textContent='גרסה '+version();MosditFiles.init(H())});
 /* Screens whose code is all in the files that load first. Every other screen waits for the files that load later */
 const AT_ONCE=['dashboard','support','license'],atOnce=id=>AT_ONCE.includes(id)||id.startsWith('cat-')||MosditInfo.has(id);
 const NOT_LOADED='כדאי לבדוק את החיבור לאינטרנט. אם הוא תקין, לנסות שוב בעוד כמה דקות. <button class="btn g" type="button">ניסיון נוסף</button>';
@@ -553,6 +553,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   else if(id==='support')window.MosditSupport.page(m);
   else if(id==='members'&&MosditMembers.has())MosditMembers.page(m);
   else if(id==='mailin')window.MosditMailIn.page(m);
+  else if(id==='file-drop')window.MosditFiles.page(m);
   else if(MosditInfo.has(id))MosditInfo.page(m,id);
   else if(id==='new-year')window.MosditNewYear.page(m);
   else if(id==='activity')activity(m);
@@ -562,7 +563,7 @@ function route(){const id=location.hash.slice(1)||'dashboard';MosditDrafts.leave
   else if(id.startsWith('edit-')){const c=topicsCustom().find(x=>x.key===id.slice(5));c?newTopic(m,c):dashboard(m)}
   else{const t=topicById(id);if(!t)dashboard(m);else if(!allowed(t.inside?topicById(t.inside):t))Lic.notIncluded(m,t.name);else if(t.custom)custom(m,t);else if(R[t.id])R[t.id](m,t);else if(window.MosditCalcs&&window.MosditCalcs[t.id])window.MosditCalcs[t.id](m,t,H());else dashboard(m)}
   }catch(e){window.MosditErrors.failed(m,e)}
-  arrived(m);MosditDemo.screen(m,id);MosditInfo.watch(m);Scope.watch(m,id);
+  arrived(m);MosditDemo.screen(m,id);if(window.MosditFiles)MosditFiles.arrived(m,id);MosditInfo.watch(m);Scope.watch(m,id);
   View.check().then(x=>{if(!x)return;if(location.hash.slice(1)==='dashboard'||!location.hash.slice(1))refresh();else renderNav()});
   const t=topicById(id),top=t&&(t.inside?topicById(t.inside):t),own=t&&allowed(top)?[top,...T.filter(x=>x.inside===top.id)]:null;
   Trail.show(m,id,own&&{ids:own.map(x=>x.id),names:own.filter(x=>!x.custom).map(x=>x.name)});
@@ -589,12 +590,18 @@ document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b
 const taskOf=k=>tasks().find(x=>x.key===k);
 /* One change after the other, each on the task as the one before it left it: two fields changed quickly are both kept. */
 let taskQ=Promise.resolve();
-function editTask(k,d,ch){taskQ=taskQ.then(()=>{const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()}),...ch};
-  Object.keys(o).forEach(x=>{if(o[x]===undefined)delete o[x]});return put(o).then(ok=>{if(!ok)refresh()})})}
+function editTask(k,d,ch){taskQ=taskQ.then(()=>{const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()})};Object.assign(o,typeof ch==='function'?ch(o):ch);
+  Object.keys(o).forEach(x=>{if(o[x]===undefined)delete o[x]});return put(o).then(ok=>{if(!ok)refresh();else if(location.hash==='#calendar')MosditInfo.tasksChanged(k);return ok&&o})});return taskQ}
+let ticked={k:'',at:0}; // a double click is one tick: the same box already stands for the next time
+function tickTask(el){const k=el.dataset.tk,t=taskOf(k),r=t&&Tasks.repOf(t);
+  if(r&&(!el.checked||ticked.k===k&&Date.now()-ticked.at<1500)){el.checked=false;return}
+  if(r)ticked={k,at:Date.now()};
+  const on=el.checked;editTask(k,el.dataset,x=>Tasks.tick(x,on)).then(o=>{if(o&&r)toast('בוצע. המועד הבא: '+o.due.split('-').reverse().join('/'))})}
 document.addEventListener('change',e=>{const el=e.target;
-  if(el.dataset.tk)editTask(el.dataset.tk,el.dataset,{done:el.checked});
-  else if(el.dataset.td)editTask(el.dataset.td,el.dataset,{due:el.value});
-  else if(el.dataset.tf)editTask(el.dataset.tk2,el.dataset,Tasks.change(el.dataset.tf,el.value))});
+  if(el.dataset.tk)tickTask(el);
+  else if(el.dataset.td)editTask(el.dataset.td,el.dataset,t=>Tasks.setDue(t,el.value));
+  else if(el.dataset.tf)editTask(el.dataset.tk2,el.dataset,t=>Tasks.change(el.dataset.tf,el.value,t))});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tundo]');if(b){ticked.k='';editTask(b.dataset.tundo,b.dataset,Tasks.undo)}});
 document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.tmore;if(k&&e.target.isConnected)openTasks[e.target.open?'add':'delete'](k)},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-hold]');if(b){const id=b.dataset.hold;holdBy=id===holdBy?'':id;refresh()}});
 document.addEventListener('submit',e=>{const f=e.target.closest('.tadd');if(!f)return;e.preventDefault();const v=f.querySelector('input').value.trim();if(!v)return;
@@ -619,12 +626,12 @@ window.MosditApp={
       {name:'חישובים שמורים',entries:calcs().filter(Scope.fits).map(c=>{const n=(topicById(c.topic)||{}).name||'';return {href:c.topic,open:c.inputs?c.key:'',title:c.label,value:c.value,note:[n,Scope.label(c),when(c),c.detail].filter(Boolean).join(' · '),more:[n,c.value,c.detail,when(c),Scope.label(c)].join(' '),ts:c.ts}})},
       {name:'מסמכים ורישוי',entries:Lic.has('docs')?S.items.filter(x=>x.kind==='docs'&&x.inst).map(r=>({href:'docs',title:r.name||r.inst,note:'מסמכים ומוכנות, סמל '+r.inst,more:r.inst,ts:r.ts})).concat(S.items.filter(x=>x.kind==='docs'&&x.amuta&&!x.inst).map(r=>({href:'docs',title:r.name||r.amuta,note:'תיק עמותה, מספר '+r.amuta,more:r.amuta,ts:r.ts}))):[]},
       {name:'משימות',entries:STD_TASKS.map((n,i)=>({key:'std-'+i,name:n})).filter(s=>!tasks().some(t=>t.key===s.key)).concat(tasks()).map(t=>({href:'dashboard',title:t.name,note:Tasks.note(t)+(t.due?' · עד '+pd(t.due).toLocaleDateString('he-IL'):''),more:Tasks.note(t),ts:t.ts}))},
-      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
+      {name:'המערכת',entries:[['new-year','פתיחת שנת לימודים'],['activity','היסטוריה, יומן פעילות'],['menu','התאמת התפריט, הסתרה וסדר של מסכים'],['account','חשבון ואבטחה'],['backup','גיבוי הדפדפן ושחזור'],['delete-data','מחיקת נתונים'],['mailin','קליטת מייל ומסמכים'],['file-drop','קליטת קבצים, זיהוי קובץ אקסל או CSV'],['support','פנייה למנהל המערכת'],...(MosditMembers.has()?[['members','אנשי המוסד והרשאות']]:[]),...(MosditAuth.isAdmin()?[]:[['license','הרישיון והמוסדות שלי']]),['versions','גרסאות המערכת']].map(([href,title])=>({href,title,more:''}))}].concat(MosditInfo.search())},
   checkChanges:changes,
   stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
-    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditAudit','MosditMailIn'].forEach(n=>{if(window[n])window[n].reset()});
+    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditAudit','MosditMailIn','MosditFiles'].forEach(n=>{if(window[n])window[n].reset()});
     window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',fill:fillFields,
   /* may this user open the screen? used by the guide (info.js) */

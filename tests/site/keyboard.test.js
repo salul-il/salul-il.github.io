@@ -52,4 +52,19 @@ test('the manager screens: the focus after approving a user, refreshing, and ans
   await S.show(a, 'support'); const names = await a.$$eval('[data-a]', (l, one) => l.map(b => b.getAttribute('aria-label')).filter(x => x.includes(one)), one); assert.equal(names.length, 4); assert.equal(new Set(names).size, 4);
   const id = await a.locator('[data-a]').first().getAttribute('data-a'); await go(`[data-a="${id}"][data-done]`); assert.equal(await at(), id); await c2.close();
 });
+test('payments out of the bank: the focus goes to the button that undoes, and back', async () => {
+  const row = (date, text, net) => ({ date, text, net, bal: null }), at = sel => p.waitForFunction(s => { const e = document.activeElement, r = e.getBoundingClientRect(); return e.matches(s) && r.top >= 0 && r.bottom <= innerHeight; }, sel);
+  await p.evaluate(async ([set, cash]) => { const u = await Backend.uid(); await LocalFiles.setNote(u, 'parents', [set]); await LocalFiles.setNote(u, 'cash', cash); MosditParents.reset(); }, [
+    { id: 's1', name: 'מוסד לדוגמה', year: 'תשפ״ז', kids: [{ id: 'a', name: 'אלמוג דניאל', cls: 'ז1', parent: 'אלמוג רותם' }], over: {}, pays: [], charges: [{ id: 'h', name: 'שכר לימוד', type: 'שכר לימוד', ag: 40000, due: '2026-09-10', n: 4, cls: '' }] },
+    { accounts: [{ id: 'ac', name: 'חשבון ראשי', rows: [row('2026-11-02', 'העברה מאלמוג רותם', 100), row('2026-11-05', 'העברה להסעות דקל', -4200)], manual: null, line: 0 }], plan: [], commits: [], end: 'school', parents: false, rate: '100' }]);
+  await S.show(p, 'parents'); await p.click('[data-qt=pay]'); await p.waitForSelector('#pbs');
+  await press('#pbs'); await at('#pbu'); await press('#pbu'); await at('#pbs');
+  await S.show(p, 'payments'); await p.evaluate(() => { const x = MosditPayments.owner().x; x.suppliers = [{ key: 'h', kind: 'supplier', name: 'הסעות דקל', id: '', address: '', bank: '', branch: '', account: '', iban: '' }]; x.pays = [{ key: '1', sid: 'h', month: '2026-11', amount: '4200', ref: '', on: true, filed: '' }]; x.month = '2026-11'; });
+  await p.click('[data-pt=bank]'); await p.waitForSelector('#sbs'); await press('#sbs'); await at('#sbu'); await press('#sbu'); await at('#sbs');
+});
+test('a repeating task: after undoing the mark the focus is on the task', async () => {
+  await p.evaluate(() => MosditApp.putTask({ kind: 'task', src: 'self', done: false, ts: 1, key: 'k1', name: 'דיווח שעות', due: '2026-12-31', rep: 'month' }));
+  await S.show(p, 'dashboard'); await press('[data-tk=k1]', 'Space'); await p.click('[data-tmore=k1] > summary'); await p.waitForSelector('[data-tundo=k1]'); await press('[data-tundo=k1]');
+  await p.waitForFunction(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return e.dataset.tk === 'k1' && r.top >= 0 && r.bottom <= innerHeight; });
+});
 test('no errors, and no request to another site', () => S.clean());
