@@ -20,6 +20,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
   const sure=r=>r.k&&!r.why,open=()=>rep.rows.filter(r=>r.k!=='skip'&&!r.ok&&(r.pts||use().some(([,yr])=>amount(r,yr))));
   const pairs=()=>{const ks=new Set(rep.rows.filter(r=>r.ok).map(r=>r.k)),U=use();
     return Object.keys(PAIR).filter(k=>ks.has(k)&&!ks.has(PAIR[k][0])&&U.some(([y])=>filled(y)&&form(y,PAIR[k][0]))).map(k=>`${PAIR[k][1]}. כדי שלא ייספר פעמיים, בדקו גם את „${label(PAIR[k][0])}”.`)};
+  const UNIT={ask:'בקובץ מוזכרים אלפי שקלים, אבל לא ברור אם כל הדוח באלפים, ולכן הסכומים לא הוכפלו. בדקו בדוח לפני האישור.',none:'לא נמצא בקובץ אם הסכומים בשקלים או באלפי שקלים. בדקו בדוח לפני האישור.'};
   const CHECK={balance:['סך הנכסים שווה לסך ההתחייבויות והנכסים נטו','סכומי המאזן שנקראו לא מסתדרים עם הסך הכולל שבדוח'],surplus:['ההכנסות פחות ההוצאות שוות לעודף או לגירעון שבדוח','ההכנסות פחות ההוצאות שנקראו לא שוות לעודף או לגירעון שבדוח']};
   const row=(r,i)=>{const U=use();
     return `<tr class="${!r.k||r.why&&!r.ok?'ch':''}"><td class="tc">${r.k&&r.k!=='skip'?`<input type="checkbox" data-ra="${i}"${r.ok?' checked':''} aria-label="אישור ${esc(r.name)}">`:''}</td><td class="tname">${esc(r.name)}<small class="src">${esc(r.page)}</small></td>
@@ -31,7 +32,7 @@ function mount({m,H,groups,label,field,setMark,marked,Y,skip,filled,changed,done
     const hot=of(r=>r.k&&r.k!=='skip'&&r.why).length,ready=of(r=>sure(r)&&r.k!=='skip').length;
     $('#rs').innerHTML=`<b>נמצאו ${ix.length-sk.length} שורות לאישור.</b> ${ready} זוהו, ${hot} זוהו וצריך לבדוק${un.length?`, ${un.length} לא זוהו`:''}.${rep.scanned?' הדוח סרוק: השוו כל מספר לדוח לפני האישור.':''}`;
     const T=(L,name)=>`<tr class="tg"><th colspan="${U.length+4}">${esc(name)}</th></tr>`+L.map(i=>row(rep.rows[i],i)).join('');
-    const notes=(rep.unit>1?['הדוח מוצג באלפי ש״ח. הסכומים הוכפלו ב-1,000, ולכן הם מעוגלים.']:[]).concat(rep.checks.filter(c=>U.some(x=>x[1]===c.y)&&c.ok!==null).map(c=>`${c.y}: ${CHECK[c.id][c.ok?0:1]}.`));
+    const notes=(rep.unit>1?['הדוח מוצג באלפי ש״ח. הסכומים הוכפלו ב-1,000, ולכן הם מעוגלים.']:rep.unsure?[UNIT[rep.unsure]]:[]).concat(rep.checks.filter(c=>U.some(x=>x[1]===c.y)&&c.ok!==null).map(c=>`${c.y}: ${CHECK[c.id][c.ok?0:1]}.`));
     $('#rr').innerHTML=(M.length>1?`<label class="f">איזו שנה להעביר לטופס<select id="ry"><option value="">שתי השנים</option>${M.map(([y,yr])=>`<option value="${y}"${only===y?' selected':''}>רק ${yr} (${esc(Y.find(x=>x[0]===y)[1])})</option>`).join('')}</select></label>`:'')
       +(notes.length?`<ul class="vlist">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'')
       +`<div class="row"><button class="btn g" type="button" id="ra">אישור כל מה שזוהה (${ready})</button></div>
