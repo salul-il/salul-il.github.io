@@ -280,6 +280,8 @@ function people(m,t,H){
 }
 /* saving: the encryption takes a second or more, and a page that closes in the middle of it loses the last change */
 addEventListener('beforeunload',e=>{if(dirty)flush();if(saving)e.preventDefault()});
+/* a phone may stop the page as soon as it is in the background, before the 900 milliseconds have passed */
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 Object.assign(window.MosditCalcs,{people});
 /* roster(): the names in the list, for a screen that offers them, or null while the list is locked */
 const roster=()=>D?D.staff.map(c=>({id:c.id,name:c.name,...MosditScope.kept(c)})):null;

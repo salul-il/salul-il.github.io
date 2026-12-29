@@ -120,13 +120,14 @@ function rows(d,P,txt,{ils}){
 
 /* ---------- screen ---------- */
 async function monthly(m,t,H){
-  const {esc,toast,topicHead}=H,L=window.LocalFiles,g=gen,now=MosditLicense.todayIL().slice(0,7);let id=null,timer=0,data=null;
+  const {esc,toast,topicHead}=H,L=window.LocalFiles,g=gen,now=MosditLicense.todayIL().slice(0,7);let id=null,data=null;
   mo=mo||shift(now,-1);   // the month that has ended
   m.innerHTML=topicHead(t)+'<div id="mb"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'monthly');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
-  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  const store=()=>{if(id)L.later(id,'monthly',P,()=>D===P,toast)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;
   const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
   const views=()=>box.querySelectorAll('[data-mv]').forEach(x=>x.onclick=()=>{tab=x.dataset.mv;monthly(m,t,H).then(()=>{const y=m.querySelector(`[data-mv="${tab}"]`);if(y)y.focus()})});

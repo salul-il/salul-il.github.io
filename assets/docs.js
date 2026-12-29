@@ -57,10 +57,10 @@ function insts(){
   /* org: the list on the screen is the shared one. ro: only to look at. old: the personal list, which the shared one replaced */
   return list.map(i=>{const rec=recs().find(r=>r.inst===i.inst),own=mine().find(r=>r.inst===i.inst),o=O.find(x=>x.no===i.inst),org=!!o&&(!!rec&&!!rec.org||!own);
     return {...i,name:i.name||'מוסד '+i.inst,rec,o,org,ro:org&&!o.can,old:org?own:null}})}
-/* Edits are saved one after the other, each on top of the previous one. */
+/* Edits are saved one after the other, each on top of the previous one. One that still waited when the user signed out is not saved for the next user. */
 let line=Promise.resolve(),cur='';
-function save(i,change){const run=async()=>{if(i.org)return MosditOrgSave.doc(i.o.id,change);const old=recs().find(r=>r.inst===i.inst)||{kind:'docs',key:'docs-'+i.inst,topic:'docs',inst:i.inst,name:i.name,type:'school',docs:{},own:{}};
-    const r={...old,docs:{...old.docs},own:{...old.own},ts:Date.now()};change(r);return H.put(r)};
+function save(i,change){const make=()=>{const old=recs().find(r=>r.inst===i.inst)||{kind:'docs',key:'docs-'+i.inst,topic:'docs',inst:i.inst,name:i.name,type:'school',docs:{},own:{}};
+    const r={...old,docs:{...old.docs},own:{...old.own},ts:Date.now()};change(r);return r},me=MosditShared.visit(),run=async()=>me!==MosditShared.visit()?false:i.org?MosditOrgSave.doc(i.o.id,change):H.put(make(),make);
   return line=line.then(run,run)}
 /* The personal list into the shared one: only what is not marked there yet. L: what was added, D: what is different and stays as it is */
 function merge(r,p){const L0=window.MOSDIT_LICENSING,L=[],D=[],names=Object.fromEntries(Object.values(L0.TYPES).flatMap(t=>t.docs).concat(docsOf(p)).map(d=>[d.id,d.name])),as=x=>ST[x.s]+(x.x?' עד '+show(x.x):'');

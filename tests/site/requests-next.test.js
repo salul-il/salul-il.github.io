@@ -63,6 +63,18 @@ test('an order that was approved goes back to whoever asked for it', async () =>
   await open(A, 'upkeep', /הזמנה אחת/); assert.equal(await A.locator('[data-t=order]').getAttribute('aria-pressed'), 'true'); await press(A, 'טונר', 'ordered'); await shows(A, '#toast', /הוזמנה/); await S.settle(A); assert.deepEqual(await line(A, 'upkeep'), []);
 });
 
+test('the first screen says it by itself: right after the page opened, and what came in during the visit', async () => {
+  const now = (p, id) => p.locator(`#attn li:has(a[href="#${id}"])`).allInnerTexts();   // without going to another screen and back, which draws the list again
+  await expense('מיד בכניסה', 90); await again(B, 'expenses'); await tab(B, 'wait'); await item(B, 'מיד בכניסה').locator('[data-n]').fill('חסר מסמך'); await press(B, 'מיד בכניסה', 'return'); await shows(B, '#rb', /אין בקשות/);
+  await S.show(A, 'dashboard'); await A.reload(); await A.waitForSelector('#main h1'); await S.loaded(A); await S.settle(A);
+  /* the sign-in is checked again while the first screen is drawn. It also happens by itself when a page opens, but not on every computer at the same moment */
+  await A.evaluate(() => { window.MosditRequests.load(); window.MosditApp.route(); }); await S.settle(A); assert.match((await now(A, 'expenses')).join(), /בקשה אחת הוחזרה אליך לתיקון/);
+  await line(B, 'expenses'); await expense('באמצע היום', 80); assert.deepEqual(await line(B, 'expenses'), [], 'not asked again on every visit');
+  await B.evaluate(() => { const now = Date.now; Date.now = () => now() + 6 * 6e4; }); assert.match((await line(B, 'expenses')).join(), /בקשה אחת לאישור שלך/, 'after some minutes it is');
+  await tab(B, 'wait'); await item(B, 'באמצע היום').locator('[data-n]').fill('x'); await press(B, 'באמצע היום', 'reject'); await shows(B, '#rb', /אין בקשות/);
+  await tab(A, 'expense'); for (let i = 0; i < 2; i++) await item(A, 'מיד בכניסה').locator('[data-a=cancel]').click(); await S.settle(A);
+});
+
 test('a database without the new function: what waits for an approval is shown as before, and nothing else breaks', async () => {
   await expense('בלי הסקריפט', 70); S.server.absent.add('my_requests_next'); await S.show(A, 'dashboard');   // the requests screen itself counts what it shows
   assert.match((await again(B, 'expenses')).join(), /בקשה אחת לאישור שלך/); await tab(B, 'wait'); await item(B, 'בלי הסקריפט').locator('[data-n]').fill('x'); await press(B, 'בלי הסקריפט', 'return'); await shows(B, '#rb', /אין בקשות/);

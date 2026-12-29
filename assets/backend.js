@@ -83,8 +83,11 @@ const reachOf=()=>reach||(reach=(async()=>{const {data,error}=await sb.rpc('org_
   const o=await sb.from('orgs').select('id,kind,name,reg_no,code');chk(o.error);return {access,orgs:o.data||[]}})().finally(()=>{reach=null}));
 const plain=l=>l.map(r=>Object.assign({},r.data,{key:r.key,kind:r.kind,ts:r.ts}));
 /* when the server last changed each item, as this page knows it: a later time means another device or tab */
-let known=new Map(),newest='';
-const know=(key,at)=>{if(!at)return;known.set(key,at);if(at>newest)newest=at};
+let known=new Map(),newest='',owner='';   // owner: whose items they are. A save goes to that account, or is refused when another one signed in meanwhile
+const know=(key,at)=>{if(at)known.set(key,at)};
+/* what was sent last for each item and was not answered: when it is found there after all, it is ours */
+const sent=new Map(),order=x=>Array.isArray(x)?x.map(order):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,order(x[k])])):x;
+const print=(kind,data)=>JSON.stringify([kind,order(JSON.parse(JSON.stringify(data)))]);
 
 window.Backend=Object.freeze({
   configured,
@@ -93,7 +96,7 @@ window.Backend=Object.freeze({
   allowSignupRequests:C.allowSignupRequests!==false,
 
   /* ---- session ---- */
-  onAuth(cb){if(!sb)return;sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>cb(ev,session),0))},
+  onAuth(cb){if(!sb)return;sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT')sent.clear();setTimeout(()=>cb(ev,session),0)})},
   /* null: nobody is signed in. sure: when the session has to be renewed and no answer came, it is still kept, so that is an error and not null */
   async session(sure){if(!sb)return null;const {data,error}=await sb.auth.getSession();if(sure&&!data.session&&error&&error.name==='AuthRetryableFetchError')throw error;return data.session},
   /* When the sign-in started, and when the current token was issued and ends (server clock, seconds). null when the token does not say. */
@@ -310,14 +313,27 @@ window.Backend=Object.freeze({
 
   /* ---- data: one row per item, protected by row level security ---- */
   async list(){
-    const l=await itemsOf(await myId());known=new Map();newest='';l.forEach(r=>know(r.key,r.updated_at));return plain(l)},
+    const id=await myId(),l=await itemsOf(id);owner=id;known=new Map();newest='';sent.clear();l.forEach(r=>{know(r.key,r.updated_at);if(r.updated_at>newest)newest=r.updated_at});return plain(l)},
   /* was an item added or changed since, not by this page? One small request. A deletion elsewhere is not seen */
   async changed(){const id=await myId();let q=sb.from('items').select('key,updated_at').eq('user_id',id);if(newest)q=q.gt('updated_at',newest);
-    const {data,error}=await q.order('updated_at',{ascending:false}).limit(50);chk(error);return data.some(r=>known.get(r.key)!==r.updated_at)},
+    const {data,error}=await q.order('updated_at',{ascending:false}).limit(50);chk(error);
+    if(data.some(r=>known.get(r.key)!==r.updated_at))return true;if(data[0])newest=data[0].updated_at;return false},
+  /* Never writes over what another tab or device saved after this page read the item: then it throws CHANGED, and nothing is written.
+     The database lets a user change only their own rows. The session is not asked for before the save: after the computer woke up it may be missing for a moment (again) */
   async put(o){
-    const {key,kind,ts,...rest}=o;
-    const {data,error}=await sb.from('items').upsert({key,kind,ts,data:rest},{onConflict:'user_id,key'}).select('key,updated_at');chk(error);if(data&&data[0])know(key,data[0].updated_at)},
-  async del(key){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id).eq('key',key);chk(error)},
+    const {key,kind,ts,...rest}=o,row={kind,ts,data:rest},mine=print(kind,rest),T=()=>sb.from('items'),was=sent.get(key),who=owner||await myId();
+    const change=async at=>{const {data,error}=await T().update(row).eq('user_id',who).eq('key',key).eq('updated_at',at).select('key,updated_at');chk(error);return data[0]};
+    const add=async()=>{const {data,error}=await T().insert({user_id:who,key,...row}).select('key,updated_at');if(error&&error.code==='23505')return null;chk(error);return data[0]};
+    const done=at=>{sent.delete(key);know(key,at)};
+    sent.set(key,mine);const at=known.get(key);let r=at?await change(at):await add();if(r)return done(r.updated_at);
+    const {data,error}=await T().select('kind,data,updated_at').eq('user_id',who).eq('key',key);chk(error);const now=data[0],there=now&&print(now.kind,now.data);
+    if(there===mine)return done(now.updated_at);   // it was saved, and only the answer was lost
+    if(now&&now.updated_at===at){const {data,error}=await T().upsert({user_id:who,key,...row},{onConflict:'user_id,key'}).select('updated_at');chk(error);return done(data[0].updated_at)}   // not changed: the database refuses this user, and says why
+    if(now&&there===was&&(r=await change(now.updated_at)))return done(r.updated_at);   // an earlier try of this page
+    /* Gone: deleted elsewhere, or this user may not enter any more (the license ended). A row without a time is never written: the database first says whether the user may write */
+    else if(!now){const {error}=await T().insert({user_id:who,key,...row,ts:null});if(error&&error.code!=='23502')chk(error)}
+    sent.delete(key);throw Object.assign(new Error('changed elsewhere'),{code:'CHANGED'})},
+  async del(key){const id=await myId();const {error}=await sb.from('items').delete().eq('user_id',id).eq('key',key);chk(error);known.delete(key);sent.delete(key)},
   /* ---- activity log: append-only; the browser writes 'user' rows, the server writes 'system' rows ---- */
   async logList(limit){const id=await myId();
     const {data,error}=await sb.from('activity_log').select('at,source,action,detail').eq('user_id',id).order('at',{ascending:false}).limit(limit||300);chk(error);return data||[]},

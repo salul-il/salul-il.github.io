@@ -96,6 +96,7 @@ function arrived(m,id){stop();const w=wait;wait=null;if(!w||w.t.topic!==id||!may
 /* ---------- a file dropped anywhere ---------- */
 /* Without this the browser opens the file instead of the site, and what was typed is lost. A field takes what is dropped on
    it or on its label, and a screen with a place of its own keeps it. Elsewhere the file goes to #file-drop. */
+const APART=['#strength','#audit'];
 const isFile=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
 const field=e=>{const l=e.target.closest&&e.target.closest('label'),i=e.target.matches&&e.target.matches('input[type=file]')?e.target:l&&l.querySelector('input[type=file]');return i&&!i.disabled?i:null};
 document.addEventListener('dragover',e=>{if(!isFile(e)||e.defaultPrevented)return;e.preventDefault();const z=document.querySelector('#fdz');if(z)z.classList.add('over')});
@@ -105,7 +106,13 @@ document.addEventListener('drop',e=>{const z=document.querySelector('#fdz');if(z
   const f=[...e.dataTransfer.files];if(!f.length||!H||document.body.classList.contains('locked')||document.querySelector('dialog[open]'))return;
   if(i&&i.id!=='fdi')return give(i,i.multiple?f:f.slice(0,1));
   /* these two screens do not keep what was typed when the user leaves them */
-  if(['#strength','#audit'].includes(location.hash))return H.toast('גררו את הקובץ אל השדה שלו במסך');
+  if(APART.includes(location.hash))return H.toast('גררו את הקובץ אל השדה שלו במסך');
   take(f)});
+/* A file that was corrected and saved under its own name is chosen again: the browser says nothing when the choice did not change, and the
+   screen would keep showing what was wrong before. So the field is emptied when its window opens, and gets its files back if nothing was chosen. The two screens of the strength check stay as they are */
+const held=new WeakMap(),isField=i=>i&&i.matches&&i.matches('input[type=file]');
+document.addEventListener('click',e=>{const i=e.target;if(!isField(i)||e.defaultPrevented||i.disabled||!i.files.length||APART.includes(location.hash))return;const d=new DataTransfer();[...i.files].forEach(f=>d.items.add(f));held.set(i,d.files);i.value=''});
+document.addEventListener('cancel',e=>{const i=e.target,f=isField(i)&&held.get(i);if(f&&!i.files.length)i.files=f},true);
+document.addEventListener('change',e=>{if(isField(e.target))held.delete(e.target)},true);
 window.MosditFiles=Object.freeze({init(h){H=h},page,arrived,take,reset(){gen++;L=[];wait=null;stop()}});
 })();

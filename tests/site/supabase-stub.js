@@ -7,6 +7,9 @@ const CODE = '123456', MAIL_CODE = '654321', PASSWORD = 'Test-only-12345';
 pg.types.setTypeParser(1082, v => v);                     // date stays text, as Supabase returns it
 pg.types.setTypeParser(20, v => Number(v));               // bigint is a number in Supabase's JSON
 
+/* the site gets a time to the microsecond, as from Supabase. A Date of JavaScript would cut it, and a time that is sent back would not be found */
+const EXACT = { getTypeParser: (id, f) => id === 1184 ? v => v.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00') : pg.types.getTypeParser(id, f) };
+
 const seconds = () => Math.floor(Date.now() / 1000);
 const part = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const name = s => {                                       // a column, or json->>key. Anything else is dropped
@@ -20,11 +23,11 @@ const ROWS = 1000; // Supabase returns at most this many rows for one request, w
 async function start() {
   const host = process.env.PGHOST || 'localhost';
   if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
-  const connect = async () => {
-    const c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
+  const connect = async types => {
+    const c = new pg.Client({ types, host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
     await c.connect(); return c;
   };
-  const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights
+  const root = await connect(), site = await connect(EXACT);   // root sets up the example users. site has only the caller's rights
   /* what this test file says the database does not have yet: a function, or 'table.column'. Never rename or drop it in the
      database itself: other test files run at the same moment on the same database */
   const absent = new Set((process.env.ABSENT || '').split(',').filter(Boolean));   // ABSENT=save_once: a database that did not get this function yet

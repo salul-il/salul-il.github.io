@@ -52,10 +52,10 @@ function list(){const l=new Map();
   /* org: the file on the screen is the shared one. ro: only to look at. old: the personal file, which the shared one replaced */
   return [...l.values()].map(a=>{const rec=recs().find(r=>r.amuta===a.no),own=mine().find(r=>r.amuta===a.no),o=O.find(x=>x.no===a.no),org=!!o&&(!!rec&&!!rec.org||!own);
     return {...a,name:a.name||'עמותה '+a.no,rec,o,org,ro:org&&!o.can,old:org?own:null}})}
-/* Edits are saved one after the other, each on top of the previous one. */
+/* Edits are saved one after the other, each on top of the previous one. One that still waited when the user signed out is not saved for the next user. */
 let line=Promise.resolve();
-function save(a,change){const run=async()=>{if(a.org)return MosditOrgSave.doc(a.o.id,change);const o=recs().find(r=>r.amuta===a.no)||{kind:'docs',key:'amuta-'+a.no,topic:'docs',amuta:a.no,name:a.name};
-    const r=JSON.parse(JSON.stringify({y:{},docs:{},ev:{},mt:{},...o,ts:Date.now()}));change(r);return H.put(r)};
+function save(a,change){const make=()=>{const o=recs().find(r=>r.amuta===a.no)||{kind:'docs',key:'amuta-'+a.no,topic:'docs',amuta:a.no,name:a.name};
+    const r=JSON.parse(JSON.stringify({y:{},docs:{},ev:{},mt:{},...o,ts:Date.now()}));change(r);return r},me=MosditShared.visit(),run=async()=>me!==MosditShared.visit()?false:a.org?MosditOrgSave.doc(a.o.id,change):H.put(make(),make);
   return line=line.then(run,run)}
 /* The personal file into the shared one: only what is not there yet. L: what was added, D: what is different and stays as it is */
 function merge(r,p){const L=[],D=[],nm=l=>Object.fromEntries(l.map(x=>[x.id,x.name])),Y=nm(A.YEARLY),K=nm(A.KEEP),as=(s,d)=>VIEW[s][0]+(d?' '+show(d):'');

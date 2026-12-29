@@ -8,7 +8,15 @@
 /* From this day of the previous year a draft may be opened. A proposal, waiting for the owner's decision (M-157) */
 const OPEN='05-01';
 const HEB=()=>MosditCohort.HEB,Lic=()=>MosditLicense;
-const starts=y=>(y-1)+'-09-01',opens=y=>(y-1)+'-'+OPEN,licensed=y=>Lic().covers(starts(y));
+const starts=y=>(y-1)+'-09-01',opens=y=>(y-1)+'-'+OPEN;
+/* Someone who works through an institution has no license of their own, and the institution's counts. Whoever manages it knows its last day.
+   Its other people are not told that day (org_covers in the database), so for them a year is covered once it has started. 'ask': not known here */
+function reach(y){const d=starts(y),today=Lic().todayIL(),orgs=MosditMembers.base.state().orgs.filter(o=>o.active&&o.until>=today);
+  if(Lic().covers(d)||orgs.some(o=>o.until>=d))return 'yes';
+  return MosditShared.any()||MosditRequests.modules().length?d<=today?'yes':orgs.length?'no':'ask':orgs.length&&d<=today?'yes':'no'}
+const licensed=y=>reach(y)==='yes';
+/* why the year cannot be switched on, as the beginning of a sentence. Empty when it can */
+const WHY={no:'הרישיון שלך לא מגיע ל-',ask:'הרישיון של המוסד מנוהל אצל מנהל המוסד, ומכאן לא רואים אם הוא מגיע ל-'},why=y=>WHY[reach(y)]?WHY[reach(y)]+Lic().show(starts(y)):'';
 const choices=()=>{const s=MosditCohort.schoolYear(new Date());return [s,s+1].filter(y=>HEB()[y])};
 let Y=0;
 
@@ -36,7 +44,7 @@ async function page(m){
     const row=(n,s,what,check)=>`<tr><td><b>${n}</b></td><td>${s}</td><td>${what}</td><td>${check}</td></tr>`;
     box.innerHTML=`<div class="panel"><div class="fl"><label class="f">איזו שנה לפתוח<select id="nyy">${choices().map(y=>`<option value="${y}" ${y===Y?'selected':''}>${h[y]}, לפי ${h[y-1]||y-1}</option>`).join('')}</select></label></div>
       ${early?`<p>טיוטה ל${h[Y]} אפשר לפתוח מ-${Lic().show(opens(Y))}.</p>`:''}
-      ${lic?'':`<p>הרישיון שלך לא מגיע ל-${Lic().show(starts(Y))}. אפשר להכין טיוטה ולראות אותה, אבל להפעיל אותה רק אחרי חידוש. <a href="#license">הרישיון שלי</a></p>`}
+      ${lic?'':`<p>${why(Y)}. אפשר להכין טיוטה ולראות אותה, אבל להפעיל אותה רק ${reach(Y)==='ask'?'מהיום הזה':'אחרי חידוש'}. <a href="#license">הרישיון שלי</a></p>`}
       <div class="row">${can&&!early?`<button class="btn" type="button" id="nyc">הכנת טיוטה ל${h[Y]}</button>`:''}${drafts?`<button class="btn ${can?'g':''}" type="button" id="nya" ${lic?'':'disabled'}>הפעלת ${h[Y]}</button><button class="btn g" type="button" id="nyd" data-ask="הטיוטה של ${h[Y]}">מחיקת הטיוטה</button>`:''}</div>
       ${drafts?`<p class="note">אחרי ההפעלה, ${h[Y-1]||'השנה הקודמת'} נסגרת לעריכה מ-${Lic().show(starts(Y))}, ונשארת לצפייה. אפשר לפתוח אותה שוב לעריכה במסך שלה.</p>`:''}
       ${!can&&!drafts&&!early?'<p class="note">אין מה להעתיק לשנה הזו: או שהיא כבר קיימת, או שאין בדפדפן הזה נתונים של השנה שלפניה.</p>':''}</div>
@@ -56,5 +64,5 @@ async function page(m){
     if(focus&&q(focus))q(focus).focus({preventScroll:true})};
   draw()}
 let H=null;
-window.MosditNewYear=Object.freeze({init(h){H=h},page,starts,licensed});
+window.MosditNewYear=Object.freeze({init(h){H=h},page,starts,licensed,why});
 })();

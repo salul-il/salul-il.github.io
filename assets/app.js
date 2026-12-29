@@ -32,9 +32,10 @@ const STD_TASKS=['דיווח מצבת מורים','דיווח מצבת תלמי�
 /* with what was saved for an institution that opened the calculator to the user (shared.js): such a row has org */
 const calcs=()=>S.items.filter(x=>x.kind==='calc').concat(MosditShared.calc.all()).sort((a,b)=>b.ts-a.ts);
 const topicsCustom=()=>S.items.filter(x=>x.kind==='topic').sort((a,b)=>a.ts-b.ts);
-async function put(obj){
+/* again: builds the same change on top of what was saved elsewhere meanwhile, for a change of one field that may simply be made once more */
+async function put(obj,again){
   const mine=visit,slow=setInterval(()=>toast('עוד שומר. כדאי לחכות.'),3000);
-  try{await (obj.org?MosditOrgSave.put(obj):Backend.put(obj))}catch(e){toast(MosditAuth.offline(e)?'אין תשובה מהשרת. בדקו את החיבור ונסו שוב.':obj.org&&/row-level security/.test(e.message)?'ההרשאה שלך במוסד השתנתה, והחישוב לא נשמר.':/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':/row-level security/.test(e.message)?`אי אפשר לשמור בלי רישיון ${obj.kind==='task'?'':'אישי '}בתוקף. לפתיחה או לחידוש פונים למנהל המערכת.`:/daily limit/.test(e.message)?'הגעת למספר השמירות המרבי ביום. אפשר להמשיך מחר.':'השמירה נכשלה. נסו שוב.');return false}finally{clearInterval(slow)}
+  try{await (obj.org?MosditOrgSave.put(obj):Backend.put(obj))}catch(e){if(e.code==='CHANGED'){clearInterval(slow);return elsewhere(mine,again)}toast(MosditAuth.offline(e)?'אין תשובה מהשרת. בדקו את החיבור ונסו שוב.':obj.org&&/row-level security/.test(e.message)?'ההרשאה שלך במוסד השתנתה, והחישוב לא נשמר.':/items_kind_check/.test(e.message)?'השמירה של מסמכים עוד לא הופעלה במערכת.':/not licensed/.test(e.message)?'הרישיון שלך לא כולל את זה.':/row-level security/.test(e.message)?`אי אפשר לשמור בלי רישיון ${obj.kind==='task'?'':'אישי '}בתוקף. לפתיחה או לחידוש פונים למנהל המערכת.`:/daily limit/.test(e.message)?'הגעת למספר השמירות המרבי ביום. אפשר להמשיך מחר.':'השמירה נכשלה. נסו שוב.');return false}finally{clearInterval(slow)}
   if(mine!==visit)return true;
   if(obj.org){refresh();return true}
   const i=S.items.findIndex(x=>x.key===obj.key);if(i>=0)S.items[i]=obj;else S.items.push(obj);
@@ -42,6 +43,9 @@ async function put(obj){
   if(obj.kind==='docs')Trail.once('עדכון מסמכים','','docs');else if(obj.kind==='topic')Trail.log(i>=0?'עדכון הנושא':'יצירת הנושא','','t-'+obj.key);else if(obj.kind==='calc'&&i>=0)Trail.log('שינוי השיוך של חישוב','',obj.topic);
   refresh();changes();return true;
 }
+/* another tab or device saved this item first: nothing was written over it. What it saved is loaded, and the change is made on it, or the user is told */
+async function elsewhere(mine,again){let l;try{l=await Backend.list()}catch(e){if(mine===visit)toast('השמירה נכשלה. נסו שוב.');return false}
+  if(mine!==visit)return false;S.items=l;if(again)return put(again());refresh();tellChanged('late');return false}
 /* A new row: the same content again (a double press, or after an answer that was lost) is the same row, under its first key.
    A repeat gives 'again'. */
 let made=null,visit=0; // visit: grows when the system is locked, so that a late answer does not reach the next user
@@ -61,7 +65,9 @@ async function del(key){
    whether another device changed an item; another tab that saves data of this browser says so itself (localfiles.js).
    Only a message: nothing is blocked, and nothing on the screen changes before the button is pressed. */
 let asked=0,how='';
-function tellChanged(kind){if(how==='tab')return;how=kind;
+const LATE='השינוי האחרון לא נשמר, כי הנתון הזה שונה בלשונית אחרת או במכשיר אחר. הוא נטען מחדש, ואפשר לחזור על השינוי.';
+function tellChanged(kind){if(how==='tab'){if(kind==='late')toast(LATE);return}how=kind;$('#changed-go').hidden=kind==='late';
+  if(kind==='late'){$('#changed-t').textContent=LATE;$('#changed').hidden=false;return}
   $('#changed-t').textContent=kind==='tab'?'הנתונים ששמורים בדפדפן שונו בלשונית אחרת. שמירה כאן תחליף את מה שנשמר שם. כדאי לרענן לפני שממשיכים.':'נתונים בתיק שלך שונו במכשיר אחר או בלשונית אחרת. כדאי לטעון אותם לפני שמעדכנים כאן.';
   $('#changed-go').textContent=kind==='tab'?'רענון הדף':'טעינת השינויים';$('#changed').hidden=false}
 function hideChanged(){how='';$('#changed').hidden=true}
@@ -650,7 +656,7 @@ document.addEventListener('click',e=>{const gone=ok=>{if(ok)toast('נמחק')},b
 const taskOf=k=>tasks().find(x=>x.key===k);
 /* One change after the other, each on the task as the one before it left it: two fields changed quickly are both kept. */
 let taskQ=Promise.resolve();
-function editTask(k,d,ch){taskQ=taskQ.then(()=>{const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()})};Object.assign(o,typeof ch==='function'?ch(o):ch);
+function editTask(k,d,ch){const mine=visit;taskQ=taskQ.then(()=>{if(mine!==visit)return false;const o={...(taskOf(k)||{kind:'task',key:k,name:d.tn,src:d.src||'',ts:Date.now()})};Object.assign(o,typeof ch==='function'?ch(o):ch);
   Object.keys(o).forEach(x=>{if(o[x]===undefined)delete o[x]});return put(o).then(ok=>{if(!ok)refresh();else if(location.hash==='#calendar')MosditInfo.tasksChanged(k);return ok&&o})});return taskQ}
 let ticked={k:'',at:0}; // a double click is one tick: the same box already stands for the next time
 function tickTask(el){const k=el.dataset.tk,t=taskOf(k),r=t&&Tasks.repOf(t);

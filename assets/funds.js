@@ -84,14 +84,15 @@ function load(o){const d=fresh();if(!o||!Array.isArray(o.funds))return d;const a
 /* ---------- screen ---------- */
 const TABS=[['mon','מעקב חודשי'],['year','מבט שנתי'],['list','הקופות']];
 async function funds(m,t,H){
-  const {esc,ils,toast,topicHead,readFile}=H,L=window.LocalFiles,g=gen,money=a=>ils(a/100),show=MosditLicense.show,today=MosditLicense.todayIL();let id=null,timer=0,edit=null,file=null;
+  const {esc,ils,toast,topicHead,readFile}=H,L=window.LocalFiles,g=gen,money=a=>ils(a/100),show=MosditLicense.show,today=MosditLicense.todayIL();let id=null,edit=null,file=null;
   const dt=d=>`<bdi>${show(d)}</bdi>`,num=v=>v==null?'':String(v/100),cell=v=>v==null?'—':money(v);
   mo=mo||shift(today.slice(0,7),-1);   // the salary of the month that has ended
   m.innerHTML=topicHead(t)+'<div id="fb"><p class="note">טוען…</p></div>';
   try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;if(!D||unsure&&d)D=load(d);unsure=false}else if(L)await L.again(id,'fundtrack');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const d=D,box=m.querySelector('#fb'),$=s=>box.querySelector(s),all=s=>box.querySelectorAll(s);
-  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===d)L.setNote(id,'fundtrack',d).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  const store=()=>{if(id)L.later(id,'fundtrack',d,()=>D===d,toast)};
   const bodyName=f=>bodyKey(f)?MosditScope.label({inst:f.inst,amuta:f.amuta}):'',chk=(f,x)=>check(row(d,f,x),x,payOf(d,f,x),today,money);
   const pills=c=>c.list.map(([k,x])=>`<span class="pill ${PILL[k]||''}">${esc(x)}</span>`).join(' ');
   if(!d.funds.length)tab='list';

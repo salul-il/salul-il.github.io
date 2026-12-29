@@ -66,6 +66,7 @@ if(on){
     async delNote(uid,name){await ready;delete data.notes[name]},
     async list(){await ready;return [...files.values()].map(bare)},
     async download(){MosditAuth.toast('במוסד לדוגמה אי אפשר להוריד קובץ שצורף.')},
+    later(uid,name,data){this.setNote(uid,name,data)},flush(){},
     twin:window.LocalFiles.twin,   // only reads, through list and get above
     async del(uid,id){files.delete(id)},/* the backup of the real browser has nothing to take from here, and nothing may be restored into it */
     all:async()=>[],putAll:async()=>{throw new Error('not in the sample institution')},
