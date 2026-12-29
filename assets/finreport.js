@@ -22,6 +22,29 @@ const NAMES={current:'הרכוש השוטף',longa:'הנכסים לזמן ארו
 const HEADW=/^(ליום|ביום|לימים|לשנה|לשנים|שנה|שנת|שהסתיימה|שנסתיימה|שהסתיימו|בי?אור|בי?אורים|בדצמבר|דצמבר|סעיף|שח|ש|ח|מס|בשקלים|חדשים|מבוקר|\d{1,2}|[-–,.:()])$/;
 const headOnly=s=>flat(s).split(' ').every(w=>!w||HEADW.test(w));
 const yearOf=s=>{const m=/^(.*?)(?:^|[^\d,])(20\d\d)$/.exec(' '+flat(s));if(!m)return 0;const rest=m[1].trim();return !rest||headOnly(rest)||/^\d{1,2}[./]\d{1,2}$/.test(rest)?+m[2]:0};
+/* The unit of the report. 1000: the line is a heading that says thousands. 1: a heading that says shekels.
+   'part': thousands, maybe of one table only. 'ask': thousands are mentioned, but not as a heading ("a guarantee of 500 אלפי ש״ח"), so nothing is multiplied and the person is told. 0: nothing */
+const MONTH='(?:ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)';
+const SHEK='(?:₪|(?:שח|ש ח|שקלים|שקל|NIS)(?: חדשים| חדש)?)(?![א-ת])';
+const THOU=new RegExp(`(^|[^א-ת])(?:([בל]?)אלפי ${SHEK}|(?:ב?שקלים חדשים|ב?שקלים|${SHEK}) ב?אלפים(?![א-ת])|₪ ב?אלפי(?![א-ת])|ב?אשח(?![א-ת])|ב?א' ?${SHEK}|K ?₪)`,'g');
+const HEADS=/^(ליום|ביום|לימים|לשנה|לשנים|שנה|שנת|לתקופה|ש?הסתיימה|שנסתיימה|ש?הסתיימו|ב?י?אור|ב?י?אורים|ב?דצמבר|מס|מספר|סעיף|ה?סכומים|ה?נתונים|ה?מספרים|מוצגים|מדווחים|נקובים|ערוכים|ערוך|ה?מבוקרי?ם?|בלתי|מעוגל|מעוגלים|נומינליים|נומינלי|מדווח|כל|הכל|ב|ל|על|ה?מאזן|במאזן|דוח|דוחות|בדוח|ב?דוחות|ה?מצב|ה?כספי|כספיים|ה?פעילות|ה?פעילויות|ה?שינויים|נטו|נכסים|בנכסים|התחייבויות|רכוש|שוטף|שוטפים|שוטפות|תזרים|תזרימי|ה?מזומנים|סך|סהכ|פירוט|ה?הרכב|המשך|\*+)$/;
+const HEAD_WORDS=new RegExp(`^(?:${HEADS.source.slice(2,-2)})*$`); // heading words, also joined, such as לדוחות
+const unitOf=raw=>{let t=String(raw??'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/^\s*\d{1,2}\.\s+(?=\D)/,'').replace(/[-–]\s*\d{1,3}\s*[-–]\s*$/,'').replace(/%/g,' ').replace(/ש['’׳„]ח(?![א-ת])/g,'שח').replace(/ש\s?(["״”“]|''|’’|׳׳|\.)\s?ח(?![א-ת])\.?/g,'שח').replace(/["״”“]|''|’’|׳׳/g,'').replace(/[’׳`‘]/g,"'").replace(/ '/g,"'").replace(/[()[\]]/g,' ').replace(/[:;,*|־–—-]+(?!\d)|\.(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+  t=t.replace(/^ה?עמות[הת] [^\d]*? ?ער(?=\s|$)/,' ').replace(/(^|\s)\d{1,2}[./]\d{1,2}[./](?:20)?\d\d(?!\d)/g,' ').replace(new RegExp(`(^|\\s)\\d{1,2} ב?${MONTH}(?=\\s|$)`,'g'),' ').replace(/(^|\s)20\d\d(?=\s|$)/g,' ').replace(/(ב?י?אור(?:ים)?) (?:מס'? )?\d{1,2}'?[א-ת]?(?=\s|$)/g,'$1').replace(/(^|\s)עמוד \d{1,3}(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+  t=t.replace(/,? ?(אלא|למעט) אם (כן )?צוין אחרת( במפורש)?/,'').trim();
+  let pre=false,hit=false,aleph=false;const rest=t.replace(THOU,(m,a,p)=>{hit=true;if(p==='ב')pre=true;if(/א'/.test(m))aleph=true;return a+' '}).trim(),W=rest.split(/\s+/).filter(Boolean),head=W.every(w=>HEADS.test(w))&&!(aleph&&/(אור|אורים|סעיף|מס|מספר)(\s|$)/.test(rest)); // "note א'" is a letter, not a thousand
+  if(hit)return head||pre&&!/\d|(^|\s)(ו?ש?לא|אינ[םוהן]|מאות|עשרות|כמה|בסך|סך של|מאה|אלא)(\s|$)/.test(rest)&&t.length<60?head||/(^|\s)ה?(סכומים|דוח|דוחות)(\s|$)/.test(rest)&&!/(^|\s)(ב?ביאור|ב?באור|ב?טבלה|זה|זו|הוצגו?|היה|היו|ה?קודמת)(\s|$)/.test(rest)?1000:'part':'ask';
+  if(/^(ב?אלפים)$/.test(rest))return 'part';
+  if(/(^|[^א-ת])[בלמ]?אלפי(?![א-ת])|(^|\s)באלפים(?![א-ת])/.test(t))return 'ask';
+  /* word by word, and only words of a normal length: one long test of the whole line may never end */
+  return new RegExp(SHEK).test(t)&&t.replace(new RegExp(SHEK,'g'),' ').split(/\s+/).every(w=>w.length<25&&HEAD_WORDS.test(w))?1:0};
+/* a piece of a number that the PDF cut: "505," or "505,00" or ",000" or "05,000". "3,4" is two notes */
+const PART_NUM=/^[()\-−–]*[\d,]*\d[\d,]*(\.\d+)?[()\-−–]*$/;
+const torn=s=>{const t=s.replace(/[\s₪()\-−–]/g,'').replace(/\.\d+$/,'');if(!/^[\d,]*\d[\d,]*$/.test(t)||t.indexOf(',')<0)return /^0\d/.test(t);const p=t.split(',');return p.length>1&&p[0]==='0'||p.some((x,i)=>i?x.length!==3:!x.length||x.length>3||x.length>1&&x[0]==='0')&&!(p.every(x=>x.length>0&&x.length<3&&x[0]!=='0'))};
+/* two pieces that touch, or that stand almost together over the same year */
+const isCut=(items,its,cols)=>{const near=x=>cols.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0],mid=i=>(i.x0+i.x1)/2,num=i=>PART_NUM.test(i.s.replace(/[\s₪]/g,''))||/^[,.]$/.test(i.s.trim());
+  return items.some((i,n)=>{const r=items[n-1],g=r&&r.x0-i.x1;return r&&num(r)&&num(i)&&g<=i.h*.05&&g>=-i.h*.3})
+    ||cols.length>0&&its.some((i,n)=>{if(!num(i))return false;if(torn(i.s))return true;const r=its[n-1],g=r&&r.x0-i.x1;return r&&num(r)&&g<i.h*.8&&g>-i.h&&(near(mid(r))===near(mid(i))||val(r.s)===null||val(i.s)===null)})};
 const OK=(k,why)=>({k,why:why||''}),ASK=why=>({k:'',why:why||'לא זוהה לאיזה סעיף שייך'});
 
 /* the section of one line. grp: the group it stands in; restr: under a "restricted" heading */
@@ -44,14 +67,14 @@ const finance=(name,v)=>{const e=name.search(/הוצאות/),i=name.search(/הכ
 
 /* lines {page,items:[{s,x0,x1,h,conf}]} to {years, rows, checks, unit}. A row: {name,page,grp,vals:{year:amount},k,why,low} */
 function parse(lines,xlDate){
-  let page=0,part='',ctx='',cols=[],side='',restr=false,keep=null,unit=1,pts=[];const raw=[],printed={},sums={},years=new Set();
+  let page=0,part='',ctx='',cols=[],side='',restr=false,keep=null,unit=1,pts=[];const raw=[];let line={},said=0,ask=false,some=false;const lost=[],printed={},sums={},years=new Set();
   const print=(where,vals)=>Object.keys(vals).forEach(y=>{const p=printed[where]=printed[where]||{};(p[y]=p[y]||[]).push(vals[y])});
   const total=(g,vals)=>Object.keys(vals).forEach(y=>{const s=sums[g]=sums[g]||{};if(!(y in s))s[y]=Math.abs(vals[y])});
-  const push=(src,grp,name,l,vals,low)=>raw.push({src,grp,name:name.slice(0,80),page:l.where||'עמוד '+l.page,vals,low,restr,pts});
+  const push=(src,grp,name,l,vals,low)=>raw.push({src,grp,name:name.slice(0,80),page:l.where||'עמוד '+l.page,vals,low,restr,pts,...line});
   lines.forEach(l=>{
     if(l.page!==page){page=l.page;part='';ctx='';side='';cols=[];restr=false}
     const its=tokens(l.items),text=flat(join(l.items)),nums=[],words=[],ys=[],points=[];pts=[];
-    if(text.length<60&&/אלפי (שח|ש ח|שקל)/.test(text))unit=1000;
+    const u=unitOf(join(l.items));if(u===1000)unit=1000;else if(u==='ask')ask=true;else if(u==='part')some=true;else if(u===1)said=1;
     its.forEach(i=>{const y=yearOf(i.s),v=val(i.s);if(y)ys.push({...i,y});if(v===null)(i.conf==null&&MosditExport.point(i.s)?points:words).push(i);else nums.push({...i,v})});
     const name=flat(join(words)).replace(/^[\s,.:\-–]+|[\s,.:\-–]+$/g,'');
     const title=text.replace(/^[^א-ת]+/,''),p=text.length<70&&PART.find(x=>x[1].test(title));if(p){if(part!==p[0]||p[0]!=='notes'){ctx='';side='';restr=false}part=p[0];cols=[];return}
@@ -65,7 +88,9 @@ function parse(lines,xlDate){
     nums.forEach(n=>{const x=(n.x0+n.x1)/2,c=cols.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0],d=c&&Math.abs(c.x-x);if(c&&d<reach&&!(far[c.y]<=d)){far[c.y]=d;vals[c.y]=n.v;if(n.conf<70)low=true}});
     /* an amount with a comma for the agorot is not read, and its line is shown with the reason. Away from the year columns it is only text */
     points.forEach(n=>{const x=(n.x0+n.x1)/2,c=cols.slice().sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];if(c&&Math.abs(c.x-x)<reach&&!(c.y in vals)){vals[c.y]=0;pts.push(c.y)}});
-    const has=Object.keys(vals).length>0;
+    const has=Object.keys(vals).length>0;line={cut:isCut(l.items,its,cols),miss:has?cols.map(c=>c.y).filter(y=>!(y in vals)):[]};
+    /* a line of the fixed assets or of the financing, with no amount at all */
+    if(!has&&cols.length){const g=part==='balance'&&/^רכוש קבוע/.test(name)?'fixed':part==='activity'&&/מימון/.test(name)&&!/לפני|אחרי/.test(name)?'fin':'';if(g)lost.push({name:name.slice(0,80),page:l.where||'עמוד '+l.page,grp:g,ys:cols.map(c=>c.y),cut:line.cut})}
     if(part==='balance'){
       const g=GROUP.find(x=>x[1].test(name));
       if(g&&!(g[0]==='net'&&ctx==='net')){ctx=g[0];side=ASSET.test(ctx)?'a':'l';restr=ctx==='net'&&/הגבלה/.test(name)&&!/(שלא|לא) קיימת|ללא/.test(name);if(has)push('head',ctx,name,l,vals,low);return}
@@ -86,6 +111,8 @@ function parse(lines,xlDate){
     if(!ctx||!has)return; // notes
     if(!name||/^(סהכ|סך)/.test(name)){print('note-'+ctx,vals);return}
     push('notes',ctx,name,l,vals,low)});
+  /* thousands in one table of a report that says shekels: ask */
+  if(unit===1&&some){if(said)ask=true;else unit=1000}
 
   if(raw.length>2000)throw window.MosditReaders.fail('big','בקובץ יותר מ-2,000 שורות של סכומים, וזה לא מבנה של דוח כספי.');
   /* the same group may be listed in the activity statement and again in a note: use one of them */
@@ -126,12 +153,15 @@ function parse(lines,xlDate){
     else if(r.only&&g==='ga')s=OK('ga_other','הסכום הכולל של הנהלה וכלליות, בלי פירוט שזוהה. שכר מינהלה מקלידים בטופס בנפרד');
     else if(r.only&&g==='short')s=ASK('זה הסכום הכולל של ההתחייבויות השוטפות, בלי פירוט שזוהה');
     const bad=Object.keys(v).filter(y=>v[y]&&r.c&&!(r.c[y]&&r.c[y].ok));
-    const why=[s.why];if(r.low)why.push('המספר בסריקה לא ברור');if(s.k!=='skip'&&s.k!=='finance'&&!s.why&&Object.values(v).some(x=>x<0))why.push('סכום שלילי בדוח');
+    const why=[s.why];if(r.cut&&s.k!=='skip')why.push('מספר בשורה חתוך בקובץ, וייתכן שנקרא רק חלק ממנו. השוו לדוח');
+    if(/^(fixed|fin)$/.test(g)&&r.miss.length)why.push(`לא נמצא סכום לשנת ${r.miss.join(', ')}. השוו לדוח`);
+    if(r.low)why.push('המספר בסריקה לא ברור');if(s.k!=='skip'&&s.k!=='finance'&&!s.why&&Object.values(v).some(x=>x<0))why.push('סכום שלילי בדוח');
     if(bad.length&&s.k!=='skip'){const b=r.c[bad[0]];why.push(b&&b.want!=null?`שורות ${NAMES[g]||'הקבוצה'} לא מסתכמות לסכום שבדוח (${bad.join(', ')}). ייתכן שחסרה שורה`:`אין בדוח סיכום שמאמת את השורה (${bad.join(', ')})`)}
     if(r.pts.length)why.push(`הסכום לשנת ${r.pts.join(', ')} כתוב עם פסיק במקום נקודה, ולא נקרא`);
-    return{name:r.name,page:r.page,pts:r.pts.length>0,grp:g,vals:v,k:s.k,why:why.filter(Boolean).join('. '),low:!!r.low}}).filter(r=>r.pts||Object.values(r.vals).some(Boolean));
+    return{name:r.name,page:r.page,pts:r.pts.length>0,grp:g,vals:v,k:s.k,why:why.filter(Boolean).join('. '),low:!!r.low,cut:r.cut}}).filter(r=>r.pts||Object.values(r.vals).some(Boolean)||r.cut&&r.k!=='skip');
+  lost.forEach(x=>{if(!out.some(r=>r.grp===x.grp))out.push({name:x.name,page:x.page,grp:x.grp,vals:Object.fromEntries(x.ys.map(y=>[y,0])),k:x.grp==='fin'?'finance':'fixed',why:'לא נמצא סכום בשורה עצמה. בדקו בדוח: אם הסכום מופיע בשורות שמתחתיה, משייכים אותן, ואם לא, מקלידים אותו כאן',low:false})});
   out.forEach(r=>Object.keys(r.vals).forEach(y=>years.add(+y)));
-  return{years:[...years].sort((a,b)=>b-a),rows:out,checks:checks.filter(c=>years.has(c.y)),unit}}
+  return{years:[...years].sort((a,b)=>b-a),rows:out,checks:checks.filter(c=>years.has(c.y)),unit,unsure:unit>1?'':ask?'ask':said?'':'none'}}
 
 /* ---- the fixed layout: a table of the form's own sections, one column for each year ---- */
 function template(sheets,labels){
