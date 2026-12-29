@@ -72,7 +72,7 @@ test('the sums by themselves, and what was kept in a broken form', async () => {
     return { none: U.look(m(0, 50), 80), noneOff: U.look(m(0, 50), null).over, minus: U.look(m(-10, 50), 80).pct, near: U.look(m(100000, 89960), 90), few: U.wages(rep(2), '', '').list.length, many: U.wages(rep(3), '', '').list,
       limit: ['85', '85,5', '%90', '0', '-5', '1e3', ''].map(U.limit), broken: [null, 5, [], { bodies: { constructor: { m: {} }, i1: 5, i2: { from: 'x', m: { '2026-13': {}, '2026-11': { in: { sum: 'x' }, pay: { cost: 1 } } } } } }].map(d => Object.keys(U.load(d).bodies).length) }; });
   assert.deepEqual(r.none, { pct: null, left: -50, over: true }); assert.equal(r.noneOff, false); assert.equal(r.minus, null); assert.deepEqual(r.near, { pct: 90, left: 10040, over: true }, 'the number on the screen is the number that is compared');
-  assert.equal(r.few, 0, 'the parts of the salary of one or two people are not kept'); assert.deepEqual(r.many, [['פנסיה', 60]]); assert.deepEqual(r.limit, [85, 85.5, 90, null, null, null, null]); assert.deepEqual(r.broken, [0, 0, 0, 0]);
+  assert.equal(r.few, 0, 'the parts of the salary of one or two people are not kept'); assert.deepEqual(r.many, [['פנסיה', 60]]); assert.deepEqual(r.limit, [85, null, 90, null, null, null, null]); assert.deepEqual(r.broken, [0, 0, 0, 0]);
   await c.close(); S.clean();
 });
 

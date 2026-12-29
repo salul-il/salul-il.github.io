@@ -24,7 +24,7 @@ function load(d){const o={bodies:{}};
     if(e.from!=null||Object.keys(e.m).length)o.bodies[b]=e}
   return o}
 /* from which share to warn: a number above 0, or null */
-function limit(v){const s=String(v??'').replace(/[%\s]/g,'').replace(',','.'),n=/^\d{1,3}(\.\d+)?$/.test(s)?+s:0;return n>0?Math.round(n*10)/10:null}
+function limit(v){const s=String(v??'').replace(/[%\s]/g,''),n=/^\d{1,3}(\.\d+)?$/.test(s)?+s:0;return n>0?Math.round(n*10)/10:null}
 
 /* ---------- the sums ---------- */
 /* one month: the share in percents with one digit, which is also what is compared with the limit, so that the screen and the warning always agree */
