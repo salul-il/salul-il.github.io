@@ -4,6 +4,7 @@
 #
 # Any branch other than main is a test copy and never talks to the real database: it uses the variables below
 # (Cloudflare: Settings > Variables, environment "Preview"), and without them it shows "not connected".
+#   MOSDIT_MINIFY=1   makes the scripts and styles smaller. Off unless it is set, and a failure stops the build, so the version on the air stays
 #   MOSDIT_TEST_URL   https://<test project>.supabase.co      MOSDIT_TEST_KEY   its publishable key
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,6 +13,10 @@ OUT="${1:-dist}"                 # the tests build into an empty folder of their
 mkdir -p "$OUT"; [ -z "$(ls -A "$OUT")" ] || { echo "$OUT is not empty"; exit 1; }
 cp -r index.html privacy.html 404.html config.js assets _headers "$OUT"/
 cp google*.html "$OUT"/ 2>/dev/null || true
+if [ "${MOSDIT_MINIFY:-}" = 1 ]; then
+  npm ci --prefix scripts/minify --ignore-scripts --no-audit --no-fund --silent
+  node scripts/minify/minify.js "$OUT"
+fi
 
 if [ "${CF_PAGES_BRANCH:-main}" != main ]; then
   python3 - "$OUT" "${MOSDIT_TEST_URL:-}" "${MOSDIT_TEST_KEY:-}" <<'PY'

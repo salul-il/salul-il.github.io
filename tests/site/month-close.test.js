@@ -27,7 +27,7 @@ test('the list says what came in and what is missing, for the chosen body only',
     absence: { v: 1, rows: [{ id: 'r1', who: 'a', from: '2026-11-08', to: '2026-11-08', h1: 0, h2: 0, type: 'sick' }], covers: { 'r1|2026-11-08|1': { by: 'b', st: 'win' } }, ext: [], use: {}, nos: {} },
     /* salary of November: the first was received whole, the second was never paid and its date (15.12) passed */
     fundtrack: { funds: [fund('f1', '111111'), fund('f2', '111111')], rows: { 'f1|2026-11': { rep: 1000, dep: 1000, depD: '2026-12-10', acc: 1000 }, 'f2|2026-11': { rep: 500 } }, pay: {} } });
-  await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'monthly'); await p.selectOption('#ctxBody', 'i:111111'); await open(p);
+  await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'monthly'); await S.body(p, 'i:111111'); await open(p);
   assert.equal(await p.inputValue('#mcm'), '2026-11');
   assert.match(await line(p, 'bank'), /חלקי חשבון אחד שהתנועות בו לא מכסות/);
   assert.match(await line(p, 'funds'), /חסר הפקדה אחת באיחור/);
@@ -37,7 +37,7 @@ test('the list says what came in and what is missing, for the chosen body only',
   assert.doesNotMatch(await p.locator('#mc').innerText(), /סודי|undefined|NaN|x3/);
   /* a mark does not hide what is missing */
   await p.check('[data-mk=funds]'); assert.match(await line(p, 'funds'), /חסר .*סומן ב-24/); assert.match(await p.innerText('#mcs'), /שורה אחת סומנה, אבל עדיין חסר/);
-  await p.selectOption('#ctxBody', 'i:222222'); await p.waitForSelector('.mclose');
+  await S.body(p, 'i:222222'); await p.waitForSelector('.mclose');
   assert.match(await line(p, 'bank'), /חסר בלי תנועות: חשבון x3/); assert.match(await line(p, 'par'), /חסר יש חיובים לחודש הזה/);
   assert.equal(await p.isChecked('[data-mk=funds]'), false, 'the marks are of one body'); assert.match(await line(p, 'funds'), /אין נתונים/);
   await c.close();
@@ -73,5 +73,5 @@ test('a report of Mitar that is kept without an institution does not say that th
   const c = await S.context(), p = await S.signIn(c, await S.server.addUser({ modules: all, max_institutions: 3, institutions: INSTS }));
   await p.evaluate(async () => { await LocalFiles.add(await Backend.uid(), { month: '2026-11', type: 'mitar', name: 'a.csv' }, new File(['x'], 'a.csv')); await LocalFiles.setNote(await Backend.uid(), 'fundtrack', { funds: 5 }); });
   await open(p); assert.match(await line(p, 'mitar'), /נקלט נשמר דוח אחד/);
-  await p.selectOption('#ctxBody', 'i:222222'); await p.waitForSelector('.mclose'); assert.match(await line(p, 'mitar'), /חלקי נשמר דוח לחודש הזה, ולא רשום של איזה מוסד/); await c.close();
+  await S.body(p, 'i:222222'); await p.waitForSelector('.mclose'); assert.match(await line(p, 'mitar'), /חלקי נשמר דוח לחודש הזה, ולא רשום של איזה מוסד/); await c.close();
 });

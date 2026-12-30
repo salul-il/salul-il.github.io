@@ -60,7 +60,7 @@ const plain = s => s.replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g,
 const text = async (s = '#main') => plain(await p.locator(s).first().evaluate(e => e.innerText + ' ' + [...e.querySelectorAll('option')].map(o => o.textContent).join(' ')));
 const has = async (s, ...want) => { let v = ''; for (let i = 0; i < 30; i++) { v = await text(s); if (want.every(w => v.includes(w))) return v; await p.waitForTimeout(100); } assert.fail(`${s}: missing ${want.filter(w => !v.includes(w)).join(' | ')} in: ${v.slice(0, 1500)}`); };
 const row = async (s, first) => { let r; for (let i = 0; i < 30 && !r; i++) { if (i) await p.waitForTimeout(100); r = (await p.$$eval(s + ' tr', r => r.map(x => [...x.children].map(c => c.innerText)))).find(x => plain(x[0] || '') === first); } assert.ok(r, `${s}: no row ${first}`); return r.map(plain); };
-const body = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+const body = async v => { await S.body(p, v); await S.settle(p); };
 const exists = id => p.evaluate(id => !!window.MosditApp.searchIndex().flatMap(g => g.entries).find(e => e.href === id), id);
 const report = async (m = '2026-11') => { await S.show(p, 'monthly'); await p.selectOption('#mm', m); await S.settle(p); return text('#mr'); };
 
@@ -86,6 +86,8 @@ after(async () => { if (S) await S.stop(); });
 test('the files of the ministry: budget, pupils and scenarios count the same pupils', async () => {
   await S.show(p, 'budget'); await p.setInputFiles('#bs', SACAL);
   await has('#bst', '701', '801'); await has('#bsf', '₪2,063.28');
+  /* hours that did not change keep the ministry's sum: by the formula it would be 1,197.01 + 866.28 = 2,063.29 */
+  assert.deepEqual((await row('#bsf', 'סה״כ')).slice(-2), ['₪2,063.28', '₪2,063.28']);
   await S.show(p, 'students'); await p.setInputFiles('#sx', ROSTER); await p.click('#iy'); await p.waitForSelector('#sl table');
   await has('#main', 'ז1 (3)', 'ח1 (2)');
   await p.click('[data-st=fund]'); await p.setInputFiles('#gf', SACAL); await has('#main', 'הפער לפי כיתה');
@@ -115,7 +117,7 @@ test('the payroll file enters the yearly budget as it is', async () => {
 
 test('a second budget for the same year is refused, however the marks of the year are typed', async () => {
   await S.show(p, 'orgbudget'); const n = await p.locator('#oc option').count();
-  await p.fill('#oi', A); await p.fill('#oy', 'תשפ"ז'); await p.click('#on button[type=submit]');
+  await p.click('#on summary'); await p.fill('#oi', A); await p.fill('#oy', 'תשפ"ז'); await p.click('#on button[type=submit]');
   await has('#toast', 'כבר יש תקציב'); assert.equal(await p.locator('#oc option').count(), n);
 });
 
@@ -237,7 +239,7 @@ test('a paid expense enters the yearly budget once, with one sum on every screen
   /* maintenance: 30,500.35 + 640.30 = 31,140.65 of 30,000. All: 59,701.40 + 640.30, and 480,578.60 - 640.30 are left */
   await body('i:' + CA); await S.show(p, 'orgbudget'); await p.waitForSelector('[data-pr]'); await has('#opd', '₪640.30'); assert.doesNotMatch(await text('#opd'), /800\.10|1,200\.40/);
   await p.selectOption('[data-pt]', 'p.2'); await p.check('[data-pc]'); await p.click('[data-pb]'); await has('#ol', '₪479,938.30'); assert.equal(await text('[data-p="2.actual"]'), '₪31,140.65'); await p.waitForTimeout(500);
-  await report(); assert.deepEqual((await row('#mr table', 'אחזקה')).slice(1, 5), ['₪30,000.00', '₪31,140.65', '₪0.00', '₪-1,140.65']);
+  await report(); assert.deepEqual((await row('#mr table', 'אחזקה')).slice(1, 5), ['₪30,000.00', '₪31,140.65', '₪0.00', '-₪1,140.65']);
   assert.deepEqual((await row('#mr table', 'סה״כ')).slice(1, 5), ['₪550,000.00', '₪60,341.70', '₪9,720.00', '₪479,938.30']); assert.deepEqual((await row('#mr table', 'הוצאות ששולמו בנובמבר 2026')).slice(1), ['1', '₪640.30']);
   await S.show(p, 'institution'); await p.click('[data-it=bud]'); await has('#ib', '₪479,938.30', '₪60,341.70'); await body('');
   await report(); assert.equal((await row('#mr table', A))[4], '₪479,938.30'); assert.equal((await row('#mr table', B))[4], '₪100,000.00');

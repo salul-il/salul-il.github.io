@@ -16,8 +16,14 @@ install export-control
 install setup-request
 install site-content       # the structure only; the texts are private
 install docs-vault
+install identify-org       # needs orgs
 install requests           # needs orgs
+install requests-next      # needs requests; what waits for the user after a decision
+install org-items-limits   # needs orgs
+install save-once          # needs requests and support
 install org-vault          # needs orgs and account-data; the module stays closed until a license opens it
+install org-vault-pupils   # needs org-vault; nobody is allowed until a manager says so
+install next-year          # needs orgs; org-vault asks it before a year that did not start yet
 install limits             # needs requests
 install signins
 install my-devices         # needs signins
@@ -40,7 +46,6 @@ setup make-admin           # after the first admin signed up and confirmed the a
 # "no change" was checked: running it on a new database leaves it as it was. The others would bring back older functions.
 upgrade harden-permissions     no change
 upgrade require-admin-2fa      no change
-upgrade rename-secrets         # refuses to run on a new database
 upgrade add-org-fields         # NEVER on a new database: brings back an old function
 upgrade fix-license-modules    # NEVER on a new database: brings back a shorter list of modules
 

@@ -20,7 +20,8 @@ const step = (name, fn) => test(name, async t => {
 const one = async (sql, ...v) => (await root.query(sql, v)).rows[0];
 const today = async (n = 0) => (await one('select public.today_il() + $1::int as d', n)).d;
 const shown = d => d.split('-').reverse().join('/');
-const text = async (p, s) => (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+/* a row far down a long list has no text until it is on the screen (content-visibility in style.css) */
+const text = async (p, s) => { await p.locator(s).first().scrollIntoViewIfNeeded().catch(() => 0); return (await p.locator(s).first().innerText()).replace(/[\u200e\u200f\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim(); };
 /* the answer of the server may arrive a moment later */
 const shows = async (p, s, want) => {
   let v = '';
@@ -108,7 +109,8 @@ step('request to join: nothing opens before the address is verified, and the adm
 step('first-entry wizard: names come from the registry, a wrong number is refused, and the request is sent', async () => {
   await B.fill('#se-in', '580000009'); await B.click('#se-add button'); await shows(B, '#amsg', /580000009/); assert.equal(await B.locator('#setup-box li').count(), 0);
   await B.fill('#se-in', '580000008'); await B.click('#se-add button'); await shows(B, '#setup-box li', new RegExp(OWNER));
-  await B.click('#se-next'); await shows(B, '#setup-box h1', /המוסדות/);
+  await shows(B, '#setup-box', /data\.gov\.il/);   // the terms of the open data ask to name the source
+  await B.click('#se-next'); await shows(B, '#setup-box h1', /המוסדות/); await shows(B, '#setup-box', /data\.gov\.il/);
   await B.fill('#se-in', '123456 654321'); await B.click('#se-add button'); await shows(B, '#setup-box li', new RegExp(SCHOOL));
   await B.fill('#setup-box [data-name]', 'גן לדוגמה');       // the second one is not in the registry: its name is typed
   await looked(B, 'wizard, institutions'); await B.click('#se-next'); await shows(B, '#setup-box', /2 מוסדות/); await looked(B, 'wizard, summary'); await B.click('#se-send');
@@ -125,7 +127,7 @@ step('while waiting: no screen and no data, also when going around the screens',
 
 step('the admin sees the request with its institutions, and approves it with a license', async () => {
   await S.show(A, 'admin'); await shows(A, `.urow:has-text("${customer.email}")`, /דנה לדוגמה.*מנכ״לית/);
-  await row(customer).locator('[data-lic]').click(); await shows(A, '#udata', /ביקש 2 מוסדות.*לא נבדק, אין תשובה מהמאגר/);
+  await row(customer).locator('[data-lic]').click(); await shows(A, '#udata', /ביקש 2 מוסדות.*לא נבדק, אין תשובה מהמאגר.*data\.gov\.il/);
   const codes = await A.$$eval('#lf-inst [data-i=code]', x => x.map(e => e.value).sort()); assert.deepEqual(codes, ['123456', '654321']);
   assert.equal(await A.inputValue('#lf-until'), await today(365), 'a year from today is proposed'); await looked(A, 'license form');
   for (const b of await A.locator('#udata [data-mod]').all()) await b.setChecked(['vat', 'loan', 'docs'].includes(await b.getAttribute('data-mod')));
@@ -189,8 +191,8 @@ step('the secretary joins from a phone: no wait for the admin, and only the fiel
   await S.show(C, 'upkeep'); await C.click('[data-t=repair]'); await C.fill('#ft', 'ברז דולף'); await C.fill('#fl', 'חדר מורים'); await C.click('#rf button[type=submit]');
   await shows(C, '.ulist', /ברז דולף/);
   /* on a database where member-access.sql was not installed yet, the screen gives the mail address instead of a form that fails */
-  await root.query('alter function public.has_access() rename to has_access_off');
-  try { await S.show(C, 'support'); await shows(C, '#main', /אפשר לפנות למנהל המערכת במייל/); } finally { await root.query('alter function public.has_access_off() rename to has_access'); }
+  S.server.absent.add('has_access');
+  try { await S.show(C, 'support'); await shows(C, '#main', /אפשר לפנות למנהל המערכת במייל/); } finally { S.server.absent.delete('has_access'); }
 });
 
 step('the secretary keeps tasks, writes to the admin and reads the explanations, all without a personal license', async () => {

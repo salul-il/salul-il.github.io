@@ -96,7 +96,7 @@ async function deletionPage(m){
     b.onclick=asked?async()=>{b.disabled=true;try{await send()}catch(e){b.disabled=false;toast(heb(e))}}
       :()=>confirmDelete({title:'לבקש למחוק את החשבון?',yes:'שליחת הבקשה',run:send,
         gone:['החשבון, ואיתו האפשרות להיכנס למערכת','כל הנתונים ששמרת במערכת'],
-        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'+org},b)};
+        stays:'המחיקה נעשית כשמנהל המערכת מטפל בבקשה. אחריה אי אפשר לשחזר.'+(own?' מה ששמור בדפדפן הזה לא נמחק עם הבקשה, ולכן כדאי למחוק אותו קודם, ב„מחיקת כל הנתונים שלי”.':'')+org},b)};
   draw()}
 
 /* ---------- admin page ---------- */
@@ -109,13 +109,13 @@ async function adminRows(m,users,reload){
   const byId=new Map(users.map(u=>[u.id,u]));
   list.querySelectorAll('[data-acct]').forEach(box=>{
     const u=byId.get(box.dataset.acct);if(!u)return;
-    box.innerHTML=`<button class="btn g" type="button" data-more>${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
+    box.innerHTML=`<button class="btn g" type="button" data-more aria-expanded="false">${u.role==='admin'?'ייצוא':'ייצוא ומחיקה'}</button>`;
     box.querySelector('[data-more]').onclick=()=>{
-      const li=box.closest('li'),old=li.querySelector('[data-acctbox]');if(old)return old.remove();
+      const li=box.closest('li'),old=li.querySelector('[data-acctbox]');box.firstChild.setAttribute('aria-expanded',!old);if(old)return old.remove();
       const d=document.createElement('div');d.className='udata';d.dataset.acctbox='';
       d.innerHTML=`${at.has(u.id)?`<p>המשתמש ביקש למחוק את החשבון ב-${esc(dt(at.get(u.id)))}.</p>`:''}
         <h3>ייצוא כל הנתונים</h3><div class="row">${XBTN}</div>${u.role==='admin'?'':`
-        <h3>מחיקת החשבון</h3><p class="note">נמחקים החשבון, ${Number(u.items)||0} הפריטים השמורים, הפניות ויומן הפעילות. אי אפשר לשחזר, ולכן כדאי לייצא קודם. יומן הפעולות נשאר, עם כתובת המייל. קבצים בדפדפן של המשתמש לא נמחקים מכאן.</p>
+        <h3>מחיקת החשבון</h3><p class="note">נמחקים החשבון, ${Number(u.items)||0} הפריטים השמורים, הפניות ויומן הפעילות. אי אפשר לשחזר, ולכן כדאי לייצא קודם. יומן הפעולות נשאר, עם כתובת המייל. בקשות ורשומות של מוסד נשארות אצל המוסד, בלי השם. אם המשתמש הוא המנהל היחיד של מוסד, צריך להזמין אחריו מנהל אחר. קבצים בדפדפן של המשתמש לא נמחקים מכאן.</p>
         <label class="f">כדי לאשר, הקלידו את המייל של החשבון<input type="email" dir="ltr" autocomplete="off" spellcheck="false"></label>
         <div class="row"><button class="btn danger" type="button" data-kill disabled>מחיקה סופית של החשבון</button></div>`}`;
       li.appendChild(d);d.querySelectorAll('[data-xp]').forEach(b=>onDownload(b,u.id));

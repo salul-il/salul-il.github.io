@@ -31,7 +31,9 @@ const D0 = '2026-12-20', NOTES = {
   orgbudget: [{ id: 'b1', name: 'מוסד', year: 'תשפ״ז', frame: '1000', parts: [{ name: 'חלק', amount: '500' }], acts: [{ id: 'x1', cat: 'קטגוריה', name: 'טיול', part: 'חלק', items: [{ name: 'אוטובוס', supplier: 'ספק', plan: '100', actual: '90' }] }] }],
   parents: [{ id: 'p1', name: 'רשימה', year: 'תשפ״ז', kids: [{ id: 'k1', name: 'תלמיד', cls: 'ז1', parent: 'הורה' }], charges: [{ id: 'h1', name: 'חיוב', ag: 1000, due: '2026-10-31', n: 1, cls: '' }], over: {}, pays: [{ id: 'y1', kid: 'k1', date: '2026-11-01', ag: 400, c: '', how: 'מזומן', note: 'הערה' }] }],
   cash: { accounts: [{ id: 'n1', name: 'חשבון', line: 0, rows: [{ date: D0, text: 'תנועה', ref: 'אסמכתא', net: 100, bal: 100 }], manual: { bal: 100, date: D0 } }, { id: 'n2', name: 'חשבון שני', line: 5, rows: [], manual: { bal: 50, date: D0 } }], plan: [{ id: 'l1', kind: 'exp', name: 'הוצאה', ag: 100, amount: 100, date: '2026-12-28', from: '2026-12-28', every: 'once' }], end: 'school', parents: false, rate: '100', supp: false, suppDay: '10' },
+  banktrial: { by: { '': { own: { 'חשבון|חשבון שני|2026-12-20|2026-12-20|100|1': true }, sec: { '-תנועה': 'inc_other' } } } },
   fundtrack: { funds: [{ id: 'f1', name: 'קופה', kind: 'pension', from: '2026-10' }], rows: { 'f1|2026-11': { rep: '100', dep: '90', note: 'הערה' } }, pay: {} },
+  'vacation-bodies': { list: [{ inst: '123456', rate: '100', types: [{ name: 'סוג כיתה', n: '1' }], vacs: [{ name: 'חופשה', from: '2027-01-10', to: '2027-01-12', off: '', ent: '', hours: [{ basic: '5' }], inst: {} }] }] },
   scenarios: Object.fromEntries(['-', '123456'].map(k => [k, { year: 2026, base: { students: '30', income: '1000' }, list: [{ name: 'תרחיש' }], cur: 0, src: 'מקור' }])),
   monthly: { to: 'הבעלות', hide: {}, text: { 'i123456:2026-12': { add: 'תוספת', note: 'הערה' }, 'all:2026-12': { add: 'תוספת', note: 'הערה' } } },
 };
@@ -74,8 +76,10 @@ before(async () => {
   await q("insert into public.setup_requests(user_id,institutions) values($1,$2)", [mate.id, JSON.stringify([{ code: '123456', name: 'מוסד מבוקש', amuta: '580000008', amuta_name: 'עמותה מבוקשת' }])]);
   await q("insert into public.mail_drafts(user_id,inst,kind,mark,open,data) values($1,'123456','doc',repeat('a',64),true,$2),($1,'','confirm',repeat('b',64),true,$3)", [user.id,
     JSON.stringify({ title: 'נושא', from: 'a@test.invalid', origin: 'b@test.invalid', due: '2026-12-30', files: 1, dates: [{ d: '2026-12-30', ctx: 'שורה עם תאריך' }] }), JSON.stringify({ title: 'אישור', link: 'https://mail.google.com/x' })]);
+  const FLOW = { year: 2027, stages: [{ t: 'שלב', steps: [{ id: 'one', t: 'צעד', more: ['פירוט'], who: 'מי', by: '2027-01-15', scope: 'למי', note: 'הערה', go: 'loan', src: [{ t: 'מקור', u: 'https://example.com/z' }] }] }],
+    cases: { ask: 'שאלה', note: 'הערה', list: [{ id: 'a', t: 'מקרה', when: ['מתי'], how: 'איך', docs: [{ t: 'מסמך', more: 'פירוט', src: [{ t: 'מקור' }] }], note: 'הערה' }] } };
   const text = { title: 'כותרת', text: 'טקסט', who: 'למי', q: 'שאלה', a: 'תשובה', tip: 'טיפ', when: 'מתי', caution: 'זהירות', cat: 'קטגוריה', steps: ['צעד'], prep: ['להכין'], links: [{ u: 'https://example.com/x', t: 'קישור' }], from: '2026-12-28', to: '2026-12-30', repeat: 'year', src: [{ u: 'https://example.com/y', t: 'מקור' }, { t: 'מקור בלי קישור' }], group: 'deadline', checked: '2026-12-01' };
-  for (const [key, kind, more] of [['info:x', 'info'], ['date:x', 'date'], ['faq:x', 'faq', { group: 'faq' }], ['faq:guide', 'faq', { group: 'guide', go: 'loan' }], ['screen:loan', 'screen'], ['screen:license', 'screen']])
+  for (const [key, kind, more] of [['info:r-x-01', 'info', { subj: 'x', name: 'נושא', n: 1, at: ['loan'], rules: [{ id: 'a-1', t: 'כותרת', x: 'נוהל', who: 'מנהל', for: 'למי', when: 'מתי', steps: ['צעד'], cond: 'תנאי', not: 'לא', form: 'טופס', calc: 'חישוב', dl: 'מועד', by: '2027-01-15', loss: 'סנקציה', yr: 'שנה', src: 'מקור', u: 'https://example.com/z', read: '2026-12-20', warn: 'סתירה' }] }], ['info:x', 'info', { flow: FLOW }], ['date:x', 'date'], ['faq:x', 'faq', { group: 'faq' }], ['faq:guide', 'faq', { group: 'guide', go: 'loan' }], ['screen:loan', 'screen'], ['screen:license', 'screen']])
     await q("insert into public.site_content(key,kind,data,status,visible,note) values($1,$2,$3,'partial',true,'הערה פנימית') on conflict(key) do update set data=excluded.data", [key, kind, JSON.stringify({ ...text, ...more })]);
   await item('topic', 't-example', { name: 'נושא', desc: 'תיאור', fields: 'x|שדה' + EVIL + '|5', formula: 'x*2', unit: 'יחידה', resLabel: 'תוצאה' });
   await item('calc', 'c1', { topic: 'loan', label: 'חישוב', value: 'ערך', detail: 'פירוט', inputs: { lp: 'טקסט' } });
@@ -86,10 +90,16 @@ before(async () => {
 });
 after(async () => { if (S) await S.stop(); });
 
-const start = async (u, options) => { const c = await S.context(options); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
+/* the public registry of schools and associations is text from outside too */
+const BRANCHES = [10, 12].flatMap(b => Array.from({ length: 999 }, (_, i) => ({ Bank_Code: b, Branch_Code: i + 1, Branch_Name: NAME, City: NAME, Close_Date: '01/02/2020' })));
+const registry = c => c.route('https://data.gov.il/**', r => { const f = new URL(r.request().url()).searchParams.get('filters');
+  if (!f) return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { total: BRANCHES.length, records: BRANCHES } }) });   // the list of bank branches
+  const [k, n] = Object.entries(JSON.parse(f))[0];
+  return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ success: true, result: { records: n.map(x => ({ [k]: x, SHEM_MOSAD: NAME, SHEM_RASHUT: NAME, ISV_SHEM_ISHUV: NAME, TEUR_MAMAD: NAME, 'שם עמותה בעברית': NAME, 'סטטוס עמותה': NAME, 'שם חברה': NAME })) } }) }); });
+const start = async (u, options) => { const c = await S.context(options); await registry(c); await c.addInitScript(watch); return [c, await S.signIn(c, u)]; };
 /* like S.settle, but does not wait for tables to be measured: the watcher goes on looking anyway */
-const settle = p => S.settle(p, quiet), quiet = p => p.evaluate(() => new Promise(done => { let last = '', same = 0; const end = performance.now() + 3000;
-  const look = () => { const now = document.querySelector('#main').innerHTML; same = now === last ? same + 1 : 0; last = now; same > 1 || performance.now() > end ? done() : setTimeout(look, 15); }; look(); }));
+const settle = p => S.settle(p, quiet), quiet = p => p.evaluate(() => new Promise((done, fail) => { let last = '', same = 0; const end = performance.now() + 3000;
+  const look = () => { const main = document.querySelector('#main'); if (!main) return fail(new Error('the screen is gone')); const now = main.innerHTML; same = now === last ? same + 1 : 0; last = now; same > 1 || performance.now() > end ? done() : setTimeout(look, 15); }; look(); }));
 /* several pages at once, each taking the next screen of the list */
 async function each(list, u, run) { const left = [...list]; await Promise.all(Array.from({ length: 4 }, async () => { const [c, p] = await start(u); p.on('dialog', d => d.dismiss().catch(() => {})); while (left.length) await run(p, left.shift()); await c.close(); })); }
 const found = async (p, bad) => { for (const x of await p.evaluate(() => window.evil.splice(0))) bad.add(x); };
@@ -127,11 +137,11 @@ test('text from the server', async () => {
   try {
     await Promise.all([user, boss, admin].map(async who => {
       const [c, p] = await start(who); if (who === user) TOPICS = await H.topics(p);
-      const list = who === boss ? ['dashboard', 'account', 'members', 'expenses', 'upkeep'] : ['dashboard', 'license', 'account', 'activity', 'support', 'mailin', 'info', 'calendar', 'help', 'members', ...await H.topics(p)];
+      const list = who === boss ? ['dashboard', 'account', 'members', 'expenses', 'upkeep'] : ['dashboard', 'license', 'account', 'activity', 'support', 'mailin', 'info', 'procedure', 'rules', 'calendar', 'help', 'members', ...await H.topics(p)];
       if (who === user) await p.evaluate(async notes => { const u = await window.Backend.uid(); for (const [k, x] of Object.entries(notes)) await window.LocalFiles.setNote(u, k, x); }, spoil(NOTES));
       assert.ok(who !== user || /data-evil/.test(await p.locator('body').innerText()), 'the text does not reach the page');
       if (who === boss) await twoSteps(p);
-      for (const id of list) { await S.show(p, id); if (id === 'people') await PEOPLE(p); await parts(p, () => found(p, bad)); if (/^(members|expenses|upkeep|info|mailin|calendar|help|support)$/.test(id)) await press(p, id, bad); }
+      for (const id of list) { await S.show(p, id); if (id === 'people') await PEOPLE(p); await parts(p, () => found(p, bad)); if (/^(members|expenses|upkeep|info|procedure|rules|mailin|calendar|help|support)$/.test(id)) await press(p, id, bad); }
       if (who === boss) { await S.show(p, 'members'); for (const v of await p.locator('#mo option').evaluateAll(o => o.map(x => x.value))) { await p.selectOption('#mo', v); await settle(p); await found(p, bad); } }
       if (who === user) { await S.show(p, 'delete-data'); await p.click('#wipe'); await found(p, bad); await p.locator('dialog button').first().click(); }
       if (who === admin) for (const id of ['', '#aud', '#asup', '#aerr', '#asig', '#apk', '#aval']) {

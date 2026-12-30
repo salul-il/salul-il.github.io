@@ -17,8 +17,12 @@ const valid=p=>p.role==='admin'||!!p.license_until&&p.license_until>=todayIL();
 const mine=()=>window.MosditAuth&&MosditAuth.profile()||{};
 /* the license is in force on that day (a new school year needs its first day, newyear.js) */
 const covers=d=>{const p=mine();return p.role==='admin'||valid(p)&&p.license_until>=d};
-function has(topic){const p=mine(),m=String(topic).startsWith('t-')?'custom':topic;
+/* own: by the personal license. has: also what an institution opened for its people (the documents list and the calculators, shared.js) */
+function own(topic){const p=mine(),m=String(topic).startsWith('t-')?'custom':topic;
   return p.role==='admin'||!MODULES.includes(m)||valid(p)&&(p.modules||[]).includes(m)}
+/* two-factor is missing and no other screen says what it would open: the screen of the documents says it */
+const waits=()=>MosditMembers.need2fa()&&!['expenses','upkeep'].some(MosditRequests.has)&&!MosditShared.any();
+const has=topic=>own(topic)||MosditShared.calc.has(topic)||topic==='docs'&&(MosditShared.docs.has()||waits());
 
 /* ---------- institutions ---------- */
 const clean=v=>String(v||'').replace(/[\s\-–\/]/g,'');
@@ -35,11 +39,14 @@ const instFields=(e={})=>`<div class="fl" data-inst>
   <label class="f">מספר העמותה או החברה (לא חובה)<input data-i="amuta" data-check="amuta" inputmode="numeric" maxlength="12" dir="ltr" value="${esc(e.amuta)}"></label>
   <label class="f">שם העמותה או החברה<input data-i="amuta_name" maxlength="120" value="${esc(e.amuta_name)}"></label></div>`;
 
+/* a number that was typed brings its name from the public registry */
+const find=b=>{const g=k=>b.querySelector(`[data-i=${k}]`);MosditSetup.fill(g('code'),g('name'),()=>'institution');MosditSetup.fill(g('amuta'),g('amuta_name'))};
+
 /* ---------- the user's page (#license) ---------- */
 function page(m){
   const p=mine(),list=p.institutions||[],max=p.max_institutions||0,left=daysLeft(p),mods=MODULES.filter(x=>(p.modules||[]).includes(x));
   if(p.role==='admin'){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">מנהל המערכת לא צריך רישיון. רישיונות של משתמשים מנהלים <a href="#admin">בעמוד הניהול</a>.</div>';return}
-  if(!valid(p)){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">אין לך רישיון אישי בתוקף. מה שפתוח לך הוא דרך המוסד או הבעלות שצירפו אותך.</div>';return}
+  if(!valid(p)){m.innerHTML='<h1>הרישיון שלי</h1><div class="empty">אין לך רישיון אישי בתוקף. מה שפתוח לך הוא דרך המוסד או הבעלות שצירפו אותך.</div>'+MosditMembers.access();return}
   m.innerHTML=`<h1>הרישיון והמוסדות שלי</h1><p class="lead">מה כלול ברישיון שלך ועד מתי הוא בתוקף. לשינוי או לחידוש פונים למנהל המערכת.</p>
   <div class="acc"><section class="panel"><h2>תוקף</h2><p><span class="pill ${left>30?'on':'st-pending'}">בתוקף עד ${esc(show(p.license_until))}</span></p>
     <p>${left===0?'הרישיון מסתיים היום.':left===1?'נשאר יום אחד.':`נשארו ${left} ימים.`} אחרי התאריך הזה לא תהיה גישה למערכת עד לחידוש.</p></section>
@@ -47,8 +54,9 @@ function page(m){
   <div class="sec"><h2>המוסדות שלי (${list.length} מתוך ${Math.max(max,list.length)})</h2>
    ${list.length?`<div class="scroll"><table><thead><tr><th>סמל מוסד</th><th>שם המוסד</th><th>מספר עמותה או חברה</th><th>שם העמותה או החברה</th></tr></thead><tbody>${list.map(e=>`<tr><td>${esc(e.code)}</td><td>${esc(e.name)}</td><td>${esc(e.amuta)}${MosditValidate.badge('amuta',e.amuta)}</td><td>${esc(e.amuta_name)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">עוד לא נוספו מוסדות.</div>'}</div>
   ${list.length<max?`<form class="panel sec" id="li-add" novalidate><h2>הוספת מוסד</h2>${instFields()}<p class="note">אחרי ההוספה רק מנהל המערכת יכול לתקן או להסיר מוסד, אז כדאי לבדוק את הפרטים.</p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>`
-   :'<p class="note">הגעת למספר המוסדות שהרישיון כולל. להוספת מוסד פונים למנהל המערכת.</p>'}`;
+   :'<p class="note">הגעת למספר המוסדות שהרישיון כולל. להוספת מוסד פונים למנהל המערכת.</p>'}`+MosditMembers.access();
   const f=m.querySelector('#li-add');if(!f)return;
+  find(f);
   f.onsubmit=async ev=>{ev.preventDefault();
     const {inst,error}=readInst(f);if(error)return MosditAuth.toast(error);
     if(!inst.name)return MosditAuth.toast('מלאו את שם המוסד.');
@@ -79,7 +87,7 @@ function form(box,u,done){
    <div class="row"><button class="btn" type="submit">${approve?'אישור המשתמש עם הרישיון הזה':'שמירת הרישיון'}</button></div></form>`;
   const q=s=>box.querySelector(s),rows=q('#lf-inst');
   const addRow=e=>{const d=document.createElement('div');d.className='panel sec';d.innerHTML=instFields(e)+'<button class="link" type="button">הסרת המוסד</button>';
-    d.querySelector('button').onclick=()=>d.remove();rows.appendChild(d)};
+    d.querySelector('button').onclick=()=>d.remove();rows.appendChild(d);find(d)};
   insts.forEach(addRow);
   q('#lf-add').onclick=()=>addRow();
   const rn=q('#lf-renew');if(rn)rn.onclick=()=>{const v=u.license_until||t0;q('#lf-until').value=addDays(v>t0?v:t0,YEAR)};
@@ -99,5 +107,5 @@ function form(box,u,done){
     catch(e){b.disabled=false;say(MosditAuth.heb(e))}};
 }
 
-window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,covers,valid,show,page,notIncluded,ends,summary,ready,form});
+window.MosditLicense=Object.freeze({MODULES,todayIL,addDays,has,own,covers,valid,show,page,notIncluded,ends,summary,ready,form});
 })();

@@ -27,7 +27,7 @@ test('several institutions: a list, then a page with only the data of the chosen
   await p.reload(); await p.waitForSelector('#main h1'); await S.show(p, 'institution');
   assert.equal(await p.locator('.drawer.inst').count(), 2); assert.equal(await p.locator('#main .drawer b b').count(), 0, 'the name is text');
   await p.click('[data-body="i:111111"]'); await p.waitForSelector('.ipan');
-  assert.equal(await p.locator('#main h1').innerText(), 'מוסד <b>ראשון</b>'); assert.equal(await p.inputValue('#ctxBody'), 'i:111111');
+  assert.equal(await p.locator('#main h1').innerText(), 'מוסד <b>ראשון</b>'); assert.equal(await p.getAttribute('#ctxBody', 'value'), 'i:111111');
   assert.match(await body(p), /דחוף .*פג התוקף/);
   let t = await tab(p, 'bud'); assert.match(t, /1,000\.00/); assert.doesNotMatch(t, /7,777/); assert.match(t, /חישוב של הראשון/); assert.doesNotMatch(t, /חישוב של השני/);
   t = await tab(p, 'hours'); assert.match(t, /2 עובדים 1 כיתה 3 שעות שבועיות/); assert.match(t, /פרונטלי 2 פרטני 0 שהייה 0 תפקיד 1/); assert.match(t, /שעה אחת שבה יותר ממורה אחד/);
@@ -36,7 +36,7 @@ test('several institutions: a list, then a page with only the data of the chosen
   t = await tab(p, 'sup'); assert.match(t, /הרשימה|רשימת הספקים לא פתוחה/);
   for (const id of ['lic', 'bud', 'hours', 'par', 'sup']) assert.doesNotMatch(await tab(p, id), /סודי|מורהa|undefined|NaN/, id);
   /* another institution from the bar: the same tab, its own data */
-  await tab(p, 'par'); await p.selectOption('#ctxBody', 'i:222222'); await p.waitForFunction(() => document.querySelector('#main h1').textContent === 'מוסד שני' && document.querySelector('.ipan'));
+  await tab(p, 'par'); await S.body(p, 'i:222222'); await p.waitForFunction(() => document.querySelector('#main h1').textContent === 'מוסד שני' && document.querySelector('.ipan'));
   assert.match(await body(p), /9,860\.00/);
   await p.click('#main [data-body=""]'); await p.waitForSelector('.drawer.inst'); await c.close();
 });

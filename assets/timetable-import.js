@@ -165,7 +165,7 @@ function screen(x){const {H,box}=x,{esc,toast}=H,$=s=>box.querySelector(s);let F
        ${n.rest?sel('xr',`שעות בלי כיתה: ${n.rest} (${esc(r.rest.slice(0,3).join(', ').slice(0,60))})`,[['','לא להכניס'],['role','תפקיד'],['stay','שהייה'],['ind','פרטני']],rest):''}
        ${n.staff?sel('xe','רפורמה לעובדים החדשים',[['-1','ללא רפורמה, לעדכן אחר כך'],...x.tables.map((z,i)=>[i,z.name])],table):''}</div>
       ${names?`<details><summary>העובדים החדשים</summary><ul class="vlist">${names}</ul></details>`:''}
-      ${r.bad.length?`<h3>לא ייקלט (${r.bad.length})</h3><div class="scroll"><table><thead><tr><th>איפה בקובץ</th><th>הסיבה</th></tr></thead><tbody>${r.bad.slice(0,MAXBAD).map(b=>`<tr><td>${esc(b.at)}</td><td>${esc(b.why)}</td></tr>`).join('')}</tbody></table></div>${r.bad.length>MAXBAD?`<p class="note">מוצגים ${MAXBAD} הראשונים.</p>`:''}`:''}
+      ${r.bad.length?`<h3>לא ייקלט (${r.bad.length})</h3><div class="scroll"><table><thead><tr><th>איפה בקובץ</th><th>הסיבה</th></tr></thead>${MosditExport.cut('tbody',r.bad,MAXBAD,b=>`<tr><td>${esc(b.at)}</td><td>${esc(b.why)}</td></tr>`)}</table></div>${r.bad.length>MAXBAD?`<p class="note" data-short>מוצגים ${MAXBAD} הראשונים.</p>`:''}`:''}
       <div class="row"><button class="btn" id="xa" type="button" ${open||!total?'disabled':''}>הכנסה למערכת</button>${open?'<span class="note">קודם עונים על השמות הדומים.</span>':total?'':'<span class="note">אין בקובץ משהו חדש.</span>'}</div></div>`;
     asked.forEach((a,i)=>{const s=$('#xq'+i);if(s)s.onchange=()=>{if(s.value)same[a.key]=s.value;else delete same[a.key];show();$('#xq'+i).focus()}});
     const on=(id,f)=>{const s=$('#'+id);if(s)s.onchange=()=>{f(s.value);show();if($('#'+id))$('#'+id).focus()}};

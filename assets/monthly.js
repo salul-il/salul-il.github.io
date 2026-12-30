@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const NEAR=90,OLD=7,MAX={dec:9,budget:6,bank:4,ready:6};   // MAX: lines of each part, so that the report stays on one page
-const VIEWS=[['report','דוח לבעלות'],['close','סגירת חודש']];
+const VIEWS=[['report','דוח לבעלות'],['close','סגירת חודש'],['use','תקציב משרד החינוך']];
 const PARTS={budget:'תקציב מול ביצוע',bank:'מצב הבנקים',ready:'מוכנות מסמכים',req:'אישורים ותשלומים'};
 const LEVEL={red:['אדום','st-blocked'],yellow:['צהוב','st-pending'],green:['ירוק','on'],none:['עוד לא מולא','']};
 const fresh=()=>({to:'הבעלות',hide:{},text:{}});
@@ -15,7 +15,7 @@ function clean(d){const o=x=>x&&typeof x==='object'?x:{},p=fresh(),tx=v=>String(
   for(const [k,x] of Object.entries(o(d.text)))if(o(x).add||o(x).note)p.text[k]={add:tx(x.add),note:tx(x.note)};
   if(d.close)p.close=MosditClose.clean(d.close);   // the closing of the month (monthclose.js)
   return p}
-let D=null,gen=0,mo='',tab='report';
+let D=null,unsure=false,gen=0,mo='',tab='report';
 const r2=v=>Math.round(v*100)/100;
 const same=(a,b)=>String(a||'').trim()===String(b||'').trim();
 const shift=(m,n)=>{const [y,x]=m.split('-').map(Number),d=new Date(Date.UTC(y,x-1+n,1));return d.toISOString().slice(0,7)};
@@ -24,7 +24,7 @@ const many=(n,one,more)=>n===1?one:n+' '+more;
 
 /* the body chosen at the top of the screen: its name, and the names of its institutions. names is null when all are shown */
 function body(){
-  const t=MosditScope.tag(),p=MosditAuth.profile()||{},l=(p.institutions||[]).map(i=>({code:String(i.code),name:i.name||'מוסד '+i.code,amuta:String(i.amuta||'')}));
+  const t=MosditScope.tag(),p=MosditAuth.profile()||{},l=(MosditAuth.isAdmin()?p.institutions||[]:MosditScope.insts()).map(i=>({code:String(i.code),name:i.name||'מוסד '+i.code,amuta:String(i.amuta||'')}));
   const on=t.inst?l.filter(i=>i.code===t.inst):t.amuta?l.filter(i=>i.amuta===t.amuta):l,title=MosditScope.label({inst:t.inst,amuta:t.amuta});
   return {key:t.inst?'i'+t.inst:t.amuta?'a'+t.amuta:'all',title:title||'כל המוסדות',insts:on,one:!!t.inst,codes:t.inst?[t.inst]:t.amuta?on.map(i=>i.code):null,names:t.inst?[title]:t.amuta?on.map(i=>i.name).concat(title):null}}
 const inBody=(b,name)=>!b.names||b.names.some(n=>same(n,name));
@@ -97,7 +97,7 @@ function sheet(d,P,txt,{esc,ils}){
   if(on('bank')){const k=d.bank,Q=k&&k.P;
     h+=`<section><h3>${PARTS.bank}${Q?` <small>יתרה נכון ל-${show(Q.date)}</small>`:''}</h3>${no('bank')||(Q?`<div class="scroll"><table aria-label="יתרות בבנקים"><tbody>${k.list.length>1?k.list.slice(0,MAX.bank).map(a=>`<tr><td>${esc(a.name)}</td><td class="n">${a.date?ils(a.bal):'אין יתרה'}</td></tr>`).join(''):''}</tbody><tfoot><tr><td>יתרה בכל החשבונות</td><td${neg(Q.bal)}>${ils(Q.bal)}</td></tr>
       ${k.mv.n?`<tr><td>נכנס ב${esc(monthName(d.m))}</td><td class="n">${ils(k.mv.in)}</td></tr><tr><td>יצא ב${esc(monthName(d.m))}</td><td class="n">${ils(k.mv.out)}</td></tr>`:''}${k.planned?`<tr><td>אומדן יתרה ל-${show(k.end)}</td><td${neg(k.close)}>${ils(k.close)}</td></tr>`:''}</tfoot></table></div>${rest(k.list.length,MAX.bank,'חשבונות')}
-      <p class="note">${[k.age>OLD?`היתרה בת ${k.age} ימים.`:'',k.mv.n?(k.mv.part?'דפי הבנק לא מכסים את כל החודש, ולכן הסכומים שנכנסו ויצאו חלקיים.':''):`אין תנועות מ${monthName(d.m)} בדפי הבנק.`,k.planned&&!k.outs?'לא הוזנה הוצאה צפויה, ולכן האומדן גבוה מדי.':'',k.planned&&k.noSupp?'האומדן לא כולל תשלומים לספקים.':'',Q.none.length?'יש חשבונות בלי יתרה, והם לא נכללו.':'',d.body.names&&k.all?'כל החשבונות, ולא רק של '+d.body.title+'.':''].filter(Boolean).map(esc).join(' ')}</p>`:'<p class="note">אין יתרת בנק. <a class="noprint" href="#cash">להעלאת דף בנק</a></p>')}</section>`}
+      <p class="note">${[k.age>OLD?`היתרה בת ${k.age} ימים.`:'',k.mv.n?(k.mv.part?'דפי הבנק לא מכסים את כל החודש, ולכן הסכומים שנכנסו ויצאו חלקיים.':''):`אין תנועות מ${monthName(d.m)} בדפי הבנק.`,k.mv.n&&k.list.length>1?'העברה בין שני חשבונות של אותו מוסד נספרת גם במה שנכנס וגם במה שיצא, והיתרה נכונה.':'',k.planned&&!k.outs?'לא הוזנה הוצאה צפויה, ולכן האומדן גבוה מדי.':'',k.planned&&k.noSupp?'האומדן לא כולל תשלומים לספקים.':'',Q.none.length?'יש חשבונות בלי יתרה, והם לא נכללו.':'',d.body.names&&k.all?'כל החשבונות, ולא רק של '+d.body.title+'.':''].filter(Boolean).map(esc).join(' ')}</p>`:'<p class="note">אין יתרת בנק. <a class="noprint" href="#cash">להעלאת דף בנק</a></p>')}</section>`}
   if(on('ready')&&d.ready){const O={red:0,yellow:1,none:2,green:3},lv=r=>r.e?r.e.level:'none',R=d.ready.slice().sort((a,b)=>O[lv(a)]-O[lv(b)]);
     h+=`<section><h3>${PARTS.ready}</h3>${R.length?`<div class="scroll"><table><thead><tr><th>מוסד</th><th>מצב</th><th class="n">מוכנות</th><th class="n">פגו</th><th class="n">פגים בחודש הקרוב</th><th class="n">חסרים</th></tr></thead><tbody>${R.slice(0,MAX.ready).map(r=>{const e=r.e,x=e&&e.score!=null;return `<tr><td>${esc(r.name)}</td><td>${pill(LEVEL[lv(r)])}</td><td class="n">${x?e.score+'%':'—'}</td><td class="n">${x?e.expired.length:'—'}</td><td class="n">${x?e.soon.length:'—'}</td><td class="n">${x?e.missing.length+e.unset.length+e.nodate.length:'—'}</td></tr>`}).join('')}</tbody></table></div>${rest(R.length,MAX.ready,'מוסדות')}`:'<p class="note">עוד לא סומנו מסמכים. <a class="noprint" href="#docs">למסך המסמכים</a></p>'}</section>`}
   if(on('req')&&(d.req||d.bad.includes('req'))){const r=d.req,q=f=>{const l=r.rows.filter(f);return [l.length,l.reduce((s,x)=>s+x.amount,0)]};
@@ -120,22 +120,26 @@ function rows(d,P,txt,{ils}){
 
 /* ---------- screen ---------- */
 async function monthly(m,t,H){
-  const {esc,toast,topicHead}=H,L=window.LocalFiles,g=gen,now=MosditLicense.todayIL().slice(0,7);let id=null,timer=0,data=null;
+  const {esc,toast,topicHead}=H,L=window.LocalFiles,g=gen,now=MosditLicense.todayIL().slice(0,7);let id=null,data=null;
   mo=mo||shift(now,-1);   // the month that has ended
   m.innerHTML=topicHead(t)+'<div id="mb"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;D=clean(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'monthly'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'monthly');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const P=D,box=m.querySelector('#mb'),$=s=>box.querySelector(s),b=body(),key=()=>b.key+':'+mo,txt=()=>P.text[key()]||{};
-  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===P)L.setNote(id,'monthly',P).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  const store=()=>{if(id)L.later(id,'monthly',P,()=>D===P,toast)};
   const has={...PARTS};if(!MosditLicense.has('docs'))delete has.ready;if(!MosditRequests.has('expenses'))delete has.req;
-  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
+  const hasUse=()=>!!window.MosditUse&&MosditApp.canOpen('mitar');   // a page of an older release does not load that file
+  const seg=()=>`<div class="seg btabs noprint" role="group" aria-label="חלקי המסך">${VIEWS.filter(([k])=>k!=='use'||hasUse()).map(([k,n])=>`<button type="button" data-mv="${k}" aria-pressed="${k===tab}">${n}</button>`).join('')}</div>`;
   const views=()=>box.querySelectorAll('[data-mv]').forEach(x=>x.onclick=()=>{tab=x.dataset.mv;monthly(m,t,H).then(()=>{const y=m.querySelector(`[data-mv="${tab}"]`);if(y)y.focus()})});
+  if(tab==='use'&&!hasUse())tab='report';
+  if(tab==='use'){box.innerHTML=seg()+'<div id="mu"></div>';views();return MosditUse.mount($('#mu'),{H,b,mo,monthName,alive:()=>g===gen&&m.isConnected})}
   if(tab==='close'){box.innerHTML=seg()+'<div id="mc"></div>';views();
     return MosditClose.mount($('#mc'),{H,b,mo,month:x=>{mo=x},months:Array.from({length:13},(_,i)=>shift(now,-i)),monthName,P,store,kept:!!id,alive:()=>g===gen&&m.isConnected,gather})}
   box.innerHTML=seg()+`<div class="panel noprint"><div class="fl"><label class="f">חודש<select id="mm">${Array.from({length:13},(_,i)=>shift(now,-i)).map(x=>`<option value="${x}" ${x===mo?'selected':''}>${esc(monthName(x))}</option>`).join('')}</select></label><label class="f">אל<input id="mt" maxlength="80" value="${esc(P.to)}"></label></div>
     <div class="fl sec" role="group" aria-label="מה לכלול בדוח">${Object.entries(has).map(([k,n])=>`<label class="check"><input type="checkbox" data-mp="${k}" ${P.hide[k]?'':'checked'}><span>${n}</span></label>`).join('')}</div>
     <label class="f sec">נושאים נוספים להחלטה, אחד בכל שורה (לא חובה)<textarea id="ma" rows="2" maxlength="600"></textarea></label><label class="f sec">הערות (לא חובה)<textarea id="mn" rows="2" maxlength="600"></textarea></label>
-    <p class="note">הדוח על ${esc(b.title)}. אפשר לבחור מוסד או עמותה בראש המסך. ${id?'מה שמקלידים כאן נשמר רק בדפדפן הזה.':'הדפדפן לא מאפשר שמירה, ומה שמקלידים כאן יימחק בסגירת הדף.'} הדוח לא נשלח לאף אחד: מדפיסים או שומרים, ומעבירים בעצמכם.</p>
+    <p class="note">הדוח על ${esc(b.title)}. אפשר לבחור מוסד או עמותה בראש המסך. ${id?'מה שמקלידים כאן נשמר רק בדפדפן הזה.':L.off()} הדוח לא נשלח לאף אחד: מדפיסים או שומרים, ומעבירים בעצמכם.</p>
     <div class="row"><button class="btn" type="button" id="mpr" disabled>הדפסה או שמירה כ-PDF</button><button class="btn g" type="button" id="mcs" disabled>הורדה לאקסל</button></div></div>
    <article class="panel sec ttprint mrep" id="mr" aria-label="הדוח"><p class="note">טוען…</p></article>`;
   const draw=()=>{if(data)$('#mr').innerHTML=sheet(data,P,txt(),H)};
@@ -152,6 +156,6 @@ async function monthly(m,t,H){
   $('#mpr').onclick=()=>MosditExport.print('דוח חודשי לבעלות',1);
   $('#mcs').onclick=()=>MosditExport.file({what:'דוח חודשי לבעלות',name:`דוח-חודשי-${mo}.xlsx`,table:rows(data,P,txt(),H)});
   views();fill();load()}
-window.MosditMonthly={clean,reset(){gen++;D=null;mo='';tab='report'},openAt(k){tab=k},gather,decisions,budgets,share,percent};
+window.MosditMonthly={clean,body,near:NEAR,reset(){gen++;D=null;mo='';tab='report'},openAt(k){tab=k},gather,decisions,budgets,share,percent};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.monthly=monthly;
 })();

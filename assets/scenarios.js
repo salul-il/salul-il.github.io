@@ -58,16 +58,17 @@ function fromSacal(rows){const R=rows.filter(r=>/^\d\d\/\d{4}$/.test(r.m)&&r.cls
   const m=R.map(r=>r.m).sort((a,b)=>key(a)<key(b)?1:-1)[0],L=R.filter(r=>r.m===m),st=r2(L.reduce((s,r)=>s+r.st,0)),sum=r2(L.reduce((s,r)=>s+r.sum,0));return {m,st,sum}}
 
 /* ---------- screen ---------- */
-let D=null,gen=0;
+let D=null,unsure=false,gen=0;
 async function scenarios(m,t,H){
-  const {esc,toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0,budgets=[];const g=gen;
+  const {esc,toast,topicHead}=H,L=window.LocalFiles;let id=null,budgets=[];const g=gen;
   m.innerHTML=topicHead(t)+'<div id="sn"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(g!==gen)return;if(!D){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D)D=clean(d)}if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;D=D||{};id=null}
+  try{id=await Backend.uid();if(g!==gen)return;if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'scenarios'):null;if(g!==gen)return;if(!D||unsure&&d)D=clean(d);unsure=false}else if(L)await L.again(id,'scenarios');if(!L||!L.available())id=null;else budgets=await OrgBudget.data(id)}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||{};id=null}
   if(g!==gen||!m.isConnected)return;
-  const data=D,store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===data)L.setNote(id,'scenarios',data).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
+  const data=D,store=()=>{if(id)L.later(id,'scenarios',data,()=>D===data,toast)};
   const tag=MosditScope.tag(),key=tag.inst||tag.amuta||'-',now=MosditCohort.schoolYear(new Date()),who=MosditScope.label({inst:tag.inst,amuta:tag.amuta});
   board(m.querySelector('#sn'),{P:data[key]=data[key]||plan(MosditScope.schoolYear()||now),budgets,store,alive:()=>D===data,
-    head:`${who?`התכנון של ${esc(who)}. `:''}${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'}`},H)}
+    head:`${who?`התכנון של ${esc(who)}. `:''}${id?'נשמר רק בדפדפן הזה במכשיר הזה, ולא נשלח לשרת.':L.off()}`},H)}
 /* The plan itself, also for the plan that an institution shares (org-work.js). X: P the plan, budgets to fill from, store() after
    a change, alive(): the plan was not replaced while a file was read, head: HTML of the first line */
 function board(box,{P,budgets,store,alive,head},H){
@@ -118,6 +119,9 @@ function board(box,{P,budgets,store,alive,head},H){
     $('#sf').onchange=async e=>{const f=e.target.files[0],mo=Math.floor(n($('#sm').value));if(!f)return;
       if(!(mo>=1&&mo<=12)){e.target.value='';return toast('חודשים בשנה: מספר בין 1 ל-12')}
       try{const x=fromSacal(H.sacalRows(await H.readFile(f)));if(!box.isConnected||!alive())return;if(!x||!x.sum){e.target.value='';return toast('הקובץ לא נראה כמו קובץ SACAL. בחרו את הקובץ כפי שירד ממערכת המשרד')}
+        const now={students:String(x.st),per:String(r2(x.sum/x.st*mo))},f1=v=>String(v||'').trim()?nf.format(n(v)):'—';
+        if(['students','per'].some(k=>String(P.base[k]||'').trim()&&n(P.base[k])!==n(now[k]))&&!await MosditBookCheck.replace('להחליף את מה שרשום?',`רשום עכשיו: ${f1(P.base.students)} תלמידים, ${f1(P.base.per)} ₪ לתלמיד. לפי הקובץ: ${f1(now.students)} תלמידים, ${f1(now.per)} ₪ לתלמיד.`)){e.target.value='';return}
+        if(!box.isConnected||!alive())return;
         fill({students:String(x.st),per:String(r2(x.sum/x.st*mo))},`מקובץ SACAL, חודש ${x.m}: ${nf.format(x.st)} תלמידים, ${H.ils(x.sum)} לחודש, כפול ${mo} חודשים. תלמיד שמופיע בכמה מסלולים נספר בכל אחד מהם, ואז מתקנים את המספר ביד.`)}
       catch(er){e.target.value='';toast(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}};
     if($('#sb'))$('#sb').onchange=e=>{const b=budgets.find(x=>x.id===e.target.value);if(!b)return;const x=OrgBudget.summary(b),v=x.split||x.frame;if(!v)return toast('בתקציב הזה עוד אין סכומים');

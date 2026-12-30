@@ -20,12 +20,15 @@ test('every saved item is loaded once, oldest first, and the newest is there', a
 });
 
 test('an admin sees all the items of a user, and all the users', async () => {
-  await S.server.root.query(`insert into auth.users(id,email) select gen_random_uuid(), 'many'||i||'-'||gen_random_uuid()||'@example.com' from generate_series(1,1100) i`);
+  const many = (await S.server.root.query(`insert into auth.users(id,email) select gen_random_uuid(), 'many'||i||'-'||gen_random_uuid()||'@example.com' from generate_series(1,1100) i returning id`)).rows.map(x => x.id);
   const c = await S.context(), a = await S.signIn(c, { ...(await S.server.addUser({ role: 'admin' })), admin: true });
-  const count = async () => +(await S.server.root.query('select count(*) from public.profiles')).rows[0].count, first = await count();
-  const r = await a.evaluate(async id => { const u = await Backend.adminListUsers(), t = u.map(x => x.id); return [(await Backend.adminUserItems(id)).length, u.length, new Set(t).size, t.includes(id)]; }, user.id);
-  /* another file of tests may add a user to the same database meanwhile */
-  const n = r[1]; assert.deepEqual(r, [N, n, n, true]); assert.ok(first > 1100 && n >= first && n <= await count(), `${first}, ${n}`); await c.close();
+  /* other files of tests add and delete users in the same database meanwhile. One that comes between two pages moves the list by a row, so the
+     list is read again until the users were the same before it and after it. Only the users of this test are looked for */
+  const users = async () => JSON.stringify((await S.server.root.query('select id from auth.users order by id')).rows);
+  let r, was; do { was = await users();
+    r = await a.evaluate(async id => { const u = await Backend.adminListUsers(), t = u.map(x => x.id); return [(await Backend.adminUserItems(id)).length, t, t.includes(id)]; }, user.id);
+  } while (was !== await users());
+  const all = new Set(r[1]); assert.deepEqual([r[0], r[2], all.size, many.filter(x => !all.has(x)).length], [N, true, r[1].length, 0]); await c.close();
 });
 
 test('a change on another device is announced, and shown without a new sign-in', async () => {

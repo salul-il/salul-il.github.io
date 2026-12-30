@@ -63,8 +63,8 @@ function mount(box,o){
   const option=m=>`<option value="${m}" ${m===o.mo?'selected':''}>${esc(o.monthName(m))}${marks(m).all?', נסגר':''}</option>`;
   box.innerHTML=`<div class="panel"><div class="fl noprint"><label class="f">חודש<select id="mcm">${o.months.map(option).join('')}</select></label></div>
     <h2 class="sec">סגירת ${esc(o.monthName(o.mo))}: ${esc(o.b.title)}</h2><p id="mcs" role="status"></p><div id="mcl"><p class="note">טוען…</p></div>
-    <form class="noprint sec" id="mcf"><label class="f">שורה נוספת משלכם<input id="mcn" maxlength="80" autocomplete="off" placeholder="לדוגמה: דיווח לרשות המקומית"></label><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>
-    <p class="note">השורות שיש בהן מצב מתמלאות לבד ממה שכבר נמצא במסכים. סימון של שורה הוא שלכם, ולא משנה דבר במסך אחר. ${o.kept?'הסימונים נשמרים בדפדפן הזה בלבד.':'הדפדפן לא מאפשר שמירה, והסימונים יימחקו בסגירת הדף.'}</p>
+    <form class="noprint sec" id="mcf"><label class="f">שורה נוספת משלך<input id="mcn" maxlength="80" autocomplete="off" placeholder="לדוגמה: דיווח לרשות המקומית"></label><div class="row"><button class="btn g" type="submit">הוספה</button></div></form>
+    <p class="note">השורות שיש בהן מצב מתמלאות לבד ממה שכבר נמצא במסכים. סימון של שורה הוא שלך, ולא משנה דבר במסך אחר. ${o.kept?'הסימונים נשמרים בדפדפן הזה בלבד.':LocalFiles.off()}</p>
     <div class="row noprint"><button class="btn" type="button" id="mcp" disabled>הדפסה או שמירה כ-PDF</button></div></div>`;
   const line=l=>{const [s,t]=view(l,x),M=marks(o.mo),at=M[l.id];
     return `<li class="${at?'mdone':''}"><label class="check"><input type="checkbox" data-mk="${esc(l.id)}" ${at?'checked':''}><span>${esc(l.name)}</span></label>
@@ -83,7 +83,7 @@ function mount(box,o){
     if(mr){C.off[key]=off().filter(k=>k!==mr);if(!C.off[key].length)delete C.off[key]}
     if(mx){C.own=C.own.filter(l=>l.id!==mx);for(const M of Object.values(C.marks))for(const r of Object.values(M))delete r[mx]}
     save(mr?`[data-mk="${mr}"]`:'#mcs')};
-  $('#mcf').onsubmit=e=>{e.preventDefault();const v=$('#mcn').value.trim();if(!v||!x)return;if(C.own.length>=OWN)return toast(`אפשר להוסיף עד ${OWN} שורות`);
+  $('#mcf').onsubmit=e=>{e.preventDefault();const v=$('#mcn').value.trim();if(!v){toast('צריך שם לשורה');return $('#mcn').focus()}if(!x)return;if(C.own.length>=OWN)return toast(`אפשר להוסיף עד ${OWN} שורות`);
     const l={id:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:v};C.own.push(l);$('#mcn').value='';save(`[data-mk="${l.id}"]`)};
   $('#mcm').onchange=e=>{o.month(o.mo=e.target.value);mount(box,o);box.querySelector('#mcm').focus()};
   $('#mcp').onclick=()=>MosditExport.print('סגירת חודש',1);

@@ -151,7 +151,7 @@ function mount({el,H,shared}){
   const draw=()=>{files();show()};
 
   $('#gf').onchange=async e=>{const fs=[...e.target.files],id=++st.load;e.target.value='';if(!fs.length)return;say('קורא את הקובץ…');const bad=[],add=[];
-    for(const f of fs){try{const S=(await readBook(f)).filter(s=>s.rows.some(r=>r.filter(c=>flat(c)).length>1));if(!S.length){bad.push(`${f.name}: אין בקובץ טבלה`);continue}
+    for(const f of fs){try{const S=(await readBook(f,{ask:true})).filter(s=>s.rows.some(r=>r.filter(c=>flat(c)).length>1));if(!S.length){bad.push(`${f.name}: אין בקובץ טבלה`);continue}
         const G=S.map(s=>({s,g:guess(s.rows)})),b=G.filter(x=>x.g.at>=0).sort((a,b)=>b.s.rows.length-a.s.rows.length)[0]||G.sort((a,b)=>b.s.rows.length-a.s.rows.length)[0];
         const head=[f.name.replace(/\.\w+$/,''),b.s.name,...b.s.rows.slice(0,Math.max(0,b.g.at)).flat()].map(who).find(k=>KNOWN[k])||'';
         const o={name:f.name,rows:b.s.rows,sheet:b.s.name||'',more:S.length-1,at:b.g.at,map:b.g.map.slice(),why:b.g.why,ok:!b.g.why,who:head,pays:[],need:false};if(o.ok){read(o);if(o.n+o.moe>MAXPAY){bad.push(`${f.name}: יש בקובץ יותר מ-${MAXPAY} תשלומים. שמרו קובץ רק עם התשלומים של השנה.`);continue}if(!o.n&&!o.moe){o.ok=false;o.why='לא נמצאו תשלומים בעמודות שזוהו. סמנו מעל כל עמודה מה יש בה.'}}add.push(o)}

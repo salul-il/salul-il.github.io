@@ -4,7 +4,9 @@
      https://www.boi.org.il/en/economic-roles/supervision-and-regulation/payment-systems-oversight/access-to-payment-systems/identification-codes
    - field lengths: MASAV credit file specification (branch 3 digits, account 9 digits).
    - IBAN: ISO 13616 / ISO 7064 (mod 97). An Israeli IBAN is IL + 2 check digits + bank 3 + branch 3 + account 13.
-   What is NOT checked: the per-bank account check digit (MASAV "חוקיות חשבון" document) and that the branch exists.
+   - branch: the list of branches of the Bank of Israel, through MosditRegistry.branches(). Only a warning, never an error: the list does not
+     have every branch that closed, and may be missing others.
+   What is NOT checked: the per-bank account check digit (MASAV "חוקיות חשבון" document).
    Do not add per-bank rules from forums or other people's code: only from the official MASAV document. */
 (function(){
 "use strict";
@@ -35,5 +37,15 @@ function check(a){const errors=[],warns=[],ib=iban(a.iban);let {bank,branch,acco
   else{const n=ac.replace(/^0+/,'');if(n.length<4)warns.push('מספר חשבון קצר מהרגיל');if(b===10&&n.length>8)warns.push('בבנק לאומי מספר החשבון הוא עד 8 ספרות')}
   if(ib&&!ib.error&&!errors.length&&(+ib.bank!==b||+ib.branch!==+br||+ib.account!==+ac))warns.push('ה-IBAN לא תואם לבנק, לסניף או לחשבון');
   return {errors,warns,name,bank:name?String(b).padStart(2,'0'):'',branch:br?String(+br).padStart(3,'0'):'',account:ac?ac.replace(/^0+/,'').padStart(9,'0'):'',iban:!!ib&&!ib.error}}
-window.MosditBanks={CODES,MAIN,code,iban,check};
+/* The branch against the list. b: what check() returned, today: yyyy-mm-dd. Nothing is known (null) without the list or without a full number.
+   -> {name, city, warn}; warn is '' for an open branch, and other:true means the list has no branch of this bank */
+let list=null;
+const places=()=>MosditRegistry.branches().then(x=>!!(list=x),()=>!!list);
+function branch(b,today){if(!list||!b.bank||!+b.branch)return null;
+  if(!list.banks.has(+b.bank))return {name:'',city:'',warn:'',other:true};
+  const rows=list.at.get(+b.bank+'-'+ +b.branch),n=+b.branch;
+  if(!rows)return {name:'',city:'',warn:`סניף ${n} לא נמצא ברשימת הסניפים של בנק ישראל. כדאי לבדוק שאין טעות הקלדה`};
+  const gone=x=>x.closed&&x.closed<=today,x=rows.find(x=>!gone(x)&&!x.to)||rows.find(x=>!gone(x))||rows[0],to=x.to?` לסניף ${x.to}`:'';
+  return {name:x.name,city:x.city,warn:gone(x)?`סניף ${n} נסגר ב-${x.closed.split('-').reverse().join('/')}${to?' ומוזג'+to:''}, לפי בנק ישראל. כדאי לבקש מהמוטב פרטים מעודכנים`:to?`סניף ${n} רשום בבנק ישראל כסניף שמוזג${to}. כדאי לבקש מהמוטב פרטים מעודכנים`:''}}
+window.MosditBanks={CODES,MAIN,code,iban,check,branch,places};
 })();

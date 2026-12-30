@@ -4,6 +4,10 @@
    it. The database strips quoted text, numbers, addresses and Hebrew once more, and does not record who the user was. */
 (function(){
 "use strict";
+/* the ?v= of these files. An older page from the cache is loaded again, once (fresh.test.js) */
+const BUILD=104,asked=+(/\?v=(\d+)/.exec((document.currentScript||{}).src)||[])[1];
+window.MOSDIT_BUILD=BUILD;if(window.MosditErrors)return;   // later.js only asked which version the site has now
+if(asked<BUILD)try{const s=sessionStorage;if(+s.fresh!==BUILD){s.fresh=BUILD;location.reload()}}catch(e){}
 const MAX=5,seen=new Set();   // at most 5 different errors for each page load
 const ver=()=>((window.MOSDIT_VERSIONS||[])[0]||{v:''}).v;
 const screen=()=>location.hash.replace(/^#/,'').replace(/^t-.*/,'t').split(/[/?&=]/)[0]||'dashboard';
@@ -84,6 +88,6 @@ async function page(m,back){
 async function recent(){try{const t=Date.now()-864e5;return new Set((await window.Backend.errorList()).filter(r=>new Date(r.last_at)>t).map(r=>r.screen)).size}catch(e){return 0}}
 /* a line on the admin's dashboard */
 function notice(at){if(!at||!window.MosditAuth.isAdmin())return;
-  recent().then(n=>{if(n&&at.isConnected)at.insertAdjacentHTML('beforebegin',`<p class="note" data-faults>ביממה האחרונה נרשמו תקלות אצל משתמשים ${n===1?'במסך אחד':`ב-${n} מסכים`}. <a href="#errors">לרשימה</a></p>`)})}
+  recent().then(n=>{if(n&&at.isConnected)at.insertAdjacentHTML('beforebegin',`<p class="note" data-faults>ב-24 השעות האחרונות נרשמו תקלות אצל משתמשים ${n===1?'במסך אחד':`ב-${n} מסכים`}. <a href="#errors">לרשימה</a></p>`)})}
 window.MosditErrors=Object.freeze({page,failed,server,missing,recent,notice});
 })();

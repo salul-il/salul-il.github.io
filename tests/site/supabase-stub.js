@@ -7,12 +7,16 @@ const CODE = '123456', MAIL_CODE = '654321', PASSWORD = 'Test-only-12345';
 pg.types.setTypeParser(1082, v => v);                     // date stays text, as Supabase returns it
 pg.types.setTypeParser(20, v => Number(v));               // bigint is a number in Supabase's JSON
 
+/* the site gets a time to the microsecond, as from Supabase. A Date of JavaScript would cut it, and a time that is sent back would not be found */
+const EXACT = { getTypeParser: (id, f) => id === 1184 ? v => v.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00') : pg.types.getTypeParser(id, f) };
+
 const seconds = () => Math.floor(Date.now() / 1000);
 const part = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const name = s => {                                       // a column, or json->>key. Anything else is dropped
-  const j = /^([a-z_]+)->>([a-z_]+)$/.exec(s);
-  return j ? `"${j[1]}"->>'${j[2]}'` : '"' + s.replace(/[^a-z0-9_]/g, '') + '"';
+  const j = /^([a-z_]+)(->>?)([a-z_]+)$/.exec(s);
+  return j ? `"${j[1]}"${j[2]}'${j[3]}'` : '"' + s.replace(/[^a-z0-9_]/g, '') + '"';
 };
+const column = s => name(s) + (s.includes('->') ? ` as "${s.split(/->>?/)[1].replace(/[^a-z0-9_]/g, '')}"` : '');   // the answer has the name of the key, as from Supabase
 const problem = (status, code, msg) => [status, { code: status, error_code: code, msg }];
 
 const ROWS = 1000; // Supabase returns at most this many rows for one request, whatever the site asks for
@@ -20,11 +24,15 @@ const ROWS = 1000; // Supabase returns at most this many rows for one request, w
 async function start() {
   const host = process.env.PGHOST || 'localhost';
   if (!/^(localhost|127\.0\.0\.1|\/.*)$/.test(host)) throw new Error('Local databases only');
-  const connect = async () => {
-    const c = new pg.Client({ host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: 'mosdit_test' });
+  const connect = async types => {
+    const c = new pg.Client({ types, host, port: +process.env.PGPORT || 5432, user: process.env.PGUSER || 'postgres', database: process.env.MOSDIT_DB || 'mosdit_test' });
     await c.connect(); return c;
   };
-  const root = await connect(), site = await connect();   // root sets up the example users. site has only the caller's rights
+  const root = await connect(), site = await connect(EXACT);   // root sets up the example users. site has only the caller's rights
+  /* what this test file says the database does not have yet: a function, or 'table.column'. Never rename or drop it in the
+     database itself: other test files run at the same moment on the same database */
+  const absent = new Set((process.env.ABSENT || '').split(',').filter(Boolean));   // ABSENT=save_once: a database that did not get this function yet
+  if (!(await root.query("select to_regclass('public.save_keys') t")).rows[0].t) absent.add('save_once');   // a database that really did not: a test then cuts the save itself and not the question before it
   const users = new Map(), refresh = new Map(), started = new Map(), links = new Map();
 
   /* a user whose request to join was already handled. profile: values for public.profiles */
@@ -135,31 +143,43 @@ async function start() {
     return problem(404, 'not_found', action);
   }
 
+  /* the rows that were asked for, in SQL. from: how many values come before these */
+  function conditions(q, from) {
+    const where = [], values = [], put = v => { values.push(v); return '$' + (from + values.length); };
+    for (const [k, v] of q) {
+      if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
+      const x = /^(eq|lt|gt|is|in|like|not\.like)\.(.*)$/.exec(v);
+      if (!x || x[1] === 'is' && x[2] !== 'null') return { bad: [400, { message: 'filter not supported by the stand-in: ' + k + '=' + v }] };
+      if (x[1] === 'is') where.push(name(k) + ' is null');
+      else if (x[1] === 'in') where.push(name(k) + '=any(' + put(x[2].slice(1, -1).split(',')) + ')');
+      else where.push(name(k) + { eq: '=', lt: '<', gt: '>', like: ' like ', 'not.like': ' not like ' }[x[1]] + put(x[2]));
+    }
+    return { values, sql: where.length ? ' where ' + where.join(' and ') : '' };
+  }
+  const sorted = q => q.get('order') ? ' order by ' + q.get('order').split(',').map(x => name(x.split('.')[0]) + (/desc/.test(x) ? ' desc' : '')).join(',') : '';
+
   async function rest(path, method, q, body, claims) {
     const rpc = /^rpc\/(\w+)$/.exec(path), json = v => v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
     if (rpc) {
       const k = Object.keys(body || {});
       const f = (await root.query("select proretset, proargnames, proargtypes::regtype[]::text[] types from pg_proc where proname=$1 and pronamespace='public'::regnamespace", [rpc[1]])).rows[0];
-      if (!f) return [404, { code: 'PGRST202', message: 'Could not find the function' }];
+      if (!f || absent.has(rpc[1])) return [404, { code: 'PGRST202', message: 'Could not find the function' }];
       const isJson = x => /^json/.test(f.types[(f.proargnames || []).indexOf(x)] || '');
-      const r = await asCaller(claims, `select * from public.${name(rpc[1])}(${k.map((x, i) => name(x) + '=>$' + (i + 1)).join(',')})`, k.map(x => isJson(x) && body[x] !== null ? JSON.stringify(body[x]) : body[x]));
+      const w = conditions(q, k.length); if (w.bad) return w.bad;   // a function that returns rows takes the same choice of rows and columns as a table
+      const r = await asCaller(claims, `select ${f.proretset && q.get('select') ? q.get('select').split(',').map(column).join(',') : '*'} from public.${name(rpc[1])}(${k.map((x, i) => name(x) + '=>$' + (i + 1)).join(',')})${w.sql}${sorted(q)}`, [...k.map(x => isJson(x) && body[x] !== null ? JSON.stringify(body[x]) : body[x]), ...w.values]);
       if (f.proretset) { const at = +q.get('offset') || 0; return [200, r.rows.slice(at, at + Math.min(+q.get('limit') || ROWS, ROWS))]; }
       const v = r.rows[0] ? Object.values(r.rows[0])[0] : null; return v === '' || v === null ? [204, null] : [200, v];
     }
-    const where = [], values = [], page = ` limit ${Math.min(+q.get('limit') || ROWS, ROWS)} offset ${+q.get('offset') || 0}`;
-    for (const [k, v] of q) {
-      if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
-      const x = /^(eq|lt|gt|is)\.(.*)$/.exec(v);
-      if (!x || x[1] === 'is' && x[2] !== 'null') return [400, { message: 'filter not supported by the stand-in: ' + k + '=' + v }];
-      if (x[1] === 'is') where.push(name(k) + ' is null');
-      else { values.push(x[2]); where.push(name(k) + { eq: '=', lt: '<', gt: '>' }[x[1]] + '$' + values.length); }
-    }
-    const table = 'public.' + name(path), filter = where.length ? ' where ' + where.join(' and ') : '';
+    const w = conditions(q, 0), page = ` limit ${Math.min(+q.get('limit') || ROWS, ROWS)} offset ${+q.get('offset') || 0}`;
+    if (w.bad) return w.bad; const values = w.values;
+    const asked = [...q.keys(), ...(q.get('select') || '').split(','), ...Object.keys(body || {})], none = asked.find(x => absent.has(path + '.' + x));
+    if (none) return [400, method === 'GET' ? { code: '42703', message: `column ${path}.${none} does not exist` } : { code: 'PGRST204', message: `Could not find the '${none}' column` }];
+    const table = 'public.' + name(path), filter = w.sql;
     if (method === 'GET') {
-      const o = q.get('order'), order = o ? ` order by ${name(o.split('.')[0])}${/desc/.test(o) ? ' desc' : ''}` : '';
-      return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(name).join(',')} from ${table}${filter}${order}${page}`, values)).rows];
+      return [200, (await asCaller(claims, `select ${q.get('select').split(',').map(column).join(',')} from ${table}${filter}${sorted(q)}${page}`, values)).rows];
     }
-    if (method === 'DELETE') { await asCaller(claims, `delete from ${table}${filter}`, values); return [204, null]; }
+    if (method === 'PATCH') { const k = Object.keys(body); return [200, (await asCaller(claims, `update ${table} set ${k.map((x, i) => `${name(x)}=$${values.length + i + 1}`)}${filter} returning ${(q.get('select') || 'org_id').split(',').map(name)}`, [...values, ...k.map(x => json(body[x]))])).rows]; }
+    if (method === 'DELETE') { const back = q.get('select'), r = await asCaller(claims, `delete from ${table}${filter}${back ? ' returning ' + back.split(',').map(name) : ''}`, values); return back ? [200, r.rows] : [204, null]; }
     if (method === 'POST') {
       const k = Object.keys(body), on = q.get('on_conflict');
       const back = q.get('select');
@@ -179,6 +199,6 @@ async function start() {
       return [e.code === '42501' ? 403 : 400, { code: e.code, message: e.message }];
     }
   }
-  return { root, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
+  return { root, absent, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
 }
 module.exports = { start, CODE, MAIL_CODE, PASSWORD };

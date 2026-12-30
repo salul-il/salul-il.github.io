@@ -34,6 +34,13 @@ export const FIELDS={
   fees:{list:{name:50,title:80,year:20,month:7},hidden:{},mask:{},index:'name',more:'fees'}};
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,WHY=['view','edit','pay','export'];
 const day0=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});   // today, in Israel
+/* M-157: a year that did not start yet is opened only by an institution whose license covers its first day. The first day of the
+   year that a row belongs to, or '' when it has none. A year is typed as text, and text that is not a year is not guessed */
+const school=y=>`${y-1}-09-01`,GEM=Object.fromEntries([...'אבגדהוזחטיכלמנסעפצקרשת'].map((c,i)=>[c,i<9?i+1:i<18?(i-8)*10:(i-17)*100]).concat([['ך',20],['ם',40],['ן',50],['ף',80],['ץ',90]]));
+const yearStart=v=>{const t=String(v||'').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim(),n=t.match(/20\d\d/g)||[],h=/^(?:ה ?)?ת([א-ת ]{1,6})$/.exec(t.replace(/ (?=\S$)/,''));
+  if(n.length)return n.length>1||/^20\d\d \d\d$/.test(t)?`${n[0]}-09-01`:`${n[0]}-01-01`;
+  if(!h)return '';const sum=400+[...h[1].replace(/ /g,'')].reduce((a,c)=>a+GEM[c],0);return sum>=700&&sum<900?school(sum+1240):''};
+const STARTS={schedule:d=>d.name?school(+d.name.slice(0,4)+(d.name.slice(5,7)>='09'?1:0)):'',pupils:d=>/^20\d\d$/.test(d.year)?school(+d.year):'',budgets:d=>yearStart(d.name),fees:d=>yearStart(d.year)};
 const digits=v=>String(v??'').replace(/[\s\-–\/\p{Cf}]/gu,'');
 export class Refuse extends Error{constructor(message,status=400){super(message);this.status=status}}
 /* a value longer than its field is refused, never cut: a cut account number is a wrong account number */
@@ -74,6 +81,7 @@ const MORE={guard:o=>{const r={};if(o.chg!=null){const c=obj(o.chg);r.chg={at:da
   /* pay: what salaries cost for a part in some months, as totals. paid: expenses that were paid, by the id of the request (assets/budgetpaid.js) */
   plan:o=>small({...(o.pay?{pay:many(o.pay,2000,p=>({...pick(p,{part:60}),from:has(MONTH,p.from)||bad(),to:has(MONTH,p.to)||bad(),cost:num(p.cost),gross:num(p.gross),n:whole(p.n,1e5)}))}:{}),
     ...(o.paid?{paid:many(o.paid,5000,x=>({id:id(x.id),...pick(x,{t:100,part:60}),sum:num(x.sum),on:day(x.on),...(x.item?{item:id(x.item)}:{}),...(typeof x.own==='boolean'?{own:x.own}:{}),...(x.off===true?{off:true}:{})}))}:{}),
+    ...(o.buy?{buy:many(o.buy,300,x=>pick(x,{name:100,rent:20,price:20,keep:20,life:20}))}:{}),   // renting or buying an item, as typed
     parts:many(o.parts,60,p=>pick(p,{name:60,amount:20})),acts:many(o.acts,300,a=>({...pick(a,{id:20,cat:60,name:100,part:60}),items:many(a.items,200,i=>pick(i,{id:40,name:100,supplier:100,plan:20,actual:20}))}))})};
 
 const KEY=/^[a-z0-9]{1,12}$/,CARD=/^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/,LARGEST=290000;
@@ -82,12 +90,16 @@ const key=(v,none)=>KEY.test(v??'')||none&&(v??'')===''?v||'':bad();
 /* the week of a kindergarten in a version: its hours, and the kindergartens by name */
 const gan=o=>{const w=obj(obj(o).w),r={};for(const k of ['t1','t2','tf','a1','a2','a3','af'])r[k]=/^\d\d:\d\d$/.test(w[k])?w[k]:bad();r.edu=String(w.edu??'');if(r.edu.length>5)bad();
   return {w:r,gans:many(o.gans,60,x=>({id:key(x.id),...pick(x,{name:80}),off:whole(x.off,5)}))}};
+/* the days of somebody who works by the clock (clockOf in assets/timetable.js): from, until, and the break in minutes */
+const TIME=/^(([01]\d|2[0-3]):[0-5]\d)?$/,clock=l=>{if(!Array.isArray(l)||l.length!==6)bad();return l.map(x=>({a:has(TIME,obj(x).a),b:has(TIME,x.b),r:has(/^\d{0,3}$/,x.r)}))};
+/* the weekly hours that were allotted to the institution, as typed (allotted in assets/timetable.js), and the kinds counted against them */
+const std=o=>({h:/^\d{1,6}(\.\d{1,2})?$/.test(obj(o).h)?String(o.h):bad(),t:Array.isArray(o.t)&&o.t.length<=4&&o.t.every(k=>/^(front|ind|stay|role)$/.test(k))?o.t.map(String):bad()});
 /* a whole version of the timetable, field by field */
 MORE.hours=o=>{if(!Array.isArray(o.hours)||o.hours.length!==6||!o.hours.every(h=>Number.isInteger(h)&&h>=0&&h<=14))bad();
   const slots=Object.entries(obj(o.slots));if(slots.length>12000)bad();
-  return small({vid:key(o.vid),hours:o.hours,...(o.gan?{gan:gan(o.gan)}:{}),classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
-    staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),
-      roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8}))})),
+  return small({vid:key(o.vid),hours:o.hours,...(o.gan?{gan:gan(o.gan)}:{}),...(o.std?{std:std(o.std)}:{}),classes:many(o.classes,200,c=>({id:key(c.id),...pick(c,{name:80})})),
+    staff:many(o.staff,400,p=>({id:key(p.id),card:CARD.test(p.card??'')?p.card||'':bad(),...pick(p,{name:80,table:3,base:8,others:8}),...(p.clock?{clock:clock(p.clock)}:{}),
+      roles:many(p.roles,30,r=>pick(r,{id:12,name:80,pct:8,hours:8,units:2})),bagrut:many(p.bagrut,30,b=>pick(b,{subj:80,total:8,taught:8,pupils:8,share:8,hours:8,pct:8}))})),
     slots:Object.fromEntries(slots.map(([k,s])=>{if(!/^[a-z0-9]{1,12}\|[0-5]\|\d{1,2}$/.test(k)||!/^(front|ind|stay|role)$/.test(obj(s).t))bad();return [k,{t:s.t,c:key(s.c,true),...pick(s,{b:80})}]})),
     acts:many(o.acts,300,a=>({...pick(a,{name:80,hours:8}),date:day(a.date),who:key(a.who,true)}))})};
 /* the documents that are kept whole, in parts. Every value has its kind: a number stays a number, and anything unknown is refused or dropped */
@@ -115,11 +127,27 @@ MORE.fees=o=>o.pays!=null?small({pays:many(o.pays,5000,p=>({id:id(p.id),kid:id(p
     charges:many(o.charges,300,c=>({id:id(c.id),...pick(c,{name:80,type:30,cls:200,item:40}),ag:whole(c.ag),due:when(c.due),n:whole(c.n,12)})),
     over:dict(o.over,50000,/^[\w-]{1,40}\|[\w-]{1,40}$/,v=>whole(v))});
 /* what one person may see of a version: their own hours and activities. No name, no hours and no details of anybody else */
-const ownHours=(data,v,person)=>{if(!v.staff.some(p=>p.id===person))return null;const cl=new Map(v.classes.map(c=>[c.id,c.name||'']));
-  return {from:data.name,to:data.to||'',hours:v.hours,
+const ownHours=(data,v,person)=>{const me=v.staff.find(p=>p.id===person);if(!me)return null;const cl=new Map(v.classes.map(c=>[c.id,c.name||'']));
+  return {from:data.name,to:data.to||'',hours:v.hours,...(me.clock?{clock:me.clock}:{}),
     slots:Object.entries(v.slots).map(([k,s])=>[k.split('|'),s]).filter(([[who,d,h],s])=>who===person&&+h<=v.hours[d]&&+h>0&&(s.t!=='front'||cl.has(s.c)))
       .map(([[,d,h],s])=>({d:+d,h:+h,t:s.t,...(s.t==='front'?{cls:cl.get(s.c)}:{}),b:s.b||''})).sort((a,b)=>a.d-b.d||a.h-b.h),
     acts:v.acts.filter(a=>!a.who||a.who===person).map(a=>({name:a.name||'',date:a.date,hours:a.hours||''}))}};
+
+/* The pupils of one person: names and classes only, of the classes this person teaches in the published version that is in force today,
+   and only pupils of this school year who are there today. klass is the rule of assets/students.js; a class that is not „grade and
+   parallel” is matched by its name. Not sure = not matched, so that a teacher is never shown another class */
+const GRADE=['','א','ב','ג','ד','ה','ו','ז','ח','ט','י','יא','יב','יג','יד'];
+const klass=v=>{const s=String(v??'').replace(/[״׳"'`”“’]/g,'').replace(/^(כיתה|שכבה)\s*/,'').replace(/\s+/g,' ').trim();let m,g=0,p='';
+  if(m=s.match(/^(יא|יב|יג|יד|[א-י])[ \-\/.]*(\d{1,2})?$/)){g=GRADE.indexOf(m[1]);p=m[2]||''}
+  else if(m=s.match(/^(\d{1,2})[ \-\/.]+(\d{1,2})$/)){g=+m[1];p=m[2]}
+  else if(/^\d{3,4}$/.test(s)){g=Math.floor(s/100);p=String(s%100)}
+  else if(/^\d{1,2}$/.test(s))g=+s;
+  return g>=1&&g<=14?g+'|'+(+p||''):nameKey(s)&&'='+nameKey(s)};
+const inForce=(L,today)=>L.filter(x=>x.name<=today&&(!x.to||today<=x.to)).reduce((a,x)=>!a||x.name>=a.name?x:a,null);
+const ownPupils=(v,pupils,today)=>{if(!v)return {from:'',classes:[]};
+  const names=[...new Set(v.slots.filter(s=>s.t==='front').map(s=>s.cls).filter(Boolean))],year=String(+today.slice(0,4)+(+today.slice(5,7)>=9?1:0)),by=new Map();
+  for(const d of pupils)if(d.year===year&&(!d.from||d.from<=today)&&(!d.to||today<=d.to)){const k=+d.g?d.g+'|'+(+d.p||''):klass(d.raw);if(k)by.set(k,[...by.get(k)||[],d.name])}
+  return {from:v.from,classes:names.map(name=>({name,pupils:(by.get(klass(name))||[]).slice().sort((a,b)=>a.localeCompare(b,'he'))})).sort((a,b)=>a.name.localeCompare(b.name,'he',{numeric:true}))}};
 
 /* env: {url, apikey, master, gate, origins[]}. rpc is replaced in the tests. */
 export function service(env,send=fetch){
@@ -130,12 +158,12 @@ export function service(env,send=fetch){
     if(!r.ok)throw new Refuse(known(j&&j.message),r.status===401||r.status===403||j&&j.code==='42501'?403:400);
     return j};
   /* only sentences we wrote ourselves go back; anything else could quote a value */
-  const KNOWN=['vault closed','not allowed','daily limit reached','changed meanwhile','key changed','row limit reached','bad request','export blocked','wrong master key','already there','bin full'];
+  const KNOWN=['vault closed','not allowed','daily limit reached','changed meanwhile','key changed','row limit reached','bad request','export blocked','wrong master key','already there','bin full','license ends first'];
   const known=m=>KNOWN.includes(m)?m:'database refused';
 
   async function run(token,q){
-    const org=String(q.org||''),mod=String(q.module||''),spec=Object.hasOwn(FIELDS,mod)?FIELDS[mod]:null,g=env.gate,own=q.action==='mine';
-    if(!UUID.test(org)||!spec&&!own)throw new Refuse('bad request');
+    const org=String(q.org||''),mod=String(q.module||''),spec=Object.hasOwn(FIELDS,mod)?FIELDS[mod]:null,g=env.gate,own=q.action==='mine',kids=q.action==='mine_pupils';
+    if(!UUID.test(org)||!spec&&!own&&!kids)throw new Refuse('bad request');
     ring=ring||keyring(env.master);const R=await ring;
     /* a teacher's own hours, from the versions that were published. The rest of the timetable is opened here and never returned */
     if(own){const r=await rpc(token,'vault_mine',{gate_secret:g,target:org});if(!r.person)return {linked:false,rows:[]};if(!r.rows.length)return {linked:true,rows:[]};
@@ -143,6 +171,14 @@ export function service(env,send=fetch){
       for(const x of r.rows)try{const at={org,mod:'schedule',id:x.id},data=await T.open(x.body,at,'body');if(data.pub!=='1')continue;
         const v=ownHours(data,await T.open(x.secret,at,'secret'),r.person);if(v)out.push(v)}catch(e){}   // one damaged version does not hide the others
       return {linked:true,rows:out.sort((a,b)=>a.from<b.from?-1:1)}}
+    /* and the pupils of a teacher whom a manager allowed it. The other names are opened here and never returned */
+    if(kids){const r=await rpc(token,'vault_mine_pupils',{gate_secret:g,target:org});if(!r.rows.length||!r.pupils.length)return {from:'',classes:[]};
+      const T=await toolsOf(await R.unwrapKey(r.wrapped,org)),pub=[];
+      for(const x of r.rows)try{const data=await T.open(x.body,{org,mod:'schedule',id:x.id},'body');if(data.pub==='1')pub.push({...data,x})}catch(e){}
+      /* first the version of today, and only then the person: who is not in it sees nobody, also when an older version was left open */
+      const now=inForce(pub,day0()),v=now&&ownHours(now,await T.open(now.x.secret,{org,mod:'schedule',id:now.x.id},'secret'),r.person);
+      const L=(await Promise.all(r.pupils.map(x=>T.open(x.body,{org,mod:'pupils',id:x.id},'body').catch(()=>null)))),good=L.filter(Boolean);
+      return {...ownPupils(v,good,day0()),...(good.length<L.length?{broken:L.length-good.length}:{})}}
     const base={gate_secret:g,target:org,mod};
     const tools=async w=>{const raw=await R.unwrapKey(w,org);
       if(!R.isCurrent(w))await rpc(token,'vault_rewrap',{...base,was:w,fresh:await R.wrapKey(raw,org),mark:R.mark()});return toolsOf(raw)};
@@ -171,7 +207,10 @@ export function service(env,send=fetch){
         const old=x.id!=null;if(old&&(!UUID.test(x.id)||!Number.isInteger(x.rev))||!old&&!x.hidden)throw new Refuse('bad request');
         const data=pick(x.data,spec.list),hidden=x.hidden?{...pick(x.hidden,spec.hidden),...(spec.more?MORE[spec.more](x.hidden):{})}:null;if(!data.name)throw new Refuse('name missing');
         for(const k of spec.days||[])day(data[k]);
-        return {id:old?x.id:crypto.randomUUID(),rev:old?x.rev:null,data,hidden}});
+        /* key: made by the browser, and the same when it tries again. A card that was already saved under it is refused as changed meanwhile */
+        return {id:old?x.id:typeof x.key==='string'&&UUID.test(x.key)?x.key:crypto.randomUUID(),rev:old?x.rev:null,data,hidden}});
+      const late=STARTS[mod]?rows.map(x=>STARTS[mod](x.data)).filter(d=>d>day0()).sort().pop():'';
+      if(late&&!await rpc(token,'org_covers',{target:org,day:late}))throw new Refuse('license ends first',403);
       const same=x=>{const v=[].concat(spec.index).map(k=>digits(x.hidden[k]??x.data[k]));return v.every(Boolean)?v.join('|').replace(/^0+/,''):''};
       const w=await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()}),T=await tools(w);
       const now=R.isCurrent(w)?w:await rpc(token,'vault_key',{...base,fresh:await R.wrapKey(newKey(),org),mark:R.mark()});   // tools() has just re-encrypted it

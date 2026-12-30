@@ -25,7 +25,7 @@ const fill = p => p.evaluate(async () => {
   const all = { ...window.MosditDemoData(new Date()).notes, people: await window.MosditPayments.seal({ v: 1, emp: {}, staff: [] }, 'another-password', 'mosdit-people'),
     'people-more': await window.MosditPayments.seal({ v: 1, emps: {}, no: [], of: {} }, 'another-password', 'mosdit-people'),
     'strength-audit': { cur: 'case01', list: [{ id: 'case01', type: Object.keys(window.MOSDIT_AUDIT.TYPES)[0], kind: Object.keys(window.MOSDIT_AUDIT.KINDS)[0], docs: { tb: { files: [{ key: 'k1', name: 'מאזן לדוגמה.txt', lf: audit, issues: [], years: [] }] } } }] },
-    'strength-accounts': { org: { 'א|1|ב': 'x' }, any: {}, tag: {}, cats: [] }, 'vacation-plan': { rate: '100', types: [{ name: 'חופשה לדוגמה' }], vacs: [{ hours: [{}] }] }, menu: { hide: ['loan'], order: {} }, payers: { s1: [['משלם לדוגמה', ['k1']]] } };
+    procedure: { by: { 'i:900001|info:x|2027': { map: '2026-12-20', table: '-' } } }, 'strength-accounts': { org: { 'א|1|ב': 'x' }, any: {}, tag: {}, cats: [] }, 'vacation-plan': { rate: '100', types: [{ name: 'חופשה לדוגמה' }], vacs: [{ hours: [{}] }] }, menu: { hide: ['loan'], order: {} }, payers: { s1: [['משלם לדוגמה', ['k1']]] } };
   for (const [k, v] of Object.entries(all)) await L.setNote(u, k, v);
 });
 /* everything in the browser of the signed-in user, or of the id: name and content, without the notes that are not backed up */
@@ -44,7 +44,7 @@ const openFile = async (p, body, pass = PASS) => {
 const restored = async p => { await p.waitForFunction(() => location.hash === '#dashboard' && document.querySelector('#main h1')); await S.settle(p); };
 const temp = name => path.join(require('os').tmpdir(), `mosdit-${process.pid}-${name}`);
 /* the screens that read the notes: each one opens on them without an error */
-const SCREENS = ['timetable', 'absence', 'people', 'cash', 'parents', 'orgbudget', 'scenarios', 'monthly', 'funds', 'vacation', 'audit', 'menu', 'budget', 'docs'];
+const SCREENS = ['timetable', 'absence', 'people', 'cash', 'banktrial', 'parents', 'orgbudget', 'scenarios', 'monthly', 'funds', 'vacation', 'audit', 'menu', 'budget', 'docs'];
 let sealed = '', full = null;                             // a backup of everything, and what was in the browser then
 
 /* ---------- the code ---------- */
@@ -66,12 +66,12 @@ test('every note that the site keeps in the browser is in the list of the backup
     const code = fs.readFileSync(path.join(SITE, 'assets', f), 'utf8');
     /* a helper that gets the name from its caller cannot be checked, so the name is written where the note is read */
     if (!['localfiles.js', 'demo.js'].includes(f)) for (const n of notesIn(code)) n[0] === '?' ? odd.push(`${f}: ${n.slice(1)}`) : found.add(n);
-    /* and nothing is kept outside LocalFiles, where the backup and the deletion would miss it. Those that do: the time of the last action, the code of the device, and what was typed and not saved, which belongs to one tab (drafts.js) */
-    if (!['localfiles.js', 'auth.js', 'signins.js', 'drafts.js'].includes(f) && /\b(localStorage|sessionStorage|indexedDB)\s*[.[]|\bcaches\s*\./.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ''))) odd.push(f + ': keeps data without LocalFiles');
+    /* and nothing is kept outside LocalFiles, where the backup and the deletion would miss it. Those that do: the time of the last action, the code of the device, what was typed and not saved, which belongs to one tab (drafts.js), and the random ids of saves that were not answered (backend.js) */
+    if (!['localfiles.js', 'auth.js', 'signins.js', 'drafts.js', 'backend.js'].includes(f) && /\b(localStorage|sessionStorage|indexedDB)\s*[.[]|\bcaches\s*\./.test(code.replace(/\/\*[\s\S]*?\*\/|\/\/ .*$/gm, ''))) odd.push(f + ': keeps data without LocalFiles');
   }
   assert.deepEqual(odd, []);
   assert.deepEqual([...found].filter(n => !NAMES.includes(n) && !SKIP.includes(n)), [], 'a new note: add a line to NOTES in assets/backup.js (or to SKIP, when it is not data)');
-  assert.deepEqual([...NAMES, ...SKIP].filter(n => !found.has(n) && !['timetable-more', 'absence-more'].includes(n)), [], 'listed, but no screen keeps it any more');
+  assert.deepEqual([...NAMES, ...SKIP].filter(n => !found.has(n) && !['timetable-more', 'absence-more', 'monthly-more'].includes(n)), [], 'listed, but no screen keeps it any more');
 });
 
 /* ---------- a round trip ---------- */
@@ -165,7 +165,7 @@ test('what 1.43 added to the timetable, the absences and the staff comes back af
   const d = await p.evaluate(async () => window.MosditPayments.unseal(await window.LocalFiles.getNote(await window.Backend.uid(), 'people'), 'password-of-staff', 'mosdit-people'));
   assert.equal(d.emps['i:900001'].name, 'מעסיק לדוגמה'); assert.deepEqual([d.staff[0].name, d.staff[0].inst, d.staff[0].amuta], ['עובד לדוגמה', '900001', '589999993']);
   /* deleted here: the second notes go with them */
-  await p.evaluate(async () => { const u = await window.Backend.uid(); for (const n of ['timetable', 'absence', 'people']) await window.LocalFiles.delNote(u, n); });
+  await p.evaluate(async () => { const u = await window.Backend.uid(); for (const n of ['timetable', 'absence', 'monthly', 'people']) await window.LocalFiles.delNote(u, n); });
   assert.deepEqual(await p.evaluate(async () => (await window.LocalFiles.all(await window.Backend.uid())).filter(r => /-more$/.test(r.name)).length), 0); await c.close(); S.clean();
 });
 

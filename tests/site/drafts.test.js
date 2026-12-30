@@ -73,9 +73,9 @@ test('a new request waits with its items, and is gone after it was sent', async 
 test('a form that is not kept: a link, the back button and a choice of institution ask first', async () => {
   await go(p, 'dashboard'); await go(p, 'cash'); await p.click('[data-ct=bank]'); await p.fill('#can', 'חשבון בדוי'); assert.equal(await stored(p), null);
   await p.goBack(); await p.waitForSelector('dialog.sure'); assert.equal(await hash(p), '#cash'); await p.locator('dialog.sure .btn').first().click(); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
-  await p.selectOption('#ctxBody', 'i:222222'); await p.waitForSelector('dialog.sure'); await p.keyboard.press('Escape'); await p.waitForSelector('dialog.sure', { state: 'detached' });
-  assert.equal(await p.inputValue('#ctxBody'), ''); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
-  await p.selectOption('#ctxBody', 'i:222222'); await p.locator('dialog.sure .danger').click(); await S.settle(p); assert.equal(await p.inputValue('#ctxBody'), 'i:222222');
+  await S.body(p, 'i:222222'); await p.waitForSelector('dialog.sure'); await p.keyboard.press('Escape'); await p.waitForSelector('dialog.sure', { state: 'detached' });
+  assert.equal(await p.getAttribute('#ctxBody', 'value'), ''); assert.equal(await p.inputValue('#can'), 'חשבון בדוי');
+  await S.body(p, 'i:222222'); await p.locator('dialog.sure .danger').click(); await S.settle(p); assert.equal(await p.getAttribute('#ctxBody', 'value'), 'i:222222');
   /* what was sent does not ask */
   await p.click('[data-ct=bank]'); await p.fill('#can', 'חשבון בדוי'); await p.click('#ca [type=submit]'); await S.settle(p); await go(p, 'vat'); assert.equal(await p.locator('dialog').count(), 0);
   assert.equal(await refresh(p), false);
@@ -111,8 +111,8 @@ test('staying, and at once another link: asked again, and never moved or stuck i
 });
 
 test('a calculator says for which institution it was typed', async () => {
-  await go(p, 'salary'); await p.fill('#gr', '10000'); await p.selectOption('#ctxBody', 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
-  await p.waitForTimeout(30); await go(p, 'vat'); await p.selectOption('#ctxBody', 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));
+  await go(p, 'salary'); await p.fill('#gr', '10000'); await S.body(p, 'i:111111'); assert.equal(await p.inputValue('#gr'), '10000');
+  await p.waitForTimeout(30); await go(p, 'vat'); await S.body(p, 'i:222222'); await go(p, 'salary'); assert.ok((await note(p).innerText()).includes('מוסד'));
 });
 
 test('the strength form is not touched', async () => {
@@ -131,4 +131,14 @@ test('signing out removes everything, and another user in the same tab gets noth
   assert.equal(await q.inputValue('#gr'), ''); assert.equal(await stored(q), null);
 });
 
+test('another account signed in from another tab, without a sign-out: nothing of the first one stays on the screen', async () => {
+  const mods = await H.modules(S.server), one = await S.server.addUser({ modules: mods }), two = await S.server.addUser({ modules: mods });
+  await S.server.root.query("insert into public.items(user_id,key,kind,data,ts) values ($1,'c1','calc','{\"topic\":\"vat\",\"label\":\"חישוב של הראשון\",\"value\":\"5\"}',1)", [one.id]);
+  const c = await S.context({ realClock: true }), p = await S.signIn(c, one), other = await S.signIn(await S.context({ realClock: true }), two);
+  await S.show(p, 'dashboard'); assert.ok(await p.getByText('חישוב של הראשון').count());
+  const pass = await other.evaluate(() => Object.entries(localStorage).filter(x => /^sb-/.test(x[0])));
+  const tab = await c.newPage(); await tab.goto(S.HOME); await S.loaded(tab); await tab.evaluate(l => l.forEach(([k, v]) => localStorage.setItem(k, v)), pass);
+  await p.waitForFunction(m => document.querySelector('#whoName').textContent === m && !document.querySelector('#app').hidden && document.querySelector('#main h1'), two.email);
+  assert.equal(await p.getByText('חישוב של הראשון').count(), 0);
+});
 test('no errors, and no request to another site', () => S.clean());

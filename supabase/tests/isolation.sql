@@ -3,6 +3,7 @@
 \set ON_ERROR_STOP on
 \set QUIET on
 create schema t;
+grant usage on schema t to mosdit_editor; alter default privileges in schema t grant select on tables to mosdit_editor;   -- a test may replace a function with one that reads its own table
 create table t.log (id serial, label text);
 create function t.ok(good boolean, label text) returns void language plpgsql security definer as $$
 begin

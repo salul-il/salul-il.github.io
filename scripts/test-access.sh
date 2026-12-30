@@ -13,7 +13,7 @@ for a in "$@"; do case "$a" in --write) write=1;; --built) built=1;; *) echo "Un
 [ -n "$built" ] || scripts/test-db.sh --keep
 T="$(mktemp)"; trap 'rm -f "$T"' EXIT
 WANT=supabase/tests/access-expected.txt
-psql -qX -d mosdit_test -f supabase/tests/access.sql > "$T" || { echo "FAILED: supabase/tests/access.sql"; exit 1; }
+psql -qX -d "${MOSDIT_DB:-mosdit_test}" -f supabase/tests/access.sql > "$T" || { echo "FAILED: supabase/tests/access.sql"; exit 1; }
 if [ -n "$write" ]; then git --no-pager diff --no-index -U2 "$WANT" "$T" || true; cat "$T" > "$WANT"; echo "Wrote $WANT"; exit 0; fi
 diff -U3 --label "expected" --label "now" "$WANT" "$T" || { echo "FAILED: who may do what has changed. If this is on purpose: scripts/test-access.sh --write"; exit 1; }
 echo "access: $(grep -cE '^(table|function) ' "$WANT") tables and functions, $(grep -cE '^#   [a-z]+[0-9]? ' "$WANT") kinds of users, as expected"

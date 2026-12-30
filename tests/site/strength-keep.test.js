@@ -49,7 +49,7 @@ test('the board: an Excel file with numbers, and on a phone the state is seen wi
   await S.show(p, 'audit'); await p.click('[data-au=board]');
   const [d] = await Promise.all([p.waitForEvent('download'), p.click('#audl')]); assert.match(d.suggestedFilename(), /\.xlsx$/);
   const b = [...require('fs').readFileSync(await d.path())], rows = (await p.evaluate(async b => (await MosditReaders.xlsx(new Uint8Array(b).buffer))[0].rows, b)).map(r => r.map(c => String(c ?? '').replace(/[\u200c\u200d]/g, '')));
-  assert.deepEqual(rows[0].slice(0, 5), ['מס׳', 'מסמך', 'נספח', 'מכין', 'מצב']); assert.equal(rows[1][0], '1'); assert.ok(rows.length > 15);
+  assert.deepEqual(rows[0].slice(0, 5), ['מס׳', 'מסמך', 'נספח', 'מכין', 'מצב']); assert.deepEqual([1, 3, 5].map(i => rows[i][0]), ['3', '1', '2']); assert.ok(rows.length > 15);
   await p.setViewportSize({ width: 320, height: 700 }); await p.waitForTimeout(100);
   const r = await p.evaluate(() => { const w = innerWidth, e = document.querySelector('.autb').closest('.scroll'); return [document.documentElement.scrollWidth <= w, e.scrollWidth <= e.clientWidth + 1, [...document.querySelectorAll('.autb .pill')].every(x => { const q = x.getBoundingClientRect(); return q.left >= 0 && q.right <= w; })]; });
   assert.deepEqual(r, [true, true, true]); await p.setViewportSize({ width: 1280, height: 800 });

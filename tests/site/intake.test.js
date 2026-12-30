@@ -142,12 +142,13 @@ test('payees: known ones are not doubled, and another bank account waits for ver
   assert.match(await load(other), /ייכנסו: 0 כרטיסים חדשים ו-0 תשלומים/); await p.click('#in'); assert.equal(await p.locator('#pbody [data-se]').count(), 3); assert.ok(await list() >= 3);
   /* now the payee has two accounts. A row that names none must not be paid to the first card, which holds the old account */
   const none = await load([['שם', 'ח.פ', 'סכום', 'אסמכתה'], ['ספק א', '123456782', '80', '7'], ['ספק ב', '', '60', '8']]);
-  assert.match(none, /ייכנסו: 0 כרטיסים חדשים ו-1 תשלומים/); assert.match(none, /ספק א: יש ברשימה כמה כרטיסים מתאימים עם חשבונות שונים/); await p.click('#in');
+  /* the second payee has a payment this month without a reference, so another amount waits for the user's choice */
+  assert.match(none, /ייכנסו: 0 כרטיסים חדשים ו-0 תשלומים/); assert.match(none, /שונה ממה שכבר רשום בחודש הזה: 1/); assert.match(none, /ספק א: יש ברשימה כמה כרטיסים מתאימים עם חשבונות שונים/); await p.click('#in');
   await p.close();
 });
 
 test('payees: another spelling of a known name is the same payee', async () => {
-  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForSelector('#iy'); return text(p, '#sxr'); };
+  const p = await open('payments'), load = async rows => { await p.setInputFiles('#sx', file('s.csv', [['שם', 'בנק', 'סניף', 'חשבון'], ...rows])); await p.waitForFunction(l => { const c = [...document.querySelectorAll('#sxr td')].map(x => x.textContent); return document.querySelector('#iy') && l.every(x => c.includes(x)); }, rows[0]); return text(p, '#sxr'); };
   await load([['ספק בדוי', '10', '600', '123456']]); await p.click('#iy'); await p.click('[data-pt=list]');
   for (const name of ['ספק\u200f בדוי', 'ספק\u200b בדוי', 'ספק-בדוי', 'סֵפק  בדוי.']) {
     assert.match(await load([[name, '10', '600', '654321']]), /החשבון בקובץ שונה/, escape(name));
@@ -177,7 +178,7 @@ test('commitments and staff', async () => {
 test('the same file for two institutions, and what has no institution', async () => {
   const c = await S.context(), own = { amuta: '580000008', amuta_name: 'עמותה לדוגמה' }, A = 'i:111111', B = 'i:222222';
   const p = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [{ code: '111111', name: 'מוסד ראשון', ...own }, { code: '222222', name: 'מוסד שני', ...own }] }));
-  const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+  const choose = async v => { await S.body(p, v); await S.settle(p); };
   const note = k => p.waitForTimeout(450).then(() => p.evaluate(async n => LocalFiles.getNote(await Backend.uid(), n), k));
 
   /* staff: a card without an institution is assigned only when it is marked, and the other institution gets a card of its own */
@@ -231,7 +232,7 @@ test('the same file for two institutions, and what has no institution', async ()
 
 test('a column with another title is chosen by hand, and the screen fits a phone', async () => {
   const c = await S.context({ viewport: { width: 320, height: 700 } }), p = await S.signIn(c, await S.server.addUser({ modules: await H.modules(S.server) }));
-  await S.show(p, 'orgbudget'); await p.fill('#oi', 'א'); await p.fill('#oy', 'תשפ״ז'); await p.click('#on button');
+  await S.show(p, 'orgbudget'); await p.fill('#oi', 'א'); await p.fill('#oy', 'תשפ״ז'); await p.press('#oy', 'Enter');   // not a click: Firefox here loses the first mousedown of a page once in some 40 times
   await pick(p, 'op', [['כותרת', 'משהו אחר', 'תקציב'], ['אחזקה', 'x', '7000']]); assert.match(await preview(p, 'op'), /חסרה בקובץ עמודה: „סעיף”/); assert.equal(await p.locator('#op-y').count(), 0);
   await p.selectOption('#op-r [data-qc=name]', '0'); assert.match(await preview(p, 'op'), /ייכנסו: 1/);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 320); await p.click('#op-y'); assert.match(await text(p, '#ol'), /7,000/);

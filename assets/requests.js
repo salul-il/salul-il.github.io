@@ -8,12 +8,9 @@
    An approval here is internal to the institution. It is not an electronic signature, and the screens say so (LAW). */
 (function(){
 "use strict";
-const KIND={activity:'פעילות',expense:'הוצאה',contract:'חוזה',report:'דיווח',order:'הזמנה',repair:'קריאה'};
+const {KIND,ST,STEP,ONCE}=MosditRequests.NAMES;   // requests-menu.js, which loads with the first screen
 const DOC={invoice:'חשבונית מס',demand:'דרישת תשלום או חשבון עסקה',receipt:'קבלה',none:'עוד אין מסמך'};
 const PAY={supplier:'תשלום לספק',me:'החזר למי שהגיש',none:'כבר שולם, לרישום בלבד'};
-const ST={recorded:'רשומה',submitted:'מחכה לאישור',returned:'הוחזרה לתיקון',rejected:'לא אושרה',approved:'אושרה',paid:'שולמה',ordered:'הוזמנה',open:'פתוחה',in_progress:'בטיפול',done:'הסתיימה',cancelled:'בוטלה'};
-const STEP={record:'נרשמה',submit:'נשלחה',change:'עודכנה',approve:'אושרה',return:'הוחזרה לתיקון',reject:'לא אושרה',pay:'סומנה כשולמה',unpay:'סימון התשלום בוטל',invoice:'נוסף מספר חשבונית מס',cancel:'בוטלה',ordered:'הוזמנה מהספק',start:'התחיל טיפול',done:'הסתיימה',reopen:'נפתחה מחדש',assign:'נקבע מטפל',note:'הערה'};
-const ONCE={contract:'נחתם מול הצד השני',report:'הוגש'};   // what "done" means for a paper that was approved
 const PAPER=['contract','report'],stName=r=>r.status==='done'&&ONCE[r.kind]||ST[r.status],stepName=(r,a)=>a==='done'&&ONCE[r.kind]||STEP[a]||a;
 const LAW='זהו אישור פנימי של המוסד, שנרשם במערכת עם שם המאשר, התאריך והשעה. הוא לא חתימה אלקטרונית לפי החוק, ולא מחליף חתימה על חוזה מול הצד השני או חתימה שהבנק או רשות דורשים.';
 /* the fingerprint of a file: the same file always gives the same one, and any change gives another */
@@ -30,14 +27,20 @@ const when=v=>{const d=new Date(v||NaN);return isNaN(d)?'—':WHENF.format(d)}; 
 const money=v=>MosditExport.typed(v);
 const moneyOk=v=>/^\d{1,8}(\.\d{1,2})?$/.test(money(v))&&+money(v)>0;
 
-/* ---------- which of the two screens the user has ---------- */
-let mods=[],need2fa=false,wait={};
-async function load(){try{const r=await Backend.reqModules();mods=r.modules||[];need2fa=!!r.need_2fa;wait=r.waiting||{}}catch(e){mods=[];need2fa=false;wait={}}return mods.length>0||need2fa}
-const has=id=>mods.includes(id)||need2fa;
-let view={};   // chosen tab, institution and period on each screen
-const reset=()=>{mods=[];need2fa=false;wait={};view={}};
+/* ---------- two people on one request, and a connection that is cut ---------- */
+/* The database takes one step at a time and refuses a step on a version that is no longer the last one. What is left for the
+   screen: an answer that got lost after the step was already done. unsure keeps such a step until the list can be read. It is
+   kept with the view, in requests-menu.js, so that signing out clears it. */
+const lost=e=>!/^(?:[0-9A-Z]{5}|PGRST\d+)$/.test((e&&e.code)||'')&&!(e&&e.status>=400&&e.status<500);   // the database did not answer
+const STALE=/changed meanwhile|locked|not allowed|above approves|your own request|activity not approved|has approved expenses|has expenses|no such member/;
+const flat=v=>String(v??'').replace(/\s+/g,' ').trim(),same1=(a,b)=>flat(a)===flat(b);
+/* is this row what was typed? Compares what the form sent with what the database kept */
+const holds=(r,o)=>['title','note','supplier','date','until','place','part','category','doc_kind','doc_no','pay_to','file_hash'].every(k=>!(k in o)||same1(o[k],r.data[k]))
+  &&(!('urgent' in o)||!!o.urgent===!!r.data.urgent)&&(!('amount' in o)||+(o.amount||0)===+r.amount)&&(!('activity' in o)||(o.activity||'')===(r.activity||''))
+  &&(!o.items||o.items.length===r.data.items.length&&o.items.every((i,n)=>Object.keys(i).every(k=>k==='plan'?+i[k]===+r.data.items[n][k]:same1(i[k],r.data.items[n][k]))));
+const LOST='אין חיבור לשרת, ולכן לא ידוע אם הפעולה נקלטה. כשהחיבור יחזור לוחצים שוב, והמערכת תבדוק קודם אם היא כבר נרשמה.';
 
-const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. הרשימה עודכנה, בדקו שוב.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
+const ERR=[[/changed meanwhile/,'הבקשה השתנתה בינתיים. בדקו שוב את הפרטים שלה.'],[/your own request/,'אי אפשר לאשר בקשה שכתבת או שינית. מי שמעליך מאשר אותה.'],[/above approves/,'אין לך הרשאה לאשר את הבקשה הזו.'],
   [/activity not approved/,'הפעילות עוד לא אושרה, ולכן אי אפשר לרשום או לאשר עליה הוצאה.'],[/has approved expenses/,'כבר אושרו הוצאות לפעילות הזו. קודם מחזירים אותן.'],[/has expenses/,'רשומות הוצאות לפעילות הזו. קודם מבטלים אותן.'],
   [/org_requests_doc/,'המסמך הזה כבר רשום: אותו ספק, אותו סוג ואותו מספר.'],[/note missing/,'כתבו הסבר קצר בשדה ההערה.'],[/document missing/,'כדי לשלוח לתשלום צריך חשבונית, דרישת תשלום או קבלה, ומי יקבל את התשלום.'],
   [/bad date/,'התאריך לא תקין, או שעוד לא הגיע.'],[/bad amount/,'הסכום לא תקין.'],[/items missing/,'מלאו שם לכל פריט.'],[/title missing/,'מלאו תיאור.'],[/supplier missing/,'מלאו את שם הספק.'],[/too long/,'אחד השדות ארוך מדי.'],
@@ -48,7 +51,7 @@ const heb=e=>{const m=(e&&e.message)||'',x=ERR.find(([r])=>r.test(m));return x?x
 /* ---------- reading an invoice: which document it is, its number, date and total ---------- */
 const DOCS=[['invoice',/חשבונית\s*מס/],['demand',/דריש[הת]\s*ל?תשלום|חשבונ(?:ית)?\s*עסקה|חשבון\s*פרופורמה/],['receipt',/קבלה/]];
 function readDoc(lines){
-  const L=lines.map(x=>String(x).replace(/[״”“]/g,'"').replace(/[׳’]/g,"'").replace(/\s+/g,' ').trim()).filter(Boolean),out={};let at=-1;
+  const L=lines.map(x=>String(x).replace(/[״”“]/g,'"').replace(/[׳’]/g,"'").replace(/'+"+'*|"+'+|''+/g,'"').replace(/\s+/g,' ').trim()).filter(Boolean),out={};let at=-1;
   /* the title comes first; later mentions (a tax invoice will follow, by demand number...) do not count */
   for(let i=0;i<L.length&&at<0;i++){if(/(אינ[הו]|לא|אין)\s.{0,12}חשבונית|תישלח|תשלח|יופק|תופק/.test(L[i]))continue;
     const h=DOCS.map(([k,r])=>[k,L[i].search(r)]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];if(h){out.doc_kind=h[0];at=i}}
@@ -58,24 +61,49 @@ function readDoc(lines){
   for(const l of L){const m=l.match(/\b(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{4}|\d{2})\b/);if(m){const y=m[3].length===2?'20'+m[3]:m[3],d=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`,t=new Date(d+'T00:00:00Z');
     if(!isNaN(t)&&t.toISOString().slice(0,10)===d&&d<=today()){out.date=d;break}}}
   const total=r=>{for(const l of L)if(r.test(l)){const v=(l.match(/\d[\d,]*\.\d{2}\b/g)||l.match(/\d[\d,]*/g)||[]).map(money).filter(moneyOk);if(v.length)return v.sort((a,b)=>b-a)[0]}};
-  const a=total(/סה"?כ\s*(?:סכום\s*)?לתשלום|לתשלום\s*:/)||total(/סה"?כ\s*(?:כולל|כללי)|כולל\s*מע"?מ/);if(a)out.amount=a;
+  const a=total(/סה"?כ\s*(?:סכום\s*)?לתשלום|לתשלום\s*:/)||total(/סה"?כ\s*(?:כולל|כללי)|כולל\s*מע"?מ|^כולל\s*:?\s*₪?\s*\d[\d,]*\.\d{2}(?!\d)/);if(a)out.amount=a;
   return out}
+/* a PDF, also a scanned one, or a photo. scanned: it was read from a picture, where a digit may be read wrong */
+const isPhoto=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|hei[cf])$/i.test(f.name);
 async function readFileDoc(file,progress){
   const R=MosditReaders;if(file.size>R.MAX)throw R.fail('big','הקובץ גדול מ-20 MB. בחרו קובץ קטן יותר, או מלאו את הפרטים ביד.');
-  const buf=await file.arrayBuffer();if(R.kind(buf)!=='pdf')throw R.fail('type','אפשר לקרוא קובץ PDF בלבד. את הפרטים אפשר למלא ביד.');
-  let lines=await R.pdfLines(buf);if(!lines.length&&lines.blank)lines=await R.pdfLines(buf,{scan:true,progress});
-  return readDoc(lines.map(l=>typeof l==='string'?l:l.text||(l.cells||l.items||[]).map(c=>c.s??c).join(' ')))}
+  let lines,scanned=true;
+  if(isPhoto(file))lines=await R.imageLines(file,{side:3000,up:3});   // enough for small print, and light enough for a phone
+  else{const buf=await file.arrayBuffer();if(R.kind(buf)!=='pdf')throw R.fail('type','אפשר לקרוא קובץ PDF או תמונה. את הפרטים אפשר למלא ביד.');
+    lines=await R.pdfLines(buf);if(!lines.length&&lines.blank)lines=await R.pdfLines(buf,{scan:true,progress});scanned=lines.scanned.length>0}
+  return {...readDoc(lines.map(l=>l.items.map(i=>i.s).join(' '))),scanned}}
+/* the photo in a size for the screen. A data address, because the site's policy allows pictures only from itself */
+async function small(file){const b=await createImageBitmap(file),k=Math.min(1,1100/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+  c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();return c.toDataURL('image/jpeg',.75)}
+/* a photo that was taken from inside the site may be nowhere else, so the same file is handed back as it is */
+function keep(file){const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=`חשבונית-${today()}.${(/\.(\w+)$/.exec(file.name)||[,'jpg'])[1]}`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 
 /* ---------- screen ---------- */
 async function screen(mod,m,t,H){
-  const {esc,ils,toast,topicHead}=H,v=view[mod]=view[mod]||{tab:'',org:'',all:false};
+  const {esc,ils,toast,topicHead}=H,v=MosditRequests.view[mod]=MosditRequests.view[mod]||{tab:'',org:'',all:false},unsure=v.unsure=v.unsure||{};
   const lead=topicHead(t);
-  if(!mods.includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל ולגורם חיצוני צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
+  if(!MosditRequests.modules().includes(mod)){m.innerHTML=lead+'<div class="empty">למנהל ולגורם חיצוני צריך אימות דו-שלבי כדי לראות את הבקשות.<br><a href="#account">הפעלת אימות דו-שלבי</a></div>';return}
   m.innerHTML=lead+'<div id="rq"><p class="note">טוען…</p></div>';
   let D=null,edit=null,picked={};   // picked: request id to the fingerprint of the file the approver chose
   const box=m.querySelector('#rq'),org=id=>D.orgs.find(o=>o.id===id)||{},row=id=>D.rows.find(r=>r.id===id);
-  const fetchAll=async()=>{D=await Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));picked={};wait[mod]=D.rows.filter(askable).length};
-  const refresh=async keep=>{try{await fetchAll()}catch(e){if(box.isConnected)box.innerHTML=`<div class="empty">${esc(heb(e))}</div>`;return}if(box.isConnected)draw(keep)};
+  const read=()=>Backend.reqList(mod,v.all?null:new Date(Date.now()-365*864e5).toISOString().slice(0,10));
+  const adopt=x=>{D=x;picked={};MosditRequests.count(mod,D.rows.filter(askable).length,D.rows.filter(back).length,D.rows.filter(ahead).length)},fetchAll=async()=>adopt(await read());
+  /* without a connection the list stays on the screen, and says that it is not up to date */
+  const refresh=async keep=>{try{await fetchAll()}catch(e){if(!box.isConnected)return;
+      const old=D&&lost(e),x=`${old?'הרשימה לא עודכנה, ומה שמוצג כאן אולי כבר השתנה.':esc(heb(e))} <button class="link" type="button" data-again>ניסיון נוסף</button>`;
+      if(old){box.querySelectorAll('.rqold').forEach(p=>p.remove());box.insertAdjacentHTML('afterbegin',`<p class="unote rqold" role="alert">${x}</p>`)}else box.innerHTML=`<div class="empty">${x}</div>`;
+      const g=box.querySelector('[data-again]');g.onclick=()=>{g.disabled=true;refresh(true)};return}
+    if(box.isConnected)draw(keep)};
+  /* one step. When the answer was lost, the list tells whether the step was done: the next version, the same step, the same person */
+  async function step(r,a,note,x){const key=r.id+' '+r.rev+' '+a,me=(MosditAuth.profile()||{}).full_name||'';
+    try{await Backend.reqAct(r.id,r.rev,a,note,x);delete unsure[key];return}
+    catch(e){if(!lost(e)&&!(unsure[key]&&/changed meanwhile/.test(e.message)))throw e;
+      let n;try{n=(await read()).rows.find(y=>y.id===r.id)}catch(er){unsure[key]=true;throw Object.assign(new Error('lost'),{user:LOST})}
+      delete unsure[key];const s=n&&n.steps.find(y=>n.steps.length-n.steps.indexOf(y)===n.rev-r.rev);
+      if(s&&s.action===a&&(s.by||'')===me&&flat(s.note)===flat(note))return;
+      throw n&&n.rev===r.rev?e:new Error('changed meanwhile')}}
+  /* as in requests-next.sql: came back to the user to correct, or approved and waits for the user to pay or to order */
+  const back=r=>r.status==='returned'&&r.by===D.me&&org(r.org).write,ahead=r=>r.status==='approved'&&org(r.org).write&&(r.kind==='expense'?org(r.org).pays:r.kind==='order'&&r.by===D.me);
   const askable=r=>acts(r).some(x=>x[0]==='approve');
   const writable=()=>D.orgs.filter(o=>o.write),many=()=>D.orgs.length>1;
   const mineOnly=()=>D.rows.filter(r=>!v.org||r.org===v.org);
@@ -119,6 +147,7 @@ async function screen(mod,m,t,H){
     if(r.kind==='repair')x.push(d.place,r.handler&&'מטפל: '+(r.handler_name||'ללא שם'));
     x.push((r.by_name||'משתמש שעזב')+', '+day(r.created_at));return x.filter(Boolean)}
   const pill=r=>`<span class="pill ${['approved','paid','done','ordered'].includes(r.status)?'on':['rejected','cancelled'].includes(r.status)?'st-blocked':CLOSED.includes(r.status)?'':'st-pending'}">${stName(r)}</span>`;
+/* a manager who took a call is not in the list of people it can be given to, and is still shown as whoever handles it */
   function item(r){const a=acts(r),id=esc(r.id),nm=esc(title(r)),people=r.kind==='repair'&&org(r.org).write&&['open','in_progress'].includes(r.status)?D.people.filter(p=>p.org===r.org):[];
     return `<li class="urow" data-r="${id}"><div class="uinfo">${v.tab==='wait'&&bulk(r)?`<label class="check"><input type="checkbox" data-pick="${id}" aria-label="סימון לאישור: ${nm}"><span>סימון לאישור</span></label>`:''}<div>${v.tab==='wait'?`<span class="pill">${KIND[r.kind]}</span> `:''}${r.data.urgent?'<span class="pill st-blocked">דחוף</span> ':''}<b>${nm}</b>${r.amount?' · <b>'+esc(ils(r.amount))+'</b>':''}</div>
       <small>${facts(r).map(esc).join(' · ')}</small>${r.data.note?`<div>${esc(r.data.note)}</div>`:''}
@@ -128,7 +157,7 @@ async function screen(mod,m,t,H){
       <details><summary>מהלך הטיפול (${r.steps.length})</summary>${r.steps.map(s=>`<div><small>${esc(when(s.at))} · ${esc(s.by||'משתמש שעזב')} · ${esc(stepName(r,s.action))}${s.checked?', הקובץ הושווה ונמצא זהה':''}</small>${s.note?' '+esc(s.note):''}</div>`).join('')}</details></div>${pill(r)}
       ${a.length?`<div class="fl" style="flex-basis:100%">${a.some(x=>x[0]==='pay')?`<label class="f">תאריך התשלום<input type="date" data-x="paid_on" max="${today()}" value="${today()}"></label>`:''}${a.some(x=>x[0]==='invoice')?`<label class="f">מספר חשבונית המס<input data-x="invoice_no" maxlength="30" dir="ltr"></label>`:''}
         ${r.data.file_hash&&a.some(x=>x[0]==='approve')?`<label class="f">בדיקה שקיבלת אותו קובץ (לא חובה)<input type="file" data-fc><small data-fm role="status">הקובץ נבדק בדפדפן ולא נשלח.</small></label>`:''}
-        ${people.length?`<label class="f">מי מטפל<select data-as="${id}"><option value="">עוד לא נקבע</option>${people.map(p=>`<option value="${esc(p.id)}" ${p.id===r.handler?'selected':''}>${esc(p.name||'ללא שם')}</option>`).join('')}</select></label>`:''}
+        ${people.length?`<label class="f">מי מטפל<select data-as="${id}"><option value="">עוד לא נקבע</option>${r.handler&&!people.some(p=>p.id===r.handler)?`<option value="${esc(r.handler)}" selected>${esc(r.handler_name||'ללא שם')}</option>`:''}${people.map(p=>`<option value="${esc(p.id)}" ${p.id===r.handler?'selected':''}>${esc(p.name||'ללא שם')}</option>`).join('')}</select></label>`:''}
         ${a.some(x=>x[2])?`<label class="f" data-typed>הערה<input data-n maxlength="500"></label>`:''}</div>
       <div class="uact">${a.map((x,i)=>`<button class="btn ${i&&x[0]!=='pay'||['note','edit','cancel','record'].includes(x[0])?'g':''}" type="button" data-a="${x[0]}"${x[0]==='approve'&&r.amount?` data-ask="${nm}" data-askq="${esc(`לאשר ${ils(r.amount)}, ${title(r)}?`)}" data-asky="אישור"`:''} aria-label="${esc(x[1])}: ${nm}">${esc(x[1])}</button>`).join('')}</div>`:''}</li>`}
   const list=(rs,none)=>rs.length?`<ul class="ulist ${rs.length>100?'long':''}">${rs.map(item).join('')}</ul>`:`<div class="empty">${none}</div>`;
@@ -149,7 +178,7 @@ async function screen(mod,m,t,H){
     b.querySelector('#ba').onchange=e=>{picks.forEach(c=>c.checked=e.target.checked&&!warns(row(c.dataset.pick)).length);show();if(e.target.checked&&!on().length)b.querySelector('#bm').textContent='בכל הבקשות יש הערה לבדיקה. אפשר לסמן אותן אחת אחת.'};
     go.onclick=async()=>{const l=on();if(!armed){armed=true;const sum=l.reduce((t,r)=>t+r.amount,0);go.textContent=`ללחוץ שוב לאישור ${l.length===1?'בקשה אחת':l.length+' בקשות'}${sum?', סה״כ '+ils(sum):''}`;return}
       go.disabled=true;picks.forEach(c=>c.disabled=true);b.querySelector('#ba').disabled=true;let done=0;const bad=[];
-      for(const r of l)try{await Backend.reqAct(r.id,r.rev,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++;MosditTrail.log('בקשה: '+stepName(r,'approve'),'',mod)}catch(e){bad.push(title(r)+': '+heb(e))}
+      for(const r of l)try{await step(r,'approve','',picked[r.id]?{file_hash:picked[r.id]}:{});done++;MosditTrail.log('בקשה: '+stepName(r,'approve'),'',mod)}catch(e){bad.push(title(r)+': '+(e.user||heb(e)))}
       toast(done===1?'אושרה בקשה אחת':`אושרו ${done} בקשות`);await refresh(true);
       if(bad.length&&box.isConnected){const p=document.createElement('p');p.className='msg';p.setAttribute('role','alert');p.textContent='לא אושרו: '+bad.join(' · ');box.querySelector('#rb').prepend(p)}}}
 
@@ -165,6 +194,7 @@ async function screen(mod,m,t,H){
     box.querySelector('#kb').onclick=()=>draw(true);box.querySelector('#kp').onclick=()=>MosditExport.print('אישור פנימי',1);box.querySelector('#kr').focus()}
 
   function draw(keep){
+    if(v.tab==='returned')v.tab=(D.rows.find(back)||{kind:''}).kind;
     const tabs=TABS();if(!tabs.some(x=>x[0]===v.tab)){v.tab=tabs[0][0]==='wait'&&!D.rows.some(waiting)?tabs[1][0]:tabs[0][0]}
     if(v.org&&!D.orgs.some(o=>o.id===v.org))v.org='';
     box.innerHTML=`<div class="seg btabs" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-t="${k}" aria-pressed="${k===v.tab}">${esc(n)}</button>`).join('')}</div>
@@ -181,12 +211,17 @@ async function screen(mod,m,t,H){
     else kindTab(b,rs.filter(r=>r.kind===v.tab));
     wire(b);if(keep)b.focus({preventScroll:true})}
 
+  /* a message that stays, on the request it is about, or above the list when the request is no longer in it */
+  function tell(x,r){const rb=box.isConnected&&box.querySelector('#rb');if(!rb)return toast(x);const li=r&&rb.querySelector(`[data-r="${r.id}"]`),p=document.createElement('p');
+    rb.querySelectorAll('[data-tell]').forEach(y=>y.remove());p.dataset.tell='1';p.className=r?'msg':'unote';if(li)p.style.flexBasis='100%';p.setAttribute('role',r?'alert':'status');p.textContent=(r&&!li?title(r)+': ':'')+x;if(li)li.append(p);else rb.prepend(p)}
+
   function wire(b){
     b.querySelectorAll('[data-fc]').forEach(i=>i.onchange=async()=>{const r=row(i.closest('[data-r]').dataset.r),say=i.parentNode.querySelector('[data-fm]'),f=i.files[0];delete picked[r.id];
       if(!f){say.textContent='הקובץ נבדק בדפדפן ולא נשלח.';return}say.textContent='בודק…';
       try{const h=await mark(f);if(i.files[0]!==f)return;picked[r.id]=h;say.textContent=h===r.data.file_hash?'✓ זה בדיוק הקובץ שנשלח לאישור.':'✗ זה לא הקובץ שנשלח לאישור. בקשו את הקובץ הנכון, או החזירו לתיקון.'}catch(e){i.value='';say.textContent=e.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}});
-    const run=async(el,r,a,note,x)=>{el.disabled=true;try{await Backend.reqAct(r.id,r.rev,a,note,x);MosditTrail.log('בקשה: '+stepName(r,a),'',mod);toast(stepName(r,a));await refresh(true)}
-      catch(e){el.disabled=false;toast(heb(e));if(/changed meanwhile/.test(e.message))await refresh(true)}};
+    const run=async(el,r,a,note,x)=>{el.disabled=true;box.querySelectorAll('[data-tell]').forEach(y=>y.remove());try{await step(r,a,note,x);MosditTrail.log('בקשה: '+stepName(r,a),'',mod);toast(stepName(r,a));await refresh(true)}
+      catch(e){el.disabled=false;if(a==='assign')el.value=r.handler||'';if(STALE.test(e.message)){await refresh(true);const i=note&&box.querySelector(`[data-r="${r.id}"] [data-n]`);if(i)i.value=note}   // what was typed stays
+        tell(e.user||heb(e),r)}};
     b.querySelectorAll('[data-a]').forEach(el=>{let armed=false;el.onclick=()=>{const li=el.closest('[data-r]'),r=row(li.dataset.r),a=el.dataset.a,n=li.querySelector('[data-n]'),need=(acts(r).find(x=>x[0]===a)||[])[2];
       if(a==='edit'){v.tab=r.kind;edit=r;draw();const f=box.querySelector('#rf');f.scrollIntoView({block:'start'});const i=f.querySelector('input,select');if(i)i.focus({preventScroll:true});return}
       if(a==='record')return record(r);
@@ -200,7 +235,7 @@ async function screen(mod,m,t,H){
 
   /* ---------- a form for one kind of request, and the list under it ---------- */
   const sel=(id,opts,cur)=>`<select id="${id}">${opts.map(([k,n])=>`<option value="${esc(k)}" ${k===cur?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
-  function kindTab(b,rs){const k=v.tab,ws=writable(),e=edit&&edit.kind===k?edit:null,d=e?e.data:{};
+  function kindTab(b,rs){const k=v.tab,ws=writable(),d=edit&&edit.kind===k?edit.data:{};let e=edit&&edit.kind===k?edit:null;
     const OB=window.OrgBudget||{},parts=OB.PARTS||[],cats=OB.CATS||[],orgId=e?e.org:ws.some(o=>o.id===v.org)?v.org:(ws[0]||{}).id;
     const orgF=e||ws.length<2?'':`<label class="f">מוסד${sel('fo',ws.map(o=>[o.id,o.name]),orgId)}</label>`;
     const inp=(id,label,val,x)=>`<label class="f">${label}<input id="${id}" value="${esc(val??'')}" autocomplete="off" ${x||'maxlength="100"'}></label>`,num='inputmode="decimal" dir="ltr" maxlength="14"';
@@ -211,10 +246,10 @@ async function screen(mod,m,t,H){
       <label class="f">${c?'קובץ החוזה':'קובץ הדיווח (לא חובה)'}<input id="fg" type="file"></label></div><p class="note" id="fm" role="status">הקובץ לא נשלח ולא נשמר. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ. את הקובץ עצמו מעבירים למאשר בדרך הרגילה, והוא יכול לבדוק כאן שקיבל אותו קובץ.</p>${hashLine}${noteF}
       <p class="note">בלי מספרי זהות, בלי פרטי חשבון בנק, ובלי שמות של תלמידים.</p>`}
     if(k==='activity')body=`<div id="fb"></div><div class="fl">${orgF}${inp('ft','שם הפעילות',d.title)}${inp('fc','סוג',d.category,'maxlength="60" list="rcat"')}${inp('fp','על חשבון (חלק בתקציב)',d.part,'maxlength="60" list="rpart"')}${inp('fd','תאריך הפעילות (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${noteF}`;
-    if(k==='expense')body=`<label class="f">קריאת חשבונית מהמחשב, PDF (לא חובה)<input id="ff" type="file" accept=".pdf,application/pdf"></label><p class="note" id="fm" role="status">הקובץ נקרא בדפדפן וממלא את השדות. הוא לא נשלח ולא נשמר, אז חשוב לשמור אותו אצלכם. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ, כדי שהמאשר יוכל לוודא שבידו אותו קובץ.</p>${hashLine}
+    if(k==='expense')body=`<div class="fl"><label class="f">חשבונית או קבלה: PDF או תמונה (לא חובה)<input id="ff" type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"></label>${matchMedia('(pointer:coarse)').matches?'<label class="btn g rqcam">צילום המסמך<input class="vh" id="fq" type="file" accept="image/*" capture="environment"></label>':''}</div><p class="note" id="fm" role="status">הקובץ נקרא בדפדפן וממלא את השדות. הוא לא נשלח ולא נשמר, אז חשוב לשמור אותו אצלכם. נשלחת רק טביעה שלו: מספר שמזהה את הקובץ, כדי שהמאשר יוכל לוודא שבידו אותו קובץ.</p><div id="fpv"></div>${hashLine}
       <div class="fl">${orgF}<label class="f">פעילות שאושרה<select id="fa"></select></label>${inp('ft','על מה ההוצאה',d.title)}${inp('fs','ספק',d.supplier,'maxlength="100" list="rsup"')}${inp('fv','סכום כולל מע״מ (₪)',e?e.amount:'',num)}${inp('fd','תאריך המסמך או ההוצאה',d.date||today(),`type="date" max="${today()}"`)}
       <label class="f">סוג המסמך${sel('fk',Object.entries(DOC),d.doc_kind||'none')}</label>${inp('fx','מספר המסמך',d.doc_no,'dir="ltr" maxlength="30"')}<label class="f">למי משלמים${sel('fy',Object.entries(PAY),d.pay_to||'supplier')}</label>${inp('fp','על חשבון (חלק בתקציב)',d.part,'maxlength="60" list="rpart"')}</div>${noteF}
-      <p class="note">בלי מספרי זהות ובלי פרטי חשבון בנק. פרטי הבנק נשארים במסך התשלומים, ולא נשלחים לשרת.</p>`;
+      <p class="note">בלי מספרי זהות ובלי פרטי חשבון בנק. פרטי הבנק נשארים במסך התשלומים, ולא נשלחים לשרת.</p><label class="check sec" id="fokl" hidden><input id="fok" type="checkbox"><span>בדקתי את הסכום, את התאריך ואת מספר המסמך מול המסמך</span></label>`;
     if(k==='order')body=`<div class="fl">${orgF}${inp('fd','נדרש עד (לא חובה)',d.date,'type="date"')}</div><div id="fi"></div>${urgent}${noteF}`;
     if(k==='repair')body=`<div class="fl">${orgF}${inp('ft','מה התקלה',d.title)}${inp('fl','איפה',d.place)}</div>${urgent}${noteF}`;
     const names=[...new Set([...(window.MosditPayments?MosditPayments.names():[]),...D.rows.flatMap(r=>[r.data.supplier,...(r.kind==='activity'?r.data.items.map(i=>i.supplier):[])])].filter(Boolean))].sort();
@@ -224,8 +259,7 @@ async function screen(mod,m,t,H){
       <div class="row">${k==='expense'?`<button class="btn" type="submit" data-send="1">שליחה לאישור תשלום</button><button class="btn g" type="submit">רישום בלבד</button>`:`<button class="btn" type="submit">${k==='repair'?'פתיחת הקריאה':'שליחה לאישור'}</button>`}${e?'<button class="btn g" type="button" id="fe">ביטול העריכה</button>':''}</div><p class="msg" id="fz" role="alert"></p></form>`:'')
       +`<div class="sec"><h2>${{activity:'פעילויות',expense:'הוצאות',contract:'חוזים',report:'דיווחים',order:'הזמנות',repair:'קריאות'}[k]}</h2>${k==='expense'?byUser(rs):''}<div id="rl"></div></div>`;
     const q=s=>b.querySelector(s);
-    const open=rs.filter(r=>!CLOSED.includes(r.status)),closed=rs.filter(r=>CLOSED.includes(r.status));
-    const who=()=>{const u=q('#ru')?q('#ru').value:'',f=l=>l.filter(r=>!u||r.by===u);
+    const who=()=>{const open=rs.filter(r=>!CLOSED.includes(r.status)),closed=rs.filter(r=>CLOSED.includes(r.status)),u=q('#ru')?q('#ru').value:'',f=l=>l.filter(r=>!u||r.by===u);
       q('#rl').innerHTML=k==='expense'?list(f(rs),'עוד לא נרשמו הוצאות.'):list(open,none)+(closed.length?`<details class="sec"><summary>סגורות (${closed.length})</summary>${list(closed,'')}</details>`:'');wire(q('#rl'))};
     if(q('#ru'))q('#ru').onchange=who;
     q('#rl').innerHTML='';who();
@@ -241,26 +275,45 @@ async function screen(mod,m,t,H){
       el.querySelectorAll('[data-ix]').forEach(x=>x.onclick=()=>{items.splice(+x.dataset.ix,1);if(!items.length)items.push({});drawItems();q('#fia').focus()})}
     drawItems();
     if(k==='activity'&&!e)fromBudget(q,a=>{q('#ft').value=a.name;q('#fc').value=a.cat;q('#fp').value=a.part;items=a.items.filter(i=>moneyOk(i.plan)).map(i=>({name:i.name,supplier:i.supplier,plan:money(i.plan)}));if(!items.length)items=[{}];drawItems()});
-    const fhShow=()=>{const p=q('#fhl');if(!p)return;p.innerHTML=fh?`טביעת הקובץ: <b dir="ltr">${esc(short(fh))}</b>${k==='contract'?'':' <button class="link" type="button" id="fhx">הסרה</button>'}`:'';if(q('#fhx'))q('#fhx').onclick=()=>{fh='';if(q('#fg'))q('#fg').value='';if(q('#ff'))q('#ff').value='';fhShow()}};fhShow();
+    const fhShow=()=>{const p=q('#fhl');if(!p)return;p.innerHTML=fh?`טביעת הקובץ: <b dir="ltr">${esc(short(fh))}</b>${k==='contract'?'':' <button class="link" type="button" id="fhx">הסרה</button>'}`:'';if(q('#fhx'))q('#fhx').onclick=()=>{fh='';if(q('#fg'))q('#fg').value='';if(q('#ff'))pick(null);fhShow()}};fhShow();
     let reading=null;   // sending waits for a file that is still being read
-    const take=f=>reading=mark(f).then(h=>{if((q('#fg')||q('#ff')||{files:[]}).files[0]===f){fh=h;fhShow()}});
-    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
+    let chosen=null,pick=()=>{};const form=q('#rf');
+    const take=f=>{chosen=f;return reading=mark(f).then(h=>{if(chosen===f){fh=h;fhShow()}})};
+    /* what was read from a picture waits until the user says that it was compared to the paper */
+    let scan=false;const scanShow=x=>{scan=x;if(q('#fokl')){q('#fokl').hidden=!x;q('#fok').checked=false}};
+    if(q('#fg'))q('#fg').onchange=async ev=>{const f=ev.target.files[0];if(!f){chosen=null;fh=d.file_hash||'';return fhShow()}fh='';fhShow();try{await take(f)}catch(er){ev.target.value='';if(q('#fz'))q('#fz').textContent=er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.'}};
     if(k==='expense'){
       const fill=()=>{const o=e?e.org:q('#fo')?q('#fo').value:orgId,as=D.rows.filter(r=>r.kind==='activity'&&r.org===o&&(r.status==='approved'||(e&&r.id===e.activity)));
         q('#fa').innerHTML='<option value="">בלי פעילות</option>'+as.map(r=>`<option value="${esc(r.id)}" ${e&&r.id===e.activity?'selected':''}>${esc(title(r))}, נשאר ${esc(ils(r.amount-(r.used||0)))}</option>`).join('')};
       fill();if(q('#fo'))q('#fo').onchange=fill;
       q('#fa').onchange=()=>{const a=row(q('#fa').value);if(a&&a.data.part)q('#fp').value=a.data.part};
-      q('#ff').onchange=async ev=>{const f=ev.target.files[0];if(!f){fh=d.file_hash||'';return fhShow()}const say=x=>{const p=q('#fm');if(p)p.textContent=x};say('קורא את הקובץ…');fh='';fhShow();
-        try{await take(f);const r=await readFileDoc(f,(n,of)=>say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`));if(!b.isConnected)return;
-          if(r.doc_kind)q('#fk').value=r.doc_kind;if(r.doc_no)q('#fx').value=r.doc_no;if(r.date)q('#fd').value=r.date;if(r.amount)q('#fv').value=r.amount;
+      const say=x=>{const p=q('#fm');if(p)p.textContent=x};
+      for(const i of ['#ff','#fq'])if(q(i))q(i).onchange=ev=>{const f=ev.target.files[0];if(f)readInto(f,i==='#fq');else{pick(null);fh=d.file_hash||'';fhShow()}};
+      let auto={};   // what the last file filled in, by field, with what was there before it
+      const FILL=[['#fk','doc_kind'],['#fx','doc_no'],['#fd','date'],['#fv','amount']];
+      const hand=new Set();FILL.forEach(([i])=>q(i).addEventListener('input',()=>{hand.add(i)}));   // typed by the user, and stays when a file says something else
+      /* one file at a time: the other button is emptied, and what an earlier file filled in is taken back */
+      pick=(f,cam)=>{chosen=f;for(const i of ['#ff','#fq'])if(q(i)&&(!f||(i==='#fq')!==cam))q(i).value='';
+        for(const i in auto)if(q(i).value===auto[i].now)q(i).value=auto[i].was;if(Object.keys(auto).length)scanShow(false);auto={};q('#fpv').innerHTML=''};
+      const readInto=async(f,cam)=>{pick(f,cam);const live=()=>form.isConnected&&chosen===f;
+        say(isPhoto(f)?'קורא את התמונה. זה יכול לקחת עד דקה, ואפשר בינתיים למלא ביד…':'קורא את הקובץ…');fh='';fhShow();const was=Object.fromEntries(FILL.map(([i])=>[i,q(i).value])),mine=new Set(hand);
+        try{
+          if(isPhoto(f)){const src=await small(f).catch(()=>'');if(!live())return;
+            if(src)q('#fpv').innerHTML=`<details class="sec" open><summary>התמונה, להשוואה</summary><img class="rqph" src="${src}" alt="המסמך שנבחר"></details>${cam?'<p class="note">הצילום לא נשמר באתר, וייתכן שגם לא בטלפון. שמרו אותו עכשיו. למאשר שולחים אותו כקובץ ולא כתמונה בהודעה, כי תוכנות הודעות משנות תמונות ואז הטביעה לא מתאימה.</p><div class="row"><button class="btn g" type="button" id="fsv">שמירת הצילום</button></div>':''}`;
+            if(q('#fsv'))q('#fsv').onclick=()=>keep(f)}
+          await take(f);const r=await readFileDoc(f,(n,of)=>{if(live())say(`מזהה טקסט בעמוד סרוק ${n} מתוך ${of}…`)});if(!live())return;
+          /* reading a picture takes a while: what the user typed meanwhile stays */
+          const kept=[];for(const [i,k] of FILL)if(r[k]){if(q(i).value===was[i]&&!(mine.has(i)&&was[i].trim())){auto[i]={was:was[i],now:r[k]};q(i).value=r[k]}else if(k==='amount'?money(q(i).value)!==money(r[k]):q(i).value!==r[k])kept.push({doc_kind:DOC[r.doc_kind],doc_no:'מספר '+r.doc_no,date:day(r.date),amount:ils(r.amount)}[k])}
           const got=[r.doc_kind&&'סוג: '+DOC[r.doc_kind],r.doc_no&&'מספר '+r.doc_no,r.date&&day(r.date),r.amount&&ils(r.amount)].filter(Boolean);
-          say(got.length?'זוהה: '+got.join(', ')+'. בדקו מול המסמך לפני השליחה. הקובץ לא נשלח ולא נשמר.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
-        catch(er){say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
+          if(got.length&&r.scanned)scanShow(true);
+          say(got.length?'זוהה: '+got.join(', ')+'. '+(kept.length?`מה שהקלדתם לא הוחלף, ובמסמך כתוב אחרת: ${kept.join(', ')}. `:'')+(r.scanned?'הטקסט נקרא מתמונה, וספרה יכולה להיקרא לא נכון. השוו כל פרט למסמך וסמנו שבדקתם, בסוף הטופס. ':'בדקו מול המסמך לפני השליחה. ')+'הקובץ לא נשלח ולא נשמר.'
+            :isPhoto(f)?'לא זוהו פרטים בתמונה. אפשר לצלם שוב מלמעלה, באור טוב ובלי צל, כשהמסמך ממלא את התמונה, או למלא ביד.':'לא זוהו פרטים בקובץ. מלאו אותם ביד.')}
+        catch(er){if(live())say(er.user||'אי אפשר לקרוא את הקובץ. מלאו את הפרטים ביד.')}}}
     /* a new request waits here with its items until it is sent (drafts.js). The change of an existing one is not kept: it may
        have been approved meanwhile, so leaving it asks instead. */
-    const dk='req-'+k,form=q('#rf');
-    if(!e)MosditDrafts.track(form,dk,{again:()=>draw(true),read:()=>({...MosditDrafts.fields(form),_items:items,_fh:fh}),
-      put:o=>{if(Array.isArray(o._items)&&o._items.length){items=o._items;drawItems()}fh=o._fh||'';H.fillFields(form,o);fhShow()}});
+    const dk='req-'+k;
+    if(!e)MosditDrafts.track(form,dk,{again:()=>draw(true),read:()=>({...MosditDrafts.fields(form),_items:items,_fh:fh,_scan:scan}),
+      put:o=>{if(Array.isArray(o._items)&&o._items.length){items=o._items;drawItems()}fh=o._fh||'';scanShow(!!o._scan);H.fillFields(form,o);fhShow()}});
     if(q('#fe'))q('#fe').onclick=()=>{edit=null;draw(true)};
     q('#rf').onsubmit=async ev=>{ev.preventDefault();const g=s=>q(s)?q(s).value.trim():'',bad=(x,s)=>{q('#fz').textContent=x;if(q(s))q(s).focus()},send=!!(ev.submitter&&ev.submitter.dataset.send);q('#fz').textContent='';if(reading)try{await reading}catch(er){}if(!b.isConnected||!q('#rf'))return;
       const o={note:g('#fn')};let its=items.filter(i=>Object.values(i).some(x=>String(x??'').trim()));
@@ -275,12 +328,38 @@ async function screen(mod,m,t,H){
       if(k==='expense'){Object.assign(o,{file_hash:fh,activity:g('#fa'),supplier:g('#fs'),amount:money(g('#fv')),doc_kind:g('#fk'),doc_no:g('#fx'),pay_to:g('#fy')});
         if(!moneyOk(o.amount))return bad('מלאו סכום, למשל 1250.50','#fv');if(!o.date||o.date>today())return bad('מלאו תאריך, עד היום.','#fd');
         if(o.pay_to==='supplier'&&!o.supplier)return bad('מלאו את שם הספק.','#fs');
+        if(scan&&!q('#fok').checked)return bad('הפרטים נקראו מתמונה. השוו אותם למסמך וסמנו שבדקתם.','#fok');
         if(send&&o.doc_kind==='none')return bad('לתשלום צריך חשבונית, דרישת תשלום או קבלה. אפשר בינתיים „רישום בלבד”.','#fk');
         if(send&&o.pay_to==='none')return bad('הוצאה שכבר שולמה היא לרישום בלבד.','#fy')}
       const bs=[...q('#rf').querySelectorAll('button')];bs.forEach(x=>x.disabled=true);
       const typed=MosditDrafts.mark(dk);
-      try{await Backend.reqSave(e&&e.id,e&&e.rev,e?e.org:q('#fo')?q('#fo').value:orgId,k,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);if(!e)MosditDrafts.saved(dk,typed);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
-      catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=heb(er)}}}
+      try{await store(e?e.org:q('#fo')?q('#fo').value:orgId,o,send);MosditTrail.log(k==='repair'||k==='expense'&&!send?'בקשה: נרשמה':'בקשה: נשלחה','',mod);if(!e)MosditDrafts.saved(dk,typed);toast(k==='repair'?'הקריאה נשמרה':k==='expense'&&!send?'ההוצאה נרשמה':'נשלח לאישור');edit=null;await refresh(true)}
+      catch(er){bs.forEach(x=>x.disabled=false);if(q('#fz'))q('#fz').textContent=er.user||heb(er)}};
+
+    /* Saving. The same request is never saved twice: when an answer was lost, the list is read before anything is sent again.
+       When somebody else changed the request meanwhile, what was typed stays here, and the list under the form shows the new version. */
+    async function store(o_,o,send){const key='new '+mod+' '+k,EARLIER='הבקשה ששלחת קודם כן נשמרה, והיא ברשימה שמתחת. כדי לתקן אותה לוחצים שם על „עריכה”. לחיצה נוספת כאן תשמור בקשה חדשה.',say=x=>{throw Object.assign(new Error('told'),{user:x})};
+      const relist=()=>{rs=mineOnly().filter(r=>r.kind===k);who()};
+      const found=(h,l)=>l.find(r=>!h.known.includes(r.id)&&r.by===D.me&&r.org===h.org&&r.kind===k&&holds(r,h.o));
+      const before=!e&&unsure[key];
+      if(before){let l;try{l=await read()}catch(er){say(LOST)}
+        const was=found(before,l.rows);delete unsure[key];adopt(l);
+        if(was){await Backend.savedBefore('request '+k);if(before.org===o_&&holds(was,o)&&before.send===send)return;relist();say(EARLIER)}}
+      const h={org:o_,o,send,known:D.rows.map(r=>r.id)};
+      try{await Backend.reqSave(e&&e.id,e&&e.rev,o_,k,o,send)}
+      catch(er){const cut=lost(er);
+        /* the server knew the id of an earlier try, which had arrived with other details (save-once.sql) */
+        if(er.code==='SAVED'){try{adopt(await read())}catch(x){throw er}relist();say(EARLIER)}
+        if(!cut&&!(e&&/changed meanwhile|locked/.test(er.message)))throw er;
+        let l;try{l=await read()}catch(x){if(!e)unsure[key]=h;say(LOST)}
+        if(!e){if(found(h,l.rows))return Backend.savedBefore('request '+k);throw er}
+        const n=l.rows.find(r=>r.id===e.id),sent=k==='expense'?send?'submitted':'recorded':k==='repair'?'open':'submitted';
+        if(n&&n.rev>e.rev&&n.status===sent&&holds(n,o))return;   // it is already there as typed
+        if(cut&&n&&n.rev===e.rev)throw er;
+        adopt(l);relist();if(!n)say('הבקשה כבר לא ברשימה שלך, ולכן השינוי לא נשמר.');
+        const s=n.steps[n.steps.length-1],by=`${stepName(n,s.action)}, ${s.by||'משתמש שעזב'}, ${when(s.at)}`;edit=e=n;
+        if(!EDIT.includes(n.status))say(`השינוי לא נשמר, כי הבקשה כבר במצב „${stName(n)}” (${by}).`);
+        say(`השינוי עוד לא נשמר, כי הבקשה השתנתה בינתיים (${by}). הנוסח החדש ברשימה שמתחת, ומה שהקלדת נשאר כאן. לחיצה נוספת תשמור את מה שהקלדת במקומו.`)}}}
 
   /* an activity planned on the yearly budget screen, which is kept in this browser only */
   async function fromBudget(q,use){try{const L=window.LocalFiles;if(!L||!L.available())return;const all=await L.getNote(await Backend.uid(),'orgbudget'),as=(Array.isArray(all)?all:[]).filter(b=>!b.draft).flatMap(b=>b.acts.map(a=>({...a,from:b.name+' '+b.year})));
@@ -295,16 +374,27 @@ async function screen(mod,m,t,H){
     return `<div class="scroll"><table><thead><tr><th>מי רשם</th><th class="n">הוצאות</th><th class="n">סה״כ</th><th class="n">עוד לא שולם</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.name)}</td><td class="n">${x.n}</td><td class="n">${esc(ils(x.all))}</td><td class="n">${esc(ils(x.wait))}</td></tr>`).join('')}</tbody></table></div>`
       +(l.length>1?`<label class="f sec">הצגת הוצאות של<select id="ru"><option value="">כולם</option>${l.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`:'')+'<div class="sec"></div>'}
 
+  /* The open list of payments belongs to one body, so what other institutions have to pay stays out of it. An empty list
+     takes the body that is chosen at the top. Institutions are known here by name, as in the monthly report */
+  const listBody=()=>{const o=MosditPayments.owner();return o.empty?MosditScope.mark():o.x};
+  function ofList(l){const b=listBody();if(!MosditScope.bodyOf(b))return l;const key=s=>String(s||'').replace(/["'׳״„”“’‘`\s]/g,''),own=i=>b.inst?i.code===b.inst:i.amuta===b.amuta;
+    const names=f=>MosditScope.insts().filter(f).map(i=>key(i.name)).filter(Boolean),mine=names(own),rest=names(i=>!own(i)),known=D.orgs.some(o=>mine.includes(key(o.name)));
+    return l.filter(r=>{const n=key(org(r.org).name);return known?mine.includes(n)||!b.inst&&!rest.includes(n):!rest.includes(n)})}
+
   /* ---------- transfers: what to pay now, and the history, by institution ---------- */
-  function transfers(b,rs){const pay=rs.filter(r=>r.kind==='expense'&&r.status==='approved'),paid=rs.filter(r=>r.kind==='expense'&&r.status==='paid').sort((a,c)=>a.paid_on<c.paid_on?1:-1),sum=l=>l.reduce((s,r)=>s+r.amount,0);
+  function transfers(b,rs){const pay=rs.filter(r=>r.kind==='expense'&&r.status==='approved'),paid=rs.filter(r=>r.kind==='expense'&&r.status==='paid').reverse().sort((a,c)=>a.paid_on<c.paid_on?1:a.paid_on>c.paid_on?-1:0),sum=l=>l.reduce((s,r)=>s+r.amount,0);
     const by=D.orgs.map(o=>({o,a:sum(pay.filter(r=>r.org===o.id)),p:sum(paid.filter(r=>r.org===o.id))})).filter(x=>x.a||x.p),canAdd=window.MosditPayments&&MosditPayments.add&&D.orgs.some(o=>o.pays);
     b.innerHTML=`<div class="kpis"><div><b>${esc(ils(sum(pay)))}</b><span>אושר ועוד לא שולם</span></div><div><b>${esc(ils(sum(paid)))}</b><span>שולם בתקופה המוצגת</span></div></div>
      ${by.length>1?`<h2>לפי מוסד</h2><div class="scroll"><table><thead><tr><th>מוסד</th><th class="n">לתשלום</th><th class="n">שולם</th></tr></thead><tbody>${by.map(x=>`<tr><td>${esc(x.o.name)}</td><td class="n">${esc(ils(x.a))}</td><td class="n">${esc(ils(x.p))}</td></tr>`).join('')}</tbody></table></div>`:''}
      <div class="sec"><h2>לתשלום</h2>${pay.length&&canAdd?`<div class="row" style="margin:0 0 14px"><button class="btn g" type="button" id="ra">העתקה למסך התשלומים</button></div><p class="note">מעתיק שם, סכום ומספר מסמך לתשלומים של החודש. פרטי הבנק מושלמים שם, ולא נשמרים בשרת.</p>`:''}${list(pay,'אין העברות שמחכות.')}</div>
      <div class="sec"><h2>היסטוריה</h2>${paid.length&&MosditApp.canOpen('orgbudget')?'<p class="note">הוצאות ששולמו אפשר להכניס כביצוע ב<a href="#orgbudget">תקציב השנתי</a>, בלי להקליד אותן שוב.</p>':''}${paid.length?`<div class="scroll"><table><thead><tr><th>שולם ב-</th>${many()?'<th>מוסד</th>':''}<th>למי</th><th>על מה</th><th>מסמך</th><th class="n">סכום</th></tr></thead><tbody>${paid.map(r=>`<tr><td>${esc(day(r.paid_on))}</td>${many()?`<td>${esc(org(r.org).name)}</td>`:''}<td>${esc(r.data.pay_to==='me'?r.by_name:r.data.supplier)}</td><td>${esc(title(r))}</td><td>${esc(r.data.invoice_no?'חשבונית מס '+r.data.invoice_no:DOC[r.data.doc_kind]+' '+r.data.doc_no)}</td><td class="n">${esc(ils(r.amount))}</td></tr>`).join('')}</tbody></table></div>
        <p class="note">לביטול סימון של תשלום: בלשונית „הוצאות”, ליד ההוצאה.</p>`:'<div class="empty">עוד לא סומנו תשלומים.</div>'}</div>`;
-    const a=b.querySelector('#ra');if(a)a.onclick=()=>{const n=MosditPayments.add(pay.filter(r=>org(r.org).pays).map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
-      toast(n?`הועתקו ${n} תשלומים`:'כל התשלומים כבר הועתקו')}}
+    const a=b.querySelector('#ra');if(a)a.onclick=async()=>{const seen=pay.filter(r=>org(r.org).pays).map(r=>r.id);a.disabled=true;
+      /* the approval may have been taken back since the list was opened, so only what is still approved is copied */
+      try{await fetchAll()}catch(e){a.disabled=false;return tell(heb(e)+' שום תשלום לא הועתק.')}if(!box.isConnected)return;
+      const go=D.rows.filter(r=>seen.includes(r.id)&&r.status==='approved'&&org(r.org).pays),gone=seen.length-go.length;draw(true);
+      const some=ofList(go),other=go.length-some.length,n=MosditPayments.add(some.map(r=>({id:r.id,name:r.data.pay_to==='me'?r.by_name:r.data.supplier,kind:r.data.pay_to==='me'?'other':'supplier',amount:r.amount,ref:r.data.invoice_no||r.data.doc_no})));
+      tell((n?n===1?'הועתק תשלום אחד':`הועתקו ${n} תשלומים`:some.length?'כל התשלומים כבר הועתקו':'לא הועתקו תשלומים')+(other?`. ${other===1?'תשלום אחד שייך':other+' שייכים'} למוסד אחר ולא ${other===1?'הועתק':'הועתקו'}, כי רשימת התשלומים היא של ${MosditScope.label(listBody())}`:'')+(gone?`. ${gone===1?'תשלום אחד לא הועתק, כי הוא כבר לא מחכה':gone+' לא הועתקו, כי הם כבר לא מחכים'} לתשלום`:''))}}
 
   /* ---------- how upkeep is doing, for the manager ---------- */
   function overview(b,rs){const live=r=>!CLOSED.includes(r.status),end=r=>{const s=r.steps.filter(x=>x.action==='done').pop();return s?new Date(s.at):null},days=r=>(end(r)-new Date(r.created_at))/864e5;
@@ -316,10 +406,10 @@ async function screen(mod,m,t,H){
      ${many()&&!v.org?`<div class="sec"><h2>לפי מוסד</h2>${table('מוסד',D.orgs.map(o=>[o,rs.filter(r=>r.org===o.id)]).filter(x=>x[1].length).map(x=>line(x[0].name,x[1])).join(''))}</div>`:''}
      <div class="sec"><h2>קריאות לפי מי שמטפל</h2>${rep.length?table('מטפל',hs.map(h=>line(h?(rep.find(r=>r.handler===h).handler_name||'משתמש שעזב'):'עוד לא נקבע',rep.filter(r=>r.handler===h))).join('')):'<div class="empty">עוד אין קריאות.</div>'}</div>
      <div class="sec"><h2>לפי מי שהגיש</h2>${rs.length?table('מגיש',bys.map(x=>line(rs.find(r=>r.by===x).by_name||'משתמש שעזב',rs.filter(r=>r.by===x))).join('')):'<div class="empty">עוד אין בקשות.</div>'}</div>
-     <div class="sec"><h2>כל מה שפתוח</h2>${list(rs.filter(live).sort((a,c)=>!!c.data.urgent-!!a.data.urgent||(a.created_at<c.created_at?-1:1)),'אין בקשות פתוחות.')}</div>`}
+     <div class="sec"><h2>כל מה שפתוח</h2>${list(rs.filter(live).sort((a,c)=>!!c.data.urgent-!!a.data.urgent||(a.created_at<c.created_at?-1:a.created_at>c.created_at?1:0)),'אין בקשות פתוחות.')}</div>`}
 
   await refresh()}
 
 window.MosditCalcs=Object.assign(window.MosditCalcs||{},{expenses:(m,t,H)=>screen('expenses',m,t,H),upkeep:(m,t,H)=>screen('upkeep',m,t,H)});
-window.MosditRequests=Object.freeze({load,any:()=>mods.length>0||need2fa,has,reset,waiting:id=>mods.includes(id)?+wait[id]||0:0,readDoc,kindName:k=>KIND[k]||k,stepName:(a,k)=>stepName({kind:k},a),statusName:(s,k)=>s==='done'&&ONCE[k]||ST[s]||s});
+window.MosditInvoice=Object.freeze({readDoc});
 })();

@@ -95,15 +95,15 @@ test('on a phone, and with everything a screen reader needs', async () => {
 
 test('without the requests in the database: no offer, no error, and what entered stays', async () => {
   const link = { id: 'gone', t: 'תיקון ברז', sum: 500, on: '2026-11-25', part: 'אחזקה' };
-  await q('alter function public.req_modules() rename to req_modules_off'); await q('alter function public.req_list(text,date) rename to req_list_off');
+  for (const f of ['req_modules', 'req_list']) S.server.absent.add(f);
   const c = await S.context(), old = p;
   try {
     p = await S.signIn(c, user); await set(budget()); await open(); assert.equal(await p.locator('#opd').isVisible(), false); assert.match(await left(), /26,100/);
     await set(budget({ paid: [link] })); await open(); assert.match(await left(), /25,600/); assert.match(await box(), /תיקון ברז/); assert.doesNotMatch(await box(), /אי אפשר לבדוק/);
     /* the list alone fails: said, and nothing is taken out */
-    await q('alter function public.req_modules_off() rename to req_modules'); const c2 = await S.context(); p = await S.signIn(c2, user); await set(budget({ paid: [link] })); await open();
+    S.server.absent.delete('req_modules'); const c2 = await S.context(); p = await S.signIn(c2, user); await set(budget({ paid: [link] })); await open();
     assert.match(await box(), /אי אפשר לבדוק עכשיו/); assert.match(await left(), /25,600/); await c2.close();
-  } finally { p = old; await c.close(); await q('alter function public.req_modules_off() rename to req_modules').catch(() => {}); await q('alter function public.req_list_off(text,date) rename to req_list'); }
+  } finally { p = old; await c.close(); S.server.absent.clear(); }
 });
 
 test('nothing else went wrong in the browser', () => S.clean());

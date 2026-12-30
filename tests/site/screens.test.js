@@ -12,7 +12,7 @@ const SIZES = {
   narrow: { viewport: { width: 320, height: 640 }, colorScheme: 'light' },
 };
 /* screens that are not calculators, and so are not in the menu's list of topics */
-const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'file-drop', 'info', 'calendar', 'help', 'delete-data', 'backup', 'menu',
+const SYSTEM = ['dashboard', 'new-topic', 'new-year', 'license', 'account', 'activity', 'versions', 'support', 'search', 'mailin', 'file-drop', 'info', 'procedure', 'rules', 'calendar', 'help', 'delete-data', 'backup', 'menu',
   'cat-inst', 'cat-staff', 'cat-fin', 'cat-auth', 'cat-misc', 'cat-mine'];
 /* problems that were already there when this test was written, by screen and rule. Remove a line when it is fixed. Never add
    a line for a new problem: fix the screen */
@@ -89,7 +89,10 @@ test('the automatic checks: an admin sees one that failed and one that did not r
   const q = x => S.server.root.query(x);
   await q("select public.job_run('mosdit-mail-clean')");
   await q("insert into public.job_log (job,outcome,at,last_at,err) values ('mosdit-signins','error',now(),now(),'42P01')");
-  await q("update public.job_log set at=at-interval '3 days', last_at=last_at-interval '3 days' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
+  /* three full days up to ten minutes ago, which is what job_watch() looks at: always three missed times, at any hour of the day */
+  /* the time of the day passed while the tests were running: that miss is already written, and would be counted too */
+  await q("delete from public.job_log where job='mosdit-task-reminders' and outcome='missed'");
+  await q("update public.job_log set at=now()-interval '3 days 10 minutes', last_at=now()-interval '3 days 10 minutes' where job='mosdit-task-reminders'"); await q('select public.job_watch()');
   await q("update public.job_log set last_at=now()-interval '1 hour', at=now()-interval '1 hour' where job='mail'");
   await q("insert into net._http_response (id,status_code,content,created) values (1,401,'secret@test.invalid',now()-interval '9 minutes'),(2,401,'',now()-interval '8 minutes'),(3,201,'',now()-interval '8 minutes')"); await q('select public.job_watch()');
   const bad = {};
@@ -103,6 +106,31 @@ test('the automatic checks: an admin sees one that failed and one that did not r
   }
   assert.deepEqual(bad, {});
   const c = await S.context(SIZES.computer), p = await S.signIn(c, user); await S.show(p, 'activity'); assert.equal(await p.locator('#jobs').innerText(), ''); await c.close();
+});
+
+test('the menu: every row has a drawing, and on a phone the sign-out is a button apart from the rows', async () => {
+  const admin = Object.assign(await S.server.addUser({ role: 'admin' }, { full_name: 'מנהל לדוגמה' }), { admin: true });
+  for (const who of [user, admin]) {
+    const c = await S.context(SIZES.narrow), p = await S.signIn(c, who); await S.show(p, 'dashboard'); await p.click('#menuBtn');
+    const rows = await p.locator('#nav a:visible:not(.ver), #nav button:visible').evaluateAll(l => l.map(e => [e.innerText.trim(), !!e.querySelector('svg path[d]:not([d=undefined])')]));
+    assert.ok(rows.length > 12); assert.deepEqual(rows.filter(r => !r[1]), []);
+    const gap = await p.evaluate(() => { const l = [...document.querySelectorAll('#nav .onphone > a')].pop().getBoundingClientRect(), b = document.querySelector('#navOut').getBoundingClientRect(); return b.top - l.bottom; });
+    assert.ok(gap >= 24, `only ${gap}px between the last row and the sign-out`);
+    await p.click('#navOut'); await p.waitForSelector('#auth:not([hidden])'); await c.close();
+  }
+});
+
+test('the home screen has its own mark, in the title and in the menu, and it is not read aloud', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const c = await S.context({ ...SIZES.narrow, colorScheme }), p = await S.signIn(c, user); await S.show(p, 'dashboard');
+    const look = q => p.locator(q).evaluate(e => ({ hidden: e.getAttribute('aria-hidden'), size: Math.round(e.getBoundingClientRect().width), body: getComputedStyle(e.querySelector('path')).fill, dot: getComputedStyle(e.querySelector('circle')).fill }));
+    const title = await look('#main h1 .hub'); assert.equal((await p.locator('#main h1').innerText()).trim(), 'Center');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await p.click('#menuBtn'); const menu = await look('#nav a[href="#dashboard"] .hub');   // on a phone the open menu takes the place of the screen
+    assert.deepEqual([title.size, menu.size], [34, 21]);
+    for (const x of [title, menu]) { assert.equal(x.hidden, 'true'); assert.notEqual(x.body, x.dot); }
+    await c.close();
+  }
 });
 
 test('a topic outside the license is closed', async () => {

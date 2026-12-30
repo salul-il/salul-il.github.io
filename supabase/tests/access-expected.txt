@@ -225,6 +225,14 @@ table profiles, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table profiles, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table save_keys, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table setup_requests, read
     x: visitor
     own: pending blocked expired user staff external manager owner owner1 other ended left removed admin1
@@ -321,6 +329,14 @@ table vault_people, add
 table vault_people, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table vault_people, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people_pupils, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people_pupils, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people_pupils, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table vault_people_pupils, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table vault_records, read
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
@@ -431,6 +447,14 @@ function has_access
     true: user half staff external manager owner other admin
 function html_escape
     yes: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function identify_org, number of A
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    true: owner admin
+function identify_org, code of A1
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function identify_org, number of B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    true: other admin
 function is_admin
     x: visitor
     false: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
@@ -510,6 +534,9 @@ function mfa_ok
     x: visitor
     true: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
     false: half
+function my_requests_next
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function my_sessions
     x: visitor half
     sees 2: pending blocked expired user staff external manager owner owner1 other ended left removed admin1 admin
@@ -534,6 +561,14 @@ function org_cancel_invite, of A1
 function org_cancel_invite, of B
     x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
     yes: other admin
+function org_covers, A1 today
+    x: visitor
+    -: pending blocked expired user half owner1 other ended left removed admin1 admin
+    true: staff external manager owner
+function org_covers, B today
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    true: other
 function org_invite, staff to A1
     x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
     yes: manager owner admin
@@ -638,6 +673,30 @@ function request_account_deletion
     x: visitor half
     yes: pending blocked expired user staff external manager owner owner1 other ended left removed
     error: an admin account cannot be deleted from the site: admin1 admin
+function save_once, a call in A1
+    x: visitor pending blocked expired user half external owner1 other ended left removed admin1 admin
+    yes: staff manager owner
+function save_once, a call in B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
+    yes: other
+function save_once, an invitation to A1
+    x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1
+    yes: manager owner admin
+function save_once, an invitation to B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function save_once, a school under A
+    x: visitor pending blocked expired user half staff external manager owner1 other ended left removed admin1
+    yes: owner admin
+function save_once, a school under B
+    x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1
+    yes: other admin
+function save_once, a new owner
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function save_once, a message
+    x: visitor pending blocked expired half owner1 ended left removed admin1
+    yes: user staff external manager owner other admin
 function submit_setup_request
     x: visitor blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
     yes: pending
@@ -712,6 +771,16 @@ function vault_mine, own hours in A1
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function vault_mine, own hours in B
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_mine_pupils, own pupils in A1
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_mine_pupils, own pupils in B
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_mine_pupils_on, own pupils in A1
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_mine_pupils_on, own pupils in B
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function vault_open, a payee of A1
     x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
     yes: manager owner
@@ -730,6 +799,16 @@ function vault_people_set, staff in A1
 function vault_people_set, staff in B
     x: visitor pending blocked expired user half staff external manager owner owner1 ended left removed admin1 admin
     yes: other
+function vault_pupils_allow, staff in A1
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_pupils_allow, staff in B
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_pupils_allowed, A1
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+function vault_pupils_allowed, B
+    x: visitor
+    -: pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 function vault_restore, a payee of A1
     x: visitor pending blocked expired user half staff external owner1 other ended left removed admin1 admin
     error: changed meanwhile: manager owner
@@ -784,6 +863,7 @@ closed audit_support()
 closed audit_write(text,uuid,text,jsonb)
 closed check_signins()
 closed docs_date(text)
+closed docs_lists(uuid)
 closed drop_avatar_identity()
 closed drop_avatar_user()
 closed handle_new_user()
@@ -812,6 +892,7 @@ closed org_check_modules(text[])
 closed org_check_quota(uuid,integer)
 closed org_drop_invites_of(uuid,uuid)
 closed org_items_guard()
+closed org_items_limits()
 closed org_my_email()
 closed org_send_invite(uuid)
 closed org_skip_request_notice()

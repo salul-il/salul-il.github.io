@@ -13,7 +13,7 @@ function mount(b,H){
   const {esc,num,nf,ils,toast}=H,st={by:'pct',L:[{n:'',w:''},{n:'',w:''}]};
   const draw=()=>{b.innerHTML=`<div class="calc"><div class="panel"><h2>חלוקת הוצאה בין מוסדות</h2><div class="fl"><label class="f">סכום לחלוקה (₪)<input data-x="total" inputmode="decimal" value="${esc(st.total||'')}"></label><label class="f">החלוקה לפי<select data-x="by"><option value="pct" ${st.by==='pct'?'selected':''}>אחוז לכל מוסד</option><option value="num" ${st.by==='num'?'selected':''}>מספר, למשל תלמידים</option></select></label></div>
      <div class="scroll sec"><table class="rt"><thead><tr><th>מוסד</th><th class="n">${st.by==='pct'?'אחוז':'מספר'}</th>${st.by==='num'?'<th class="n">חלק</th>':''}<th class="n">סכום</th><th><span class="vh">הסרה</span></th></tr></thead><tbody>${st.L.map((x,i)=>`<tr><td><input data-n="${i}" style="width:7.5em" value="${esc(x.n)}" aria-label="שם המוסד, שורה ${i+1}"></td><td class="n"><input data-w="${i}" inputmode="decimal" style="width:4.5em" value="${esc(x.w)}" aria-label="${st.by==='pct'?'אחוז':'מספר'}, שורה ${i+1}"></td>${st.by==='num'?`<td class="n" data-p="${i}"></td>`:''}<td class="n" data-s="${i}"></td><td><button class="btn g" type="button" data-d="${i}" aria-label="הסרה, שורה ${i+1}">הסרה</button></td></tr>`).join('')}</tbody></table></div>
-     <div class="row"><button class="btn g" type="button" data-x="add">הוספת מוסד</button></div></div>
+     <div class="row"><button class="btn g" type="button" data-x="add">הוספת מוסד</button></div><p class="note">החלוקה לא נשמרת בתיק, גם לא עם חישוב המע״מ. כדי לשמור אותה מורידים את הטבלה.</p></div>
     <div class="res"><div class="lab">סה״כ שחולק</div><div class="big" data-x="sum">—</div><p data-x="msg" role="status"></p><div class="row"><button class="btn l" type="button" data-x="csv">הורדת הטבלה</button></div></div></div>`;
     const q=k=>b.querySelector(`[data-x="${k}"]`);let R=null;
     const calc=()=>{const W=st.L.map(x=>Math.max(0,num(x.w))),s=W.reduce((a,c)=>a+c,0),T=num(st.total),bad=st.by==='pct'&&Math.abs(s-100)>1e-6;
@@ -24,7 +24,7 @@ function mount(b,H){
     b.querySelectorAll('[data-d]').forEach(i=>i.onclick=()=>{st.L.splice(+i.dataset.d,1);if(!st.L.length)st.L.push({n:'',w:''});draw()});
     q('total').oninput=e=>{st.total=e.target.value;calc()};q('by').onchange=e=>{st.by=e.target.value;draw();q('by')?.focus()};
     q('add').onclick=()=>{st.L.push({n:'',w:''});draw();b.querySelector(`[data-n="${st.L.length-1}"]`).focus()};
-    q('csv').onclick=()=>{if(!R)return toast('אין עדיין נתונים');MosditExport.file({what:'חלוקת הוצאה בין מוסדות',count:st.L.length,name:'חלוקת הוצאה בין מוסדות.csv',table:[['מוסד',st.by==='pct'?'אחוז':'מספר','סכום'],...st.L.map((x,i)=>[x.n,num(x.w),R[i].toFixed(2)]),['סה"כ','',num(st.total).toFixed(2)]]})};
+    q('csv').onclick=()=>{if(!R)return toast('אין עדיין נתונים');MosditExport.file({what:'חלוקת הוצאה בין מוסדות',count:st.L.length,name:'חלוקת הוצאה בין מוסדות.csv',table:[['מוסד',st.by==='pct'?'אחוז':'מספר','סכום'],...st.L.map((x,i)=>[x.n,num(x.w),Math.round(R[i]*100)/100]),['סה"כ','',Math.round(num(st.total)*100)/100]]})};
     calc()};
   draw()}
 window.MosditSplit={split,mount};

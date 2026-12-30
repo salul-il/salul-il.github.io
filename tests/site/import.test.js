@@ -108,7 +108,7 @@ test('with two institutions, only the timetable of the chosen one changes', asyn
   const inst = c => ({ code: c, name: 'מוסד ' + c, amuta: '580000008', amuta_name: 'עמותה לדוגמה' });
   const u = await S.server.addUser({ modules: await H.modules(S.server), max_institutions: 3, institutions: [inst('123456'), inst('654321')] }, { full_name: 'משתמש לדוגמה' }), was = p;
   p = await S.signIn(await S.context(), u);
-  const choose = c => p.evaluate(c => { const s = [...document.querySelectorAll('header select, .top select')].find(s => [...s.options].some(o => o.value.includes(c))); s.value = [...s.options].find(o => o.value.includes(c)).value; s.dispatchEvent(new Event('change', { bubbles: true })); }, c);
+  const choose = c => S.body(p, 'i:' + c);
   for (const [c, n] of [['123456', 'כהן דנה'], ['654321', 'לוי רון']]) {
     await choose(c); await open(false); await load(csv([['שם מלא', 'יום', 'שעה', 'כיתה', 'מקצוע'], [n, 'א', '1', 'ט1', 'אנגלית']])); await p.click('#xa'); await p.waitForSelector('#xb');
   }

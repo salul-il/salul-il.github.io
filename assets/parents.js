@@ -5,7 +5,7 @@
 (function(){
 "use strict";
 const TYPES=['תשלומי חובה','תשלומי רשות','תל״ן','רכישת שירותים מרצון','שכר לימוד','תרומה','אחר'],CREDIT='יתרת זכות משנה קודמת',OPEN='יתרת פתיחה',HOW=['העברה בנקאית','אשראי','הוראת קבע','מזומן','שיק','אחר',CREDIT];
-let D=null,cur='',tab='st',open='';
+let D=null,unsure=false,cur='',tab='st',open='';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8),str=(v,n)=>String(v??'').trim().slice(0,n||80);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),today=()=>iso(new Date());
 const dmy=d=>d?d.split('-').reverse().join('/'):'';
@@ -71,7 +71,11 @@ function readPays(set,rows,H){const R={add:[],same:0,diff:[],bad:[]},have={},nam
   pupilRows(rows).forEach(r=>{const k=match(set,r,names),date=BankBook.day(r.date,H.xlDate),a=ag(r.amount),c=r.charge&&set.charges.find(x=>norm(x.name)===norm(r.charge));
     const why=!k?'לא נמצא ברשימה תלמיד אחד בשם ובכיתה האלה':!date?'תאריך לא ברור':!a?'סכום לא תקין':'';if(why)return R.bad.push({who:called(r),why});
     const p={id:uid(),kid:k.id,date,ag:a,how:HOW.find(h=>norm(h)===norm(r.how))||'אחר',c:c?c.id:''};if(have[payKey(p)]){have[payKey(p)]--;R.same++;return}
-    R.add.push({o:p,show:[k.name,dmy(date),a/100,p.how],why:r.charge&&!c?`אין חיוב בשם „${str(r.charge,40)}”. התשלום יכסה את החוב הישן ביותר`:''})});
+    R.add.push({o:p,told:!!r.how,show:[k.name,dmy(date),a/100,p.how],why:r.charge&&!c?`אין חיוב בשם „${str(r.charge,40)}”. התשלום יכסה את החוב הישן ביותר`:''})});
+  /* a corrected file: the pupil has here a payment of the same day that the file does not, and only the amount is different */
+  const left=set.pays.filter(p=>{if(p.b||p.how===CREDIT||!have[payKey(p)])return false;have[payKey(p)]--;return true}),by=MosditIntake.index(left,p=>p.kid+'|'+p.date);
+  R.add=R.add.filter(x=>{const l=by.get(x.o.kid+'|'+x.o.date)||[],i=l.findIndex(p=>(!x.told||p.how===x.o.how)&&(!x.o.c||!p.c||p.c===x.o.c));if(i<0)return true;const old=l.splice(i,1)[0];
+    R.diff.push({...x,o:{...x.o,id:old.id,how:x.told?x.o.how:old.how,c:x.o.c||old.c},why:`יחליף תשלום שרשום באותו תאריך: ${old.ag/100} ₪. תשלום נוסף מאותו יום מוסיפים ביד`});return false});
   /* what came from the bank has the bank's day, and the file may say the day it was given. Each such payment holds one row until the user marks it */
   const bank=MosditIntake.index(set.pays.filter(p=>p.b&&have[payKey(p)]-->0),p=>p.kid+'|'+p.ag);
   R.add=R.add.filter(x=>{const l=bank.get(x.o.kid+'|'+x.o.ag)||[],i=l.findIndex(b=>Math.abs(Date.parse(b.date)-Date.parse(x.o.date))<=5*864e5);if(i<0)return true;
@@ -111,14 +115,15 @@ function load(o){if(!o||o.kind!=='parents'||!Array.isArray(o.sets))throw new Err
 const TABS=[['st','מצב הגבייה'],['fol','מעקב גבייה'],['kids','תלמידים'],['ch','חיובים'],['pay','תשלומים'],['file','קובץ מוצפן']];
 /* gen: a sign-out while the browser is still reading drops what was read, so it never reaches the next user */
 let gen=0;
-const data=async id=>{if(!D){const g=gen,L=window.LocalFiles,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D)D=Array.isArray(d)?d:[]}return D};
+const data=async id=>{const L=window.LocalFiles;if(!D||unsure){const g=gen,d=L&&L.available()?await L.getNote(id,'parents'):null;if(g!==gen)return [];if(!D||unsure&&d)D=Array.isArray(d)?d:[];unsure=false}else if(L)await L.again(id,'parents');return D};
 async function parents(m,t,H){
-  const {toast,topicHead}=H,L=window.LocalFiles;let id=null,timer=0;
+  const {toast,topicHead}=H,L=window.LocalFiles;let id=null;
   m.innerHTML=topicHead(t)+'<div id="pp"><p class="note">טוען…</p></div>';
-  const g=gen;try{id=await Backend.uid();if(g===gen)await data(id)}catch(e){if(g===gen){D=D||[];id=null}}
+  const g=gen;try{id=await Backend.uid();if(g===gen)await data(id);if(!L||!L.available())id=null}catch(e){if(g===gen){unsure=unsure||!D;D=D||[];id=null}}
   if(g!==gen||!m.isConnected)return;
-  board(m,{id,all:D,alive:x=>D===x,swap:x=>{D=x},store:x=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===x)L.setNote(id,'parents',x).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)},
-    where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':'הדפדפן לא מאפשר שמירה. הנתונים יימחקו בסגירת הדף.'},H)}
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
+  board(m,{id,all:D,alive:x=>D===x,swap:x=>{D=x},store:x=>{if(id)L.later(id,'parents',x,()=>D===x,toast)},
+    where:id?'השמות, החיובים והתשלומים נשמרים רק בדפדפן הזה במכשיר הזה, ולא נשלחים לשרת. ניקוי נתוני הגלישה מוחק אותם, ולכן כדאי לשמור מדי פעם קובץ מוצפן.':L.off()},H)}
 /* The lists themselves, inside #pp of m. Also for the lists that an institution shares (org-work.js). X: all the lists, store(all)
    after a change, where: the line about where it is kept, org: the name of the institution. Without org: id of the user, for the
    accounts of the bank screen, and swap, for a file. alive(all): still the lists that are in use */
@@ -133,12 +138,12 @@ function board(m,X,H){
   const kidOpts=(s,v)=>s.kids.slice().sort((a,b)=>HE.compare(a.name,b.name)).map(k=>`<option value="${esc(k.id)}" ${k.id===v?'selected':''}>${esc(k.name)}${k.cls?' · '+esc(k.cls):''}</option>`).join('');
 
   function draw(){const list=all.filter(MosditScope.mine),s=list.find(x=>x.id===cur)||list[0],free=all.map(x=>({x,name:x.name+' · '+x.year}));cur=s?s.id:'';
-    m.querySelector('#pp').innerHTML=`<form class="panel" id="pn" novalidate><div class="fl">${s?`<label class="f">רשימה<select id="pc">${list.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label>`:''}<label class="f">מוסד<input id="pi" maxlength="80" list="pil" autocomplete="off" value="${s?'':esc(MosditScope.instName())}"><datalist id="pil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label><label class="f">שנת לימודים<input id="py" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">רשימה חדשה</button></div>
+    m.querySelector('#pp').innerHTML=`<form class="panel" id="pn" novalidate><div class="fl">${s?`<label class="f">רשימה<select id="pc">${list.map(x=>`<option value="${esc(x.id)}" ${x.id===cur?'selected':''}>${esc(x.name)} · ${esc(x.year)}</option>`).join('')}</select></label></div><details><summary>רשימה חדשה</summary><div class="fl">`:''}<label class="f">מוסד<input id="pi" maxlength="80" list="pil" autocomplete="off" value="${s?'':esc(MosditScope.instName())}"><datalist id="pil">${MosditScope.names().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label><label class="f">שנת לימודים<input id="py" maxlength="20" placeholder="תשפ״ז"></label><button class="btn" type="submit" style="align-self:end">רשימה חדשה</button></div>${s?'</details>':''}
       <p class="note">${X.where} לא להזין מספרי זהות, כרטיסי אשראי או פרטי בנק.</p>${s?MosditScope.ownLine(s.id,s.name,s):''}</form>${MosditScope.loose(free,['רשימה אחת','רשימות','מוצגת'])}
       ${s?'':`<div class="empty sec">עוד אין רשימה. כותבים למעלה את שם המוסד ואת שנת הלימודים, ולוחצים „רשימה חדשה”. אחר כך מוסיפים תלמידים, חיובים ותשלומים.</div>${X.org?'':'<div class="row"><button class="btn g" type="button" id="pf0">פתיחת קובץ מוצפן</button></div>'}<div id="pb"></div>`}
       ${s?`<div class="seg btabs sec" role="group" aria-label="חלקי המסך">${tabs.map(([k,n])=>`<button type="button" data-qt="${k}" aria-pressed="${k===tab}">${esc(n)}</button>`).join('')}</div><div id="pb"></div>`:''}`;
     MosditScope.take(m,free,()=>{store();draw()});MosditScope.own(m.querySelector('#pp'),()=>s,()=>{store();draw()});
-    m.querySelector('#pn').onsubmit=e=>{e.preventDefault();const name=str(m.querySelector('#pi').value),year=str(m.querySelector('#py').value,20);if(!name||!year)return toast('צריך שם מוסד ושנת לימודים');if(all.some(x=>x.name===name&&x.year===year&&(MosditScope.mine(x)||!MosditScope.bodyOf(x))))return toast('כבר יש רשימה למוסד ולשנה האלה');
+    m.querySelector('#pn').onsubmit=e=>{e.preventDefault();const name=str(m.querySelector('#pi').value),year=str(m.querySelector('#py').value,20);if(!name||!year){toast('צריך שם מוסד ושנת לימודים');return m.querySelector(name?'#py':'#pi').focus()}if(all.some(x=>x.name===name&&x.year===year&&(MosditScope.mine(x)||!MosditScope.bodyOf(x))))return toast('כבר יש רשימה למוסד ולשנה האלה');
       cur=uid();all.push({id:cur,...MosditScope.mark(),name,year,kids:[],charges:[],over:{},pays:[]});tab='kids';open='';store();draw()};
     if(!s){if(m.querySelector('#pf0'))m.querySelector('#pf0').onclick=()=>file(box());return}
     m.querySelector('#pc').onchange=e=>{cur=e.target.value;open='';edit=null;cls='';draw()};
@@ -159,7 +164,7 @@ function board(m,X,H){
     const rows=()=>{const R=shown();$('#stt').innerHTML=`<h2>לפי תלמיד <small class="note">${R.length}</small></h2>`+(R.length?`<div class="scroll"><table><thead><tr><th>תלמיד</th><th>כיתה</th><th class="n">חיוב</th><th class="n">שולם</th><th class="n">עתידי</th><th class="n">פתוח</th><th class="n">באיחור</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${R.map(({k,a})=>`<tr class="${a.late?'ch':''}"><td>${esc(k.name)}</td><td>${esc(k.cls)}</td><td class="n">${money(a.total)}</td><td class="n">${money(a.paid)}</td><td class="n">${a.wait?money(a.wait):''}</td><td class="n">${a.credit?'זכות '+money(a.credit):money(a.open)}</td><td class="n">${a.late?money(a.late):''}</td><td><button class="btn g" type="button" data-k="${esc(k.id)}" aria-label="פירוט: ${esc(k.name)}">פירוט</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">אין תלמידים שמתאימים לסינון.</div>');
       b.querySelectorAll('[data-k]').forEach(x=>x.onclick=()=>{open=x.dataset.k;card();const h=$('#sk h2');h.scrollIntoView({block:'center'});h.focus({preventScroll:true})})};
     /* one pupil: the amount of each charge can be changed, 0 cancels it for them */
-    const card=()=>{const k=s.kids.find(x=>x.id===open);if(!k){$('#sk').innerHTML='';return}const a=account(s,k,now),P=s.pays.filter(p=>p.kid===k.id).sort((x,y)=>x.date<y.date?-1:1);
+    const card=()=>{const k=s.kids.find(x=>x.id===open);if(!k){$('#sk').innerHTML='';return}const a=account(s,k,now),P=s.pays.filter(p=>p.kid===k.id).sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);
       $('#sk').innerHTML=`<div class="panel"><h2 tabindex="-1">${esc(k.name)} <small class="note">${esc([k.cls,k.parent].filter(Boolean).join(' · '))}</small></h2><div class="scroll"><table><thead><tr><th>חיוב</th><th>הסכום הרגיל</th><th>הסכום לתלמיד הזה</th><th class="n">פתוח</th></tr></thead><tbody>${s.charges.map(c=>{const o=s.over[k.id+'|'+c.id],mine=a.list.filter(d=>d.c===c.id),cl=classes(c.cls),on=!c.own&&(!cl.length||cl.includes(norm(k.cls)));return `<tr><td>${esc(c.name)}</td><td>${on?money(c.ag):c.own?'לכל תלמיד בנפרד':'לא לכיתה הזו'}</td><td><input data-o="${esc(c.id)}" inputmode="decimal" dir="ltr" maxlength="12" value="${o==null?'':o/100}" placeholder="${on?c.ag/100:'—'}" aria-label="סכום ${esc(c.name)} לתלמיד הזה"></td><td class="n">${money(mine.reduce((x,d)=>x+d.left,0))}</td></tr>`}).join('')}</tbody></table></div>
         <p class="note">הנחה או מלגה: כותבים את הסכום אחרי ההנחה. 0 מבטל את החיוב לתלמיד, וריק מחזיר לסכום הרגיל.</p>${P.length?`<ul class="vlist">${P.map(p=>`<li>${dmy(p.date)}: ${money(p.ag)}, ${esc(p.how)}${p.date>now?' (עתידי)':''}</li>`).join('')}</ul>`:'<p class="note">עוד לא נרשמו תשלומים.</p>'}<div class="row"><button class="btn g" type="button" id="skl">מכתב יתרה להדפסה</button><button class="btn g" type="button" id="skc">סגירה</button></div></div>`;
       $('#skc').onclick=()=>{const was=b.querySelector(`[data-k="${CSS.escape(open)}"]`);open='';card();if(was)was.focus()};$('#skl').onclick=()=>letters(s,[k]);
@@ -215,9 +220,9 @@ function board(m,X,H){
       <p id="cm" role="status"></p><div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה'}</button>${edit?'<button class="btn g" type="button" id="cx">ביטול</button>':''}</div><p class="note">כשבוחרים רכיב, נבדק גם הסכום המרבי שלו, ולא רק הסכום הכולל. לתל״ן יש <a href="#tln">מחשבון הסכום המרבי</a>.</p></form><div class="sec panel" id="cin"></div>${limits(s)}
      <div class="sec">${s.charges.length?`<div class="scroll"><table><thead><tr><th>חיוב</th><th>סוג</th><th class="n">סכום</th><th>מועד</th><th>כיתות</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${s.charges.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td class="n">${c.own?'לכל תלמיד בנפרד':money(c.ag)}</td><td>${dmy(c.due)}${c.n>1?`, ${c.n} תשלומים, אחרון ב-${dmy(later(c.due,c.n-1))}`:''}</td><td>${c.own?'':esc(c.cls||'כולן')}</td><td>${c.own?'':`<button class="btn g" type="button" data-e="${esc(c.id)}">עריכה</button> `}<button class="btn g" type="button" data-x="${esc(c.id)}" data-ask="${esc(c.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div><p class="note">כשמוחקים חיוב, תשלום שנרשם עבורו נשאר ומכסה חיובים אחרים של התלמיד.</p>`:'<div class="empty">עוד אין חיובים.</div>'}</div>`;
     const items=v=>{const L=Object.entries(MosditFeeCaps.ITEMS).filter(([,x])=>MosditFeeCaps.TYPES[x[0]]===$('#ct').value);$('#ci').innerHTML='<option value="">כללי</option>'+L.map(([k,x])=>`<option value="${k}" ${k===v?'selected':''}>${x[1]}</option>`).join('');$('#ci').disabled=!L.length};items(e.item);$('#ct').onchange=()=>items('');
-    $('#cf').onsubmit=ev=>{ev.preventDefault();const say=x=>{$('#cm').textContent=x},c={id:edit?edit.id:uid(),name:str($('#cn').value),type:$('#ct').value,ag:ag($('#ca').value),due:$('#cd').value,n:+$('#cc').value.trim(),cls:str($('#cl').value,200),...($('#ci').value?{item:$('#ci').value}:{})};
-      if(!c.name)return say('צריך שם לחיוב.');if(!c.ag)return say('הסכום צריך להיות גדול מאפס.');if(!isDate(c.due))return say('צריך תאריך לתשלום.');if(!Number.isInteger(c.n)||c.n<1||c.n>12)return say('מספר התשלומים: 1 עד 12.');
-      const un=classes(c.cls).filter(x=>!known.some(y=>norm(y)===x));if(un.length&&known.length)return say(`אין ברשימה תלמידים בכיתות: ${un.join(', ')}. הכיתות שיש: ${known.join(', ')}.`);
+    $('#cf').onsubmit=ev=>{ev.preventDefault();const say=(x,f)=>{$('#cm').textContent=x;$(f).focus()},c={id:edit?edit.id:uid(),name:str($('#cn').value),type:$('#ct').value,ag:ag($('#ca').value),due:$('#cd').value,n:+$('#cc').value.trim(),cls:str($('#cl').value,200),...($('#ci').value?{item:$('#ci').value}:{})};
+      if(!c.name)return say('צריך שם לחיוב.','#cn');if(!c.ag)return say('הסכום צריך להיות גדול מאפס.','#ca');if(!isDate(c.due))return say('צריך תאריך לתשלום.','#cd');if(!Number.isInteger(c.n)||c.n<1||c.n>12)return say('מספר התשלומים: 1 עד 12.','#cc');
+      const un=classes(c.cls).filter(x=>!known.some(y=>norm(y)===x));if(un.length&&known.length)return say(`אין ברשימה תלמידים בכיתות: ${un.join(', ')}. הכיתות שיש: ${known.join(', ')}.`,'#cl');
       if(edit)s.charges[s.charges.findIndex(x=>x.id===c.id)]=c;else s.charges.push(c);edit=null;store();draw()};
     if($('#cx'))$('#cx').onclick=()=>{edit=null;draw()};
     b.querySelectorAll('[data-e]').forEach(x=>x.onclick=()=>{edit=s.charges.find(c=>c.id===x.dataset.e);draw();m.querySelector('#cn').focus()});
@@ -227,18 +232,23 @@ function board(m,X,H){
       sample:[['דוגמה: טיול שנתי','תשלומי רשות',180,'01/03/2027',1,'ג1, ג2']],read:r=>readCharges(s,r,H),put:L=>L.forEach(c=>{const i=s.charges.findIndex(x=>x.id===c.id);if(i<0)s.charges.push(c);else s.charges[i]=c})})}
 
   /* ---- payments ---- */
-  function pay(b,s){const $=q=>b.querySelector(q),now=today(),name=Object.fromEntries(s.kids.map(k=>[k.id,k])),cn=Object.fromEntries(s.charges.map(c=>[c.id,c.name])),P=s.pays.slice().sort((x,y)=>x.date<y.date?1:-1);
+  /* on a phone 30 are drawn, and 30 more with each press. The sums, a file and a print are always of all of them */
+  const STEP=30;let seen=STEP;
+  function pay(b,s){const $=q=>b.querySelector(q),now=today(),phone=matchMedia('(max-width:640px)').matches,name=Object.fromEntries(s.kids.map(k=>[k.id,k])),cn=Object.fromEntries(s.charges.map(c=>[c.id,c.name])),P=s.pays.slice().reverse().sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:0);
     b.innerHTML=`<form class="panel sec" id="yf" novalidate><h2>תשלום חדש</h2><div class="fl"><label class="f">תלמיד<select id="yk">${kidOpts(s,open)||'<option value="">עוד אין תלמידים</option>'}</select></label><label class="f">סכום (₪)<input id="ya" inputmode="decimal" dir="ltr" maxlength="12"></label><label class="f">תאריך (בשיק דחוי: מועד הפירעון)<input id="yd" type="date" value="${now}"></label><label class="f">אמצעי תשלום<select id="yh">${opt(HOW)}</select></label><label class="f">עבור<select id="yc"><option value="">החוב הישן ביותר קודם</option>${s.charges.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div><p id="ym" role="status"></p><div class="row"><button class="btn" type="submit">הוספה</button></div></form>
      <div class="sec panel" id="yin"></div>
       <div id="ybk"></div>
-     <div class="sec"><h2>תשלומים שנרשמו <small class="note">${P.length}</small></h2>${P.length?`<div class="scroll"><table><thead><tr><th>תאריך</th><th>תלמיד</th><th class="n">סכום</th><th>אמצעי</th><th>עבור</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${P.slice(0,300).map(p=>`<tr><td>${dmy(p.date)}${p.date>now?' (עתידי)':''}</td><td>${esc(name[p.kid].name)}</td><td class="n">${money(p.ag)}</td><td>${esc(p.how)}</td><td>${esc(cn[p.c]||'')}</td><td><button class="btn g" type="button" data-x="${esc(p.id)}" data-ask="התשלום של ${esc(name[p.kid].name)}, ${money(p.ag)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>${P.length>300?'<p class="note">מוצגים 300 האחרונים.</p>':''}<p class="note">שיק שחזר: מוחקים את התשלום, והחוב נפתח מחדש.</p>`:'<div class="empty">עוד לא נרשמו תשלומים.</div>'}</div>`;
-    $('#yf').onsubmit=ev=>{ev.preventDefault();const p={id:uid(),kid:$('#yk').value,date:$('#yd').value,ag:ag($('#ya').value),how:$('#yh').value,c:$('#yc').value},say=x=>{$('#ym').textContent=x};if(!p.kid)return say('קודם מוסיפים תלמידים.');if(!p.ag)return say('הסכום צריך להיות גדול מאפס.');if(!isDate(p.date))return say('צריך תאריך.');
+     <div class="sec"><h2>תשלומים שנרשמו <small class="note">${P.length}</small></h2><div id="yl"></div></div>`;
+    const list=from=>{const n=phone?seen:300,left=P.length-n;$('#yl').innerHTML=P.length?`<div class="scroll"><table><thead><tr><th>תאריך</th><th>תלמיד</th><th class="n">סכום</th><th>אמצעי</th><th>עבור</th><th><span class="vh">פעולות</span></th></tr></thead>${MosditExport.cut('tbody',P,n,p=>`<tr><td>${dmy(p.date)}${p.date>now?' (עתידי)':''}</td><td>${esc(name[p.kid].name)}</td><td class="n">${money(p.ag)}</td><td>${esc(p.how)}</td><td>${esc(cn[p.c]||'')}</td><td><button class="btn g" type="button" data-x="${esc(p.id)}" data-ask="התשלום של ${esc(name[p.kid].name)}, ${money(p.ag)}">מחיקה</button></td></tr>`)}</table></div>${left>0?phone?`<div class="row" data-short><button class="btn g" type="button" id="ymore">${left===1?'עוד תשלום אחד':`עוד ${Math.min(STEP,left)} תשלומים`}</button><span class="note">מוצגים ${n} מתוך ${P.length}</span></div>`:'<p class="note" data-short>מוצגים 300 האחרונים.</p>':''}<p class="note">שיק שחזר: מוחקים את התשלום, והחוב נפתח מחדש.</p>`:'<div class="empty">עוד לא נרשמו תשלומים.</div>';
+      $('#yl').querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{MosditParentsBank.removed(s,s.pays.find(p=>p.id===x.dataset.x));s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
+      if($('#ymore'))$('#ymore').onclick=()=>{seen+=STEP;list(n)};
+      if(from){const r=$('#yl').querySelectorAll('tbody tr')[from];r.tabIndex=-1;r.focus({preventScroll:true})}};list();
+    $('#yf').onsubmit=ev=>{ev.preventDefault();const p={id:uid(),kid:$('#yk').value,date:$('#yd').value,ag:ag($('#ya').value),how:$('#yh').value,c:$('#yc').value},say=(x,f)=>{$('#ym').textContent=x;$(f).focus()};if(!p.kid)return say('קודם מוסיפים תלמידים.','#yk');if(!p.ag)return say('הסכום צריך להיות גדול מאפס.','#ya');if(!isDate(p.date))return say('צריך תאריך.','#yd');
       s.pays.push(p);open=p.kid;store();draw();toast('התשלום נרשם')};
-    b.querySelectorAll('[data-x]').forEach(x=>drop(x,()=>{MosditParentsBank.removed(s,s.pays.find(p=>p.id===x.dataset.x));s.pays=s.pays.filter(p=>p.id!==x.dataset.x)}));
     MosditParentsBank.panel($('#ybk'),{set:s,key:part(s),sets:all,id:X.id,org:!!X.org,H,uid,save(){store();draw()}});
     intake(s,$('#yin'),{id:'yi',title:'קליטת תשלומים מאקסל',note:'כיתה דרושה רק כשיש שני תלמידים באותו שם. תשלום שכבר נרשם (אותו תלמיד, תאריך וסכום) לא נקלט שוב.',what:'תשלומים של הורים',file:'תשלומים לדוגמה',unit:'תשלומים',head:['תלמיד','תאריך','סכום (₪)','אמצעי תשלום'],
       cols:[...NAME,{k:'amount',name:'סכום',re:AMOUNT},{k:'date',name:'תאריך',re:/^תאריך( ה?(תשלום|פי?רעון|ערך))?$/},{k:'how',name:'אמצעי תשלום',re:/^(אמצעי|אופן|סוג|צורת) ה?תשלום$/},{k:'charge',name:'עבור',re:/^(עבור|(שם )?ה?חיוב)$/},FULL],need:[NEED,['amount'],['date']],sample:[['דוגמה','נועה','ג1',180,'15/01/2027','אשראי','טיול שנתי']],
-      read:r=>readPays(s,r,H),put:L=>{s.pays.push(...L)}})}
+      read:r=>readPays(s,r,H),put:L=>{L.forEach(p=>{const i=s.pays.findIndex(x=>x.id===p.id);if(i<0)s.pays.push(p);else s.pays[i]=p})}})}
   /* a file for one part of the list. Cancelling it puts the whole list back as it was */
   function intake(s,host,x){MosditIntake.box(host,{...x,into:{x:s,name:s.name+' · '+s.year},take:L=>{const was=JSON.stringify(s);x.put(L);store();draw();return()=>{const i=all.indexOf(s);if(i<0||!X.alive(all))return;all[i]=JSON.parse(was);store();draw()}}},H)}
 

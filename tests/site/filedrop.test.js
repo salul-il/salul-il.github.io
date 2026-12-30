@@ -135,3 +135,19 @@ test('phone: the page fits, and one button leads on', async () => {
     const c2 = await S.context({ deviceScaleFactor: 2 }), r = await S.signIn(c2, user); await open([file('111_9_2026_SACAL.csv', F.sacal), file('111_9_2026_MUCARIM.csv', F.mucarim), file('שמות.csv', [['שם', 'מספר זהות'], ['דוגמה א', id(1)], ['דוגמה ב', id(2)]])], r); await r.screenshot({ path: `${process.env.SHOTS}/drop-computer.png`, fullPage: true }); await c2.close(); }
   await c.close(); S.clean();
 });
+
+test('a file that was corrected and saved under the same name is read when it is chosen again, and closing the window without a choice keeps the file', async () => {
+  const fs = require('fs'), path = require('path'), dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'mosdit-')), f = path.join(dir, 'ספקים.csv');
+  const write = name => fs.writeFileSync(f, buf([F.suppliers[0], [name, ...F.suppliers[1].slice(1)]])), shown = t => p.waitForFunction(t => document.querySelector('#main').innerText.includes(t), t, { timeout: 5000 });
+  /* The way a person chooses: a click on the field, and the window of the browser. In Firefox the test driver sometimes misses the window once
+     a field was emptied, also when the page empties it by itself after a choice, so there it is a click and then the choice */
+  const pick = async (sel, choose = true) => {
+    if (process.env.BROWSER === 'firefox') { await p.click(sel); if (choose) await p.setInputFiles(sel, f); return; }
+    const [c] = await Promise.all([p.waitForEvent('filechooser'), p.click(sel)]); if (choose) await c.setFiles(f);
+  };
+  await S.show(p, 'payments'); write('ספק ראשון'); await pick('#sx'); await shown('ספק ראשון');
+  write('ספק מתוקן'); await pick('#sx'); await shown('ספק מתוקן');
+  await pick('#sx', false); assert.equal(await p.evaluate(() => document.querySelector('#sx').files.length), 0);
+  await p.evaluate(() => document.querySelector('#sx').dispatchEvent(new Event('cancel', { bubbles: true }))); assert.deepEqual(await p.evaluate(() => [...document.querySelector('#sx').files].map(x => x.name)), ['ספקים.csv']);
+  fs.rmSync(dir, { recursive: true });
+});

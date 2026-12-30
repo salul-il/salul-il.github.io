@@ -88,7 +88,7 @@ test('devices: the list, one out, and all the others out', async () => {
 
 test('devices: before the script was run, only "sign out everywhere" is offered', async () => {
   const u = await S.server.addUser();
-  await S.server.root.query('alter function public.my_sessions() rename to my_sessions_off');
+  S.server.absent.add('my_sessions');
   try { const p = await account(u); await S.settle(p); assert.equal(await p.locator('#devices li').count(), 0); assert.equal(await p.locator('#all-out').count(), 1); }
-  finally { await S.server.root.query('alter function public.my_sessions_off() rename to my_sessions'); }
+  finally { S.server.absent.delete('my_sessions'); }
 });

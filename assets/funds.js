@@ -22,7 +22,7 @@ const shift=(m,n)=>{const [y,x]=m.split('-').map(Number);return iso(Date.UTC(y,x
 const monthName=(m,o)=>new Date(m+'-01T00:00:00Z').toLocaleDateString('he-IL',{month:'long',year:'numeric',timeZone:'UTC',...o});
 const norm=s=>String(s??'').replace(/["'״׳`]/g,'').replace(/[\s\-–]+/g,' ').trim();
 const fresh=()=>({funds:[],rows:{},pay:{}});
-let D=null,gen=0,mo='',tab='mon',open='';
+let D=null,unsure=false,gen=0,mo='',tab='mon',open='';
 
 /* ---------- dates ---------- */
 /* Sunday to Thursday, without rest holidays. The regulation takes "business day" from another law, so the user can change the date */
@@ -51,9 +51,12 @@ function check(r,m,pay,today,money){
     else if(left<0)add('wait',`הסכום שנקלט ושחזר גדול מההפקדה ב-${money(-left)}`)}
   const state=['late','fix','wait'].find(k=>out.some(x=>x[0]===k))||'ok';if(state==='ok')out.unshift(['ok',dep?'נקלט במלואו':'אין סכום להפקדה']);
   return {dl,state,list:out,miss,open:ret}}
-/* What the contribution rates give for the wage of the month. The rates are only in contrib.js. Null without a wage or a kind */
+/* What the contribution rates give for the wage of the month. The rates are only in contrib.js. low: a teacher may choose a lower deduction, and that is
+   the rule when nothing was chosen, so the sum of many teachers is between the two. Null without a wage or a kind */
 function expected(f,r){const C=MosditContrib,p=C.PENSION[f.rate],s=C.STUDY[f.rate2],w=r&&r.base;if(!w||!(f.kind==='study'?s:p))return null;
-  const L=f.kind==='study'?[s.edu,s.redu]:[p.pen,p.rpen,p.sev],pct=L.reduce((a,b)=>a+b,0);return {pct,ag:Math.round(w*pct/100),x:f.kind==='study'?s:p}}
+  const L=f.kind==='study'?[s.edu,s.redu]:[p.pen,p.rpen,p.sev],pct=L.reduce((a,b)=>a+b,0),ag=x=>Math.round(w*x/100),
+    less=f.kind!=='study'&&f.rate==='teach'?pct-p.pen+C.rates('teach').pen:pct;
+  return {pct,ag:ag(pct),low:{pct:less,ag:ag(less)},x:f.kind==='study'?s:p}}
 
 /* ---------- funds ---------- */
 const bodyKey=f=>f.inst?'i'+f.inst:f.amuta?'a'+f.amuta:'';
@@ -84,14 +87,15 @@ function load(o){const d=fresh();if(!o||!Array.isArray(o.funds))return d;const a
 /* ---------- screen ---------- */
 const TABS=[['mon','מעקב חודשי'],['year','מבט שנתי'],['list','הקופות']];
 async function funds(m,t,H){
-  const {esc,ils,toast,topicHead,readFile}=H,L=window.LocalFiles,g=gen,money=a=>ils(a/100),show=MosditLicense.show,today=MosditLicense.todayIL();let id=null,timer=0,edit=null,file=null;
+  const {esc,ils,toast,topicHead,readFile}=H,L=window.LocalFiles,g=gen,money=a=>ils(a/100),show=MosditLicense.show,today=MosditLicense.todayIL();let id=null,edit=null,file=null;
   const dt=d=>`<bdi>${show(d)}</bdi>`,num=v=>v==null?'':String(v/100),cell=v=>v==null?'—':money(v);
   mo=mo||shift(today.slice(0,7),-1);   // the salary of the month that has ended
   m.innerHTML=topicHead(t)+'<div id="fb"><p class="note">טוען…</p></div>';
-  try{id=await Backend.uid();if(!D){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;D=load(d)}if(!L||!L.available())id=null}catch(e){if(g!==gen)return;D=D||fresh();id=null}
+  try{id=await Backend.uid();if(!D||unsure){const d=L&&L.available()?await L.getNote(id,'fundtrack'):null;if(g!==gen)return;if(!D||unsure&&d)D=load(d);unsure=false}else if(L)await L.again(id,'fundtrack');if(!L||!L.available())id=null}catch(e){if(g!==gen)return;unsure=unsure||!D;D=D||fresh();id=null}
   if(g!==gen||!m.isConnected)return;
+  if(id&&!L.later)throw new Error('LocalFiles is of an older release');
   const d=D,box=m.querySelector('#fb'),$=s=>box.querySelector(s),all=s=>box.querySelectorAll(s);
-  const store=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(id&&D===d)L.setNote(id,'fundtrack',d).catch(()=>toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר'))},300)};
+  const store=()=>{if(id)L.later(id,'fundtrack',d,()=>D===d,toast)};
   const bodyName=f=>bodyKey(f)?MosditScope.label({inst:f.inst,amuta:f.amuta}):'',chk=(f,x)=>check(row(d,f,x),x,payOf(d,f,x),today,money);
   const pills=c=>c.list.map(([k,x])=>`<span class="pill ${PILL[k]||''}">${esc(x)}</span>`).join(' ');
   if(!d.funds.length)tab='list';
@@ -101,7 +105,7 @@ async function funds(m,t,H){
       <details class="sec noprint"><summary>לפי אילו כללים</summary><p class="note">המועד האחרון להפקדה הוא המוקדם מבין שניים: ${PAY} ימי עסקים מיום תשלום המשכורת, או ${END} ימים מסוף החודש שעבורו משלמים (${link('circ')}). הדיווח לקופה נמסר יחד עם ההפקדה.</p>
       <p class="note">הקופה צריכה להחזיר תשובה מסכמת לכל היותר ${FEED} ימי עסקים אחרי הדיווח לפי ${link('regs')}, ובחוזר נקבע זמן קצר יותר. על איחור בהפקדה חלה ריבית, והיא לא מחושבת כאן.</p>
       <p class="note">הכללים נבדקו ב-${CHECKED}. ימי עסקים נספרים כאן מראשון עד חמישי, בלי ימי חג. ההגדרה בחוק לא נבדקה, ולכן אפשר לשנות את המועד בכל שורה. לא נמצא נוסח רשמי שאומר במפורש שאותו מועד חל גם על קרן השתלמות, והמסך משתמש בו גם לה.</p></details>
-      <p class="note noprint">מעקב בלבד: המסך לא מדווח לקופות ולא מעביר כסף. ${id?'הסיכומים נשמרים רק בדפדפן הזה במכשיר הזה.':'הדפדפן לא מאפשר שמירה, והנתונים יימחקו בסגירת הדף.'} לא מזינים כאן שמות, מספרי זהות או פרטים של עובדים.</p>`;
+      <p class="note noprint">מעקב בלבד: המסך לא מדווח לקופות ולא מעביר כסף. ${id?'הסיכומים נשמרים רק בדפדפן הזה במכשיר הזה.':L.off()} לא מזינים כאן שמות, מספרי זהות או פרטים של עובדים.</p>`;
     all('[data-ft]').forEach(b=>b.onclick=()=>{tab=b.dataset.ft;open='';edit=null;file=null;draw();$(`[data-ft=${tab}]`).focus({preventScroll:true})});
     ({mon,year,list})[tab]($('#fv'))}
   const none=()=>`<div class="empty sec">${d.funds.length?'אין קופות של המוסד או העמותה שנבחרו בראש המסך.':'עוד אין קופות. מוסיפים אותן בלשונית „הקופות”.'}</div>`;
@@ -117,7 +121,7 @@ async function funds(m,t,H){
        <div class="res"><div class="lab">קופות שדורשות טיפול</div><div class="big">${A.length-n('ok')-n('none')} מתוך ${A.length}</div><dl><dt>דווח</dt><dd>${money(sum('rep'))}</dd><dt>הופקד</dt><dd>${money(sum('dep'))}</dd><dt>נקלט</dt><dd>${money(sum('acc'))}</dd><dt>חזר ועוד לא תוקן</dt><dd>${money(A.reduce((s,x)=>s+x.c.open,0))}</dd><dt>באיחור</dt><dd>${n('late')}</dd></dl></div></div>
       ${old.length?`<div class="panel sec noprint"><h2>פתוח מחודשים קודמים</h2><ul class="vlist">${old.slice(0,8).map((x,i)=>`<li><b>${esc(x.f.name)}</b>, ${esc(monthName(x.m))}: ${pills({list:x.c.list.filter(l=>l[0]==='late'||l[0]==='fix')})} <button class="btn g" type="button" data-old="${i}" aria-label="מעבר אל ${esc(x.f.name)}, ${esc(monthName(x.m))}">מעבר</button></li>`).join('')}</ul>${old.length>8?`<p class="note">ועוד ${old.length-8}. הכול מופיע במבט השנתי.</p>`:''}</div>`:''}
       <div id="fc"></div>
-      <div class="ttprint sec"><h2>הפקדות לקופות, ${esc(monthName(mo))}</h2>${A.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th class="noprint" aria-label="פעולות"></th><th>מצב</th><th>מועד אחרון</th><th class="n">דווח</th><th class="n">הופקד</th><th class="n">נקלט</th><th class="n">חזר לתיקון</th></tr></thead><tbody>${A.map(({f,r,c})=>`<tr><td>${esc(f.name)}<br><small class="note">${KINDS[f.kind]}${bodyName(f)?', '+esc(bodyName(f)):''}</small></td><td class="noprint"><button class="btn g" type="button" data-o="${esc(f.id)}" aria-label="עדכון ${esc(f.name)}">עדכון</button></td><td>${pills(c)}</td><td>${r.skip?'—':dt(c.dl)}</td><td class="n">${cell(r.rep)}</td><td class="n">${cell(r.dep)}</td><td class="n">${cell(r.acc)}</td><td class="n">${r.ret?money(r.ret)+(r.fixD?' (תוקן)':''):'—'}</td></tr>`).join('')}</tbody></table></div>`:none()}</div>
+      <div class="ttprint sec"><h2>הפקדות לקופות, ${esc(monthName(mo))}</h2>${A.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th class="noprint"><span class="vh">פעולות</span></th><th>מצב</th><th>מועד אחרון</th><th class="n">דווח</th><th class="n">הופקד</th><th class="n">נקלט</th><th class="n">חזר לתיקון</th></tr></thead><tbody>${A.map(({f,r,c})=>`<tr><td>${esc(f.name)}<br><small class="note">${KINDS[f.kind]}${bodyName(f)?', '+esc(bodyName(f)):''}</small></td><td class="noprint"><button class="btn g" type="button" data-o="${esc(f.id)}" aria-label="עדכון ${esc(f.name)}">עדכון</button></td><td>${pills(c)}</td><td>${r.skip?'—':dt(c.dl)}</td><td class="n">${cell(r.rep)}</td><td class="n">${cell(r.dep)}</td><td class="n">${cell(r.acc)}</td><td class="n">${r.ret?money(r.ret)+(r.fixD?' (תוקן)':''):'—'}</td></tr>`).join('')}</tbody></table></div>`:none()}</div>
       ${A.length?`<div class="panel sec noprint"><h2>מילוי סכומים מקובץ</h2><div class="fl"><label class="f">מה יש בקובץ<select id="fk"><option value="rep">מה שדווח</option><option value="dep">מה שהופקד</option><option value="acc">מה שנקלט</option></select></label><label class="f">קובץ אקסל או CSV<input id="ff" type="file" accept=".xlsx,.xls,.csv"></label></div><p class="note">צריך עמודה עם שם הקופה ועמודה עם הסכום הכולל. נשמר רק הסכום לכל קופה. שמות ומספרי זהות שבקובץ לא נשמרים ולא מוצגים.</p><div id="fr" role="status"></div></div>`:''}`;
     $('#fm').onchange=e=>{mo=e.target.value;open='';draw();$('#fm').focus()};
     all('[data-pay]').forEach(x=>x.onchange=()=>{const k=x.dataset.pay+'|'+mo;if(x.value&&(!isDate(x.value)||x.value<mo+'-01'||x.value>shift(mo,3)+'-28')){toast('התאריך לא מתאים לחודש שנבחר');x.value=d.pay[k]||'';return}if(x.value)d.pay[k]=x.value;else delete d.pay[k];store();draw()});
@@ -137,7 +141,7 @@ async function funds(m,t,H){
       <div id="fin"><div class="fl">${I('rep','סכום שדווח (₪)')}${T('repD','תאריך הדיווח')}</div><div class="fl">${I('dep','סכום שהופקד (₪)')}${T('depD','תאריך ההפקדה')}</div><div class="fl">${I('acc','סכום שהקופה קלטה (₪)')}${T('accD','תאריך התשובה של הקופה')}</div>
       <div class="fl">${I('ret','סכום שחזר לתיקון (₪)')}<label class="f">כמה עובדים<input data-r="cnt" type="number" min="1" max="9999" value="${r.cnt||''}"></label></div><div class="fl"><label class="f">סיבה<select data-r="why"><option value="">לא נבחרה</option>${Object.entries(WHY).map(([k,n])=>`<option value="${k}" ${k===r.why?'selected':''}>${n}</option>`).join('')}</select></label>${T('fixD','תוקן בתאריך')}</div>
       <div class="fl">${I('base','סך השכר הקובע של העובדים בקופה (₪, לא חובה)')}<label class="f">מועד אחרון אחר (לא חובה)<input data-r="dl" type="date" value="${esc(r.dl||'')}"></label></div></div>
-      ${e?`<p class="note">לפי שיעור כולל של ${H.nf.format(e.pct)}% (${esc(e.x.name)}), הסכום הצפוי הוא ${money(e.ag)}.${r.rep!=null&&e.ag!==r.rep?` דווח ${money(Math.abs(e.ag-r.rep))} ${r.rep<e.ag?'פחות':'יותר'}.`:''} זו בדיקת סבירות בלבד: ניכוי בשיעור אחר, תקרה או פיצויים בקופה אחרת משנים את הסכום. ${esc(e.x.note||'')} מקור: ${e.x.src.map(MosditContrib.cite).join(', ')}.</p>`:`<p class="note">${(f.kind==='study'?f.rate2:f.rate)?'כשממלאים את השכר הקובע, מוצג גם הסכום הצפוי לפי שיעורי ההפרשות.':'כדי לראות גם סכום צפוי, בוחרים לקופה סוג תנאים בלשונית „הקופות”, וממלאים את השכר הקובע.'}</p>`}
+      ${e?`<p class="note">לפי שיעור כולל של ${e.low.pct<e.pct?H.nf.format(e.low.pct)+'% עד ':''}${H.nf.format(e.pct)}% (${esc(e.x.name)}), הסכום הצפוי הוא ${e.low.pct<e.pct?money(e.low.ag)+' עד ':''}${money(e.ag)}.${r.rep!=null&&r.rep<e.low.ag?` דווח ${money(e.low.ag-r.rep)} פחות.`:''}${r.rep>e.ag?` דווח ${money(r.rep-e.ag)} יותר.`:''} זו בדיקת סבירות בלבד: ניכוי בשיעור אחר, תקרה או פיצויים בקופה אחרת משנים את הסכום. ${esc(e.x.note||'')} ${esc(MosditContrib.sevNote(e.x))} מקור: ${e.x.src.map(MosditContrib.cite).join(', ')}.</p>`:`<p class="note">${(f.kind==='study'?f.rate2:f.rate)?'כשממלאים את השכר הקובע, מוצג גם הסכום הצפוי לפי שיעורי ההפרשות.':'כדי לראות גם סכום צפוי, בוחרים לקופה סוג תנאים בלשונית „הקופות”, וממלאים את השכר הקובע.'}</p>`}
       <p class="note">המועד האחרון: ${dt(c.dl)}. אחרי שהקופה קלטה גם את מה שתוקן, מעדכנים את הסכום שנקלט.</p>
       <div class="row"><button class="btn" type="submit">שמירה</button><button class="btn g" type="button" id="fcl">סגירה</button>${c.state!=='ok'&&c.state!=='none'&&c.dl>=today?MosditReminders.button({id:'fund-'+f.id+'-'+mo,title:'מועד אחרון להפקדה: '+f.name,from:c.dl,note:'משכורת '+monthName(mo)}):''}</div><p id="fem" role="alert"></p></form>`;
     const off=()=>{$('#fin').hidden=$('#fsk').checked};$('#fsk').onchange=off;off();
@@ -146,7 +150,7 @@ async function funds(m,t,H){
     $('#fe').onsubmit=ev=>{ev.preventDefault();const o={},bad=x=>{$('#fem').textContent=x};
       if($('#fsk').checked)o.skip=true;
       else{const val=k=>$(`[data-r=${k}]`).value.trim();
-        for(const k of ['rep','dep','acc','ret','base']){const a=amount(val(k));if(Number.isNaN(a))return bad('יש סכום לא תקין. כותבים מספר חיובי, עד שתי ספרות אחרי הנקודה.');if(a!=null)o[k]=a}
+        for(const k of ['rep','dep','acc','ret','base']){const a=amount(val(k));if(Number.isNaN(a)){bad('יש סכום לא תקין. כותבים מספר חיובי, עד שתי ספרות אחרי הנקודה.');return $(`[data-r=${k}]`).focus()}if(a!=null)o[k]=a}
         for(const k of ['repD','depD','accD','fixD','dl'])if(val(k)){if(!isDate(val(k)))return bad('יש תאריך לא תקין.');if(k!=='dl'&&val(k)>today)return bad('תאריך של פעולה שכבר נעשתה לא יכול להיות בעתיד.');if(val(k)<mo+'-01')return bad('יש תאריך לפני החודש שעבורו משלמים.');o[k]=val(k)}
         if((o.acc||0)+(o.ret||0)>0&&o.dep==null)return bad('נרשם סכום שנקלט או חזר, ולכן צריך גם את הסכום שהופקד.');
         if(o.fixD&&!o.ret)return bad('נרשם תאריך תיקון בלי סכום שחזר לתיקון.');
@@ -173,7 +177,7 @@ async function funds(m,t,H){
     $('#yx').onclick=()=>save(M.filter(x=>x<=now),S)}
 
   function save(M,S){
-    const n=v=>v==null?'':(v/100).toFixed(2),table=[['חודש','מוסד או עמותה','קופה','סוג','מועד אחרון','דווח','תאריך דיווח','הופקד','תאריך הפקדה','נקלט','תאריך תשובה','חזר לתיקון','עובדים','סיבה','תוקן בתאריך','מצב']];
+    const n=v=>v==null?'':v/100,table=[['חודש','מוסד או עמותה','קופה','סוג','מועד אחרון','דווח','תאריך דיווח','הופקד','תאריך הפקדה','נקלט','תאריך תשובה','חזר לתיקון','עובדים','סיבה','תוקן בתאריך','מצב']];
     M.forEach(x=>S.filter(f=>active(f,x)).forEach(f=>{const r=row(d,f,x)||{},c=chk(f,x);table.push([x,bodyName(f),f.name,KINDS[f.kind],r.skip?'':show(c.dl),n(r.rep),show(r.repD),n(r.dep),show(r.depD),n(r.acc),show(r.accD),n(r.ret),r.cnt||'',WHY[r.why]||'',show(r.fixD),c.list.map(l=>l[1]).join('; ')])}));
     return MosditExport.file({what:'מעקב הפקדות לקופות',name:`mosdit-funds-${M.length===1?M[0]:M[0].slice(0,4)}.csv`,table})}
 
@@ -185,22 +189,22 @@ async function funds(m,t,H){
        <div class="fl"><label class="f">מעקב ממשכורת של<input id="lf" type="month" value="${esc(e.from)}"></label><label class="f">עד (לא חובה)<input id="lt" type="month" value="${esc(e.to||'')}"></label></div>
        <p class="note">${body?`הקופה של ${esc(body)}.${edit?'':' כדי להוסיף קופה לגוף אחר, בוחרים אותו בראש המסך.'}`:'הקופה תופיע לכל המוסדות. כדי לשייך אותה למוסד או לעמותה, בוחרים אותם קודם בראש המסך.'}</p>
        <div class="row"><button class="btn" type="submit">${edit?'שמירת השינוי':'הוספה'}</button>${edit?'<button class="btn g" type="button" id="lx">ביטול</button>':''}</div><p id="lm" role="alert"></p></form>
-      <div class="sec"><h2>הקופות <small class="note">${S.length}</small></h2>${S.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th>סוג</th><th>מוסד או עמותה</th><th>מעקב</th><th aria-label="פעולות"></th></tr></thead><tbody>${S.map(f=>`<tr><td>${esc(f.name)}</td><td>${KINDS[f.kind]}</td><td>${esc(bodyName(f))||'כולם'}</td><td>מ${esc(monthName(f.from))}${f.to?' עד '+esc(monthName(f.to)):''}</td><td><button class="btn g" type="button" data-e="${esc(f.id)}" aria-label="עריכת ${esc(f.name)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(f.id)}" data-ask="${esc('הקופה '+f.name+' וכל החודשים שלה')}" aria-label="מחיקת ${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:none()}</div>`;
+      <div class="sec"><h2>הקופות <small class="note">${S.length}</small></h2>${S.length?`<div class="scroll"><table><thead><tr><th>קופה</th><th>סוג</th><th>מוסד או עמותה</th><th>מעקב</th><th><span class="vh">פעולות</span></th></tr></thead><tbody>${S.map(f=>`<tr><td>${esc(f.name)}</td><td>${KINDS[f.kind]}</td><td>${esc(bodyName(f))||'כולם'}</td><td>מ${esc(monthName(f.from))}${f.to?' עד '+esc(monthName(f.to)):''}</td><td><button class="btn g" type="button" data-e="${esc(f.id)}" aria-label="עריכה: ${esc(f.name)}">עריכה</button> <button class="btn g" type="button" data-x="${esc(f.id)}" data-ask="${esc('הקופה '+f.name+' וכל החודשים שלה')}" aria-label="מחיקה: ${esc(f.name)}">מחיקה</button></td></tr>`).join('')}</tbody></table></div>`:none()}</div>`;
     const kind=()=>{const s=$('#lk').value==='study';$('#lr1').hidden=s;$('#lr2').hidden=!s};$('#lk').onchange=kind;kind();
-    $('#ln').onsubmit=ev=>{ev.preventDefault();const bad=x=>{$('#lm').textContent=x},k=$('#lk').value,own=edit?{...(edit.inst?{inst:edit.inst}:{}),...(edit.amuta?{amuta:edit.amuta}:{})}:{...(tag.inst?{inst:tag.inst}:{}),...(tag.amuta?{amuta:tag.amuta}:{})};
+    $('#ln').onsubmit=ev=>{ev.preventDefault();const bad=(x,i)=>{$('#lm').textContent=x;$(i).focus()},k=$('#lk').value,own=edit?{...(edit.inst?{inst:edit.inst}:{}),...(edit.amuta?{amuta:edit.amuta}:{})}:{...(tag.inst?{inst:tag.inst}:{}),...(tag.amuta?{amuta:tag.amuta}:{})};
       const f={id:edit?edit.id:uid(),name:str($('#lname').value),kind:k,rate:k==='study'?'':$('#lr').value,rate2:k==='study'?$('#ls').value:'',from:$('#lf').value,to:$('#lt').value,...own};
-      if(!f.name)return bad('צריך שם לקופה.');if(!isMonth(f.from)||f.to&&!isMonth(f.to))return bad('חודש לא תקין. כותבים שנה וחודש, למשל 2026-11.');if(f.from<'2015-01'||f.from>shift(today.slice(0,7),12))return bad('חודש ההתחלה לא סביר.');if(f.to&&f.to<f.from)return bad('חודש הסיום לפני חודש ההתחלה.');
-      if(d.funds.some(x=>x.id!==f.id&&bodyKey(x)===bodyKey(f)&&norm(x.name)===norm(f.name)))return bad('כבר יש קופה בשם הזה.');
+      if(!f.name)return bad('צריך שם לקופה.','#lname');if(!isMonth(f.from)||f.to&&!isMonth(f.to))return bad('חודש לא תקין. כותבים שנה וחודש, למשל 2026-11.',isMonth(f.from)?'#lt':'#lf');if(f.from<'2015-01'||f.from>shift(today.slice(0,7),12))return bad('חודש ההתחלה לא סביר.','#lf');if(f.to&&f.to<f.from)return bad('חודש הסיום לפני חודש ההתחלה.','#lt');
+      if(d.funds.some(x=>x.id!==f.id&&bodyKey(x)===bodyKey(f)&&norm(x.name)===norm(f.name)))return bad('כבר יש קופה בשם הזה.','#lname');
       if(edit)d.funds[d.funds.findIndex(x=>x.id===f.id)]=f;else d.funds.push(f);edit=null;store();draw();toast('נשמר');$('#lname').focus()};
     if($('#lx'))$('#lx').onclick=()=>{edit=null;draw()};
     all('[data-e]').forEach(b=>b.onclick=()=>{edit=d.funds.find(f=>f.id===b.dataset.e);draw();$('#lname').focus()});
     all('[data-x]').forEach(b=>b.onclick=()=>{const q=b.dataset.x;d.funds=d.funds.filter(f=>f.id!==q);Object.keys(d.rows).forEach(k=>{if(k.startsWith(q+'|'))delete d.rows[k]});edit=null;store();draw()})}
   draw()}
 /* for a line outside this screen: how many deposits, in any month until now, are late or came back and were not corrected */
-async function attention(uid){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
+async function attention(uid){const g=gen,d=!unsure&&D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL();
   return g!==gen?0:older(d,d.funds,shift(today.slice(0,7),1),today,String).length}
 /* how the funds of the chosen body stand in one month: {all, late, fix, wait}. For the closing of the month (monthclose.js) */
-async function month(uid,m){const g=gen,d=D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
+async function month(uid,m){const g=gen,d=!unsure&&D||load(await window.LocalFiles.getNote(uid,'fundtrack')),today=MosditLicense.todayIL(),o={all:0,late:0,fix:0,wait:0};if(g!==gen)return null;
   shown(d).filter(f=>active(f,m)).forEach(f=>{const s=check(row(d,f,m),m,payOf(d,f,m),today,String).state;o.all++;if(s in o&&s!=='all')o[s]++});return o}
 window.MosditFunds={attention,month,reset(){gen++;D=null;mo='';tab='mon';open=''},deadline,plus,check,expected,totals,load};
 window.MosditCalcs=window.MosditCalcs||{};window.MosditCalcs.funds=funds;

@@ -19,7 +19,7 @@ const tab = async k => { await p.click(`[data-pt=${k}]`); await S.settle(p); };
 const press = async (sel, n = 0) => { await p.locator(sel).nth(n).click(); await S.settle(p); };
 const links = async () => (await get('timetable')).versions.map(v => v.staff.map(x => x.card || ''));
 const unlinked = d => JSON.parse(JSON.stringify(d, (k, v) => k === 'card' ? undefined : v));
-const choose = async v => { await p.selectOption('#ctxBody', v); await S.settle(p); };
+const choose = async v => { await S.body(p, v); await S.settle(p); };
 
 before(async () => {
   S = await H.open(); C = await S.context();

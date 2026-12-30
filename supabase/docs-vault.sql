@@ -48,15 +48,49 @@ begin
 exception when others then return null;   -- not a real date, for example 2027-02-30
 end $$;
 
+-- The two rows of the documents list belong to the module docs only: whoever may write in another module of the same
+-- institution cannot take their key (the key is unique in an institution) or move them out of the module.
+do $$ begin if to_regclass('public.org_items') is not null then   -- orgs.sql
+  alter table public.org_items drop constraint if exists org_items_docs_key;
+  alter table public.org_items add constraint org_items_docs_key check (module = 'docs' or key not in ('docs','amuta'));
+end if; end $$;
+
+-- The lists of documents that one person sees: their own, and those that an institution shares with its people
+-- (org_items, module docs), which take the place of a personal list with the same code. Who sees a shared list is
+-- decided only by org_access(): it is asked in the name of that person, with two-factor when they use it. An external
+-- person is left out, because every time they see a list it is recorded, and an email is not recorded.
+create or replace function public.docs_lists(who uuid) returns table (user_id uuid, kind text, key text, data jsonb)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare was text := coalesce(current_setting('request.jwt.claims', true), '');
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', who, 'role', 'authenticated', 'aal',
+    case when exists (select 1 from auth.mfa_factors f where f.user_id = who and f.status = 'verified') then 'aal2' else 'aal1' end)::text, true);
+  return query
+    with shared as materialized (
+      select distinct on (o.code) o.code, o.name, s.data
+        from public.org_access() a
+        join public.orgs o on o.id = a.org_id and o.kind = 'institution' and coalesce(o.code, '') <> ''
+        join public.org_items s on s.org_id = a.org_id and s.module = 'docs' and s.key = 'docs'
+       where a.module = 'docs' and a.direct
+       order by o.code, a.can_write desc, o.id)
+    select who, 'docs', 'docs-' || s.code, jsonb_build_object('inst', s.code, 'name', s.name, 'docs', s.data->'docs') from shared s
+    union all
+    select i.user_id, i.kind, i.key, i.data from public.items i
+     where i.user_id = who and i.kind = 'docs' and not exists (select 1 from shared s where i.key = 'docs-' || s.code);
+  perform set_config('request.jwt.claims', was, true);
+end $$;
+revoke all on function public.docs_lists(uuid) from public, anon, authenticated;
+
 create or replace function public.send_docs_summary() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   p record; r record; api_key text; sender text; site text; body text; mode text; since date;
   d date := public.today_il(); total_bad integer; total_soon integer; hit boolean; sent integer := 0;
 begin
-  select decrypted_secret into api_key from vault.decrypted_secrets where name in ('mosdit_brevo_api_key','cnet_brevo_api_key') order by name desc limit 1;
-  select decrypted_secret into sender  from vault.decrypted_secrets where name in ('mosdit_notify_sender','cnet_notify_sender') order by name desc limit 1;
-  select decrypted_secret into site    from vault.decrypted_secrets where name in ('mosdit_site_url','cnet_site_url') order by name desc limit 1;
+  select decrypted_secret into api_key from vault.decrypted_secrets where name = 'mosdit_brevo_api_key';
+  select decrypted_secret into sender  from vault.decrypted_secrets where name = 'mosdit_notify_sender';
+  select decrypted_secret into site    from vault.decrypted_secrets where name = 'mosdit_site_url';
   if coalesce(api_key,'') = '' or coalesce(sender,'') = '' or extract(dow from d) = 6 then return 0; end if;
 
   for p in
@@ -77,7 +111,7 @@ begin
              count(*) filter (where x.till between d and d + 30) as soon,
              bool_or(x.till - 30 > since and x.till - 30 <= d or x.till - 7 > since and x.till - 7 <= d
                      or x.till + 1 > since and x.till + 1 <= d) as hit
-        from public.items i
+        from public.docs_lists(p.id) i
         left join lateral (select public.docs_date(e.value->>'x') as till
                              from jsonb_each(case when jsonb_typeof(i.data->'docs') = 'object' then i.data->'docs' else '{}' end) e
                             where e.value->>'s' = 'have') x on true

@@ -23,24 +23,29 @@ const strong=(p,admin)=>p.length>=(admin?12:8)&&(admin?/[a-z]/.test(p)&&/[A-Z]/.
 /* ---------- show / hide password (eye button on every password field) ---------- */
 const EYE='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+/* in a form with two passwords the button also says which one */
+function eyeName(inp,b,show){const t=show?'הסתרת הסיסמה':'הצגת הסיסמה',l=inp.closest('label'),two=inp.form&&inp.form.querySelectorAll('.pw').length>1;
+  b.title=t;b.setAttribute('aria-label',two&&l?t+': '+l.textContent.trim():t)}
 function eyes(root){
   for(const inp of (root||document).querySelectorAll('input[type=password]:not([data-eye])')){
     inp.dataset.eye='1';
     const w=document.createElement('span');w.className='pw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
     const b=document.createElement('button');b.type='button';b.className='pw-eye';b.innerHTML=EYE;
-    b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה';
     b.addEventListener('click',e=>{e.preventDefault();const show=inp.type==='password';inp.type=show?'text':'password';
-      b.innerHTML=show?EYE_OFF:EYE;const t=show?'הסתרת הסיסמה':'הצגת הסיסמה';b.setAttribute('aria-label',t);b.title=t;inp.focus()});
+      b.innerHTML=show?EYE_OFF:EYE;eyeName(inp,b,show);inp.focus()});
     w.appendChild(b);
   }
+  for(const inp of (root||document).querySelectorAll('input[data-eye]'))eyeName(inp,inp.parentNode.querySelector('.pw-eye'),inp.type==='text');
 }
-function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;b.setAttribute('aria-label','הצגת הסיסמה');b.title='הצגת הסיסמה'}}}
+function hidePw(){for(const inp of document.querySelectorAll('input[data-eye]')){inp.type='password';const b=inp.parentNode.querySelector('.pw-eye');if(b){b.innerHTML=EYE;eyeName(inp,b,false)}}}
 const emailOk=e=>{
   if(typeof e!=='string'||e.length>254)return false;
   const m=/^([A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*)@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})$/.exec(e);
   return !!m&&m[1].length<=64;
 };
 
+/* no answer came, so the server may have done what was asked */
+const offline=e=>e instanceof TypeError||/fetch|network|load failed|abort/i.test(e&&e.message||'');
 function heb(e){
   const c=(e&&(e.code||''))+'',m=(e&&e.message||'')+'',s=e&&e.status;
   if(c==='invalid_credentials'||/Invalid login credentials/i.test(m))return 'המייל או הסיסמה שגויים. נסו שוב, או אפסו את הסיסמה ב„שכחתי סיסמה”.';
@@ -54,7 +59,8 @@ function heb(e){
   if(c==='insufficient_aal'||/AAL2 session is required/i.test(m))return 'צריך קודם להקליד את הקוד מאפליקציית האימות. היכנסו מחדש ונסו שוב.';
   if(/mfa|totp|factor/i.test(c+m))return 'הקוד מהאפליקציה שגוי. נסו את הקוד הנוכחי.';
   if(c==='signup_disabled')return 'ההרשמה סגורה כרגע.';
-  if(e instanceof TypeError||/fetch|network/i.test(m))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
+  if(c==='SAVED')return 'מה ששלחת קודם כן נשמר, ולכן מה שכתוב כאן עכשיו עוד לא נשמר. לחיצה נוספת תשמור גם אותו.';
+  if(offline(e))return 'אין חיבור לשרת. בדקו את החיבור לאינטרנט ונסו שוב.';
   return 'משהו השתבש. נסו שוב.'+(c?' ('+c+')':'');
 }
 
@@ -70,6 +76,8 @@ function resetCap(){capToken='';if(capWidget!==null&&window.turnstile)window.tur
 
 /* ---------- views ---------- */
 const VIEWS=['login','code','signup','forgot','newpass','mfa','enroll','setup','invite','pending'];
+/* shown only to who signed in. Without a session they give way to the sign-in form, as 'details' does */
+const SIGNED=['mfa','enroll','setup','invite','pending'],signed=()=>details||SIGNED.some(v=>!$('#v-'+v).hidden);
 /* 'details' is the join form without email and password, for someone who first came in with Google. */
 let details=false;
 const JOIN={h:$('#v-signup h1').textContent,p:$('#v-signup .note').textContent};
@@ -93,17 +101,18 @@ function show(v){
   hidePw();msg('');
   const f=$('#v-'+v+' input:not([type=hidden])');if(f)setTimeout(()=>f.focus(),0);
 }
-function lock(view){
+function lock(view,timedOut){
   if(view!=='setup')MosditSetup.reset();
   if(view!=='invite')$('#v-invite').innerHTML='';
   hideWarn();MosditConfirm.cancel();
   document.body.classList.add('locked');$('#app').hidden=true;$('#auth').hidden=false;
-  if(started){started=false;MosditApp.stop()}
+  if(started){started=false;MosditApp.stop(timedOut)}
   isAdmin=false;profile=null;$('#adminLink').hidden=true;
   show(view);
 }
-let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false;
+let started=false,recovery=false,isAdmin=false,profile=null,joinSent=false,setupLater=false,setupOf='',openFor='';
 async function unlock(){
+  MosditSetup.reset();
   document.body.classList.remove('locked');$('#auth').hidden=true;$('#app').hidden=false;
   const who=Backend.user().then(u=>{$('#whoName').textContent=u.email||'';IDLE_MIN=idleOf(u)}).catch(()=>{}); // together with the data, not before it
   if(!started){started=true;seenNow();try{if(LocalFiles.heal&&LocalFiles.available())await LocalFiles.heal(await Backend.uid())}catch(e){} // before any screen reads
@@ -112,14 +121,26 @@ async function unlock(){
   capTick();
 }
 
+/* "later" in the question about the number: asked again at the next sign-in, not at every refresh or new tab. Without a value: who put it off */
+const putOff=v=>{try{if(v===undefined)return localStorage.getItem('mosdit-number');v?localStorage.setItem('mosdit-number',v):localStorage.removeItem('mosdit-number')}catch(e){offNow=v||''}return offNow};
+let offNow='';
+
 /* one evaluation at a time */
 let queue=Promise.resolve();
-const evaluate=()=>{queue=queue.then(doEvaluate).catch(()=>lock('login'));return queue};
+/* no connection while someone works: the screen stays. The database refuses whoever may not enter */
+const evaluate=()=>{queue=queue.then(doEvaluate).catch(e=>{if(!((started||signed())&&offline(e)&&!(entered()&&(idle(IDLE_MIN)||capLeft()<=0))))lock('login')});return queue};
 async function doEvaluate(){
-  const s=await Backend.session();
-  if(!s){MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();if(started||$('#auth').hidden)lock('login');return}
+  if(expiring)return;   // the session that is ending does not open the system again. expire() asks once more when it is over
+  const s=await Backend.session(true);
+  /* the 8 hours or the quiet time ended: also when another tab was the one that signed out */
+  if(!s){if(started?idle(IDLE_MIN)||capLeft()<=0:kept)kept=true;else MosditDrafts.reset();joinSent=setupLater=false;MosditMembers.signedOut();putOff('');if(started||$('#auth').hidden||signed()){recovery=false;lock('login',kept)}return}
+  kept=false;
   // This also runs when the tab wakes up or the token is refreshed, so it must never count as activity.
-  if(started&&idle(IDLE_MIN))return expire();
+  if(entered()&&idle(IDLE_MIN))return expire();
+  /* another account signed in from another tab: every screen closes with what it holds, and opens again for the new account */
+  if(started&&openFor!==s.user.id){joinSent=setupLater=false;MosditMembers.signedOut();lock('login')}
+  /* the same for the wizard: what was typed in it belongs to the one before */
+  if(setupOf!==s.user.id){setupOf=s.user.id;if(!$('#v-setup').hidden)lock('login')}
   span=Backend.sessionSpan(s);
   if(capLeft()<=0)return expireCap();
   const a=await Backend.aal();
@@ -161,7 +182,7 @@ async function doEvaluate(){
   }
   // The database already refuses an expired license; say so instead of opening an empty system.
   // Someone who works in an organization needs no personal license: its license opens the organization's screens.
-  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load()]),MosditRequests.any()||MosditShared.any()||MosditMembers.inside())){
+  if(!lic&&!(await Promise.all([MosditRequests.load(),MosditMembers.load(),MosditShared.load(),MosditShared.docs.load().catch(()=>{}),MosditShared.calc.load().catch(()=>{})]),MosditRequests.any()||MosditShared.any()||MosditMembers.inside())){
     const mem=MosditMembers.member();
     lock('pending');$('#pe-setup').hidden=true;
     $('#pe-title').textContent=mem?'אין כרגע גישה דרך המוסד':pr.license_until?'הרישיון הסתיים':'עוד לא נפתח לך רישיון';
@@ -170,10 +191,21 @@ async function doEvaluate(){
     const a=document.createElement('a');a.href='mailto:'+MosditSupport.mail;a.dir='ltr';a.textContent=MosditSupport.mail;$('#pe-text').append(' ',a);
     return;
   }
+  /* The number of the institution, for whoever got a license without going through the wizard, or manages an owner or an
+     institution that was opened without its number. Asked at the entrance only, never in the middle of work. */
+  if(!started&&!MosditDemo.on&&pr.role!=='admin'&&putOff()!==s.user.id){
+    IDLE_MIN=idleOf(s.user);
+    const open=!$('#auth').hidden&&!$('#v-setup').hidden,after=t=>sent=>{if(sent)toast(t);else putOff(s.user.id);evaluate()};
+    if(lic&&!(pr.institutions||[]).length&&pr.max_institutions>0){
+      if(open&&MosditSetup.licensed())return; // on every return to the tab: keep what was typed
+      if(!open)lock('setup');return MosditSetup.license(pr.max_institutions,after('המוסדות נשמרו'))}
+    if(!lic){if(open&&MosditSetup.asking())return;const o=await MosditMembers.nameless();
+      if(o){lock('setup');return MosditSetup.entry(o,after('המספר נשמר'))}}
+  }
   isAdmin=pr.role==='admin';profile=pr;
   $('#adminLink').hidden=!isAdmin;
-  await unlock();
-  if(isAdmin){MosditSignins.checkin();MosditLater.run(()=>{if(!isAdmin)return;MosditAdmin.refreshBadge();MosditAccountData.adminBadge()})}
+  openFor=s.user.id;await unlock();
+  if(isAdmin){MosditLater.run(()=>{if(!isAdmin)return;MosditSignins.checkin();MosditAdmin.refreshBadge();MosditAccountData.adminBadge()})}
 }
 
 async function fillName(){
@@ -278,12 +310,17 @@ $('#en-start').addEventListener('click',async()=>{
   try{await enrollInto($('#en-box'),msg,async()=>{toast('אימות דו-שלבי הופעל');await evaluate()});b.hidden=true}
   catch(e){msg(heb(e))}finally{b.disabled=false}
 });
-$('#en-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
-$('#se-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+/* The library forgets the session at once, and the sign-in form is there before the server answered. Who signed in again
+   by then stays in. False: that happened */
+let came=0;
+async function out(timedOut){const n=came;LocalFiles.flush();try{await Backend.signOut()}catch(e){}
+  if(n!==came&&await Backend.session())return false;lock('login',timedOut===true);return true}
+$('#en-out').addEventListener('click',out);
+$('#se-out').addEventListener('click',out);
 $('#pe-check').addEventListener('click',()=>evaluate());
-$('#pe-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
-$('#su-out').addEventListener('click',async()=>{await Backend.signOut();$('#v-signup').reset();lock('login')});
-$('#mf-out').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+$('#pe-out').addEventListener('click',out);
+$('#su-out').addEventListener('click',async()=>{if(await out())$('#v-signup').reset()});
+$('#mf-out').addEventListener('click',out);
 
 for(const b of document.querySelectorAll('#tabs button'))b.addEventListener('click',()=>show(b.dataset.v));
 for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>show(b.dataset.go));
@@ -293,24 +330,27 @@ $('#tabs').addEventListener('keydown',e=>{const d=e.key==='ArrowLeft'?1:e.key===
   e.preventDefault();show(n.dataset.v);setTimeout(()=>n.focus(),0)});
 $('#skip').addEventListener('click',()=>$('#main').focus());
 $('#google').addEventListener('click',async()=>{try{await Backend.google()}catch(e){msg(heb(e))}});
-$('#logout').addEventListener('click',async()=>{await Backend.signOut();lock('login')});
+$('#logout').addEventListener('click',()=>{kept=false;MosditDrafts.reset();return out()});
 
 /* ---------- idle logout ---------- */
 /* The time of the last activity is kept in localStorage, so all tabs share it and it survives closing the browser. */
 const SEEN='mosdit-seen';
 let last=Date.now(),wrote=0;
 const lastSeen=()=>{let v=0;try{v=+localStorage.getItem(SEEN)||0}catch(e){}return Math.min(Date.now(),Math.max(v,last))};
+/* inside the system, or at the question about the number: one press from there opens the system, so the time counts there too */
+const entered=()=>started||!$('#auth').hidden&&!$('#v-setup').hidden&&(MosditSetup.licensed()||MosditSetup.asking());
 const idle=min=>Date.now()-lastSeen()>min*60000;
 function seenNow(){last=Date.now();wrote=last;try{localStorage.setItem(SEEN,String(last))}catch(e){}}
-let expiring=false;
+let expiring=false,kept=false; // kept: see reset() in drafts.js
 async function expire(why){
   if(expiring)return;expiring=true;
-  const min=IDLE_MIN;
-  try{await Backend.signOut()}catch(e){}finally{expiring=false}
-  lock('login');msg(why||'נותקת אחרי '+min+' דקות ללא פעילות.',true);
+  const min=IDLE_MIN;kept=started||kept;
+  lock('login',true);   // at once: without a network the library tries for half a minute before it gives up
+  const left=await out(true);expiring=false;evaluate();
+  if(left){kept=MosditDrafts.any();msg((why||'נותקת אחרי '+min+' דקות ללא פעילות.')+(kept?' מה שהוקלד ולא נשמר מחכה כאן לכניסה הבאה שלך, עד שסוגרים או מרעננים את הדף.':''),true)}
 }
 // The first click after a long break locks the system; it does not extend the session.
-const touch=()=>{if(started&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
+const touch=()=>{if(entered()&&idle(IDLE_MIN)){expire();return}last=Date.now();if(last-wrote>5000)seenNow()};
 /* On page load: a session left in a closed browser ends once the user's idle time has passed.
    A return from Google or from a mail link (?code=) is a new sign-in, not an old session. */
 async function endStaleSession(){
@@ -321,7 +361,7 @@ async function endStaleSession(){
   if(idle(IDLE_MIN))await expire();
 }
 for(const ev of ['pointerdown','keydown','wheel','touchstart'])addEventListener(ev,touch,{passive:true});
-setInterval(()=>{if(started&&idle(IDLE_MIN))expire()},30000);
+setInterval(()=>{if(entered()&&idle(IDLE_MIN))expire()},30000);
 
 /* ---------- longest sign-in: warnings and the end ---------- */
 /* Seconds left, from the times in the token (server clock) and the device clock. The device's estimate is kept within what
@@ -402,7 +442,8 @@ window.MosditAccount=async function(m){
    Called only from the confirmation window of the deletion screen (account-data.js). */
 async function wipe(){
   const uid=await Backend.uid();await Backend.deleteAllData();
-  let files=true;try{if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
+  /* a list that is being encrypted right now would be written after the deletion: it is finished first */
+  let files=true;try{await MosditPeople.flush();if(LocalFiles.available())await LocalFiles.delAll(uid)}catch(e){files=false}
   if(files)await MosditBackup.forget();
   if(!started)return; // locked meanwhile: the data is gone, and the system stays closed
   toast(files?'כל הנתונים נמחקו':'הנתונים נמחקו, אבל הקבצים שבדפדפן לא. אפשר למחוק אותם במסך התקציב.');
@@ -415,7 +456,7 @@ async function restart(){if(!started)return;location.hash='dashboard';MosditApp.
 /* ---------- boot ---------- */
 const bootSearch=location.search;
 if(!Backend.configured){$('#views').hidden=true;$('#setup').hidden=false;return}
-window.MosditAuth={isAdmin:()=>isAdmin,profile:()=>profile,lock,heb,toast,eyes,wipe,restart};
+window.MosditAuth={isAdmin:()=>isAdmin,offline,profile:()=>profile,lock,heb,toast,eyes,wipe,restart};
 const q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#/,''));
 const urlErr=q.get('error_description');
 if(/type=recovery/.test(location.hash))recovery=true;
@@ -423,9 +464,13 @@ initCaptcha();eyes();show(recovery?'newpass':'login');
 queue=endStaleSession().catch(()=>{});
 Backend.onAuth(ev=>{
   if(ev==='PASSWORD_RECOVERY')recovery=true;
+  if(ev==='SIGNED_IN')came++;
   if(location.search.includes('code=')||/access_token|error=/.test(location.hash))history.replaceState(null,'',location.pathname+'#dashboard');
   evaluate();
 });
+/* In Firefox the message that another tab signed in or out can come before what that tab wrote, and the check above still
+   sees what was there before. This event comes once it can be read. */
+addEventListener('storage',e=>{if(!e.key||/^sb-.+-auth-token$/.test(e.key))evaluate()});
 evaluate().then(async()=>{MosditLater.start(); // the first screen is open: now the rest
   if(urlErr)return msg(heb({message:urlErr}));
   // A mail link opened in another browser, for example on the phone: the address is verified, but only the browser that asked can sign in.

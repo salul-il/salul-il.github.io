@@ -90,19 +90,19 @@ const U={
     board(el,w,X,H){MosditAbsence.board(el,{T:X.T,D:w.S,hidden:new Set(),org:true,store:X.store},H)},
     file(S,{T}){const n=new Map(T.versions.flatMap(v=>v.staff.map(p=>[p.id,p.name]))),who=i=>n.get(i)||'עובד שהוסר מהמערכת',x=new Map(S.ext.map(p=>['x:'+p.id,p.name+' (מבחוץ)'])),r=new Map(S.rows.map(a=>[a.id,a]));
       return ['היעדרויות ומילוי מקום',[['רישום','עובד','סוג','מתאריך','עד תאריך','משעה','עד שעה','מחליף'],...S.rows.map(a=>['היעדרות',who(a.who),MosditAbsence.TYN[a.type],show(a.from),show(a.to),a.h1||'',a.h2||'','']),
-        ...Object.entries(S.covers).map(([k,c])=>{const [a,d,h]=k.split('|');return ['מילוי מקום',who(r.get(a).who),'',show(d),show(d),h,h,c.by==='-'?'בלי מחליף':x.get(c.by)||who(c.by)]}),...S.off.map(o=>['יום בלי לימודים','',o.name,show(o.from),show(o.to),'','',''])]]},
+        ...Object.entries(S.covers).map(([k,c])=>{const [a,d,h]=k.split('|');return ['מילוי מקום',who(r.get(a).who),'',show(d),show(d),+h,+h,c.by==='-'?'בלי מחליף':x.get(c.by)||who(c.by)]}),...S.off.map(o=>['יום בלי לימודים','',o.name,show(o.from),show(o.to),'','',''])]]},
     part:k=>k==='set'?'הגדרות':'היעדרויות '+show(k)},
   forecasts:{lead:'התרחישים לשלוש שנים נשמרים מוצפנים בשרת ומשותפים למי שמנהל המוסד הרשה. תוכנית אחת לכל מוסד.',holds:'ויש בו את כל ההנחות',from:['scenarios','תרחישים לשלוש שנים'],
     cut:'#sa,#sc,#sx,details',off:'[data-s],#sy',
     async before(O){let budgets=[];if(MosditVault.can('budgets',O.id))try{budgets=await MosditOrgMoney.read(O)}catch(e){}return {budgets}},
     board(el,w,X,H){MosditScenarios.board(el,{P:w.S,budgets:X.budgets,store:X.store,alive:X.alive,head:X.where},H)},
-    file:S=>['תרחישים לשלוש שנים',[['שנת הבסיס','תרחיש','הנחה','שנה 1','שנה 2','שנה 3'],...Object.entries(S.base).map(([k,v])=>[S.year,'המצב היום',MosditScenarios.NAMES[k],v,'','']),...S.list.flatMap(s=>Object.keys(MosditScenarios.NAMES).filter(k=>k in s).map(k=>[S.year,s.name,MosditScenarios.NAMES[k],...[].concat(s[k]),...(Array.isArray(s[k])?[]:['',''])]))]],
+    file:S=>['תרחישים לשלוש שנים',[['שנת הבסיס','תרחיש','הנחה','שנה 1','שנה 2','שנה 3'],...Object.entries(S.base).map(([k,v])=>[S.year,'המצב היום',MosditScenarios.NAMES[k],MosditVault.amt(v),'','']),...S.list.flatMap(s=>Object.keys(MosditScenarios.NAMES).filter(k=>k in s).map(k=>[S.year,s.name,MosditScenarios.NAMES[k],...[].concat(s[k]).map(MosditVault.amt),...(Array.isArray(s[k])?[]:['',''])]))]],
     part:()=>'התוכנית'},
   banks:{lead:'היתרות, מה שצפוי להיכנס ולצאת וההתחייבויות נשמרים מוצפנים בשרת ומשותפים למי שמנהל המוסד הרשה. בשרת נשמרות יתרה ותאריך בלבד: בלי תנועות ובלי מספרי חשבון.',holds:'ויש בו את היתרות וההתחייבויות',from:['cash','מצב הבנקים ותחזית'],
     cut:'#ca,#cp,#kf,#kin,[data-e],[data-x],[data-s],[data-sc],[data-ke],[data-kr],[data-w=rows],[data-w=all],#cb .sec:has(>label #cmi)',off:'[data-f],#cend',
     board(el,w,X,H){MosditCash.board(el,{keep:w.S,parents:null,pay:()=>({}),store:X.store,alive:X.alive,where:X.where,org:X.name},H)},
     file(S){const F=MosditCommit.FREQ,q=l=>l.freq==='o'?F.o:F[l.step||1];return ['בנקים והתחייבויות',[['רישום','שם','סוג','סכום','מתי','מתאריך או חודש','עד','הערה'],...S.accounts.map(a=>{const b=MosditCash.balance(a);return ['יתרה',a.name,'',b?b.bal:'','',b?show(b.date):'','',a.line?'מסגרת '+a.line:'']}),
-      ...S.plan.map(l=>['צפוי',l.name,l.dir==='in'?'נכנס':'יוצא',l.amount,q(l),show(l.freq==='o'?l.date:l.from),show(l.to),l.freq==='o'?'':'יום '+l.day+' בחודש']),...S.commits.map(c=>['התחייבות',c.name,MosditCommit.TYPES[c.type][0],c.amount||'',c.amount?F[c.freq]:'',show(c.pay),show(c.end),''])]]},
+      ...S.plan.map(l=>['צפוי',l.name,l.dir==='in'?'נכנס':'יוצא',MosditVault.amt(l.amount),q(l),show(l.freq==='o'?l.date:l.from),show(l.to),l.freq==='o'?'':'יום '+l.day+' בחודש']),...S.commits.map(c=>['התחייבות',c.name,MosditCommit.TYPES[c.type][0],MosditVault.amt(c.amount||''),c.amount?F[c.freq]:'',show(c.pay),show(c.end),''])]]},
     part:k=>({accounts:'יתרות',plan:'צפוי להיכנס ולצאת',commits:'התחייבויות'})[k]||k},
   fees:{lead:'החיובים והתשלומים של ההורים נשמרים מוצפנים בשרת ומשותפים למי שמנהל המוסד הרשה. יש כאן שמות של תלמידים והורים, ולכן מרשים רק את מי שגובה.',holds:'ויש בו שמות של תלמידים והורים',from:['parents','תשלומי הורים'],
     cut:'#pn button,#kf,#cf,#yf,#kin,#koin,#cin,#yin,#ybk,#kall,#com,[data-cf],[data-e],[data-x]',off:'[data-o],#pi,#py',
@@ -111,7 +111,7 @@ const U={
       w.S.sets.forEach(s=>{if(!s.payers)Object.assign(s,{payers:MosditParentsBank.kept({payers:X.payers[s.id]},new Set(s.kids.map(k=>k.id))).payers||[]})});
       const store=()=>{X.store();const now=w.S.sets.map(s=>s.id),gone=had.filter(k=>!now.includes(k));had=now;if(X.user)payers(X.user,w.S.sets,gone).catch(()=>{})};
       MosditParents.board(el,{all:w.S.sets,store,alive:X.alive,where:X.where,org:X.name},H)},
-    file(S){const f=v=>(v/100).toFixed(2);return ['תשלומי הורים',[['רשימה','שנה','רישום','תלמיד','כיתה','הורה','חיוב','תאריך','סכום','אמצעי'],...S.sets.flatMap(s=>{const c=new Map(s.charges.map(x=>[x.id,x.name])),k=new Map(s.kids.map(x=>[x.id,x]));return [
+    file(S){const f=v=>v/100;return ['תשלומי הורים',[['רשימה','שנה','רישום','תלמיד','כיתה','הורה','חיוב','תאריך','סכום','אמצעי'],...S.sets.flatMap(s=>{const c=new Map(s.charges.map(x=>[x.id,x.name])),k=new Map(s.kids.map(x=>[x.id,x]));return [
       ...s.kids.map(x=>[s.name,s.year,'תלמיד',x.name,x.cls,x.parent,'','','','']),...s.charges.map(x=>[s.name,s.year,'חיוב','',x.cls||'כל הכיתות','',x.name+' ('+x.type+')',show(x.due),f(x.ag),x.n>1?x.n+' תשלומים':'']),
       ...Object.entries(s.over).map(([key,v])=>{const [a,b]=key.split('|');return [s.name,s.year,'סכום אישי',k.get(a).name,k.get(a).cls,'',c.get(b),'',f(v),'']}),...s.pays.map(p=>[s.name,s.year,'תשלום',k.get(p.kid).name,k.get(p.kid).cls,'',c.get(p.c)||'',show(p.date),f(p.ag),p.how]),...(s.calls||[]).map(x=>[s.name,s.year,'פנייה',x.kids.map(i=>k.get(i).name).join(', '),'','',MosditCollect.RES[x.res]+(x.by?' '+show(x.by):''),show(x.at),'',MosditCollect.HOW[x.how]])]})]]},
     part:(k,S)=>{const [a,m]=k.split('/'),s=S.sets.find(x=>x.id===a);return (s?s.name+' '+s.year:'רשימה שנמחקה')+(m?', תשלומים ופניות '+show(m):'')}}};

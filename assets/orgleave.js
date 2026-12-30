@@ -1,5 +1,5 @@
 /* orgleave.js: when an institution or an owner leaves (M-112): a copy of everything the institution keeps in the database,
-   and an orderly closing. A section at the end of #members, and a line in the list on the first screen while a closing is open.
+   and an orderly closing. A section at the end of #members, loaded with the screen. What is closing, and the line in the list on the first screen, are in members.js.
    Who may do what, the second person and the waiting days are decided in the database (supabase/org-leave.sql); this only
    follows it. Until that file is installed nothing of this appears. There is no button that erases, by design. */
 (function(){
@@ -11,11 +11,6 @@ const ERR=[[/name does not match/,'השם שהוקלד לא זהה לשם שמו
 const heb=e=>{for(const [r,t] of ERR)if(r.test(e&&e.message||''))return t;return MosditAuth.heb(e)};
 const say=fn=>async()=>{try{return await fn()}catch(e){e.user=heb(e);throw e}};
 
-let S=[],run=0;
-async function load(){const me=++run;let r=[];try{r=await Backend.leaveState()||[]}catch(e){}if(me===run)S=r}
-const reset=()=>{run++;S=[]};
-const of=id=>S.find(x=>x.org===id);
-
 /* ---------- the copy as a table that people read ---------- */
 const ROLE={manager:'מנהל',staff:'איש צוות',external:'גורם חיצוני'},KIND={owner:'בעלות',institution:'מוסד'};
 const FIELD={title:'שם',category:'סוג',part:'על חשבון',date:'תאריך',until:'עד',supplier:'ספק או צד שני',doc_no:'מספר מסמך',invoice_no:'מספר חשבונית',place:'מקום',note:'הערה'},DOC={invoice:'חשבונית מס',demand:'דרישת תשלום',receipt:'קבלה'},PAY={supplier:'תשלום לספק',me:'החזר למי שהגיש',none:'כבר שולם'};
@@ -25,17 +20,17 @@ function about(d){const r=Object.keys(FIELD).filter(k=>d[k]).map(k=>FIELD[k]+': 
   for(const i of d.items||[])r.push('פריט: '+Object.values(i).filter(x=>x!==''&&x!=null&&x!==false).join(', '));
   return r.join(' · ')}
 function toRows(d){
-  const R=MosditRequests,A=window.MosditApp,name=Object.fromEntries(d.organizations.map(o=>[o.id,o.name])),mod=m=>A.topicName(m)||m;
+  const R=MosditRequests,at=v=>v?new Date(v):'',A=window.MosditApp,name=Object.fromEntries(d.organizations.map(o=>[o.id,o.name])),mod=m=>A.topicName(m)||m;
   const perms=p=>Object.keys(p||{}).map(k=>mod(k)+' '+(p[k]==='write'?'עריכה':'צפייה')).join(', '),title={};
   for(const q of d.requests)title[q.id]=q.data.title||'';
   const rows=[['סוג','מוסד','תאריך','נושא','מי','מצב','סכום','פירוט']],add=(...x)=>rows.push(x.map(v=>v??''));
-  for(const o of d.organizations)add(KIND[o.kind],o.name,dt(o.created_at),'','',o.active?'פעיל':'סגור','',[o.code&&'סמל '+o.code,o.reg_no&&'מספר '+o.reg_no,o.license_until&&'רישיון עד '+day(o.license_until),'תחומים: '+o.modules.map(mod).join(', ')].filter(Boolean).join(' · '));
-  for(const m of d.members)add('משתמש',name[m.org],dt(m.created_at),m.title,m.name,ROLE[m.role],'',[m.email,perms(m.perms),m.valid_until&&'עד '+day(m.valid_until)].filter(Boolean).join(' · '));
-  for(const i of d.invites)add('הזמנה',name[i.org],dt(i.created_at),i.title,i.email,i.accepted_at?'אושרה':i.cancelled_at?'בוטלה':'לא נענתה','',ROLE[i.role]);
-  for(const q of d.requests){add(R.kindName(q.kind),name[q.org],dt(q.created_at),q.data.title,q.created_by,R.statusName(q.status,q.kind),money(q.amount),[about(q.data),q.activity&&'פעילות: '+title[q.activity],q.paid_on&&'שולם '+day(q.paid_on),q.handler&&'מטפל: '+q.handler].filter(Boolean).join(' · '));
-    for(const s of q.steps)add('שלב ב'+R.kindName(q.kind),name[q.org],dt(s.at),q.data.title,s.by,R.stepName(s.action,q.kind),'',s.note)}
-  for(const r of d.records)add('רשומה',name[r.org],dt(r.updated_at),mod(r.module),r.updated_by||r.created_by,'','',JSON.stringify(r.data));
-  for(const g of d.log)add('יומן פעולות',name[g.detail.org],dt(g.at),MosditAdmin.actionName(g.action),g.by,'','',g.about?'לגבי '+g.about:'');
+  for(const o of d.organizations)add(KIND[o.kind],o.name,at(o.created_at),'','',o.active?'פעיל':'סגור','',[o.code&&'סמל '+o.code,o.reg_no&&'מספר '+o.reg_no,o.license_until&&'רישיון עד '+day(o.license_until),'תחומים: '+o.modules.map(mod).join(', ')].filter(Boolean).join(' · '));
+  for(const m of d.members)add('משתמש',name[m.org],at(m.created_at),m.title,m.name,ROLE[m.role],'',[m.email,perms(m.perms),m.valid_until&&'עד '+day(m.valid_until)].filter(Boolean).join(' · '));
+  for(const i of d.invites)add('הזמנה',name[i.org],at(i.created_at),i.title,i.email,i.accepted_at?'אושרה':i.cancelled_at?'בוטלה':'לא נענתה','',ROLE[i.role]);
+  for(const q of d.requests){add(R.kindName(q.kind),name[q.org],at(q.created_at),q.data.title,q.created_by,R.statusName(q.status,q.kind),money(q.amount),[about(q.data),q.activity&&'פעילות: '+title[q.activity],q.paid_on&&'שולם '+day(q.paid_on),q.handler&&'מטפל: '+q.handler].filter(Boolean).join(' · '));
+    for(const s of q.steps)add('שלב ב'+R.kindName(q.kind),name[q.org],at(s.at),q.data.title,s.by,R.stepName(s.action,q.kind),'',s.note)}
+  for(const r of d.records)add('רשומה',name[r.org],at(r.updated_at),mod(r.module),r.updated_by||r.created_by,'','',JSON.stringify(r.data));
+  for(const g of d.log)add('יומן פעולות',name[g.detail.org],at(g.at),MosditAdmin.actionName(g.action),g.by,'','',g.about?'לגבי '+g.about:'');
   if(d.log_cut)add('הערה','','','','','','','יומן הפעולות ארוך, ולכן יש כאן רק את השורות האחרונות.');
   for(const m of Object.keys(d.sealed))add('כרטיסים מוצפנים','','',mod(m),'','',d.sealed[m],'לא נמצאים בקובץ. מורידים אותם מהמסך שלהם לפני הסגירה.');
   return rows}
@@ -44,7 +39,7 @@ const NOT='בקובץ אין: מה ששמור רק בדפדפן של כל משת
 
 /* ---------- the section on the screen ---------- */
 function section(b,o,again){
-  const x=of(o.id),c=x&&x.close;if(!x||!x.top&&!c)return;
+  const x=MosditMembers.leaving(o.id),c=x&&x.close;if(!x||!x.top&&!c)return;
   const admin=MosditAuth.isAdmin(),mine=c&&c.of===o.id,whole=o.kind==='owner'?'הבעלות וכל המוסדות שלה':'המוסד';
   const other=admin?'מנהל הבעלות, או מנהל מערכת אחר':'מנהל נוסף של הבעלות, או מנהל המערכת';
   const typed='<label class="f">להמשך מקלידים את השם המלא: '+esc(o.name)+'<input data-k="sure" maxlength="120" autocomplete="off"></label><p class="msg" role="alert"></p>';
@@ -74,9 +69,5 @@ function section(b,o,again){
   if(q('[data-confirm]'))q('[data-confirm]').onclick=e=>sure(e.currentTarget,'לאשר את הסגירה של '+o.name+'?',['הסגירה היא של '+whole,'מהיום מתחילות 30 ימי המתנה','אחריהן מנהל המערכת סוגר את הגישה'],'עד הסגירה הכול עובד, ואפשר לבטל.','אישור הסגירה',()=>Backend.leaveConfirm(o.id),'אושר. ימי ההמתנה התחילו');
   if(q('[data-cancel]'))q('[data-cancel]').onclick=async e=>{const k=e.currentTarget;k.disabled=true;try{await Backend.leaveCancel(o.id);await after(c.status==='closed'?'נפתח מחדש':'הסגירה בוטלה')()}catch(x){k.disabled=false;toast(heb(x))}}}
 
-/* for the list on the first screen: a line for each open closing. nameOf: the name of an organization, from members.js */
-const pending=nameOf=>S.filter(x=>x.close&&x.close.of===x.org&&x.close.status!=='closed').map(x=>{const c=x.close,wait=c.status==='waiting'&&!c.due;
-  return {go:'members',title:'סגירת '+nameOf(x.org),level:wait?'soon':'wait',why:c.status==='asked'?(x.top&&!c.mine?'הבקשה מחכה לאישור שלך':'הבקשה מחכה לאישור של אדם נוסף'):c.due?'תקופת ההמתנה הסתיימה':'בתהליך סגירה',due:wait?c.closes_on:''}});
-
-window.MosditOrgLeave=Object.freeze({load,reset,section,pending,toRows});
+window.MosditOrgLeave=Object.freeze({section,toRows});
 })();

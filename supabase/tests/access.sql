@@ -99,6 +99,7 @@ insert into public.vault_trash (id, org_id, module, rev, body, secret, idx, nidx
   from t.cards join public.vault_records r on r.id = card;
 insert into public.vault_log (org_id, module, actor, action, n) select t.oid(org), 'payees', t.id('left'), 'list', 1 from t.cards;
 insert into public.vault_people (org_id, user_id, person) values (t.oid('A1'), t.id('staff'), 'p1');
+insert into public.vault_people_pupils (org_id, user_id, person) values (t.oid('A1'), t.id('staff'), 'p1');
 insert into public.vault_erasures (org_id, module, asked_by) values (t.oid('A1'), 'schedule', t.id('owner')), (t.oid('B'), 'schedule', t.id('other'));
 -- the admin's own browser, already approved
 insert into public.admin_devices (id, key_hash, name, approved_at) values ('44444444-0000-0000-0000-000000000001', public.admin_device_hash(repeat('d', 64)), 'made up', now());
@@ -129,13 +130,13 @@ insert into t.tables values
   ('org_invites', 't.org(org_id)', 'title', '{}'),
   ('org_items', 't.org(org_id)||'':''||module', 'data', '{"A1":"(org_id,key,module) values ({A1},''n'',''budget'')","B":"(org_id,key,module) values ({B},''n'',''budget'')"}'),
   ('org_requests', 't.org(org_id)', 'data', '{}'),
-  ('org_request_steps', 't.who(by_user)', 'note', '{}'),
+  ('org_request_steps', 't.who(by_user)', 'note', '{}'), ('save_keys', 't.who(user_id)', 'mark', '{}'),
   ('job_log', '''a run''', 'runs', '{}'),
   ('org_closures', 't.org(org_id)', 'org_name', '{}'),
   ('leave_rules', '''the rule''', 'keep_days', '{}'),
   ('vault_config', '''the switch''', 'enabled', '{}'), ('vault_keys', 't.org(org_id)', 'wrapped', '{}'), ('vault_marks', '''a mark''', 'mark', '{}'),
   ('vault_records', 't.org(org_id)', 'body', '{}'), ('vault_trash', 't.org(org_id)', 'body', '{}'), ('vault_log', 't.org(org_id)', 'n', '{}'),
-  ('vault_people', 't.org(org_id)', 'person', '{}'), ('vault_erasures', 't.org(org_id)', 'asked_by', '{}');
+  ('vault_people', 't.org(org_id)', 'person', '{}'), ('vault_people_pupils', 't.org(org_id)', 'person', '{}'), ('vault_erasures', 't.org(org_id)', 'asked_by', '{}');
 
 create table t.calls (n serial, fn text, about text not null default '', q text not null);
 insert into t.calls (fn, about, q) values
@@ -162,6 +163,7 @@ insert into t.calls (fn, about, q) values
   ('org_known_modules', '', 'left(array_to_string(public.org_known_modules(),'',''), 0)'),
   ('org_reach', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_reach())'),
   ('org_access', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_access())'),
+  ('org_covers', 'A1 today', 'nullif(public.org_covers({A1}, public.today_il()), false)::text'), ('org_covers', 'B today', 'nullif(public.org_covers({B}, public.today_il()), false)::text'),
   ('org_managed', '', '(select string_agg(distinct t.org(org_id) collate "C", '','' order by t.org(org_id) collate "C") from public.org_managed())'),
   ('org_state', 'organizations it manages', '(select string_agg(t.org((o->>''id'')::uuid), '','' order by t.org((o->>''id'')::uuid) collate "C") from jsonb_array_elements(public.org_state()->''orgs'') o)'),
   ('org_my_invites', '', '(select count(*)||'' invitation'' from public.org_my_invites() having count(*) > 0)'),
@@ -180,9 +182,20 @@ insert into t.calls (fn, about, q) values
   ('org_remove_member', 'manager of B', 'public.org_remove_member({B},{other})'),
   ('org_add_institution', 'under A', 'left(public.org_add_institution({A},''New one'',''55'',''{budget}'')::text, 0)'), ('org_add_institution', 'under B', 'left(public.org_add_institution({B},''New one'',''55'',''{budget}'')::text, 0)'),
   ('org_set_modules', 'of A1', 'public.org_set_modules({A1},''{budget}'')'), ('org_set_modules', 'of B', 'public.org_set_modules({B},''{budget}'')'),
+  ('identify_org', 'number of A', 'public.identify_org({A},''580000008'')::text'), ('identify_org', 'code of A1', 'public.identify_org({A1},''77'')::text'), ('identify_org', 'number of B', 'public.identify_org({B},''580000008'')::text'),
   ('req_modules', '', '(select string_agg(m, '','') from jsonb_array_elements_text(public.req_modules()->''modules'') m)'),
+  ('my_requests_next', '', 'nullif(public.my_requests_next()::text, ''{"approved": {}, "returned": {}}'')'),
   ('req_list', 'expenses', '(select string_agg(r->''data''->>''title'', '','' order by (r->''data''->>''title'') collate "C") from jsonb_array_elements(public.req_list(''expenses'',null)->''rows'') r)'),
   ('req_list', 'upkeep', '(select string_agg(r->''data''->>''title'', '','' order by (r->''data''->>''title'') collate "C") from jsonb_array_elements(public.req_list(''upkeep'',null)->''rows'') r)'),
+  -- the same people as in the direct call of each
+  ('save_once', 'a call in A1', 'left(public.save_once(gen_random_uuid(),''request'',jsonb_build_object(''org'',{A1},''req_kind'',''repair'',''d'',jsonb_build_object(''title'',''x''),''send'',true))::text, 0)'),
+  ('save_once', 'a call in B', 'left(public.save_once(gen_random_uuid(),''request'',jsonb_build_object(''org'',{B},''req_kind'',''repair'',''d'',jsonb_build_object(''title'',''x''),''send'',true))::text, 0)'),
+  ('save_once', 'an invitation to A1', 'left(public.save_once(gen_random_uuid(),''invite'',jsonb_build_object(''target'',{A1},''to_email'',''new@test.invalid'',''new_role'',''staff'',''new_title'','''',''new_perms'',jsonb_build_object(''budget'',''read'')))::text, 0)'),
+  ('save_once', 'an invitation to B', 'left(public.save_once(gen_random_uuid(),''invite'',jsonb_build_object(''target'',{B},''to_email'',''new@test.invalid'',''new_role'',''staff'',''new_title'','''',''new_perms'',jsonb_build_object(''budget'',''read'')))::text, 0)'),
+  ('save_once', 'a school under A', 'left(public.save_once(gen_random_uuid(),''institution'',jsonb_build_object(''owner_id'',{A},''org_name'',''made up'',''org_code'','''',''mods'',jsonb_build_array(''budget'')))::text, 0)'),
+  ('save_once', 'a school under B', 'left(public.save_once(gen_random_uuid(),''institution'',jsonb_build_object(''owner_id'',{B},''org_name'',''made up'',''org_code'','''',''mods'',jsonb_build_array(''budget'')))::text, 0)'),
+  ('save_once', 'a new owner', 'left(public.save_once(gen_random_uuid(),''org'',jsonb_build_object(''org_kind'',''owner'',''org_name'',''made up'',''mods'',jsonb_build_array(''budget''),''until'',current_date + 9))::text, 0)'),
+  ('save_once', 'a message', 'left(public.save_once(gen_random_uuid(),''support'',jsonb_build_object(''topic'',''idea'',''body'',''made up''))::text, 0)'),
   ('req_save', 'a call in A1', 'left(public.req_save(null,null,{A1},''repair'',''{"title":"x"}'',true)::text, 0)'), ('req_save', 'a call in B', 'left(public.req_save(null,null,{B},''repair'',''{"title":"x"}'',true)::text, 0)'),
   ('req_act', 'approves a contract in A1', 'public.req_act(''22222222-0000-0000-0000-000000000001'',1,''approve'','''',''{}'')'),
   ('req_act', 'approves a contract in B', 'public.req_act(''22222222-0000-0000-0000-000000000002'',1,''approve'','''',''{}'')'),
@@ -213,6 +226,10 @@ insert into t.calls (fn, about, q) values
   ('vault_bin', 'payees of A1', 'left(public.vault_bin(''made up'',{A1},''payees'')::text, 0)'),
   ('vault_restore_see', 'a payee of A1', 'left(public.vault_restore_see(''made up'',{A1},''payees'',(select batch from t.cards where org = ''A1''))::text, 0)'),
   ('vault_mine', 'own hours in A1', 'left(public.vault_mine(''made up'',{A1})::text, 0)'),
+  ('vault_mine_pupils', 'own pupils in A1', 'left(public.vault_mine_pupils(''made up'',{A1})::text, 0)'),
+  ('vault_mine_pupils_on', 'own pupils in A1', 'nullif(public.vault_mine_pupils_on({A1}), false)::text'),
+  ('vault_pupils_allowed', 'A1', 'left(public.vault_pupils_allowed({A1})::text, 0)'),
+  ('vault_pupils_allow', 'staff in A1', 'left(public.vault_pupils_allow({A1},{staff},false)::text, 0)'),
   ('vault_delete', 'a payee of A1', 'left(public.vault_delete({A1},''payees'',array[(select card from t.cards where org = ''A1'')],null)::text, 0)'),
   ('vault_history', 'payees of A1', 'left(public.vault_history({A1},''payees'')::text, 0)'),
   ('vault_people_list', 'A1', 'left(public.vault_people_list({A1})::text, 0)'),
@@ -230,6 +247,10 @@ insert into t.calls (fn, about, q) values
   ('vault_bin', 'payees of B', 'left(public.vault_bin(''made up'',{B},''payees'')::text, 0)'),
   ('vault_restore_see', 'a payee of B', 'left(public.vault_restore_see(''made up'',{B},''payees'',(select batch from t.cards where org = ''B''))::text, 0)'),
   ('vault_mine', 'own hours in B', 'left(public.vault_mine(''made up'',{B})::text, 0)'),
+  ('vault_mine_pupils', 'own pupils in B', 'left(public.vault_mine_pupils(''made up'',{B})::text, 0)'),
+  ('vault_mine_pupils_on', 'own pupils in B', 'nullif(public.vault_mine_pupils_on({B}), false)::text'),
+  ('vault_pupils_allowed', 'B', 'left(public.vault_pupils_allowed({B})::text, 0)'),
+  ('vault_pupils_allow', 'staff in B', 'left(public.vault_pupils_allow({B},{staff},false)::text, 0)'),
   ('vault_delete', 'a payee of B', 'left(public.vault_delete({B},''payees'',array[(select card from t.cards where org = ''B'')],null)::text, 0)'),
   ('vault_history', 'payees of B', 'left(public.vault_history({B},''payees'')::text, 0)'),
   ('vault_people_list', 'B', 'left(public.vault_people_list({B})::text, 0)'),

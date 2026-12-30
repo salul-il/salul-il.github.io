@@ -56,9 +56,11 @@ function parse(rows,{findCol,xlDate}){
   const k=finish(L.map(r=>{const into=flat(r[0])===own;return{date:day(r[4],xlDate),net:into?amt(r[5]):-amt(r[5]),text:String(r[2]??'').trim(),ref:flat(r[3]),cat:'',acct:into?flat(r[1]):flat(r[0]),bal:amt(r[6])}}),open,'accounts',warn);
   return k.checked&&k.breaks<=k.checked*.05?Object.assign(k,{own}):null;
 }
-async function read(file,H){
+/* ask: what is not clear in the file is asked (bookcheck.js), also which of two accounts in two sheets */
+async function read(file,H,{ask}={}){
   const F=window.MosditReaders.fail;if(file.size>window.MosditReaders.MAX)throw F('big','הקובץ גדול מדי.');
-  let best=null;for(const s of await H.readBook(file)){const b=parse(s.rows,H);if(b&&(!best||b.rows.length>best.rows.length))best=b}
+  let best=null,L=await H.readBook(file);if(ask)L=[{rows:await window.MosditBookCheck.one(L,{fits:r=>parse(r,H)})}];
+  for(const s of L){const b=parse(s.rows,H);if(b&&(!best||b.rows.length>best.rows.length))best=b}
   if(!best)throw F('layout','לא זוהו בקובץ תנועות בנק. צריך קובץ אקסל או CSV שמורידים מאתר הבנק, עם העמודות תאריך, תיאור, חובה וזכות.');
   return best}
 
