@@ -16,11 +16,20 @@ let N=null,uid='',mem={},tab='board',max=140,busy=0,epoch=0,line=Promise.resolve
 const fresh=()=>({cur:'',list:[]}),newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const cur=()=>N.list.find(c=>c.id===N.cur),box=(c,id)=>{const m=mem[c.id]=mem[c.id]||{docs:{},loose:[]};return id?(m.docs[id]=m.docs[id]||[]):m};
 const rec=(c,id)=>c.docs[id]=c.docs[id]||{files:[]};
+/* the verbal reports: the document of each year, and what was typed from it. Names and amounts stay in the memory of the page */
+const VERBAL={verbal25:2025,verbal26:2026};
+const typed=(c,id)=>{const m=box(c);m.v=m.v||{};return m.v[id]=m.v[id]||{rows:Array.from({length:5},()=>({name:'',v:'',a:''})),n:'',m:'',basis:null}};
+const basis=(c,id)=>{const v=(box(c).v||{})[id];if(v&&v.basis!=null)return v.basis;return (((c.docs[id]||{}).files||[]).filter(f=>f.basis).pop()||{}).basis||''};
+const amount=s=>{const t=String(s??'').trim();if(!t)return null;const n=Number(MosditExport.signed(MosditExport.typed(t)));return isFinite(n)?n:null};
+function verbalOf(c,id,X){const v=(box(c).v||{})[id],y=VERBAL[id],dot=s=>/\d[.,]\d{1,2}$/.test(String(s).trim())?String(s).trim().match(/[.,](\d+)$/)[1].length:0;
+  return K.verbal({rows:v?v.rows.map(r=>({name:r.name.trim(),v:amount(r.v),a:amount(r.a),unit:10**-dot(r.a)})):[],n:v?amount(v.n):null,m:v?amount(v.m):null,basis:basis(c,id)},K.payOf(y,X,parsed(c,['cost','cost3']),parsed(c,'f126')),D.top5.years.includes(y))}
 const store=()=>{const L=window.LocalFiles,at=epoch;if(!uid||!L||!L.available())return Promise.resolve(true);const d=JSON.parse(JSON.stringify(N));return line=line.then(()=>at===epoch&&L.setNote(uid,'strength-audit',d)).then(()=>true,()=>{if(at===epoch)MosditAuth.toast('השמירה בדפדפן נכשלה, והשינוי האחרון לא נשמר. ייתכן שאין מספיק מקום במכשיר')})};
 async function load(){if(N)return;const L=window.LocalFiles,at=epoch;let d=null,u='';
   try{if(L&&L.available()){u=await window.Backend.uid();d=await L.getNote(u,'strength-audit')}}catch(e){u=''} // not read: nothing is written over it
   if(at!==epoch||N)return;uid=u;N=d&&Array.isArray(d.list)?{cur:String(d.cur||''),list:d.list.filter(c=>c&&A.TYPES[c.type]&&A.KINDS[c.kind]&&c.docs)}:fresh();
-  if(!cur()&&N.list[0])N.cur=N.list[0].id}
+  if(!cur()&&N.list[0])N.cur=N.list[0].id;
+  /* a verbal report from before the rule was added has not been compared yet */
+  N.list.forEach(c=>{const old=Object.keys(VERBAL).filter(id=>c.docs[id]&&(c.docs[id].files||[]).length&&!c.docs[id].calc);if(old.length){recalc(c);old.forEach(id=>{c.docs[id].seen=false})}})}
 /* the form of the score, one for every ownership. Kept in the page's memory only, while other parts and other screens are visited */
 let forms={};
 const dropForm=id=>{const f=forms[id];if(f)delete f.b.querySelector('#aus').dataset.keep;delete forms[id]};
@@ -38,6 +47,8 @@ function recalc(c){
   const X=K.cross({employees:one('employees','planned'),scope:one('scope'),costs:parsed(c,['cost','cost3']),f126:parsed(c,'f126'),funds:parsed(c,'funds')});
   const to={cost:c.docs.cost3&&!box(c,'cost').length?'cost3':'cost',employees:box(c,'employees').length?'employees':'planned'};
   Object.keys(READERS).forEach(id=>{if(!box(c,id).length)return;rec(c,id).calc=[...parsed(c,id).flatMap(d=>d.issues),...Object.entries(X.by).filter(([k])=>(to[k]||k)===id).flatMap(([,v])=>v)]});
+  /* with nothing typed and no file in memory, what was found in an earlier visit stays */
+  Object.keys(VERBAL).forEach(id=>{const r=c.docs[id];if(r&&r.files.length&&((box(c).v||{})[id]||box(c,id).length||!r.calc))r.calc=verbalOf(c,id,X).issues});
   box(c).x=X;return X}
 async function put(c,id,f,name,file,how){
   const d=D[id],r=rec(c,id),key=newId(),issues=K.checkFile(id,f,name,c.no);
@@ -46,7 +57,7 @@ async function put(c,id,f,name,file,how){
   const mem=!!d.mem||K.people(f,c.no);
   if(mem)r.files=r.files.filter(x=>box(c,id).some(y=>y.key===x.key)||x.fmt!==f.fmt);
   if(d.exp&&!r.exp){const v=K.validUntil(f.text);if(v){r.exp=v;issues.push({l:'warn',t:'תאריך התוקף נקרא מהמסמך. לוודא שהוא נכון.'})}}
-  const row={key,fmt:f.fmt,issues,years:K.covers(f,name),at:today(),...(mem?{mem}:{})};
+  const row={key,fmt:f.fmt,issues,years:K.covers(f,name),at:today(),...(mem?{mem}:{}),...(VERBAL[id]&&K.verbalBasis(f.text)?{basis:K.verbalBasis(f.text)}:{})};
   if(!mem){row.name=name;const L=window.LocalFiles;
     try{if(uid&&L&&L.available())row.lf=await L.add(uid,{month:'',type:FT+c.id+':'+id,name},file);else row.lost=true}catch(e){row.lost=true}}
   r.files.push(row);r.signed=false;r.seen=false;r.na=false;
@@ -63,7 +74,7 @@ async function take(c,files,H,forced,say){
   finally{if(at===epoch)busy--}}
 async function dropFile(c,id,key){const r=rec(c,id),x=r.files.find(f=>f.key===key);if(x&&x.lf&&uid)await window.LocalFiles.del(uid,x.lf);
   r.files=r.files.filter(f=>f.key!==key);const b=box(c),i=(b.docs[id]||[]).findIndex(f=>f.key===key);if(i>=0)b.docs[id].splice(i,1);
-  r.calc=[];r.seen=false;if(!r.files.length)delete c.docs[id];recalc(c);await store()}
+  if(VERBAL[id])delete r.calc;else r.calc=[];r.seen=false;if(!r.files.length)delete c.docs[id];recalc(c);await store()}
 async function dropCase(c){if(uid&&window.LocalFiles)for(const f of (await window.LocalFiles.list(uid)).filter(f=>String(f.type).startsWith(FT+c.id+':')))await window.LocalFiles.del(uid,f.id);
   N.list=N.list.filter(x=>x!==c);delete mem[c.id];N.cur=(N.list[0]||{}).id||'';return store()}
 /* the file itself, from the page or from the browser */
@@ -169,6 +180,7 @@ async function audit(m,t,H){
       <h3>חמשת בעלי עלות השכר הגבוהה</h3><p class="note">לנספח ו׳, שבו הסכום הוא לשנה שלמה ובאלפי ₪. ${q1.months.length===12?'הדוח כולל 12 חודשים.':'הדוח כאן לא כולל 12 חודשים, ולכן הסכומים אינם הסכום השנתי.'}</p>${tbl(['שם','עלות','באלפי ₪'],q1.people.slice(0,5).map(p=>[esc(p.name||p.no),ils0(p.c),nf.format(Math.round(p.c/100)/10)]))}</section>`:'';
     const fundsHtml=F.length&&F.some(d=>d.years.length)?`<section class="panel sec"><h2>הפקדות לקופות ולקרנות</h2>${tbl(['שנה','עובדים','ברוטו','שכר לתגמולים','הועבר לפנסיה','אחוז','שכר להשתלמות','הועבר להשתלמות','אחוז'],F.flatMap(d=>d.years).map(y=>[y.year||'לא ידוע',y.people,ils0(y.g),ils0(y.A),ils0(y.B),pc(y.rA),ils0(y.C),ils0(y.D),pc(y.rC)]))}<p class="note">האחוזים מושווים למינימום ב${window.MosditContrib.cite('order')} ולקרן השתלמות רגילה. לעובדי הוראה בקרן ייעודית השיעור גבוה יותר, ולעובד חדש ייתכן שעוד אין חובת הפקדה.</p></section>`:'';
     const figs=X.fig.length?`<section class="panel sec"><h2>השוואה בין דוחות</h2>${tbl(['מה מושווה','דוח ראשון','דוח שני','הפרש'],X.fig.map(([n,a,z])=>[esc(n),ils0(a),ils0(z),ils0(a-z)]))}</section>`:'';
+    const verb=A.TYPES[c.type].docs.concat(A.TYPES[c.type].opt).filter(id=>VERBAL[id]&&D[id].only.includes(c.kind)&&(A.TYPES[c.type].docs.includes(id)||(c.docs[id]||{files:[]}).files.length));
     const pay=tb?tb.teach+tb.office:0;
     const bal=`<section class="panel sec"><h2>שכר מול מאזן הבוחן</h2>${tb?`${tb.open?`<p><span class="pill st-pending">לבדיקה</span> ${tb.open===1?'חשבון אחד לא שויך':tb.open+' חשבונות לא שויכו'} לסעיף, ולכן הסכומים חלקיים. השיוך נעשה בלשונית ״חישוב איתנות״.</p>`:''}${tbl(['סעיף','סכום'],[['שכר עובדי הוראה במאזן',ils0(tb.teach)],['שכר מינהלה במאזן',ils0(tb.office)],['סך השכר במאזן',ils0(pay)],...(q1?[['סך העלות בדוח עלות השכר',ils0(q1.total)],['הפרש',ils0(pay-q1.total)]]:[]),['תקציב שוטף ממשרד החינוך במאזן',ils0(tb.moe)],...(tb.moe>0?[['השכר ביחס לתקציב המשרד',pc(pay/tb.moe*100)]]:[])])}<p class="note">ההפרש אומר משהו רק כשהדוחות מכסים אותה תקופה${tb.months?`. המאזן כולל ${tb.months} חודשים`:''}. ההשוואה לנורמה של משרד החינוך נעשית בחישוב האיתנות.</p>`:'<p class="note">משווה את עלות השכר לשכר שנרשם במאזן הבוחן, ומציג את היחס לתקציב משרד החינוך.</p>'}<div class="row"><button class="btn g" type="button" id="autb">${tb?'קריאה מחדש של המאזן':'קריאת מאזן הבוחן שהועלה'}</button></div></section>`;
     b.innerHTML=`${any?'':'<div class="empty">עוד אין נתונים לחישוב. מעלים את הדוחות בלשונית ״מסמכים ולוח בקרה״, באקסל או CSV.</div>'}
@@ -176,10 +188,27 @@ async function audit(m,t,H){
       ${any?`<div class="panel"><h2>מה נמצא</h2>${issues.length?issues.map(([n,L])=>`<h3>${n}</h3><ul class="vlist">${[...L].sort((x,y)=>(x.l==='bad'?0:1)-(y.l==='bad'?0:1)).map(i=>`<li>${i.l==='bad'?'<b>לתקן:</b> ':'לבדוק: '}${esc(i.t)}</li>`).join('')}</ul>`).join(''):'<p>לא נמצאו בעיות בדוחות שהועלו.</p>'}
        <div class="fl"><label class="f">היקף משרה מרבי לעובד, באחוזים<input id="aumx" type="number" min="100" max="200" step="0.5" value="${max}"></label></div><p class="note">ברירת המחדל היא ${window.MosditStaff.CAPS.none.scope*100}%, למורה בלי רפורמה. לחישוב לפי רפורמה: <a href="#staff">היקף משרה וחריגות</a>.</p></div>`:''}
       ${hot.length?`<details class="panel sec"><summary>השורות שדורשות טיפול (${hot.length})</summary><p class="note">מוצג כאן בלבד. לא נשמר ולא נכנס להורדה.</p>${tbl(['עובד','ת״ז','מה לבדוק'],hot.slice(0,300).map(([x,w])=>[esc(x.name||'בלי שם'),`<bdi>${esc(x.id||'')}</bdi>${window.MosditValidate.badge('id',x.id)}`,esc(w)]))}${hot.length>300?'<p class="note">מוצגות 300 הראשונות.</p>':''}</details>`:''}
-      ${staffSum(E[0],'רשימת העובדים')}${staffSum(S[0],'נתוני משרה')}${costHtml}${fundsHtml}${figs}${any||tb||hasTb(c)?bal:''}`;
+      ${staffSum(E[0],'רשימת העובדים')}${staffSum(S[0],'נתוני משרה')}${costHtml}${fundsHtml}${figs}${verb.map(id=>verbHtml(c,id)).join('')}${any||tb||hasTb(c)?bal:''}`;
+    verb.forEach(id=>verbBind(b,c,id));
     const mx=b.querySelector('#aumx');if(mx)mx.onchange=()=>{const v=H.num(mx.value);if(v>=100&&v<=200){max=v;recalc(c);store();draw('#aumx')}else{mx.value=max;toast('אפשר בין 100 ל-200 אחוז')}};
     const tbB=b.querySelector('#autb');if(tbB)tbB.onclick=async()=>{const f=await fileOf(c,TB);if(!f){toast('קודם מעלים מאזן בוחן');return}
       tbB.disabled=true;try{box(c).tb=K.balance(await window.TrialBalance.read(f,{readBook:H.readBook,findCol:H.findCol,progress(){}}));if(m.isConnected&&cur()===c&&tab==='calc')draw('#autb')}catch(e){toast(e&&e.user||'לא ניתן לקרוא את מאזן הבוחן');tbB.disabled=false}}}
+  /* the verbal report against annex 6 and the payroll reports */
+  function verbHtml(c,id){const v=(box(c).v||{})[id]||{rows:Array.from({length:5},()=>({name:'',v:'',a:''})),n:'',m:''},y=VERBAL[id],an=D.top5.years.includes(y),bs=basis(c,id),f=(k,i,x,l,num)=>`<input data-vb="${id}|${k}|${i}" value="${esc(x)}" aria-label="${l}, שורה ${i+1}" autocomplete="off" ${num?'inputmode="decimal" dir="ltr" maxlength="15"':'maxlength="80"'}>`;
+    return `<section class="panel sec" id="vb-${id}"><h2>${esc(D[id].name)} מול שאר הדוחות</h2><p class="note">נתוני חמשת מקבלי השכר הגבוה חייבים להתאים. מעתיקים אותם מהדוח המילולי${an?' ומנספח ו׳. מי שלא מופיע בנספח ו׳ מקבל שם 0':''}. ההשוואה לדוח עלות השכר נעשית לבד, כשהועלה דוח של כל 12 החודשים. השמות והסכומים בזיכרון הדף בלבד.</p>
+      <div class="scroll"><table class="rt"><thead><tr><th>שם</th><th>סכום בדוח המילולי, ב-₪</th>${an?'<th>עלות שכר בנספח ו׳, באלפי ₪</th>':''}<th>תוצאה</th></tr></thead><tbody>${v.rows.map((r,i)=>`<tr><td>${f('name',i,r.name,'שם')}</td><td>${f('v',i,r.v,'סכום בדוח המילולי',1)}</td>${an?`<td>${f('a',i,r.a,'עלות בנספח ו׳, באלפי ₪',1)}</td>`:''}<td data-vm="${i}"></td></tr>`).join('')}</tbody></table></div>
+      <h3>מספר העובדים</h3><div class="fl"><label class="f">מספר העובדים בדוח המילולי<input data-vb="${id}|n" value="${esc(v.n)}" inputmode="numeric" maxlength="7" autocomplete="off"></label>
+      <label class="f">למה המספר מתייחס<select data-vb="${id}|basis">${opt([['','עוד לא נבדק'],...Object.entries(K.BASIS)],bs)}</select></label>
+      <label class="f">מספר העובדים לפי השכר<input data-vb="${id}|m" value="${esc(v.m)}" inputmode="numeric" maxlength="7" autocomplete="off"></label></div>
+      <p class="note">בטופס המקובל כתוב ״נכון לסוף שנת הדוח״, כלומר דצמבר. טופס 126 כולל את כל מי שעבד במהלך השנה, ולכן המספר בו גבוה יותר בדרך כלל. כשהנוסח הזה נמצא בקובץ, דצמבר נבחר לבד, וצריך לוודא.</p><div data-vr role="status"></div></section>`}
+  function verbBind(b,c,id){const s=b.querySelector('#vb-'+id),y=VERBAL[id];
+    const show=()=>{const X=box(c).x,r=verbalOf(c,id,X),bs=basis(c,id),pay=K.payOf(y,X,parsed(c,['cost','cost3']),parsed(c,'f126')),auto=bs?pay[bs]:null,m=s.querySelector(`[data-vb="${id}|m"]`);
+      s.querySelectorAll('[data-vm]').forEach(td=>{const k=r.marks[+td.dataset.vm];td.innerHTML=k?`<span class="pill ${k.ok?'on':k.ok===false?'st-blocked':'st-pending'}">${esc(k.t)}</span>`:''});
+      m.disabled=auto!=null;m.value=auto!=null?auto:((box(c).v||{})[id]||{m:''}).m;
+      s.querySelector('[data-vr]').innerHTML=(auto!=null?`<p class="note">מספר העובדים לפי השכר נלקח מ${bs==='dec'?'דוח עלות השכר':pay.from}.</p>`:'')+(r.issues.length?`<ul class="vlist">${r.issues.map(i=>`<li>${i.l==='bad'?'<b>לתקן:</b> ':'לבדוק: '}${esc(i.t)}</li>`).join('')}</ul>`:'<p>הנתונים תואמים.</p>')};
+    s.querySelectorAll('[data-vb]').forEach(e=>e.onchange=()=>{const v=typed(c,id);
+      s.querySelectorAll('[data-vb]').forEach(x=>{const [,k,i]=x.dataset.vb.split('|');if(i!=null)v.rows[+i][k]=x.value;else if(x===e||k!=='basis'&&!x.disabled)v[k]=x.value});
+      const d=c.docs[id];if(d)d.seen=false;recalc(c);store();show()});show()}
   const hasTb=c=>TB.some(id=>box(c,id).length);
 
   /* ---------- the score ---------- */

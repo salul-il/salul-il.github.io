@@ -1,6 +1,8 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.46',date:'31.12.2026',items:[
+  'הכנה לביקורת איתנות: חמשת מקבלי השכר הגבוה בדוח המילולי נבדקים מול נספח ו׳ ודוח עלות השכר וחייבים להתאים. מספר העובדים מושווה אחרי שבודקים אם הוא מתייחס לחודש דצמבר או למצטבר השנתי']},
  {v:'1.45',date:'29.12.2026',items:[
   'תשלומי הורים וספקים מול הבנק: שורה מסומנת מראש רק כשהתיאור מצביע על אדם אחד',
   'חישוב איתנות: מה שהוקלד נשאר גם כשעוברים למסך אחר, עד היציאה מהמערכת',
