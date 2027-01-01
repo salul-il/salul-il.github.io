@@ -18,15 +18,18 @@ function format(name,buf){const x=(String(name).match(/\.([a-z0-9]+)$/i)||[])[1]
   if(k==='pdf')return 'pdf';if(/^docx?$|^rtf$/.test(e))return 'word';if(/^(jpe?g|png|gif|tiff?|bmp|heic|webp)$/.test(e))return 'img';
   if(k==='xlsx')return /^(xlsx|xlsm)$/.test(e)?'xlsx':'other';if(k==='xls')return e==='xls'?'xlsx':'other';
   return /^(csv|xls|htm|html|txt)$/.test(e)?'xlsx':'other'}
-const lineText=l=>l.items.map(i=>i.s).join(' ');
-/* {fmt, text, sheets, pages without text, error}. Text is read, never recognised from a picture: a scan is reported as one. */
+/* some files hold every letter apart: a space only where there is a gap */
+const lineText=l=>l.items.reduce((t,i,n)=>t+(n&&l.items[n-1].x0-i.x1>i.h*.12?' ':'')+i.s,'');
+/* {fmt, text, sheets, lines of a pdf, pages without text, error}. Text is read, never recognised from a picture: a scan is
+   reported as one. Only audit.js asks for recognition (scanLines), for the two documents whose figures are compared. */
+const scanLines=async(file,progress)=>window.MosditReaders.pdfLines(await file.arrayBuffer(),{scan:true,progress});
 async function read(file,readBook){
   const R=window.MosditReaders,o={fmt:'other',text:'',sheets:null,blank:0,error:''};
   if(!file.size){o.error='הקובץ ריק.';return o}
   if(file.size>R.MAX){o.fmt=/\.pdf$/i.test(file.name)?'pdf':'other';o.big=true;return o}
   const buf=await file.arrayBuffer();o.fmt=format(file.name,buf);
   try{
-    if(o.fmt==='pdf'){const L=await R.pdfLines(buf);o.blank=L.blank||0;o.text=L.map(lineText).join('\n')}
+    if(o.fmt==='pdf'){const L=o.lines=await R.pdfLines(buf);o.blank=L.blank||0;o.text=L.map(lineText).join('\n')}
     else if(o.fmt==='xlsx'){o.sheets=await readBook(file);o.text=o.sheets.map(s=>[s.name,...s.rows.slice(0,400).map(r=>r.join(' '))].join('\n')).join('\n')}
   }catch(e){o.error=e&&e.user||'לא ניתן לפתוח את הקובץ. ייתכן שהוא פגום.'}
   return o}
@@ -145,12 +148,8 @@ function costReport(sheets){
     [['gross','הברוטו'],['total','העלות']].forEach(([k,n])=>{const a=v(k),b=k==='gross'?S.gross:S.cost;if(a!=null&&Math.abs(a-b)>1)out.push(bad(`סכום ${n} בשורת הסיכום שונה מסכום השורות. הפרש: ${Math.abs(r2(a-b)).toLocaleString('he-IL')} ₪.`))})}
   if(!months.length)out.push(warn('לא נמצאה בכותרת הדוח התקופה שלו (חודש/שנה עד חודש/שנה).'));
   const P=group(L,x=>x.no?'#'+x.no:person(x));
-  /* a sheet for every month: how many people were paid in each. Otherwise a report of one month says it by itself */
-  const paid=R=>group(R.filter(x=>x.g||x.c),x=>x.no?'#'+x.no:person(x)).size,byMonth={};
-  if(months.length===1)byMonth[months[0]]=paid(L);
-  else sheets.forEach(s=>{const m=period([s]);if(m.length!==1)return;const rows=new Set(s.rows);byMonth[m[0]]=paid(L.filter(x=>rows.has(x.row)))});
   const people=[...P.values()].map(v=>({id:v[0].id,no:v[0].no,name:v[0].name,dept:v[0].dept||'',g:sum(v,x=>x.g),c:sum(v,x=>x.c)})).sort((a,b)=>b.c-a.c);
-  return {rows:L,months,byMonth,issues:out,hot,people,sum:{...S,people:P.size,er:r2(S.cost-S.gross),parts:off.length>=L.length*.5?[]:[...nm.entries()].filter(p=>p[1]),dept:[...group(people,x=>x.dept).entries()].map(([d,v])=>({dept:d,people:v.length,gross:sum(v,x=>x.g),cost:sum(v,x=>x.c)})).sort((a,b)=>b.cost-a.cost)}}}
+  return {rows:L,months,issues:out,hot,people,sum:{...S,people:P.size,er:r2(S.cost-S.gross),parts:off.length>=L.length*.5?[]:[...nm.entries()].filter(p=>p[1]),dept:[...group(people,x=>x.dept).entries()].map(([d,v])=>({dept:d,people:v.length,gross:sum(v,x=>x.g),cost:sum(v,x=>x.c)})).sort((a,b)=>b.cost-a.cost)}}}
 
 function form126(sheets,name){let T=tables(sheets,F126,2);if(!T.cols.has('gross')){const o=tables(sheets,{...F126,gross:/^(סה"?כ )?ה?תשלומים/},2);if(o.cols.has('gross'))T=o}
   const ys=A.years(flat(name)),L=T.rows;
@@ -218,43 +217,54 @@ function cross(d){
     for(const y of [2024,2025]){const t=y126(y);if(t&&uniq.length===12&&uniq.every(m=>m.startsWith(y+'-'))&&!cost.dup)fig.push([`ברוטו לשנת ${y}: דוח עלות השכר מול טופס 126`,cost.gross,t.sum.gross])}}
   return {by,hot,fig,cost}}
 /* ---------- the verbal report ---------- */
-/* The rule of the owner of the system: the five highest paid in the verbal report must agree with the other reports.
-   The number of employees is compared only after it is known what it counts: December, or everybody during the year. */
-const BASIS={dec:'חודש דצמבר',year:'מצטבר לכל השנה'};
-/* the usual wording of the form: "employed for pay ... (as of the end of the report year)" */
-const verbalBasis=text=>/מועסקים[^\d]{0,90}לסוף שנת הדוח/.test(flat(text).replace(/[()]/g,' '))?'dec':'';
-/* what the payroll reports say about one year. paid: only a report of the whole year, each month once */
-function payOf(y,X,costs,f126){
-  const C=(costs||[]).filter(x=>x.rows.length),q=X.cost,whole=q&&!q.dup&&q.months.length===12&&q.months.every(m=>m.startsWith(y+'-')),t=(f126||[]).find(x=>x.year===y&&x.sum);
-  const dec=C.filter(x=>x.byMonth&&x.byMonth[y+'-12']).map(x=>x.byMonth[y+'-12']);
-  return {paid:whole?q.people:null,dec:dec.length===1?dec[0]:null,year:t?t.sum.people:whole?q.people.filter(x=>x.g||x.c).length:null,from:t?'טופס 126':'דוח עלות השכר'}}
-/* v: {rows:[{name, v: amount in the verbal report, a: in the annex, in thousands, unit: what the last digit of a is worth}], n, basis, m: employees by payroll, when typed}.
-   An empty field is null. pay: from payOf. annex: whether the annex covers this year.
-   Returns {issues, marks: by row, {ok, t}, own: the number that the employees were compared with} */
+/* The rule of the owner of the system: the five highest paid in the verbal report must agree with the other reports, and the
+   number of employees is everybody who was paid during the year, as in form 126.
+   The form of the registrar asks for the gross of the year, and annex 6 for the cost, in thousands. So the gross is compared with
+   form 126 (without it, with a payroll report of the whole year), and the annex with the cost in that payroll report. */
+/* what the payroll reports say about one year: {gross: people, gFrom, paid: people of a whole year, each month once, n, nFrom} */
+function payOf(y,X,f126){
+  const q=X.cost,whole=q&&!q.dup&&q.months.length===12&&q.months.every(m=>m.startsWith(y+'-')),t=(f126||[]).find(x=>x.year===y&&x.sum),paid=whole?q.people:null;
+  const gross=t&&t.sum.gross>0?[...group(t.rows,person).values()].map(v=>({id:v[0].id,name:v[0].name,g:sum(v,x=>x.g)})):null;
+  return {gross:gross||paid,gFrom:gross?'טופס 126':'דוח עלות השכר',paid,n:t?t.sum.people:whole?q.people.filter(x=>x.g||x.c).length:null,nFrom:t?'טופס 126':whole?'דוח עלות השכר':''}}
+/* the one row of a person, by id number and otherwise by name. null: not there, undefined: two people with this name */
+const find=(L,r)=>{const d=idKey(r.id);if(d){const x=L.find(x=>idKey(x.id)===d);if(x)return x}
+  if(!r.name)return d?null:undefined;const m=L.filter(x=>word(x.name||'')===word(r.name)&&!(d&&idKey(x.id)));return m.length>1?undefined:m[0]||null};
+/* v: {rows:[{name, id, v: gross in the verbal report, a: cost in the annex, in thousands, unit: what the last digit of a is worth}], n, m: employees in form 126, when typed}.
+   An empty field is null, and 0 says that the person is not in that report. pay: from payOf. annex: whether the annex covers this year.
+   Returns {issues, marks: by row, {ok, t}} */
 function verbal(v,pay,annex){
-  const out=[],marks=[],rows=((v&&v.rows)||[]).map((r,i)=>({...r,i})).filter(r=>r.name||r.v!=null||r.a!=null),top=pay.paid?pay.paid.slice(0,5):null,with_=[annex&&'נספח ו׳',top&&'דוח עלות השכר'].filter(Boolean).join(' ומול ')||'דוח עלות שכר של שנה שלמה';
-  const n={part:0,annex:0,cost:0,gross:0,who:0};
-  for(const r of rows){const bads=[],asks=[];
-    if(r.v==null||!r.name&&top||annex&&r.a==null||!annex&&!top){n.part++;asks.push('לא הושלם')}
-    if(r.v!=null&&annex&&r.a!=null&&Math.abs(r.v-r.a*1000)>r.unit*500+.01){n.annex++;bads.push('שונה מנספח ו׳')}
-    if(top&&r.name){const p=pay.paid.find(x=>word(x.name||'')===word(r.name)),near=x=>Math.abs(r.v-x)<=(r.v%1000?1:500);
-      if(!p||p.c<top[top.length-1].c){n.who++;bads.push(p?'לא בין חמשת הגבוהים בדוח עלות השכר':'לא נמצא בדוח עלות השכר')}
-      else if(r.v!=null&&!near(p.c)){if(near(p.g)){n.gross++;asks.push('שווה לברוטו ולא לעלות')}else{n.cost++;bads.push('שונה מדוח עלות השכר')}}}
+  const out=[],marks=[],rows=((v&&v.rows)||[]).map((r,i)=>({...r,i})).filter(r=>r.name||r.v!=null||r.a!=null),G=pay.gross,C=pay.paid;
+  const KINDS={id:['הסכום בדוח המילולי הוא מספר הזהות','מקבלי שכר גבוה שבמקום הסכום שלהם בדוח המילולי רשום מספר הזהות'],gross:[`הברוטו שונה מ${pay.gFrom}`,`מקבלי שכר גבוה שהברוטו שלהם בדוח המילולי שונה מ${pay.gFrom}`],
+    who:[`לא בין חמשת הגבוהים ב${pay.gFrom}`,`מקבלי שכר גבוה בדוח המילולי או בנספח ו׳ שאינם בין חמשת הגבוהים ב${pay.gFrom}`],noV:['לא מופיע בדוח המילולי','מקבלי שכר גבוה שמופיעים בנספח ו׳ ולא בדוח המילולי'],noA:['לא מופיע בנספח ו׳','מקבלי שכר גבוה שמופיעים בדוח המילולי ולא בנספח ו׳'],
+    unit:['בנספח ו׳ נרשם ב-₪ ולא באלפי ₪','מקבלי שכר גבוה שהעלות שלהם בנספח ו׳ נראית רשומה ב-₪ ולא באלפי ₪'],low:['העלות בנספח ו׳ נמוכה מהברוטו','מקבלי שכר גבוה שעלות השכר שלהם בנספח ו׳ נמוכה מהברוטו בדוח המילולי'],cost:['נספח ו׳ שונה מדוח עלות השכר','מקבלי שכר גבוה שהעלות שלהם בנספח ו׳ שונה מדוח עלות השכר']};
+  const n={},top=(L,k)=>L.map(x=>x[k]||0).sort((a,b)=>b-a)[Math.min(5,L.length)-1];let part=0,same_=0;
+  for(const r of rows){const bads=[],asks=[],no=k=>{n[k]=(n[k]||0)+1;bads.push(KINDS[k][0])},A=annex?r.a:null;
+    const g=G?find(G,r):null,c=C?find(C,r):null,wrong=r.v&&idKey(r.id)===String(r.v);
+    if(r.v==null||annex&&A==null||!G&&!annex)asks.push('לא הושלם');
+    else if(!G)asks.push('הברוטו לא הושווה, כי אין טופס 126');
+    if(r.v===0)no('noV');if(A===0)no('noA');if(wrong)no('id');
+    if(G){if(g===undefined)asks.push(r.name?`יש יותר מעובד אחד בשם הזה ב${pay.gFrom}`:'חסר שם');
+      else if(!g||g.g<top(G,'g')&&!(c&&c.c>=top(C,'c')))no('who');
+      if(g&&r.v&&!wrong&&Math.abs(r.v-g.g)>1)no('gross')}
+    if(A){const off=r.unit*500+.01;
+      if(A>=10000)no('unit');else{
+        if(r.v&&!wrong&&A*1000+off<r.v)no('low');
+        if(c&&Math.abs(A*1000-c.c)>off)no('cost');
+        else if(!c&&r.v&&!wrong&&Math.abs(A*1000-r.v)<=off){same_++;asks.push('העלות בנספח ו׳ שווה לברוטו')}}}
+    if(!bads.length&&asks.some(t=>!/שווה לברוטו/.test(t)))part++;
     marks[r.i]=bads.length?{ok:false,t:bads.join(', ')}:asks.length?{ok:null,t:asks.join(', ')}:{ok:true,t:'תואם'}}
-  if(!rows.length)out.push(warn(`נתוני חמשת מקבלי השכר הגבוה בדוח המילולי עוד לא הושוו מול ${with_}. הם חייבים להתאים.`));
+  const none=v&&v.n===0;
+  if(!rows.length){if(!none)out.push(warn('נתוני חמשת מקבלי השכר הגבוה בדוח המילולי עוד לא הושוו לשאר הדוחות. הם חייבים להתאים.'))}
   else{
-    if(n.annex)out.push(bad(cnt('מקבלי שכר גבוה שהסכום שלהם בדוח המילולי שונה מנספח ו׳',n.annex)));
-    if(n.cost)out.push(bad(cnt('מקבלי שכר גבוה שהסכום שלהם בדוח המילולי שונה מדוח עלות השכר',n.cost)));
-    if(n.who)out.push(bad(cnt('שמות בדוח המילולי שאינם בין חמשת הגבוהים בדוח עלות השכר',n.who)));
-    if(n.gross)out.push(warn(cnt('מקבלי שכר גבוה שהסכום שלהם בדוח המילולי שווה לברוטו ולא לעלות השכר',n.gross)));
-    if(n.part)out.push(warn(cnt('שורות של מקבלי שכר גבוה שההשוואה שלהן לא הושלמה',n.part)));
-    const all=top?Math.min(5,top.length):5;if(rows.length<all)out.push(warn(`הושוו ${rows.length} מתוך ${all} מקבלי השכר הגבוה.`))}
-  const b=v&&v.basis||'',own=b?(pay[b]??(v.m??null)):null,other=b==='dec'?'year':'dec';
-  if(!b)out.push(warn('צריך לבדוק אם מספר העובדים בדוח המילולי מתייחס לחודש דצמבר או למצטבר השנתי. עד אז הוא לא מושווה.'));
-  else if(!v||v.n==null)out.push(warn('מספר העובדים בדוח המילולי עוד לא הוקלד, ולכן לא הושווה.'));
-  else if(own==null)out.push(warn(`אין נתון של מספר העובדים לפי השכר (${BASIS[b]}), ולכן המספר בדוח המילולי לא הושווה.`));
-  else if(own!==v.n)out.push(warn(`מספר העובדים בדוח המילולי שונה ממספר העובדים לפי השכר (${BASIS[b]}).${pay[other]===v.n?` הוא שווה למספר של ${BASIS[other]}, וייתכן שנרשם לפיו.`:''}`));
-  return {issues:out,marks,own}}
+    Object.keys(KINDS).forEach(k=>{if(n[k])out.push(bad(cnt(KINDS[k][1],n[k])))});
+    if(same_)out.push(warn(cnt('מקבלי שכר גבוה שעלות השכר שלהם בנספח ו׳ שווה לברוטו. העלות אמורה לכלול גם הפרשות',same_)));
+    if(part)out.push(warn(cnt('שורות של מקבלי שכר גבוה שההשוואה שלהן לא הושלמה',part)));
+    const all=G?Math.min(5,G.length):5,has=rows.filter(r=>r.v).length;if(has<all)out.push(warn(`הושוו ${has} מתוך ${all} מקבלי השכר הגבוה בדוח המילולי.`))}
+  const own=pay.nFrom==='טופס 126'?pay.n:(v&&v.m)??pay.n,from=own==null?'':pay.nFrom==='טופס 126'||v&&v.m!=null?'טופס 126':pay.nFrom;
+  if(!v||v.n==null)out.push(warn('מספר העובדים בדוח המילולי עוד לא ידוע, ולכן לא הושווה לטופס 126.'));
+  else if(own==null)out.push(warn('עוד לא הועלה טופס 126 באקסל לשנה הזו, ולכן מספר העובדים בדוח המילולי לא הושווה.'));
+  else if(own!==v.n)out.push((from==='טופס 126'?bad:warn)(`מספר העובדים בדוח המילולי שונה מהמספר המצטבר לשנה ב${from}.`));
+  return {issues:out,marks}}
 /* salaries and income in a trial balance that was already read by trialbalance.js. No norm here. */
 function balance(d){const T=window.TrialBalance,S=k=>sum(d.accounts.flatMap(a=>a.parts&&a.parts.length?a.parts.map(p=>({k:p.k,v:T.amount(p.k,p.net)})):[{k:a.k,v:T.amount(a.k,a.net)}]).filter(x=>x.k===k),x=>x.v);
   return {year:d.year||0,months:d.months||0,teach:S('ex_teach'),office:S('ga_salary'),moe:S('inc_moe'),open:d.accounts.filter(a=>!a.k&&!(a.parts&&a.parts.length)).length}}
@@ -277,5 +287,5 @@ function state(id,c,today){const d=A.DOCS[id],r=(c.docs||{})[id]||{},fs=r.files|
   return {id,s:why.length?'bad':must||sign||ask.length&&!r.seen?'check':'ok',why,ask,notes:ask.length-(must?1:0)-(sign?1:0)>0}}
 function evaluate(c,today){const t=A.TYPES[c.type],rows=t.docs.map((id,i)=>({...state(id,c,today),no:i+1})),opt=t.opt.map(id=>state(id,c,today)),n=k=>rows.filter(r=>r.s===k).length,need=rows.length-n('na');
   return {rows,opt,need,ok:n('ok'),bad:n('bad'),check:n('check'),missing:n('missing'),na:n('na'),found:need-n('missing'),score:need?Math.floor(n('ok')/need*100):0}}
-window.MosditAuditCheck={FMT,STATE,read,format,checkFile,people,covers,validUntil,staffList,costReport,form126,fundsReport,cross,balance,BASIS,verbalBasis,payOf,verbal,state,evaluate,period,misplaced};
+window.MosditAuditCheck={samePerson:same,FMT,STATE,read,format,checkFile,people,covers,validUntil,staffList,costReport,form126,fundsReport,cross,balance,scanLines,payOf,verbal,state,evaluate,period,misplaced};
 })();
