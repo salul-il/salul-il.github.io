@@ -101,6 +101,9 @@ insert into public.vault_log (org_id, module, actor, action, n) select t.oid(org
 insert into public.vault_people (org_id, user_id, person) values (t.oid('A1'), t.id('staff'), 'p1');
 insert into public.vault_erasures (org_id, module, asked_by) values (t.oid('A1'), 'schedule', t.id('owner')), (t.oid('B'), 'schedule', t.id('other'));
 -- the admin's own browser, already approved
+-- linked forms: everybody has a link of their own, and nobody opens the link of another
+insert into public.form_links (user_id, title, sheet, can_write) select id, 'of ' || name, 'made-up-sheet-number-0001', true from t.signed;
+insert into public.form_link_writes (link, user_id, act) select id, user_id, 'pay-add' from public.form_links;
 insert into public.admin_devices (id, key_hash, name, approved_at) values ('44444444-0000-0000-0000-000000000001', public.admin_device_hash(repeat('d', 64)), 'made up', now());
 
 -------------------------------------------------------------------------------
@@ -121,6 +124,7 @@ insert into t.tables values
   ('task_reminders', 't.who(user_id)', 'due', '{}'),
   ('signin_log', 't.who(user_id)', 'agent', '{}'),
   ('admin_devices', '''a device''', 'name', '{}'),
+  ('form_links', 't.who(user_id)', 'title', '{}'), ('form_link_writes', 't.who(user_id)', 'act', '{}'),
   ('client_errors', '''an error''', 'hits', '{}'),
   ('site_content', 'substr(key,8)', 'sort', '{}'),
   ('license_packages', '''a package''', 'name', '{}'),
@@ -152,6 +156,10 @@ insert into t.calls (fn, about, q) values
   ('export_start', '', 'left(public.export_start(''x'',1,''download'')::text, 0)'),
   ('log_client_error', '', 'public.log_client_error(''1.0'',''s'',''p'',''m'')'),
   ('weekly_mail_active', '', 'public.weekly_mail_active()'),
+  ('form_links_mine', '', '(select ''sees ''||string_agg(x->>''title'', '','') from jsonb_array_elements(public.form_links_mine()) x)'),
+  ('form_link_open', 'of user, to read', 'left(public.form_link_open((select id from t.links where title = ''of user''),''read'')::text, 0)'),
+  ('form_link_open', 'of user, to change', 'left(public.form_link_open((select id from t.links where title = ''of user''),''pay-add'')::text, 0)'),
+  ('form_link_open', 'of admin, to read', 'left(public.form_link_open((select id from t.links where title = ''of admin''),''read'')::text, 0)'),
   ('mail_in_list', '', 'left(public.mail_in_list()::text, 0)'), ('mail_box_set', '', 'public.mail_box_set('''',''senders'',''{x@test.invalid}'')'),
   ('mail_draft_done', 'own', 't.done({me}, public.mail_draft_done((select id from t.drafts where user_id = {me}))::text)'),
   ('mail_draft_done', 'of another', 't.done({else}, public.mail_draft_done((select id from t.drafts where user_id = {else}))::text)'),
@@ -268,9 +276,10 @@ create function t.closing(org uuid, st text, asker uuid) returns integer languag
   if st = 'closed' then update public.orgs set active = false where id = org; end if;
   return 1;
 end $$;
+create view t.links as select id, title from public.form_links;
 create view t.msgs as select id from public.support_messages;
 grant usage on schema t to anon, authenticated;
-grant select on t.drafts, t.msgs, t.sessions, t.cards to anon, authenticated;
+grant select on t.links, t.drafts, t.msgs, t.sessions, t.cards to anon, authenticated;
 
 do $$ declare x text; begin
   select string_agg(c.relname, ', ') into x from pg_class c where relnamespace = 'public'::regnamespace and relkind in ('r','p','v','m') and not exists (select 1 from t.tables where tab = c.relname);

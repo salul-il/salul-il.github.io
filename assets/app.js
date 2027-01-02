@@ -130,6 +130,7 @@ const T=[
  {id:'payments',cat:'inst',name:'תשלומים וקובץ מס״ב',desc:'כרטיסי ספקים ומוטבים, תשלומים לפי חודש, בדיקת פרטי בנק, וקובץ מס״ב לניסיון.'},
  /* org: opened by the user's role in an organization (requests.js, org-vault.js), not by the personal license */
  {id:'expenses',cat:'inst',org:true,name:'אישורים והוצאות',desc:'אישור פעילות לפני ביצוע, רישום הוצאות, אישור לתשלום, אישור פנימי לחוזים ולדיווחים, ומעקב העברות לפי מוסדות.'},
+ {id:'forms',cat:'inst',org:true,name:'חיבור טפסים',desc:'דיווחים שהגיעו מטופס אל גיליון Google, ומה שולם עליהם: לפי חודש, לפי אברך ובסיכום. הנתונים נשארים בגיליון.'},
  {id:'upkeep',cat:'inst',org:true,name:'קריאות והזמנות',desc:'קריאות לאב הבית ובקשות הזמנה של ציוד, עם מעקב עד לסיום.'},
  {id:'payees',cat:'inst',org:true,name:'ספקים ומוטבים של המוסד',desc:'כרטיסי ספקים ומוטבים משותפים לאנשי המוסד, שמורים מוצפנים בשרת.'},
  {id:'team',cat:'staff',org:true,name:'עובדי המוסד',desc:'פרטי העובדים, משותפים למי שהורשה במוסד ושמורים מוצפנים בשרת.'},
@@ -645,7 +646,7 @@ window.MosditApp={
   stop(){MosditDrafts.reset();hideChanged();Trail.stop();openTasks.clear();holdBy='';clearTimeout(sayT);said='';$('#say').textContent='';S.items=[];opening=null;window.MosditExport.clear();Object.assign(B,{sacal:[],muc:[],month:'',hours:{},aff:{},code:{}}); // loaded files too
     if(window.MosditDocs)MosditDocs.clear();MosditRequests.reset();MosditMembers.reset();MosditShared.reset();
     /* the screens that hold data in memory. One that did not load yet holds nothing */
-    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault'].forEach(n=>{if(window[n])window[n].reset()});
+    ['MosditPayments','MosditIntake','MosditPeople','OrgBudget','MosditScenarios','MosditCash','MosditBankCard','MosditAttention','MosditSteps','MosditMonthly','MosditInstitution','MosditParents','MosditFunds','MosditStudents','MosditMucarim','MosditJobCheck','MosditStrength','MosditAudit','MosditMailIn','MosditFiles','MosditVault','MosditFormsLink'].forEach(n=>{if(window[n])window[n].reset()});
     window.MosditSearch.clear();MosditInfo.stop();Scope.stop();View.stop();$('#main').innerHTML='';$('#nav').innerHTML='';document.title='מוסדית';first=true},
   topicName:id=>(topicById(id)||{}).name||'',fill:fillFields,
   /* may this user open the screen? used by the guide (info.js) */

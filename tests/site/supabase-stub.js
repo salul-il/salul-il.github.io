@@ -170,15 +170,30 @@ async function start() {
     return [405, { message: 'not supported by the stand-in: ' + method }];
   }
 
+  /* the real function supabase/functions/forms-link, in front of a make-believe Google */
+  let google = null;
+  async function forms(body, authorization) {
+    const [{ service }, { fakeGoogle }] = await Promise.all([import('../../supabase/functions/forms-link/core.mjs'), import('../../supabase/tests/fake_sheet.mjs')]);
+    google = google || fakeGoogle(); out.google = google;
+    const send = async (url, o) => {
+      if (!url.startsWith('https://stand-in.test/')) return google.fetch(url, o);
+      const [status, b] = await answer('POST', url, JSON.parse(o.body), o.headers.Authorization); return new Response(JSON.stringify(b), { status });
+    };
+    const r = await service({ url: 'https://stand-in.test', apikey: 'x', google: google.key, origins: ['https://mosdit.test'] }, send)(
+      new Request('https://stand-in.test/f', { method: 'POST', headers: { origin: 'https://mosdit.test', authorization }, body: JSON.stringify(body) }));
+    return [r.status, await r.json()];
+  }
   async function answer(method, address, body, authorization) {
     const u = new URL(address), token = (authorization || '').replace(/^Bearer /, '');
     let claims = null; try { claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url')); } catch { /* the public key, not a token */ }
+    if (u.pathname === '/functions/v1/forms-link') return forms(body, authorization);
     if (u.pathname.startsWith('/auth/v1/')) return auth(u.pathname.slice(9), method, u.searchParams, body, claims);
     try { return await rest(u.pathname.replace('/rest/v1/', ''), method, u.searchParams, body, claims); } catch (e) {
       if (e.code === '42P01') return [404, { code: 'PGRST205', message: 'Could not find the table' }];
       return [e.code === '42501' ? 403 : 400, { code: e.code, message: e.message }];
     }
   }
-  return { root, addUser, confirm, answer, stop: () => Promise.all([root.end(), site.end()]) };
+  const out = { root, addUser, confirm, answer, google: null, stop: () => Promise.all([root.end(), site.end()]) };
+  return out;
 }
 module.exports = { start, CODE, MAIL_CODE, PASSWORD };

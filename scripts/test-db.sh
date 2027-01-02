@@ -64,5 +64,6 @@ done
 scripts/test-access.sh --built
 for t in isolation secrets limits errors together exports setup-request content docs signins my-devices keepalive mail packages weekly jobs member-access org-leave; do run -f "supabase/tests/$t.sql"; done
 PGDATABASE=$DB node supabase/tests/vault_test.mjs
+PGDATABASE=$DB node supabase/tests/forms_link_test.mjs
 psql -qX -d postgres -c "drop database $DB"
 echo "All database tests passed."

@@ -35,7 +35,7 @@ async function open() {
     const c = profile ? await playwright[BROWSER].launchPersistentContext(profile, { proxy: NOWHERE, ...o }) : await browser.newContext(o);
     if (profile) profiles.push(c);
     if (!realClock) await c.clock.setFixedTime(at);
-    await c.route('**/*', r => { problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
+    await c.route('**/*', r => { if (r.request().url().startsWith('blob:' + new URL(HOME).origin + '/')) return r.continue(); /* a file that the page itself made; only WebKit asks here */ problems.push('request to another site: ' + r.request().url().slice(0, 120)); return r.abort(); });
     await c.route(HOME + '**', async r => {
       const built = pages(files.root);                     // SITE is the folder that goes up to Cloudflare: answer as Cloudflare does
       if (built) {

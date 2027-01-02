@@ -121,6 +121,18 @@ async function file(o){
   else if(o.table)save(o.name.replace(/\.csv$/,'.xlsx'),book(o.table,k,{...o,name:o.what}));
   else if(o.json)save(o.name,marked(o.json,k),'application/json');else save(o.name,typeof o.body==='function'?o.body(line(k)):o.body,o.type||'application/octet-stream');
   return true}
+/* A document that opens in a tab of its own. The tab opens at once, while it is still the press of the button, or the browser
+   blocks it; if it was blocked anyway, the document is downloaded.
+   o: {what, name, count, make: async (the visible line) => Blob} */
+async function view(o){
+  if(!may('print')||!may('download'))return false;
+  if(!MosditDemo.canExport(o)){toast('במוסד לדוגמה אפשר להוריד רק טבלאות.');return false}
+  const w=window.open('','_blank');if(w)try{w.document.title='מכין את הדף…'}catch(e){}
+  const k=await start(o.what,o.count||0,'download');let b=null;
+  if(k)try{b=await o.make(line(k))}catch(e){toast('הדף לא נוצר. נסו שוב.')}
+  if(!b){if(w)w.close();return false}
+  if(!w||w.closed){save(o.name,b);return true}
+  const u=URL.createObjectURL(b);w.location.replace(u);setTimeout(()=>URL.revokeObjectURL(u),6e5);return true}
 /* The user's own data (account-data.js): a right by law, so a limit on downloads does not stop it. The server has already
    recorded it; the number is an extra, and without it the file still goes out. */
 async function own(name,kind,make){
@@ -188,5 +200,5 @@ function finder(box){
     let c;try{c=await decodeFile(f)}catch(er){return say(er.user||'אי אפשר לקרוא את הקובץ. בדקו שהוא נפתח במחשב, או שמרו אותו מחדש ונסו שוב.')}
     c.length?find(c):say('לא נמצא סימן בקובץ. ייתכן שהוא לא הורד מכאן, או שנשאר ממנו מעט מדי.')}}
 
-window.MosditExport=Object.freeze({file,own,print,copy,may,free,load,clear,adminForm,finder,bare,signed,typed,comma,thousands,point,pointNote,strip,csv,book,decode});
+window.MosditExport=Object.freeze({file,view,own,print,copy,may,free,load,clear,adminForm,finder,bare,signed,typed,comma,thousands,point,pointNote,strip,csv,book,decode});
 })();

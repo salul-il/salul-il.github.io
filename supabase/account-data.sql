@@ -128,6 +128,12 @@ begin
       from public.vault_people v join public.orgs o on o.id = v.org_id where v.user_id = $1$q$ into runs using t;
     res := res || jsonb_build_object('linked_to_timetable', coalesce(runs, '[]'));
   end if;
+  if to_regclass('public.form_links') is not null then   -- installed by forms-link.sql: which spreadsheets are linked, and when something was changed in them from here
+    execute $q$select jsonb_build_object(
+      'links', (select coalesce(jsonb_agg(jsonb_build_object('title', title, 'sheet', sheet, 'can_write', can_write, 'active', active, 'created_at', created_at) order by created_at), '[]') from public.form_links where user_id = $1),
+      'changes', (select coalesce(jsonb_agg(jsonb_build_object('at', at, 'act', act) order by id), '[]') from public.form_link_writes where user_id = $1))$q$ into runs using t;
+    res := res || jsonb_build_object('linked_forms', runs);
+  end if;
   if to_regclass('public.signin_log') is not null and public.is_admin() then   -- signins.sql: the sign-in log is for admins only
     execute $q$select jsonb_agg(jsonb_build_object('at', at, 'kind', kind, 'agent', agent, 'ip', host(ip), 'flags', flags) order by id)
       from public.signin_log where user_id = $1$q$ into runs using t;

@@ -150,6 +150,10 @@ window.Backend=Object.freeze({
     let m='';try{m=(await error.context.json()).error}catch(e){}if(typeof m==='string'&&m)throw new Error(m);
     if(!again)throw new Error(['save','restore'].includes(q.action)?'no answer':'failed');
     await new Promise(r=>setTimeout(r,400+Math.random()*1200))}},
+  /* ---- a spreadsheet of Google that was linked to this user (supabase/forms-link.sql, supabase/functions/forms-link) ---- */
+  async formsMine(){const {data,error}=await sb.rpc('form_links_mine');chk(error);return data},
+  async formsCall(q){const {data,error}=await sb.functions.invoke('forms-link',{body:q});if(!error)return data;
+    let m='';try{m=(await error.context.json()).error}catch(e){}throw new Error(typeof m==='string'&&m||'no answer')},
   async vaultDelete(org,mod,ids,revs){const {error}=await sb.rpc('vault_delete',{target:org,mod,ids,...(revs?{revs}:{})});chk(error)},
   /* erasing takes two people. mod: one kind, whose cards move to the recycle bin; without it, everything of the institution, for good */
   async vaultEraseState(org,mod=''){const {data,error}=await sb.rpc('vault_erase_state',{target:org,mod});chk(error);return data},

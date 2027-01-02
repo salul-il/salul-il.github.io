@@ -18,6 +18,7 @@ install site-content       # the structure only; the texts are private
 install docs-vault
 install requests           # needs orgs
 install org-vault          # needs orgs and account-data; the module stays closed until a license opens it
+install forms-link         # needs account-data; the screen stays closed until a row is added to form_links
 install limits             # needs requests
 install signins
 install my-devices         # needs signins

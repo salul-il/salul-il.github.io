@@ -729,3 +729,10 @@ table.dct td input.vh{width:1px;padding:0;inset-inline-start:0}
   #main .tlist .due{min-height:44px}
   #main .tlist .due[value=""]{width:44px}
 }
+/* ---------- linked forms (forms-link.js): amounts read from right to left, lines between the columns, and the name stays in sight ---------- */
+.fk td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.fk :is(td,th)+:is(td,th){border-inline-start:1px solid var(--line)}
+@media screen{.fk :is(td,th):first-child{position:sticky;inset-inline-start:0;background:var(--surface)}.fk tfoot td:first-child{background:var(--sunk)}}
+@media screen and (max-height:480px){.fk :is(td,th):first-child{position:static}}
+#fk .row{margin-bottom:14px}#fk .scroll+.sec{margin-top:26px}
+@media (max-width:640px){#fk .kpis{grid-template-columns:1fr 1fr;gap:10px}#fk .kpis b{font-size:20px}}

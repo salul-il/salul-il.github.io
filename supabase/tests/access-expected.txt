@@ -69,6 +69,22 @@ table deletion_requests, change
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table deletion_requests, delete
     x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_link_writes, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_link_writes, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_link_writes, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_link_writes, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_links, read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_links, add
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_links, change
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
+table form_links, delete
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1 admin
 table items, read
     x: visitor
     -: pending blocked expired half owner1 ended left removed admin1
@@ -425,6 +441,20 @@ function export_account, of another
 function export_start
     x: visitor pending blocked expired half owner1 ended left removed admin1
     yes: user staff external manager owner other admin
+function form_link_open, of user, to read
+    x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1 admin
+    yes: user
+function form_link_open, of user, to change
+    x: visitor pending blocked expired half staff external manager owner owner1 other ended left removed admin1 admin
+    yes: user
+function form_link_open, of admin, to read
+    x: visitor pending blocked expired user half staff external manager owner owner1 other ended left removed admin1
+    yes: admin
+function form_links_mine
+    x: visitor
+    -: pending blocked expired half staff external manager owner owner1 other ended left removed admin1
+    sees of user: user
+    sees of admin: admin
 function has_access
     x: visitor
     false: pending blocked expired owner1 ended left removed admin1
