@@ -1,6 +1,8 @@
 /* Version history of the system. Add an entry for every change: x.y.z
    x = major release, y = new version, z = fix (for example 1.2.1). The first entry is the current version. */
 window.MOSDIT_VERSIONS=[
+ {v:'1.45.2',date:'2.1.2027',items:[
+  'חיבור טפסים: מסך חדש לגיליון Google שמחובר לחשבון שלך. חודש, אברך וסיכום, עדכון תשלומים ותוספות ישר בגיליון, ודף PDF להדפסה. נפתח רק למשתמש שהגיליון חובר אליו']},
  {v:'1.45',date:'29.12.2026',items:[
   'תשלומי הורים וספקים מול הבנק: שורה מסומנת מראש רק כשהתיאור מצביע על אדם אחד',
   'חישוב איתנות: מה שהוקלד נשאר גם כשעוברים למסך אחר, עד היציאה מהמערכת',
